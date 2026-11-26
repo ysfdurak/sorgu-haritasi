@@ -1,0 +1,145 @@
+// Sorgu Haritası: SQL metnini belirteçlere (token) ayırır.
+// Her belirteç: { t: tür, v: değer, u: büyük harfli değer (yalnız sözcükler), s: başlangıç, e: bitiş, line }
+// Türler: word (ad ya da anahtar sözcük), qid (tırnaklı ad), str (metin), num, op, param, go
+// Yorumlar atlanır. Diyalekt farkları: "..." MySQL ve BigQuery'de metindir, diğerlerinde ad.
+// T-SQL'de [ad] tırnaklı addır; #gecici ve @degisken kabul edilir. PostgreSQL'de $$...$$ metindir.
+
+export const DIALECTS = ['tsql', 'postgres', 'mysql', 'oracle', 'bigquery', 'sqlite'];
+
+const WORD_START = /[A-Za-z_À-￿]/;
+const WORD_CHAR = /[A-Za-z0-9_$À-￿]/;
+
+export function tokenize(sql, dialect = 'tsql') {
+  const out = [];
+  const n = sql.length;
+  let i = 0, line = 1;
+  const dq = dialect === 'mysql' || dialect === 'bigquery' ? 'str' : 'qid';
+  const push = (t, v, s, e, extra) => { out.push(Object.assign({ t, v, s, e, line: lineAt(s) }, extra)); };
+  // Satır numarası: başlangıç konumuna göre (her belirteçte baştan saymamak için artımlı)
+  let lastPos = 0, lastLine = 1;
+  function lineAt(pos) {
+    if (pos < lastPos) { lastPos = 0; lastLine = 1; }
+    for (let k = lastPos; k < pos; k++) if (sql.charCodeAt(k) === 10) lastLine++;
+    lastPos = pos; return lastLine;
+  }
+  function readQuoted(q, close, start) {
+    // Kapanış karakteri ikilenerek kaçışlanır ('' "" ]] ``). MySQL ve BigQuery'de ters bölü de kaçış.
+    let j = start + 1, val = '';
+    const bs = dialect === 'mysql' || dialect === 'bigquery';
+    while (j < n) {
+      const c = sql[j];
+      if (bs && c === '\\' && q !== '`') { val += sql[j + 1] ?? ''; j += 2; continue; }
+      if (c === close) {
+        if (sql[j + 1] === close) { val += close; j += 2; continue; }
+        return { val, end: j + 1, closed: true };
+      }
+      val += c; j++;
+    }
+    return { val, end: n, closed: false };
+  }
+  while (i < n) {
+    const c = sql[i];
+    // boşluk
+    if (c === ' ' || c === '\t' || c === '\r' || c === '\n' || c === '\f' || c === ' ') { i++; continue; }
+    // yorumlar
+    if (c === '-' && sql[i + 1] === '-') { while (i < n && sql[i] !== '\n') i++; continue; }
+    if (c === '#' && dialect === 'mysql') { while (i < n && sql[i] !== '\n') i++; continue; }
+    if (c === '/' && sql[i + 1] === '*') {
+      let depth = 1, j = i + 2;
+      const nest = dialect === 'postgres';
+      while (j < n && depth > 0) {
+        if (sql[j] === '*' && sql[j + 1] === '/') { depth--; j += 2; }
+        else if (nest && sql[j] === '/' && sql[j + 1] === '*') { depth++; j += 2; }
+        else j++;
+      }
+      i = j; continue;
+    }
+    const s = i;
+    // T-SQL GO: satırda tek başına
+    if ((c === 'G' || c === 'g') && dialect === 'tsql' && /^go\b/i.test(sql.slice(i, i + 3))) {
+      const before = sql.slice(sql.lastIndexOf('\n', i - 1) + 1, i);
+      const lineEnd = sql.indexOf('\n', i); const after = sql.slice(i + 2, lineEnd < 0 ? n : lineEnd);
+      if (!before.trim() && /^\s*(\d+)?\s*(--.*)?$/.test(after)) { push('go', 'GO', s, i + 2); i += 2; continue; }
+    }
+    // metinler: N'..', E'..', B'..', X'..', q'[..]' (Oracle), r'..' (BigQuery)
+    if (c === "'" ) { const r = readQuoted("'", "'", i); push('str', r.val, s, r.end, r.closed ? undefined : { open: true }); i = r.end; continue; }
+    if (/[NnEeBbXxRr]/.test(c) && sql[i + 1] === "'" && !WORD_CHAR.test(sql[i - 1] || ' ')) {
+      const r = readQuoted("'", "'", i + 1); push('str', r.val, s, r.end); i = r.end; continue;
+    }
+    if ((c === 'q' || c === 'Q') && sql[i + 1] === "'" && dialect === 'oracle') {
+      const open = sql[i + 2]; const close = { '[': ']', '(': ')', '{': '}', '<': '>' }[open] || open;
+      const end = sql.indexOf(close + "'", i + 3);
+      const e = end < 0 ? n : end + 2; push('str', sql.slice(i + 3, end < 0 ? n : end), s, e); i = e; continue;
+    }
+    if (c === '"') {
+      const r = readQuoted('"', '"', i);
+      if (dq === 'qid') push('qid', r.val, s, r.end); else push('str', r.val, s, r.end);
+      i = r.end; continue;
+    }
+    if (c === '`') { const r = readQuoted('`', '`', i); push('qid', r.val, s, r.end, { bq: true }); i = r.end; continue; }
+    if (c === '[' && (dialect === 'tsql' || dialect === 'sqlite')) {
+      const r = readQuoted('[', ']', i); push('qid', r.val, s, r.end); i = r.end; continue;
+    }
+    // PostgreSQL dolar metni: $$...$$ ya da $etiket$...$etiket$
+    if (c === '$' && dialect === 'postgres') {
+      const m = /^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(sql.slice(i, i + 64));
+      if (m) {
+        const tag = m[0]; const end = sql.indexOf(tag, i + tag.length);
+        const e = end < 0 ? n : end + tag.length; push('str', sql.slice(i + tag.length, end < 0 ? n : end), s, e, { dollar: true }); i = e; continue;
+      }
+      if (/\d/.test(sql[i + 1] || '')) { let j = i + 1; while (/\d/.test(sql[j] || '')) j++; push('param', sql.slice(i, j), s, j); i = j; continue; }
+    }
+    // sayılar
+    if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(sql[i + 1] || ''))) {
+      const m = /^(0x[0-9a-fA-F]+|(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)/.exec(sql.slice(i, i + 64));
+      let j = i + m[0].length;
+      // 1abc gibi bitişik sözcük (MySQL ad olabilir): sözcük olarak devam et
+      if (WORD_CHAR.test(sql[j] || '') && !/[eE]/.test(sql[j])) { while (j < n && WORD_CHAR.test(sql[j])) j++; push('word', sql.slice(i, j), s, j, { u: sql.slice(i, j).toUpperCase() }); i = j; continue; }
+      push('num', m[0], s, j); i = j; continue;
+    }
+    // parametreler ve değişkenler
+    if (c === '@') {
+      let j = i + 1; if (sql[j] === '@') j++;
+      while (j < n && (WORD_CHAR.test(sql[j]) || sql[j] === '#')) j++;
+      if (j > i + 1) { push('param', sql.slice(i, j), s, j); i = j; continue; }
+    }
+    if (c === ':' && WORD_START.test(sql[i + 1] || '') && sql[i - 1] !== ':') {
+      let j = i + 1; while (j < n && WORD_CHAR.test(sql[j])) j++; push('param', sql.slice(i, j), s, j); i = j; continue;
+    }
+    if (c === '?') { push('param', '?', s, i + 1); i++; continue; }
+    // sözcükler (T-SQL'de #gecici tablolar)
+    if (WORD_START.test(c) || (c === '#' && dialect === 'tsql')) {
+      let j = i + 1;
+      while (j < n && (WORD_CHAR.test(sql[j]) || (dialect === 'tsql' && (sql[j] === '#' || sql[j] === '@')))) j++;
+      const v = sql.slice(i, j); push('word', v, s, j, { u: v.toUpperCase() }); i = j; continue;
+    }
+    // işleçler (uzunlar önce)
+    const three = sql.slice(i, i + 3);
+    if (three === '->>' || three === '<=>' || three === '!~*') { push('op', three, s, i + 3); i += 3; continue; }
+    const two = sql.slice(i, i + 2);
+    if (['<=', '>=', '<>', '!=', '||', '::', '->', '=>', '!~', '~*', '*=', '=*', '+=', '-=', '&&', '<<', '>>', '@>', '<@'].includes(two)) { push('op', two, s, i + 2); i += 2; continue; }
+    push('op', c, s, i + 1); i++;
+  }
+  return out;
+}
+
+// Diyalekt tahmini: metindeki ayırt edici izleri puanlar. Kesin değildir; kullanıcı değiştirebilir.
+const HINTS = {
+  tsql: [/\[[A-Za-z_][^\]\n]*\]/g, /\bTOP\s*\(?\s*\d/gi, /\bGETDATE\s*\(/gi, /\bNOLOCK\b/gi, /^\s*GO\s*$/gim, /\bISNULL\s*\(/gi, /\bDATEADD\s*\(/gi, /\bDATEDIFF\s*\(\s*(day|month|year|dd|mm|yy)/gi, /\bCROSS\s+APPLY\b/gi, /\bOUTER\s+APPLY\b/gi, /@\w+/g, /\bNVARCHAR\b/gi, /#\w+/g, /\bCONVERT\s*\(\s*(n?varchar|int|date)/gi],
+  postgres: [/::\s*[a-z]/gi, /\bILIKE\b/gi, /->>/g, /\bDISTINCT\s+ON\b/gi, /\$\$/g, /\bDATE_TRUNC\s*\(\s*'/gi, /\bGENERATE_SERIES\b/gi, /\bINTERVAL\s+'/gi, /\bSERIAL\b/gi, /\bLATERAL\b/gi],
+  mysql: [/`[^`.]+`/g, /\bIFNULL\s*\(/gi, /\bDATE_FORMAT\s*\(/gi, /\bNOW\s*\(\s*\)/gi, /\bGROUP_CONCAT\s*\(/gi, /\bSTRAIGHT_JOIN\b/gi, /\bLIMIT\s+\d+\s*,\s*\d+/gi, /\bDATE_SUB\s*\(/gi, /\bAUTO_INCREMENT\b/gi],
+  oracle: [/\bNVL2?\s*\(/gi, /\bSYSDATE\b/gi, /\bROWNUM\b/gi, /\bFROM\s+DUAL\b/gi, /\(\s*\+\s*\)/g, /\bCONNECT\s+BY\b/gi, /\bDECODE\s*\(/gi, /\bTO_CHAR\s*\(/gi, /\bVARCHAR2\b/gi, /\bMINUS\b/gi, /\bTRUNC\s*\(\s*\w+\s*\)/gi],
+  bigquery: [/`[\w-]+\.[\w-]+\.[\w-]+`/g, /\bSAFE_CAST\s*\(/gi, /\bUNNEST\s*\(/gi, /\bSAFE_DIVIDE\s*\(/gi, /\bQUALIFY\b/gi, /\bSTRUCT\s*\(/gi, /\bDATE_DIFF\s*\(/gi, /\bEXCEPT\s*\(\s*\w/gi, /\bARRAY_AGG\s*\(/gi],
+  sqlite: [/\bstrftime\s*\(/gi, /\bjulianday\s*\(/gi, /\bAUTOINCREMENT\b/gi, /\bdate\s*\(\s*'now'/gi, /\bPRAGMA\b/gi]
+};
+
+export function detectDialect(sql) {
+  const text = sql.slice(0, 200000);
+  let best = null, bestScore = 0; const scores = {};
+  for (const [d, list] of Object.entries(HINTS)) {
+    let sc = 0; for (const re of list) { re.lastIndex = 0; const m = text.match(re); if (m) sc += Math.min(m.length, 5); }
+    scores[d] = sc; if (sc > bestScore) { bestScore = sc; best = d; }
+  }
+  // BigQuery ile MySQL ikisi de ters tırnak kullanır; üç parçalı ters tırnaklı ad BigQuery'yi öne alır.
+  return { dialect: best || 'tsql', confident: bestScore >= 2, scores };
+}

@@ -1,0 +1,11 @@
+node_modules/
+.wrangler/
+dist/
+.DS_Store
+.env
+.env.*
+!.env.example
+ornekler/
+*.xlsx
+*.csv
+!tests/fixtures/*.csv

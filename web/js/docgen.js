@@ -1,0 +1,105 @@
+// Sorgu Haritası: sorgu belgesi (Markdown). Web'de indirilir, MCP'de dosyaya yazılır.
+// Metinlerin hepsi kullanıcının sorgusundan gelir; Markdown içinde HTML olarak çalışmasın diye
+// < ve | kaçışlanır, kod parçaları ters tırnak sayısı ayarlanarak yazılır.
+import { t, findingText } from './i18n.js';
+import { traceUp, outputsOf, MAPPABLE } from './core.js';
+
+const cell = s => String(s ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/</g, '&lt;').replace(/\r?\n/g, ' ');
+const text = s => String(s ?? '').replace(/</g, '&lt;').replace(/\r?\n/g, ' ');
+const code = s => { s = String(s ?? '').replace(/\r?\n/g, ' '); if (!s) return ''; const n = Math.max(0, ...[...s.matchAll(/`+/g)].map(m => m[0].length)) + 1; const f = '`'.repeat(n); return `${f}${/^`|`$/.test(s) ? ' ' + s + ' ' : s}${f}`; };
+const colName = (c) => c.name === '*' ? '*' : c.name;
+
+export function summaryText(data, i, lang) {
+  const s = data.stats[i]; if (!s) return '';
+  if (s.kind === 'update' || s.kind === 'delete') return s.kind === 'delete' ? t(lang, 'sum.dmlDel', { target: s.target }) : t(lang, 'sum.dml', { op: 'UPDATE', target: s.target, tables: s.tables });
+  let via = '';
+  if (s.ctes) via = t(lang, 'sum.via', { ctes: s.ctes, subs: s.subs ? t(lang, 'sum.subs', { n: s.subs }) : '' });
+  else if (s.subs) via = t(lang, 'sum.subsOnly', { n: s.subs });
+  let out = t(lang, 'sum.one', { tables: s.tables, via, cols: s.cols });
+  if (s.target) out += ' ' + t(lang, 'sum.target', { target: s.target });
+  return out;
+}
+export function riskText(data, i, lang) {
+  const s = i == null ? data.findings.reduce((a, f) => (a[f.sev]++, a), { high: 0, mid: 0, info: 0 }) : data.stats[i];
+  if (!s.high && !s.mid) return s.info ? t(lang, 'sum.riskInfo', { info: s.info }) : t(lang, 'sum.risk0');
+  // sıfır olan önem düzeyi yazılmaz: "1 orta riskli bulgu var."
+  const parts = [s.high ? t(lang, 'sum.rHigh', { n: s.high }) : null, s.mid ? t(lang, 'sum.rMid', { n: s.mid }) : null].filter(Boolean);
+  return t(lang, 'sum.risk', { list: parts.join(lang === 'tr' ? ', ' : ' and '), n: s.high + s.mid });
+}
+
+export function docMarkdown(data, lang = 'tr', opts = {}) {
+  const L = [];
+  const date = opts.date || new Date().toISOString().slice(0, 10);
+  const mapped = data.stats.filter(s => s.mappable);
+  const titleBit = mapped.length === 1 && mapped[0].target ? ` · ${mapped[0].target}` : '';
+  L.push(`# ${t(lang, 'doc.title')}${text(titleBit)}`, '');
+  L.push(`_${t(lang, 'doc.generated', { date })}_`, '');
+  L.push(`**${t(lang, 'in.dialect')}:** ${t(lang, 'd.' + data.dialect)}  `);
+  if (data.statements.length > 1) L.push(text(t(lang, 'sum.script', { n: data.statements.length, read: mapped.length })) + '  ');
+  L.push(text(riskText(data, null, lang)), '');
+  const multi = mapped.length > 1;
+  for (const s of mapped) {
+    const h = multi ? '###' : '##';
+    if (multi) L.push(`## ${s.index + 1}. ${t(lang, 'st.label').toLowerCase()} · ${t(lang, 'st.kind.' + s.kind)}${s.target ? ' ' + text(s.target) : ''} · ${t(lang, 'risk.line', { n: s.line })}`, '');
+    L.push(`${h} ${t(lang, 'doc.h.summary')}`, '', text(summaryText(data, s.index, lang)) + ' ' + text(riskText(data, s.index, lang)), '');
+    const st = data.statements[s.index];
+    const nodes = st.nodes.map(id => data.nodes.get(id));
+    const tables = nodes.filter(n => n.kind === 'table');
+    if (tables.length) {
+      L.push(`${h} ${t(lang, 'doc.h.sources')}`, '', `| ${t(lang, 'lin.table')} | ${t(lang, 'det.cols')} |`, '|---|---|');
+      for (const n of tables) {
+        const cols = n.order.map(k => data.cols.get(k)).filter(c => c.name !== '*').map(c => c.name);
+        L.push(`| ${cell(n.name)}${n.fromStmt != null ? ' (' + cell(t(lang, 'n.from', { n: n.fromStmt + 1 })) + ')' : ''} | ${cell(cols.join(', ') || '—')} |`);
+      }
+      L.push('');
+    }
+    const steps = nodes.filter(n => n.kind === 'cte' || n.kind === 'derived' || n.kind === 'func' || n.kind === 'pivot');
+    if (steps.length) {
+      L.push(`${h} ${t(lang, 'doc.h.steps')}`, '', `| ${t(lang, 'doc.step')} | ${t(lang, 'det.fedBy')} | ${t(lang, 'det.cols')} |`, '|---|---|---|');
+      for (const n of steps) {
+        const ins = data.edges.filter(e => e.to === n.id).map(e => { const f = data.nodes.get(e.from); const lab = e.labels.filter(x => x !== 'FROM').join(', '); return (f.name || t(lang, 'n.sub')) + (lab ? ` (${lab})` : ''); });
+        const cols = n.order.map(k => data.cols.get(k).name);
+        const nm = (n.name || t(lang, 'n.sub')) + ` — ${t(lang, 'k.' + n.kind)}${n.subRole ? ' · ' + n.where + ' ' + n.subRole : ''}`;
+        L.push(`| ${cell(nm)} | ${cell(ins.join('; ') || '—')} | ${cell(cols.join(', ') || '—')} |`);
+      }
+      L.push('');
+    }
+    const outs = outputsOf(data, s.index);
+    if (outs.length) {
+      L.push(`${h} ${t(lang, 'doc.h.outputs')}`, '', `| ${t(lang, 'lin.colhead')} | ${t(lang, 'lin.kindhead')} | ${t(lang, 'lin.expr')} | ${t(lang, 'lin.leaves')} |`, '|---|---|---|---|');
+      for (const o of outs) {
+        const src = o.sources.map(x => `${x.table}${x.rows ? ' (' + t(lang, 'lin.rows') + ')' : '.' + x.column}${x.ambiguous ? ' (' + t(lang, 'lin.ambiguous') + ')' : x.inferred ? ' (' + t(lang, 'lin.inferred') + ')' : ''}`);
+        L.push(`| ${cell(colName(o))} | ${cell(t(lang, 'lin.kind.' + o.kind))} | ${o.expr ? code(cell(o.expr)) : ''} | ${cell(src.join(', ') || '—')} |`);
+      }
+      L.push('');
+    }
+    const fs = data.findings.filter(f => f.stmt === s.index);
+    L.push(`${h} ${t(lang, 'doc.h.risks')}`, '');
+    if (!fs.length) L.push(text(t(lang, 'risk.none')), '');
+    for (const f of fs) {
+      const ft = findingText(f, lang);
+      L.push(`- **${t(lang, 'sev.' + f.sev)}** · ${t(lang, 'risk.line', { n: f.line })} · ${text(ft.title)}  `, `  ${text(ft.why)}  `, `  _${t(lang, 'risk.fix')}:_ ${text(ft.fix)}`);
+    }
+    L.push('');
+  }
+  const issues = issueList(data, lang);
+  if (issues.length) {
+    L.push(`## ${t(lang, 'doc.h.issues')}`, '');
+    for (const it of issues) L.push(`- ${t(lang, 'risk.line', { n: it.line })}: ${text(it.label)}${it.text ? ' — ' + code(it.text) : ''}`);
+    L.push('');
+  }
+  return L.join('\n');
+}
+
+// Okunamayan parçalar: aynı türü tek satırda topla, en çok 40 kayıt
+export function issueList(data, lang) {
+  const out = []; const seen = new Set();
+  for (const s of data.statements) if (s.kind === 'other' && s.keyword && !['SET', 'DECLARE', 'USE', 'GO', 'PRINT', 'BEGIN', 'END', 'COMMIT', 'ROLLBACK', 'DROP', 'TRUNCATE', 'RETURN'].includes(s.keyword) && !String(s.keyword).startsWith('CREATE ')) out.push({ line: s.line, code: 'skipped', label: t(lang, 'is.skipped', { x: s.keyword }), text: '' });
+  for (const i of data.issues) {
+    if (i.code === 'unresolved' || i.code === 'expected' && !i.text) continue;
+    const k = i.code + '|' + i.line; if (seen.has(k)) continue; seen.add(k);
+    out.push({ line: i.line, code: i.code, label: t(lang, 'is.' + i.code, { x: i.extra || i.text }), text: i.code === 'unexpected' || i.code === 'expected' ? i.text : '' });
+  }
+  return out.sort((a, b) => a.line - b.line).slice(0, 40);
+}
+export { MAPPABLE, traceUp };

@@ -1,0 +1,94 @@
+# Sorgu Haritası
+
+Uzun bir SQL sorgusunu ya da `.sql` betiğini çalıştırmadan okur ve üç şeyi gösterir: tabloların, CTE'lerin ve alt sorguların hangi join'lerle bağlandığını (harita), her çıktı sütununun hangi kaynak sütunlardan geldiğini (sütun kökeni) ve satırları sessizce kaybettirebilecek ya da çoğaltabilecek kalıpları (riskler).
+
+**Canlı:** https://sorgu-haritasi.ysfdurak.com · [English](#english)
+
+- **Sorgu bilgisayarından çıkmaz.** Veritabanına bağlanmaz, sorguyu çalıştırmaz; okuma tarayıcıda yapılır, sunucu yoktur.
+- **Altı diyalekt:** SQL Server (T-SQL), PostgreSQL, MySQL, Oracle, BigQuery, SQLite. Diyalekt kendiliğinden tahmin edilir, değiştirilebilir.
+- **Harita:** kaynak tablolar → CTE ve alt sorgular → sonuç; kenarda join türü, ayrıntıda koşul. Bir kutuya dokununca SQL'deki yeri açılır. Telefonda liste görünümü.
+- **Sütun kökeni, iki yönlü:** "Net Tutar nereden geliyor?" sorusuna kaynak sütunlara kadar adım adım zincir; "bu sütunu değiştirirsem ne etkilenir?" sorusuna etkilenen çıktılar ve koşullar (WHERE, JOIN, GROUP BY).
+- **Riskler (23 kural):** koşulsuz join, WHERE yüzünden INNER'a dönen LEFT JOIN, NULL dönen `NOT IN`, `= NULL`, GROUP BY eksiği, hiç kullanılmayan join ve CTE, `NOLOCK`, `YEAR(tarih) = 2026` gibi indeks kullanamayan filtre, tarih `BETWEEN` gün sonu, sırasız `TOP`/`LIMIT`, `SELECT *`, WHERE'siz `UPDATE`/`DELETE` … Her bulguda neden ve öneri. Kurallar veriyi görmez; "olabilir" diye konuşur.
+- **Hataya dayanıklı:** tanımadığı bir parçayı (PIVOT, prosedür kodu, dinamik SQL) atlar, "okunamayan parçalar" listesine yazar, kalanı gösterir. Prosedür gövdesindeki sorgular tek tek okunur; `#gecici` tablolar ifadeler arasında bağlanır.
+- **Şema (isteğe bağlı):** `CREATE TABLE` betikleri ya da `INFORMATION_SCHEMA.COLUMNS` çıktısı yapıştırılırsa `SELECT *` ve tablo adı yazılmamış sütunlar da çözülür. Şema yoksa bu sütunlar tahmin edilmez, "belirsiz" diye işaretlenir.
+- **Belge:** özet, kaynak tablolar, ara adımlar, köken tablosu ve risklerden oluşan Markdown; harita SVG olarak.
+- Aynı çekirdek bir MCP sunucusu olarak da çalışır: Claude'a "bu view'daki saatlik_verim nereden geliyor?" diye sorduğunda tahmin değil hesap döner ([MCP.md](docs/MCP.md)).
+
+## Neden kendi okuyucumuz?
+
+Hazır SQL ayrıştırıcıları (örneğin node-sql-parser) tanımadığı tek bir sözdiziminde sorgunun tamamı için hata verir; devralınmış rapor sorgularının neredeyse hepsinde böyle bir parça olur. sqlglot en güçlü seçenek ama Python'dur, tarayıcıda onlarca MB indirmek gerekir. Bu yüzden haritalama için yeterli olan kısmı okuyan, hataya dayanıklı, bağımlılıksız bir okuyucu yazıldı. Bedeli: her diyalektin her özelliği okunmaz; hedef, gerçek rapor sorgularında kullanılan kısımdır.
+
+## Klasör yapısı
+
+```
+web/                 Tarayıcı sürümü (Cloudflare'de sorgu-haritasi.ysfdurak.com)
+  js/lexer.js        Belirteçlere ayırma, diyalekt farkları, diyalekt tahmini
+  js/parser.js       Hataya dayanıklı özyinelemeli iniş ayrıştırıcı
+  js/analyze.js      Ad çözümleme (takma ad, CTE, korelasyonlu alt sorgu), harita, sütun kökeni
+  js/rules.js        Risk kuralları
+  js/core.js         Tek giriş: web, Web Worker ve MCP aynı run() fonksiyonunu kullanır
+  js/map.js          Katmanlı harita yerleşimi ve SVG
+  js/docgen.js       Markdown belge ve özet cümleleri
+  js/sqlview.js      Satır numaralı, renkli SQL görünümü
+  js/i18n.js         TR/EN metinler ve bulgu açıklamaları
+  js/sample.js       Örnek: Yıldız Ev & Yaşam depo performans raporu (kurgusal)
+  js/app.js          Arayüz
+mcp/                 MCP sunucusu (Node, stdio)
+tests/               Otomatik testler (43 sorguluk diyalekt seti, kurallar, bulanık test, MCP)
+docs/                Proje rehberi, MCP kurulumu
+```
+
+## Geliştirme
+
+```bash
+cd mcp && npm install && npm test     # çekirdek, kurallar, dayanıklılık, hız, kaçışlama, MCP
+npm run web                           # http://localhost:8080 (güvenlik başlıklarıyla)
+```
+
+## Güvenlik ve gizlilik
+
+- Sayfa dışarıya hiçbir istek atmaz: sıkı içerik güvenlik politikası (`web/_headers`), yazı tipleri depoda, ölçüm ya da analitik yok. Sorgu ve şema yalnız sayfanın belleğinde tutulur; adres çubuğuna konmaz, paylaşılabilir bağlantı yoktur.
+- Sorgudan gelen her ad ve SQL parçası ekrana, SVG'ye ve Markdown belgeye kaçışlanarak yazılır (testte HTML ve betik denemeleriyle doğrulanır). Metin boyutu 2 MB ile sınırlıdır.
+- MCP sunucusu yalnız başlatırken verilen klasörlerin altından `.sql`/`.txt` okur; tek yazan araç yeni bir `.md` yazar, var olan dosyanın üzerine yazmaz.
+
+## Lisans
+
+Bu proje [PolyForm Shield 1.0.0](LICENSE.md) lisansıyla yayınlanır. Kaynak kodu açıktır, ancak resmi anlamda bir "açık kaynak" lisansı değildir.
+
+- **Serbest:** Kişiler, okullar ve şirketler kendi işlerinde ücretsiz kullanabilir, değiştirebilir ve kendi bilgisayarlarına ya da sunucularına kurabilir. İzin almak gerekmez.
+- **Yazılı izin gerekir:** Yazılımı satmak, adını değiştirip ürün gibi sunmak ya da bununla (ücretsiz olsa bile) rakip bir ürün veya hizmet sunmak.
+- **Garanti yok:** Yazılım olduğu gibi sunulur. Bağlayıcı olan İngilizce lisans metnidir.
+- Yazı tipleri (Bricolage Grotesque, IBM Plex) kendi lisanslarıyla `web/fonts/` içindedir (SIL OFL).
+
+**Kurum içinde kullanım:** Tarayıcı sürümü sunucu gerektirmez; `web/` klasörünü kurumunuzun iç ağındaki herhangi bir web sunucusunda (IIS, nginx, Apache) yayınlamanız yeterlidir. Sorgular kullanıcının tarayıcısında kalır. MCP sunucusu her kullanıcının kendi bilgisayarında çalışır ve ağa çıkmaz.
+
+Kurumunuzda kullanıyorsanız haber verirseniz sevinirim: kurulumda yardımcı olabilir, kurumunuza özel ihtiyaçları birlikte değerlendirebiliriz. İletişim: iletisim@ysfdurak.com
+
+---
+
+## English
+
+Query Map reads a long SQL query or `.sql` script without running it and shows three things: how tables, CTEs and subqueries are joined (map), which source columns each output column comes from (column lineage), and the patterns that can silently drop or multiply rows (risks).
+
+**Live:** https://sorgu-haritasi.ysfdurak.com/?lang=en
+
+- Your query never leaves your computer: no database connection, nothing is executed, no server.
+- Six dialects: SQL Server (T-SQL), PostgreSQL, MySQL, Oracle, BigQuery, SQLite, detected automatically.
+- **Map** with join types and conditions; tap a box to jump to its place in the SQL. List view on phones.
+- **Two-way lineage:** where an output column comes from, step by step down to source columns; and which outputs and conditions a source column affects.
+- **23 rules** such as missing join conditions, LEFT JOINs turned into INNER by WHERE, `NOT IN` with NULLs, `= NULL`, incomplete GROUP BY, unused joins and CTEs, `NOLOCK`, non-sargable filters, end-of-day `BETWEEN`, unordered `TOP`/`LIMIT`, `SELECT *`, `UPDATE`/`DELETE` without WHERE. Each comes with a reason and a suggestion; the rules do not see the data.
+- **Fault tolerant:** unknown parts (PIVOT, procedural code, dynamic SQL) are skipped and listed; queries inside procedure bodies are read one by one and temp tables are linked across statements.
+- Optional schema (CREATE TABLE scripts or INFORMATION_SCHEMA.COLUMNS) resolves `SELECT *` and unqualified columns.
+- Markdown document and SVG map export. The same core runs as a local MCP server for Claude.
+
+### Licence
+
+Released under [PolyForm Shield 1.0.0](LICENSE.md). The source is available, but this is not an OSI "open source" licence.
+
+- **Free:** individuals, schools and companies may use it in their own work, change it and run it on their own computers or servers. No permission needed.
+- **Needs written permission:** selling it, rebranding it as a product, or providing a product or service that competes with it (even free of charge).
+- **No warranty:** provided as is. The English licence text is binding.
+
+**Running it inside your organisation:** the browser version needs no server; publish the `web/` folder on any internal web server (IIS, nginx, Apache). Queries stay in the user's browser. The MCP server runs on each user's own computer and makes no network calls.
+
+If your organisation uses it, I would be glad to hear from you: I can help with setup and discuss your needs. Contact: contact@ysfdurak.com

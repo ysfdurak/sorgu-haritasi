@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sorgu Haritası · SQL sorgusunun haritası, sütun kökeni ve riskleri</title>
+<meta name="description" content="Uzun bir SQL sorgusunu yapıştırın: tabloların nasıl bağlandığını, her sütunun nereden geldiğini ve satır kaybettirebilecek kalıpları görün. Ücretsiz, kurulumsuz; sorgunuz tarayıcınızdan çıkmaz.">
+<link rel="canonical" href="https://sorgu-haritasi.ysfdurak.com/">
+<link rel="alternate" hreflang="tr" href="https://sorgu-haritasi.ysfdurak.com/">
+<link rel="alternate" hreflang="en" href="https://sorgu-haritasi.ysfdurak.com/?lang=en">
+<link rel="alternate" hreflang="x-default" href="https://sorgu-haritasi.ysfdurak.com/">
+<meta property="og:title" content="Sorgu Haritası">
+<meta property="og:description" content="SQL sorgusunun haritası, sütun kökeni ve riskleri. Sorgu tarayıcıdan çıkmaz.">
+<meta property="og:url" content="https://sorgu-haritasi.ysfdurak.com/">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230B6478'/%3E%3Crect x='4' y='6' width='9' height='6' rx='1.2' fill='%23fff'/%3E%3Crect x='4' y='20' width='9' height='6' rx='1.2' fill='%23fff'/%3E%3Crect x='19' y='13' width='9' height='6' rx='1.2' fill='%23fff'/%3E%3Cpath d='M13 9c4 0 2 7 6 7M13 23c4 0 2-7 6-7' stroke='%23fff' stroke-width='1.6' fill='none'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="bar" aria-label="Bağlantılar">
+    <a href="https://github.com/ysfdurak/sorgu-haritasi/blob/main/docs/MCP.md" data-i18n="foot.mcp">Claude ile kullan (MCP)</a>
+    <a href="https://github.com/ysfdurak/sorgu-haritasi" data-i18n="foot.source">Kaynak kod</a>
+    <button id="langSwitch" class="link" type="button" data-i18n="lang.switch">English</button>
+  </nav>
+
+  <header class="top">
+    <div class="brand">
+      <h1>Sorgu Haritası</h1>
+      <p data-i18n="brand.lead"></p>
+    </div>
+    <div class="input" id="drop">
+      <div class="inhead">
+        <label for="sql" class="lab" data-i18n="in.label">SQL</label>
+        <span class="badge sample" id="sampleBadge" hidden></span>
+        <span class="grow"></span>
+        <label class="dialect"><span data-i18n="in.dialect">Diyalekt</span>
+          <select id="dialect"></select></label>
+      </div>
+      <textarea id="sql" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" data-i18n-attr="placeholder:in.placeholder"></textarea>
+      <details class="schema" id="schemaBox">
+        <summary><span data-i18n="in.schema">Şema (isteğe bağlı)</span> <span class="muted" id="schemaCount"></span></summary>
+        <p class="muted fs13" data-i18n="in.schemaHint"></p>
+        <textarea id="schema" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" data-i18n-attr="placeholder:in.schemaPh"></textarea>
+      </details>
+      <div class="btns">
+        <button class="btn primary" type="button" id="runBtn" data-i18n="in.run" data-i18n-attr="title:in.runTitle">Haritayı çıkar</button>
+        <button class="btn" type="button" id="sampleBtn" data-i18n="in.sample">Örnek sorguyu aç</button>
+        <button class="btn" type="button" id="fileBtn" data-i18n="in.file">.sql dosyası seç</button>
+        <button class="btn ghost" type="button" id="clearBtn" data-i18n="in.clear">Temizle</button>
+        <span class="status muted" id="status" role="status"></span>
+      </div>
+      <p class="muted fs125 m0" data-i18n="in.privacy"></p>
+      <input type="file" id="fileInput" accept=".sql,.txt,text/plain" hidden>
+    </div>
+  </header>
+
+  <section class="result" id="result" aria-live="polite" hidden>
+    <div class="stmtbar" id="stmtbar" hidden>
+      <label><span data-i18n="st.label">İfade</span> <select id="stmt"></select></label>
+      <span class="muted fs135" id="scriptSum"></span>
+    </div>
+    <h2 id="summary"></h2>
+    <p class="risksum" id="riskSum"></p>
+    <div class="err" id="err" hidden></div>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="panel" id="panel"></div>
+    <details class="issues" id="issues" hidden>
+      <summary><span data-i18n="issues.title"></span> <b id="issueCount"></b></summary>
+      <p class="muted fs13" data-i18n="issues.note"></p>
+      <ul id="issueList"></ul>
+    </details>
+  </section>
+
+  <footer>
+    <span data-i18n="foot.about"></span>
+    <span>Sorgu Haritası · Yusuf Durak · <a href="https://github.com/ysfdurak/sorgu-haritasi/blob/main/LICENSE.md">PolyForm Shield 1.0.0</a></span>
+    <a href="https://ysfdurak.com">ysfdurak.com</a>
+  </footer>
+</div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
