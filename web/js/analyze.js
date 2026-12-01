@@ -488,8 +488,9 @@ class Analyzer {
         const src = sc.sources.find(s => s.aliasL === q) || sc.sources.find(s => !s.alias && (s.nameL === q || s.fullL === full)) || sc.sources.find(s => s.fullL === full);
         if (src) return this.refTo(src, name, depth > 0, false);
       }
-      // BigQuery yapı alanı: tablo.sütun.alan ya da sütun.alan
-      if (parts.length >= 2) {
+      // BigQuery yapı alanı: tablo.sütun.alan ya da sütun.alan. Yalnız BigQuery'de: diğer diyalektlerde "x.a"
+      // tanımsız bir takma addır; yapı alanı sayılırsa hata sessizce yutulur ve köken yanlış tabloya bağlanırdı (GH-020).
+      if (parts.length >= 2 && this.d === 'bigquery') {
         const head = this.resolve([parts[0]], scope, role);
         if (head.keys) return Object.assign(head, { field: parts.slice(1).join('.') });
       }
