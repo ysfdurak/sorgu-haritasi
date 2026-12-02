@@ -95,7 +95,7 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
 // Okunamayan parçalar: aynı türü tek satırda topla, en çok 40 kayıt
 export function issueList(data, lang) {
   const out = []; const seen = new Set();
-  for (const s of data.statements) if (s.kind === 'other' && s.keyword && !['SET', 'DECLARE', 'USE', 'GO', 'PRINT', 'BEGIN', 'END', 'COMMIT', 'ROLLBACK', 'DROP', 'TRUNCATE', 'RETURN'].includes(s.keyword) && !String(s.keyword).startsWith('CREATE ')) out.push({ line: s.line, code: 'skipped', label: t(lang, 'is.skipped', { x: s.keyword }), text: '' });
+  for (const s of data.statements) if (s.kind === 'other' && s.keyword && !['SET', 'DECLARE', 'USE', 'GO', 'PRINT', 'BEGIN', 'END', 'COMMIT', 'ROLLBACK', 'DROP', 'TRUNCATE', 'RETURN', 'OPEN', 'CLOSE', 'FETCH', 'DEALLOCATE', 'THROW', 'RAISERROR', 'BREAK', 'CONTINUE', 'WAITFOR', 'EXIT', 'NULL', 'RAISE'].includes(s.keyword) && !String(s.keyword).startsWith('CREATE ')) out.push({ line: s.line, code: 'skipped', label: t(lang, 'is.skipped', { x: s.keyword }), text: '' });
   for (const i of data.issues) {
     if (i.code === 'unresolved' || i.code === 'expected' && !i.text) continue;
     const k = i.code + '|' + i.line; if (seen.has(k)) continue; seen.add(k);

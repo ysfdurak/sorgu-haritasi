@@ -22,7 +22,7 @@ export function stmtStats(res, i) {
   const out = st.result ? res.nodes.get(st.result) : null;
   const f = res.findings.filter(x => x.stmt === i);
   return {
-    index: i, kind: st.kind, line: st.line, mappable: MAPPABLE.has(st.kind) && !!st.result,
+    index: i, kind: st.kind, line: st.line, mappable: MAPPABLE.has(st.kind) && !!st.result, dynamic: !!st.dynamic, cursor: !!st.cursor,
     tables: tables.length, ctes: nodes.filter(n => n.kind === 'cte').length, subs: nodes.filter(n => n.kind === 'derived').length,
     cols: out ? out.order.length : 0, target: st.target || (out && out.kind !== 'result' ? out.name : null),
     high: f.filter(x => x.sev === 'high').length, mid: f.filter(x => x.sev === 'mid').length, info: f.filter(x => x.sev === 'info').length,

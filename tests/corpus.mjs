@@ -22,7 +22,7 @@ export const CORPUS = [
   { d: 'tsql', sql: `UPDATE s SET s.durum = 'GECIKTI' FROM sevkiyat s JOIN rota r ON r.id = s.rota_id WHERE s.planlanan < GETDATE() AND s.durum = 'YOLDA'`,
     tables: ['rota', 'sevkiyat'], cols: ['durum'] },
   { d: 'tsql', sql: `SELECT * FROM (SELECT depo, ay, adet FROM aylik_sevk) src PIVOT (SUM(adet) FOR ay IN ([Oca], [Şub], [Mar])) pv`,
-    tables: ['aylik_sevk'], cols: ['*'] },
+    tables: ['aylik_sevk'], cols: ['depo', 'Oca', 'Şub', 'Mar'], lin: { Oca: ['aylik_sevk.adet', 'aylik_sevk.ay'] } },
   { d: 'tsql', sql: `DECLARE @bas date = '2026-01-01';\nIF OBJECT_ID('tempdb..#t') IS NOT NULL DROP TABLE #t;\nSELECT k.kod, k.ad FROM kategori k WHERE k.aktif = 1 AND k.olusturma >= @bas;`,
     tables: ['kategori'], cols: ['kod', 'ad'] },
   { d: 'tsql', sql: `SELECT o.id, (SELECT COUNT(*) FROM siparis_satir ss WHERE ss.siparis_id = o.id) AS satir_sayisi, CASE WHEN o.tutar > 1000 THEN 'Büyük' ELSE 'Küçük' END AS sinif FROM siparis o WHERE EXISTS (SELECT 1 FROM odeme p WHERE p.siparis_id = o.id)`,

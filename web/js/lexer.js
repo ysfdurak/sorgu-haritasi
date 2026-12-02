@@ -9,6 +9,7 @@ export const DIALECTS = ['tsql', 'postgres', 'mysql', 'oracle', 'bigquery', 'sql
 const WORD_START = /[A-Za-z_À-￿]/;
 const WORD_CHAR = /[A-Za-z0-9_$À-￿]/;
 
+const PARAM_BEFORE = new Set(['LIMIT', 'OFFSET', 'THEN', 'ELSE', 'AND', 'OR', 'WHEN', 'SELECT', 'WHERE', 'ON', 'SET', 'VALUES', 'IN', 'IS', 'NOT', 'LIKE', 'ILIKE', 'BETWEEN', 'RETURN', 'AS', 'FROM', 'BY', 'HAVING', 'CASE', 'TOP', 'FETCH', 'INTERVAL', 'ANY', 'ALL', 'SOME', 'DEFAULT', 'USING', 'DO', 'EXECUTE', 'CALL']);
 export function tokenize(sql, dialect = 'tsql') {
   const out = [];
   const n = sql.length;
@@ -40,7 +41,7 @@ export function tokenize(sql, dialect = 'tsql') {
   while (i < n) {
     const c = sql[i];
     // boşluk
-    if (c === ' ' || c === '\t' || c === '\r' || c === '\n' || c === '\f' || c === ' ') { i++; continue; }
+    if (c === ' ' || c === '\t' || c === '\r' || c === '\n' || c === '\f' || c === ' ' || c === '\uFEFF' || c === '\u200B') { i++; continue; } // BOM ve sıfır genişlikli boşluk da
     // yorumlar
     if (c === '-' && sql[i + 1] === '-') { while (i < n && sql[i] !== '\n') i++; continue; }
     if (c === '#' && dialect === 'mysql') { while (i < n && sql[i] !== '\n') i++; continue; }
@@ -65,6 +66,11 @@ export function tokenize(sql, dialect = 'tsql') {
     if (c === "'" ) { const r = readQuoted("'", "'", i); push('str', r.val, s, r.end, r.closed ? undefined : { open: true }); i = r.end; continue; }
     if (/[NnEeBbXxRr]/.test(c) && sql[i + 1] === "'" && !WORD_CHAR.test(sql[i - 1] || ' ')) {
       const r = readQuoted("'", "'", i + 1); push('str', r.val, s, r.end); i = r.end; continue;
+    }
+    // MySQL karakter kümesi öneki: _utf8'metin', _utf8mb4'metin', _latin1'…'
+    if (c === '_' && dialect === 'mysql' && !WORD_CHAR.test(sql[i - 1] || ' ')) {
+      const m = /^_[A-Za-z0-9]+'/.exec(sql.slice(i, i + 20));
+      if (m) { const r = readQuoted("'", "'", i + m[0].length - 1); push('str', r.val, s, r.end); i = r.end; continue; }
     }
     if ((c === 'q' || c === 'Q') && sql[i + 1] === "'" && dialect === 'oracle') {
       const open = sql[i + 2]; const close = { '[': ']', '(': ')', '{': '}', '<': '>' }[open] || open;
@@ -91,7 +97,7 @@ export function tokenize(sql, dialect = 'tsql') {
     }
     // sayılar
     if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(sql[i + 1] || ''))) {
-      const m = /^(0x[0-9a-fA-F]+|(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)/.exec(sql.slice(i, i + 64));
+      const m = /^(0x[0-9a-fA-F]+|(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)/.exec(sql.slice(i, sql[i + 1] === 'x' || sql[i + 1] === 'X' ? n : i + 64));
       let j = i + m[0].length;
       // 1abc gibi bitişik sözcük (MySQL ad olabilir): sözcük olarak devam et
       if (WORD_CHAR.test(sql[j] || '') && !/[eE]/.test(sql[j])) { while (j < n && WORD_CHAR.test(sql[j])) j++; push('word', sql.slice(i, j), s, j, { u: sql.slice(i, j).toUpperCase() }); i = j; continue; }
@@ -106,7 +112,13 @@ export function tokenize(sql, dialect = 'tsql') {
     if (c === ':' && WORD_START.test(sql[i + 1] || '') && sql[i - 1] !== ':') {
       let j = i + 1; while (j < n && WORD_CHAR.test(sql[j])) j++; push('param', sql.slice(i, j), s, j); i = j; continue;
     }
-    if (c === '?') { push('param', '?', s, i + 1); i++; continue; }
+    if (c === '?') {
+      // PostgreSQL JSONB işleçleri: ?  ?|  ?&  (bir ifadenin ardından gelirse); aksi hâlde yer tutucu parametre
+      const pv = out[out.length - 1];
+      const afterExpr = pv && (pv.t === 'qid' || pv.t === 'str' || pv.t === 'num' || (pv.t === 'op' && (pv.v === ')' || pv.v === ']')) || (pv.t === 'word' && !PARAM_BEFORE.has(pv.u)));
+      if (dialect === 'postgres' && afterExpr) { const op = (sql[i + 1] === '|' || sql[i + 1] === '&') ? sql.slice(i, i + 2) : '?'; push('op', op, s, i + op.length); i += op.length; continue; }
+      push('param', '?', s, i + 1); i++; continue;
+    }
     // sözcükler (T-SQL'de #gecici tablolar)
     if (WORD_START.test(c) || (c === '#' && dialect === 'tsql')) {
       let j = i + 1;
@@ -115,9 +127,9 @@ export function tokenize(sql, dialect = 'tsql') {
     }
     // işleçler (uzunlar önce)
     const three = sql.slice(i, i + 3);
-    if (three === '->>' || three === '<=>' || three === '!~*') { push('op', three, s, i + 3); i += 3; continue; }
+    if (three === '->>' || three === '<=>' || three === '!~*' || three === '#>>') { push('op', three, s, i + 3); i += 3; continue; }
     const two = sql.slice(i, i + 2);
-    if (['<=', '>=', '<>', '!=', '||', '::', '->', '=>', '!~', '~*', '*=', '=*', '+=', '-=', '&&', '<<', '>>', '@>', '<@'].includes(two)) { push('op', two, s, i + 2); i += 2; continue; }
+    if (['<=', '>=', '<>', '!=', '||', '::', '->', '=>', '!~', '~*', '*=', '=*', '+=', '-=', '&&', '<<', '>>', '@>', '<@', '#>', ':=', '@@'].includes(two) && !(two === '#>' && dialect === 'tsql')) { push('op', two, s, i + 2); i += 2; continue; }
     push('op', c, s, i + 1); i++;
   }
   return out;

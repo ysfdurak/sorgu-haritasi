@@ -5,12 +5,12 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 
 | Alan | Değer |
 |---|---|
-| **Sürüm** | 0.2.0 |
-| **Son doğrulama** | 2026-12-02 · 103 TPC-DS sorgusuyla zorlama testi; GitHub proje denetim kaydı (GH-001…038) gözden geçirmesi, CI yeşil |
-| **Test** | `npm test` (kapsam testleri) |
+| **Sürüm** | 0.3.0 |
+| **Son doğrulama** | 2026-12-02 · 395 gerçek iş SQL dosyası (WideWorldImporters, AdventureWorks, pagila, sakila, Oracle örnekleri, bigquery-utils; 7.336 ifade): çökme 0, bildirim ~925 → 63 (kalanlar gerçek dinamik SQL/şablon/kaynak hatası); 65 yapılık kullanım taraması ve 103 TPC-DS sorgusu sorunsuz; 26 test, CI yeşil |
+| **Test** | `node --test tests/*.test.mjs` (26 test: derlem, kapsam, kullanım taraması, gerçek dosya kalıpları) |
 | **Demo** | https://sorgu-haritasi.ysfdurak.com/ |
 | **Yayın** | Cloudflare Workers (statik varlık, `cf-derleme.yml`) |
-| **Bilinen sınır** | Gerçek BigQuery sunucusunda doğrulanmadı; destek matrisi `docs/DESTEK_MATRISI.md`. |
+| **Bilinen sınır** | Değişkenle kurulan dinamik SQL ve yordamın (`INSERT … EXEC`) içi okunmaz; gerçek BigQuery sunucusunda doğrulanmadı; destek matrisi `docs/DESTEK_MATRISI.md`. |
 | **Sonraki adım** | SSMS’ten gerçek bir sorguyu Windows’ta yapıştırıp dene (kullanıcı). |
 
 Commit bilgisi bilerek bu tabloda yok: belge kendi commit'ini yazamaz; doğrulanan commit, CI çalıştırmasının özetinde görünür.

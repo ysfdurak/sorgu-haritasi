@@ -87,7 +87,7 @@ function render() {
   $('stmtbar').hidden = !multi;
   if (multi) {
     // Yalnız haritalanan ifadeler listelenir; okunmayanlar (SET, DECLARE, prosedür başlığı) "Okunamayan parçalar"da
-    $('stmt').innerHTML = d.stats.filter(s => s.mappable).map(s => `<option value="${s.index}"${s.index === S.stmt ? ' selected' : ''}>${s.index + 1}. ${esc(L('st.kind.' + s.kind))}${s.target ? ' ' + esc(s.target) : ''} · ${esc(L('risk.line', { n: s.line }))}${s.high + s.mid ? ' · ' + esc(L('tab.risks').toLowerCase()) + ' ' + (s.high + s.mid) : ''}</option>`).join('');
+    $('stmt').innerHTML = d.stats.filter(s => s.mappable).map(s => `<option value="${s.index}"${s.index === S.stmt ? ' selected' : ''}>${s.index + 1}. ${esc(L('st.kind.' + s.kind))}${s.target ? ' ' + esc(s.target) : ''}${s.dynamic ? ' · ' + esc(L('st.dynamic')) : ''}${s.cursor ? ' · ' + esc(L('st.cursor')) : ''} · ${esc(L('risk.line', { n: s.line }))}${s.high + s.mid ? ' · ' + esc(L('tab.risks').toLowerCase()) + ' ' + (s.high + s.mid) : ''}</option>`).join('');
     $('scriptSum').textContent = L('sum.script', { n: d.statements.length, read: d.stats.filter(s => s.mappable).length });
   }
   const st = d.stats[S.stmt];
