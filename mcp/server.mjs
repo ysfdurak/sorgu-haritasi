@@ -10,8 +10,9 @@ import { promises as fs } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { run, outputsOf, mainStatement, traceUp, traceDown } from '../web/js/core.js';
-import { t, findingText } from '../web/js/i18n.js';
+import { run, outputsOf, mainStatement, traceUp, traceDown, applyFixes } from '../web/js/core.js';
+import { t, findingText, ruleLabel } from '../web/js/i18n.js';
+import { runProject, impactOf, projectMarkdown, PROJECT_MAX_FILES } from '../web/js/project.js';
 import { summaryText, riskText, docMarkdown, issueList } from '../web/js/docgen.js';
 import { DIALECTS } from '../web/js/lexer.js';
 
@@ -67,8 +68,8 @@ function findCol(res, i, name) {
   return o;
 }
 
-const server = new McpServer({ name: 'sorgu-haritasi', version: '0.1.0' }, {
-  instructions: 'Sorgu Haritası bir SQL sorgusunu (ya da .sql betiğini) çalıştırmadan okur: hangi tabloların hangi join\'lerle bağlandığını, her çıktı sütununun hangi kaynak sütunlardan geldiğini ve satır kaybettirebilecek ya da çoğaltabilecek kalıpları kural tabanlı olarak bulur. Akış: önce sorgu_haritasi ile özet ve harita; "bu sütun nereden geliyor / neyi etkiliyor" sorularına sutun_kokeni ile hesaplanmış cevap ver, tahmin etme; risk sorularına riskleri_listele. Kurallar veriyi görmez: bulguları "olabilir" diliyle aktar ve satır numarasını ver. Kullanıcı isterse belge_kaydet ile Markdown belge yaz.'
+const server = new McpServer({ name: 'sorgu-haritasi', version: '0.4.0' }, {
+  instructions: 'Sorgu Haritası bir SQL sorgusunu (ya da .sql betiğini) çalıştırmadan okur: hangi tabloların hangi join\'lerle bağlandığını, her çıktı sütununun hangi kaynak sütunlardan geldiğini ve satır kaybettirebilecek ya da çoğaltabilecek kalıpları kural tabanlı olarak bulur. Akış: önce sorgu_haritasi ile özet ve harita; "bu sütun nereden geliyor / neyi etkiliyor" sorularına sutun_kokeni ile hesaplanmış cevap ver, tahmin etme; risk sorularına riskleri_listele. Kurallar veriyi görmez: bulguları "olabilir" diliyle aktar ve satır numarasını ver. Kullanıcı isterse belge_kaydet ile Markdown belge yaz. Düzeltilmiş SQL istenirse duzeltilmis_sql (yalnız mekanik, anlamı koruyan yazımlar). Bir klasördeki SQL projesi için proje_tara; "bu tabloyu değiştirirsem ne etkilenir" için tablo_etkisi.'
 });
 
 server.registerTool('sorgu_haritasi', {
@@ -136,7 +137,8 @@ server.registerTool('riskleri_listele', {
   const list = res.findings.filter(f => (a.ifade == null || f.stmt === a.ifade - 1) && { high: 0, mid: 1, info: 2 }[f.sev] <= lim);
   if (!list.length) return text(t(lang, 'risk.none'));
   const out = [riskText(res, a.ifade == null ? null : a.ifade - 1, lang), ''];
-  for (const f of list) { const ft = findingText(f, lang); out.push(`- **${t(lang, 'sev.' + f.sev)}** · ${res.statements.length > 1 ? t(lang, 'risk.stmt', { n: f.stmt + 1 }) + ' · ' : ''}${t(lang, 'risk.line', { n: f.line })} · ${ft.title}`, `  ${ft.why}`, `  ${t(lang, 'risk.fix')}: ${ft.fix}`); }
+  for (const f of list) { const ft = findingText(f, lang); out.push(`- **${t(lang, 'sev.' + f.sev)}** · ${res.statements.length > 1 ? t(lang, 'risk.stmt', { n: f.stmt + 1 }) + ' · ' : ''}${t(lang, 'risk.line', { n: f.line })} · ${ft.title}`, `  ${ft.why}`, `  ${t(lang, 'risk.fix')}: ${ft.fix}`); if (f.params.fix) out.push(`  ${t(lang, 'fix.title')}: \`${f.params.fix.from}\` → \`${f.params.fix.to}\``); }
+  const sc = res.stats.filter(s => s.mappable); if (sc.length) out.push('', t(lang, 'score.label', { n: Math.round(sc.reduce((x, s) => x + s.score, 0) / sc.length) }) + ' · ' + t(lang, 'score.help'));
   return text(out.join('\n'));
 });
 
@@ -150,6 +152,99 @@ server.registerTool('belge_kaydet', {
   const lang = a.dil || 'tr'; const target = await checkTarget(a.hedef); const { res } = await analyzeArgs(a);
   await fs.writeFile(target, docMarkdown(res, lang), 'utf8');
   return text(`Kaydedildi / saved: ${target}\n\n${riskText(res, null, lang)}`);
+});
+
+// --- 0.4.0: düzeltilmiş SQL ve proje taraması ---
+server.registerTool('duzeltilmis_sql', {
+  title: 'Düzeltme önerilerini uygula',
+  description: 'Kuralların mekanik düzeltme önerilerini (NULLIF ile sıfıra bölme koruması, 1.0 * ile tamsayı bölmesi, ISNULL ile NULL birleştirme, = NULL → IS NULL, YEAR(x) = 2026 → aralık, LAST_VALUE çerçevesi, AND/OR parantezi, ORDER BY 2 → ad…) sorguya uygular ve yeni SQL metnini döndürür. Dosyaya yazmaz. Önce/sonra bulgu sayısını ve kalite puanını verir.',
+  inputSchema: { ...SRC, ifade: z.number().int().min(1).optional().describe('Boşsa bütün ifadeler') },
+  annotations: { readOnlyHint: true, openWorldHint: false }
+}, async a => {
+  const lang = a.dil || 'tr'; const { res, sql } = await analyzeArgs(a);
+  const list = res.findings.filter(f => a.ifade == null || f.stmt === a.ifade - 1);
+  const r = applyFixes(sql, list);
+  if (!r.applied) return text(lang === 'tr' ? 'Uygulanabilir düzeltme önerisi yok.' : 'No applicable suggestion.');
+  const after = run(r.sql, { dialect: res.dialect, schema: a.sema || '' });
+  const sc = x => { const m = x.stats.filter(s => s.mappable); return m.length ? Math.round(m.reduce((q, s) => q + s.score, 0) / m.length) : null; };
+  return text([t(lang, 'fix.applied', { n: r.applied, s: r.skipped ? t(lang, 'fix.skipped', { n: r.skipped }) : '' }).replace(/ Harita.*$| The map.*$/, ''),
+    `${lang === 'tr' ? 'Bulgu' : 'Findings'}: ${res.findings.length} → ${after.findings.length} · ${t(lang, 'score.label', { n: `${sc(res)} → ${sc(after)}` })}`,
+    t(lang, 'fix.note'), '', '```sql', r.sql, '```'].join('\n'));
+});
+
+async function readFolder(klasor, desen) {
+  const root = await checkPath(klasor);
+  const st = await fs.stat(root); if (!st.isDirectory()) throw new Error('Klasör değil / not a folder: ' + root);
+  const out = []; const re = desen ? new RegExp(desen, 'i') : null;
+  async function walk(d) {
+    for (const e of await fs.readdir(d, { withFileTypes: true })) {
+      if (out.length > PROJECT_MAX_FILES) return;
+      if (e.name.startsWith('.') || e.name === 'node_modules') continue;
+      const full = path.join(d, e.name);
+      if (e.isDirectory()) await walk(full);
+      else if (/\.sql$/i.test(e.name) && (!re || re.test(path.relative(root, full)))) {
+        const real = await fs.realpath(full); if (!inside(real)) continue;
+        const s2 = await fs.stat(real); if (s2.size > MAX_BYTES * 5) { out.push({ name: path.relative(root, full), sql: '', skipped: true }); continue; }
+        const buf = await fs.readFile(real);
+        let s; try { s = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { s = new TextDecoder('windows-1254').decode(buf); }
+        out.push({ name: path.relative(root, full), sql: s.replace(/^﻿/, '') });
+      }
+    }
+  }
+  await walk(root);
+  if (!out.length) throw new Error(t('tr', 'err.noSqlFiles'));
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+const PROJ = {
+  klasor: z.string().describe('İzinli klasör içindeki SQL proje klasörü (alt klasörler dahil bütün .sql dosyaları okunur)'),
+  desen: z.string().max(200).optional().describe('İsteğe bağlı dosya yolu süzgeci (düzenli ifade), ör. "Stored Procedures"'),
+  diyalekt: SRC.diyalekt, sema: SRC.sema, dil: SRC.dil
+};
+const projCache = new Map();
+async function project(a) {
+  const files = await readFolder(a.klasor, a.desen);
+  const key = JSON.stringify([a.klasor, a.desen, a.diyalekt, a.sema, files.map(f => [f.name, f.sql.length])]);
+  if (projCache.has(key)) return projCache.get(key);
+  const p = runProject(files.filter(f => !f.skipped), { dialect: a.diyalekt || 'auto', schema: a.sema || '' });
+  projCache.clear(); projCache.set(key, p); return p;
+}
+server.registerTool('proje_tara', {
+  title: 'SQL projesini tara',
+  description: 'Bir klasördeki bütün .sql dosyalarını (saklı yordamlar, görünümler, ETL betikleri) birlikte okur. Tablo tanımları dosyalar arasında şema olarak paylaşılır. Dosya başına kalite puanı ve bulgular, en çok kullanılan tablolar (kim yazıyor, kim okuyor), dosyalar arası besleme ve en sık kural ihlalleri döner. İstenirse Markdown rapor yeni bir dosyaya yazılır.',
+  inputSchema: { ...PROJ, rapor: z.string().optional().describe('İsteğe bağlı: raporun yazılacağı yeni .md dosyası (üzerine yazılmaz)') },
+  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
+}, async a => {
+  const lang = a.dil || 'tr'; const p = await project(a); const T = p.totals;
+  const out = [`## ${t(lang, 'pr.title', { f: T.files, s: T.statements, t: T.tables })}`, `${t(lang, 'score.label', { n: p.score ?? '—' })} · ${t(lang, 'pr.risk', { h: T.high, m: T.mid, i: T.info, u: T.issues, ms: p.ms })}`];
+  if (T.schemaTables) out.push(t(lang, 'pr.schema', { n: T.schemaTables }));
+  out.push('', `### ${lang === 'tr' ? 'En düşük puanlı dosyalar' : 'Lowest-scoring files'}`);
+  for (const f of [...p.files].filter(f => f.score != null).sort((x, y) => x.score - y.score).slice(0, 15)) out.push(`- ${f.name}: ${f.score} (${t(lang, 'sev.high')} ${f.high}, ${t(lang, 'sev.mid')} ${f.mid})${f.findings.filter(x => x.sev === 'high').slice(0, 3).map(x => ` · ${ruleLabel(x.rule, lang)} ${t(lang, 'risk.line', { n: x.line })}`).join('')}`);
+  out.push('', `### ${lang === 'tr' ? 'En çok kullanılan tablolar' : 'Most used tables'}`);
+  for (const tb of p.tables.slice(0, 15)) out.push(`- ${tb.name}: ${t(lang, 'pr.tbl.writers')} ${new Set(tb.writers.map(x => x.file)).size}, ${t(lang, 'pr.tbl.readers')} ${new Set(tb.readers.map(x => x.file)).size}`);
+  const rc = Object.entries(p.ruleCounts).sort((x, y) => y[1] - x[1]);
+  if (rc.length) out.push('', `### ${t(lang, 'pr.rules')}`, ...rc.map(([r, n]) => `- ${ruleLabel(r, lang)}: ${n}`));
+  out.push('', t(lang, 'pr.feeds', { n: p.feeds.length }));
+  if (a.rapor) {
+    if (!/\.md$/i.test(a.rapor)) throw new Error('Yalnız .md dosyasına yazılır / only .md files.');
+    const target = await checkTarget(a.rapor); await fs.writeFile(target, projectMarkdown(p, lang, r => ruleLabel(r, lang)), 'utf8');
+    out.push('', `${lang === 'tr' ? 'Rapor kaydedildi' : 'Report saved'}: ${target}`);
+  }
+  return text(out.join('\n'));
+});
+server.registerTool('tablo_etkisi', {
+  title: 'Tablo değişirse ne etkilenir',
+  description: 'Proje klasöründe bir tabloya hangi dosyaların yazdığını (INSERT/UPDATE/MERGE…), hangilerinin okuduğunu ve o dosyaların yazdığı tablolar üzerinden dolaylı olarak hangi dosyaların etkilendiğini (halka halka) satır numaralarıyla verir. "Bu sütunu/tabloyu değiştirirsem hangi raporlar bozulur?" sorusu için.',
+  inputSchema: { ...PROJ, tablo: z.string().describe('Tablo adı, ör. sales.orders ya da [Sales].[Orders]') },
+  annotations: { readOnlyHint: true, openWorldHint: false }
+}, async a => {
+  const lang = a.dil || 'tr'; const p = await project(a); const im = impactOf(p, a.tablo);
+  if (!im) { const near = p.tables.filter(x => x.name.includes(String(a.tablo).toLowerCase().split('.').pop())).slice(0, 10).map(x => x.name); return text((lang === 'tr' ? 'Tablo projede bulunamadı: ' : 'Table not found in project: ') + a.tablo + (near.length ? `\n${lang === 'tr' ? 'Yakın adlar' : 'Close names'}: ${near.join(', ')}` : '')); }
+  const fl = (i, ls) => `${p.files[i].name}${ls && ls.length ? ' (' + ls.slice(0, 5).map(n => t(lang, 'risk.line', { n })).join(', ') + ')' : ''}`;
+  const out = [`## ${t(lang, 'pr.imp.title', { t: im.table })}`, '', `### ${t(lang, 'pr.imp.writers', { n: im.writers.length })}`, ...im.writers.map(w => `- ${fl(w.file, w.lines)}${w.how && w.how.length ? ' · ' + w.how.join(', ') : ''}`),
+    '', `### ${t(lang, 'pr.imp.direct', { n: im.readers.length })}`, ...(im.readers.length ? im.readers.map(r => `- ${fl(r.file, r.lines)}`) : [t(lang, 'pr.imp.none')])];
+  const ind = im.chain.filter(c => c.depth > 1);
+  if (ind.length) out.push('', `### ${t(lang, 'pr.imp.indirect', { n: ind.length })}`, ...ind.slice(0, 200).map(c => `- ${p.files[c.file].name} · ${t(lang, 'pr.imp.depth', { n: c.depth })} · ${t(lang, 'pr.imp.via', { t: c.via })}`));
+  return text(out.join('\n'));
 });
 
 await server.connect(new StdioServerTransport());

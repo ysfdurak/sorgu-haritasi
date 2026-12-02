@@ -48,15 +48,26 @@
         <button class="btn primary" type="button" id="runBtn" data-i18n="in.run" data-i18n-attr="title:in.runTitle">Haritayı çıkar</button>
         <button class="btn" type="button" id="sampleBtn" data-i18n="in.sample">Örnek sorguyu aç</button>
         <button class="btn" type="button" id="fileBtn" data-i18n="in.file">.sql dosyası seç</button>
+        <button class="btn" type="button" id="folderBtn" data-i18n="in.folder" data-i18n-attr="title:in.folderTitle">Klasör tara</button>
         <button class="btn ghost" type="button" id="clearBtn" data-i18n="in.clear">Temizle</button>
         <span class="status muted" id="status" role="status"></span>
       </div>
       <p class="muted fs125 m0" data-i18n="in.privacy"></p>
-      <input type="file" id="fileInput" accept=".sql,.txt,text/plain" hidden>
+      <input type="file" id="fileInput" accept=".sql,.txt,text/plain" multiple hidden>
+      <input type="file" id="folderInput" webkitdirectory directory multiple hidden>
     </div>
   </header>
 
+  <section class="result" id="project" aria-live="polite" hidden>
+    <h2 id="prTitle"></h2>
+    <p class="risksum" id="prRisk"></p>
+    <p class="muted fs13 m0" id="prSchema"></p>
+    <div class="tabs" role="tablist" id="prTabs"></div>
+    <div class="panel" id="prPanel"></div>
+  </section>
+
   <section class="result" id="result" aria-live="polite" hidden>
+    <p class="m0" id="backBar" hidden><button class="link" type="button" id="backBtn" data-i18n="pr.back"></button></p>
     <div class="stmtbar" id="stmtbar" hidden>
       <label><span data-i18n="st.label">İfade</span> <select id="stmt"></select></label>
       <span class="muted fs135" id="scriptSum"></span>

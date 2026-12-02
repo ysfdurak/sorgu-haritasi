@@ -79,7 +79,35 @@ const CASES = [
   ['belirsiz sütun', 'SELECT x, y FROM a JOIN b ON a.id = b.id', ['ambiguousCol']],
   ['Oracle (+)', 'SELECT a.x FROM a, b WHERE a.id = b.id(+)', ['oldOuterJoin'], 'oracle'],
   ['LATERAL ON true', 'SELECT u.id, l.t FROM users u LEFT JOIN LATERAL (SELECT max(e.ts) t FROM events e WHERE e.uid = u.id) l ON true', [], 'postgres'],
-  ['BigQuery virgüllü UNNEST', 'SELECT u.id, i.sku FROM `p.d.users` u, UNNEST(u.cart) AS i', [], 'bigquery']
+  ['BigQuery virgüllü UNNEST', 'SELECT u.id, i.sku FROM `p.d.users` u, UNNEST(u.cart) AS i', [], 'bigquery'],
+  // 0.4.0: 9 yeni kural
+  ['sıfıra bölme (toplam)', 'SELECT b, SUM(t) / SUM(a) AS birim FROM s GROUP BY b', ['divZero']],
+  ['sıfıra bölme NULLIF ile', 'SELECT b, SUM(t) / NULLIF(SUM(a), 0) AS birim FROM s GROUP BY b', []],
+  ['sıfıra bölme CASE ile', 'SELECT CASE WHEN SUM(a) = 0 THEN 0 ELSE SUM(t) / SUM(a) END x FROM s', []],
+  ['sıfıra bölme BigQuery IF ile', 'SELECT IF(SUM(a) = 0, 0, SUM(t) / SUM(a)) x FROM `p.d.s`', [], 'bigquery'],
+  ['sıfıra bölme MySQL hata vermez', 'SELECT SUM(t) / SUM(a) x FROM s', [], 'mysql'],
+  ['gruplu COUNT(*) payda (sıfır değil; t tamsayıysa kesilir: bilgi)', 'SELECT b, SUM(t) / COUNT(*) ort FROM s GROUP BY b', ['intDivision']],
+  ['tamsayı bölmesi oran', 'SELECT 100 * SUM(CASE WHEN iade = 1 THEN 1 ELSE 0 END) / COUNT(*) AS yuzde FROM s', ['intDivision']],
+  ['tamsayı bölmesi 1.0 ile', 'SELECT 1.0 * SUM(CASE WHEN iade = 1 THEN 1 ELSE 0 END) / COUNT(*) AS oran FROM s', []],
+  ['tamsayı bölmesi Oracle gerçek bölme', 'SELECT COUNT(a) / COUNT(*) FROM s', [], 'oracle'],
+  ['NULL birleştirme +', "SELECT ad + ' ' + ikinci_ad + ' ' + soyad AS tam FROM m", ['nullConcat']],
+  ['NULL birleştirme korunmuş', "SELECT ISNULL(ad, '') + ' ' + ISNULL(soyad, '') AS tam FROM m", []],
+  ['sayı toplama birleştirme değil', 'SELECT tutar + kdv AS toplam FROM m', []],
+  ['NULL birleştirme ||', "SELECT ad || ' ' || soyad AS tam FROM m", ['nullConcat'], 'postgres'],
+  ['LAST_VALUE çerçevesiz', 'SELECT LAST_VALUE(t) OVER (PARTITION BY b ORDER BY d) son FROM s', ['lastValueFrame']],
+  ['LAST_VALUE çerçeveli', 'SELECT LAST_VALUE(t) OVER (PARTITION BY b ORDER BY d ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) son FROM s', []],
+  ['AND/OR önceliği', "SELECT x FROM s WHERE durum = 1 OR durum = 2 AND bolge = 'Ege'", ['andOrPrecedence']],
+  ['AND/OR parantezli', "SELECT x FROM s WHERE (durum = 1 OR durum = 2) AND bolge = 'Ege'", []],
+  ['AND/OR bilinçli iki grup', 'SELECT x FROM s WHERE a = 1 AND b = 2 OR c = 3 AND d = 4', []],
+  ['COUNT(sütun)', 'SELECT COUNT(tel) AS musteri_sayisi FROM m', ['countColumn']],
+  ['COUNT(anahtar)', 'SELECT COUNT(MusteriId) FROM m', []],
+  ['COUNT dış join tarafı', 'SELECT m.id, COUNT(s.tutar) FROM m LEFT JOIN s ON s.mid = m.id GROUP BY m.id', []],
+  ['DISTINCT + GROUP BY', 'SELECT DISTINCT bolge, SUM(t) t FROM s GROUP BY bolge', ['distinctGroupBy']],
+  ['ORDER BY sıra no', 'SELECT ad, tutar FROM s ORDER BY 2 DESC', ['orderByOrdinal']],
+  ['ORDER BY ad', 'SELECT ad, tutar FROM s ORDER BY tutar DESC', []],
+  ['FORMAT GROUP BY', "SELECT FORMAT(t, 'yyyy-MM') ay, SUM(x) x FROM s GROUP BY FORMAT(t, 'yyyy-MM')", ['formatSlow']],
+  ['FORMAT WHERE', "SELECT x FROM s WHERE FORMAT(t, 'yyyy') = '2026'", ['formatSlow', 'nonSargable']],
+  ['FORMAT seçimde', "SELECT FORMAT(x, 'N2') f FROM s", []]
 ];
 test('her kural için bulmalı ve bulmamalı örnekleri', () => {
   for (const [name, sql, want, d] of CASES) {
@@ -88,7 +116,7 @@ test('her kural için bulmalı ve bulmamalı örnekleri', () => {
     for (const f of r.findings) { const tx = findingText(f, 'tr'); assert.ok(tx.title && tx.why && tx.fix, name + ' metin'); const en = findingText(f, 'en'); assert.ok(en.title && en.why && en.fix); }
   }
   const all = new Set(CASES.flatMap(c => c[2]));
-  for (const rule of ['cartesianJoin', 'cartesianComma', 'leftToInner', 'notInNull', 'eqNull', 'groupByMissing', 'joinFunc', 'joinOr', 'nonSargable', 'betweenDate', 'distinctJoin', 'unusedJoin', 'nolock', 'topNoOrder', 'selectStar', 'selectStarInsert', 'orderInSub', 'dmlNoWhere', 'unusedCte', 'unionDistinct', 'ambiguousCol', 'oldOuterJoin', 'leadingWildcard']) assert.ok(all.has(rule), 'örneği olmayan kural: ' + rule);
+  for (const rule of ['cartesianJoin', 'cartesianComma', 'leftToInner', 'notInNull', 'eqNull', 'groupByMissing', 'joinFunc', 'joinOr', 'nonSargable', 'betweenDate', 'distinctJoin', 'unusedJoin', 'nolock', 'topNoOrder', 'selectStar', 'selectStarInsert', 'orderInSub', 'dmlNoWhere', 'unusedCte', 'unionDistinct', 'ambiguousCol', 'oldOuterJoin', 'leadingWildcard', 'divZero', 'intDivision', 'nullConcat', 'lastValueFrame', 'andOrPrecedence', 'countColumn', 'distinctGroupBy', 'orderByOrdinal', 'formatSlow']) assert.ok(all.has(rule), 'örneği olmayan kural: ' + rule);
 });
 
 test('örnek sorgu: özet ve bilerek konan tuzaklar', () => {

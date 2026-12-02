@@ -30,11 +30,31 @@ export function analyze(sql, opts = {}) {
   const parsed = parse(sql, dialect);
   const schema = new Schema();
   if (opts.schema && opts.schema.trim()) schema.addText(opts.schema, dialect);
-  for (const st of parsed.statements) if (st.kind === 'create_table' && st.defs && st.target) schema.add(st.target.parts, st.defs, 'script');
+  for (const st of parsed.statements) if (st.kind === 'create_table' && st.defs && st.target) schema.add(st.target.parts, st.defs, 'script', st.meta, st.keys);
   const A = new Analyzer(sql, parsed, schema, dialect);
   A.run();
+  // 0.4.0: kurallar için sütun türü / NULL olabilirlik sorgusu. Doğrudan geçen sütunlarda (CTE, alt sorgu) kaynağa kadar izlenir.
+  const baseOf = (key, guard = 0) => {
+    const c = A.cols.get(key); if (!c || guard > 20) return null;
+    const n = A.nodes.get(c.node);
+    if (n && n.kind === 'table') return { c, n };
+    if (c.kind === 'direct' && c.deps && c.deps.length === 1) return baseOf(c.deps[0].key, guard + 1);
+    return null;
+  };
+  const metaOf = (expr) => {
+    if (!expr || expr.k !== 'col' || !expr.ref || !expr.ref.keys || expr.ref.keys.length !== 1) return null;
+    const b = baseOf(expr.ref.keys[0]); if (!b || !b.n.schemaTypes) return null;
+    return b.n.schemaTypes.get(low(b.c.name)) || null;
+  };
+  const colType = (expr) => { const m = metaOf(expr); return m && m.type ? m.type : null; };
+  const colNullable = (expr) => { const m = metaOf(expr); return m && m.notNull !== null ? !m.notNull : null; };
+  const colKeysOf = (expr) => { // sütunun ait olduğu tablonun anahtarları ve tablo düğümü
+    if (!expr || expr.k !== 'col' || !expr.ref || !expr.ref.keys || expr.ref.keys.length !== 1) return null;
+    const b = baseOf(expr.ref.keys[0]); return b && b.n.schemaKeys ? { node: b.n.id, col: low(b.c.name), keys: b.n.schemaKeys } : null;
+  };
+  const hasTypes = [...schema.full.values()].some(e => e.types && [...e.types.values()].some(t => t.type || t.notNull !== null));
   return {
-    dialect, detected: det, sql,
+    dialect, detected: det, sql, colType: hasTypes ? colType : null, colNullable: hasTypes ? colNullable : null, colKeysOf,
     statements: A.stmts, nodes: A.nodes, cols: A.cols, edges: A.edges, blocks: A.blocks,
     condUses: A.condUses, unusedCtes: A.unusedCtes, unionDistinct: A.unionDistinct, setOrders: A.setOrders, ambiguous: A.ambiguous, issues: [...parsed.issues, ...A.issues], schema: schema.summary(), parsed
   };
@@ -43,10 +63,13 @@ export function analyze(sql, opts = {}) {
 // --- şema ---
 class Schema {
   constructor() { this.full = new Map(); this.last = new Map(); this.count = 0; }
-  add(parts, columns, from) {
+  add(parts, columns, from, meta, keys) {
     const clean = parts.filter(Boolean);
     const full = low(clean.join('.')), last = low(clean[clean.length - 1]);
-    const entry = { name: clean.join('.'), columns: [...new Set(columns)], from };
+    // 0.4.0: sütun türü, NULL olabilirlik ve anahtarlar (CREATE TABLE ya da INFORMATION_SCHEMA'dan)
+    const types = new Map();
+    for (const m of meta || []) types.set(low(m.name), { type: m.type || null, notNull: m.notNull === undefined ? null : !!m.notNull });
+    const entry = { name: clean.join('.'), columns: [...new Set(columns)], from, types, keys: (keys || []).map(k => ({ ...k, orig: k.cols, cols: k.cols.map(low) })) };
     this.full.set(full, entry);
     const l = this.last.get(last); this.last.set(last, l && l !== entry ? 'ambiguous' : entry);
     this.count++;
@@ -59,7 +82,7 @@ class Schema {
   }
   addText(text, dialect) {
     if (/\bCREATE\s+(OR\s+REPLACE\s+)?(TEMP\w*\s+)?TABLE\b/i.test(text)) {
-      for (const st of parse(text, dialect).statements) if (st.kind === 'create_table' && st.defs) this.add(st.target.parts, st.defs, 'schema');
+      for (const st of parse(text, dialect).statements) if (st.kind === 'create_table' && st.defs) this.add(st.target.parts, st.defs, 'schema', st.meta, st.keys);
       return;
     }
     // INFORMATION_SCHEMA çıktısı ya da "tablo,sütun" satırları
@@ -70,15 +93,18 @@ class Schema {
     if (head.includes('column_name') || head.includes('sutun') || head.includes('sütun')) {
       ti = head.findIndex(h => h === 'table_name' || h === 'tablo'); ci = head.findIndex(h => h === 'column_name' || h === 'sutun' || h === 'sütun'); si = head.indexOf('table_schema'); start = 1;
     }
+    // INFORMATION_SCHEMA.COLUMNS: data_type ve is_nullable sütunları varsa tür bilgisi de alınır
+    const di = head.findIndex(h => h === 'data_type' || h === 'tur' || h === 'tür'), ni = head.findIndex(h => h === 'is_nullable' || h === 'bos_olabilir');
     const by = new Map();
     for (const l of lines.slice(start)) {
       let f = split(l), parts, col;
       if (f.length === 1 && f[0].includes('.')) { const p = f[0].split('.'); col = p.pop(); parts = p; }
       else { if (f.length <= Math.max(ti, ci)) continue; col = f[ci]; parts = si >= 0 && f[si] ? [f[si], f[ti]] : [f[ti]]; }
       if (!col || !parts.length) continue;
-      const k = parts.join('.'); if (!by.has(k)) by.set(k, { parts, cols: [] }); by.get(k).cols.push(col);
+      const k = parts.join('.'); if (!by.has(k)) by.set(k, { parts, cols: [], meta: [] }); by.get(k).cols.push(col);
+      by.get(k).meta.push({ name: col, type: di >= 0 && f[di] ? f[di].toLowerCase() : null, notNull: ni >= 0 && f[ni] ? /^(no|n|hayır|hayir|false|0)$/i.test(f[ni]) : undefined });
     }
-    for (const { parts, cols } of by.values()) this.add(parts, cols, 'schema');
+    for (const { parts, cols, meta } of by.values()) this.add(parts, cols, 'schema', meta);
   }
   summary() { return { tables: this.count, list: [...this.full.values()].map(e => ({ name: e.name, columns: e.columns.length, from: e.from })) }; }
 }
@@ -111,7 +137,7 @@ class Analyzer {
     if (ex) { ex.uses++; return ex; }
     const sch = this.schema.lookup(parts);
     const prod = this.produced.get(key) || (parts.length > 1 ? null : null);
-    const n = this.node(stmt, 'table', name, at, { schema: sch ? sch.columns : null, producedBy: prod || null, uses: 1 });
+    const n = this.node(stmt, 'table', name, at, { schema: sch ? sch.columns : null, producedBy: prod || null, uses: 1, schemaTypes: sch ? sch.types : null, schemaKeys: sch ? sch.keys : null });
     if (prod) {
       const pn = this.nodes.get(prod);
       n.temp = /^#/.test(name); n.fromStmt = pn.stmt;
@@ -621,7 +647,13 @@ class Analyzer {
     block.consumer = out.id; this.blocks.push(block);
     if (st.from && st.from.length) for (const it of st.from) block.fromGroups.push(this.from(it, scope, env, out, 'FROM', null, block));
     const tl = tgt && tgt.type === 'table' && tgt.parts.length === 1 ? low(tgt.parts[0]) : null;
-    const aliasSrc = tl ? scope.sources.find(s => s.aliasL === tl) : null;
+    let aliasSrc = tl ? scope.sources.find(s => s.aliasL === tl) : null;
+    // T-SQL: UPDATE dbo.T SET … FROM dbo.T t JOIN … — hedef adı FROM'da tek kez geçiyorsa (takma adla bile) aynı tablodur
+    if (!aliasSrc && tgt && tgt.type === 'table' && st.from && st.from.length) {
+      const full = low(tgt.parts.join('.'));
+      const same = scope.sources.filter(s => s.kind === 'table' && (s.fullL === full || low((s.parts || []).join('.')) === full));
+      if (same.length === 1) aliasSrc = same[0];
+    }
     if (aliasSrc) { out.name = aliasSrc.name; out.aliasOf = aliasSrc.node.id; }
     else if (tgt && tgt.type !== 'unknown') { const g = this.from(tgt, scope, env, out, st.kind.toUpperCase(), null, block); block.fromGroups.unshift(g); block.targetSrc = g[0]; }
     if (aliasSrc) block.targetSrc = aliasSrc;
