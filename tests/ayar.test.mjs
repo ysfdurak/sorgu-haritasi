@@ -12,7 +12,8 @@ import { SCHEMA_QUERIES } from '../web/js/schemaquery.js';
 import { runProject, changeImpact, changeImpactMarkdown } from '../web/js/project.js';
 
 const exec = promisify(execFile);
-const CLI = path.resolve('mcp/cli.mjs');
+import { fileURLToPath } from 'node:url';
+const CLI = fileURLToPath(new URL('../mcp/cli.mjs', import.meta.url)); // npm test mcp/ içinden çalışır: yol dosyaya göre
 const Q = 'SELECT a FROM t WHERE x = NULL;\nSELECT TOP 5 a FROM t;';
 
 test('Ayar: kural kapatma, önem değiştirme, Türkçe ve İngilizce anahtarlar, yoksay deseni', () => {

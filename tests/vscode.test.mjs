@@ -7,6 +7,8 @@ import Module from 'node:module';
 import path from 'node:path';
 import { toDiagnostics, ignoreEdit, applyOne, analyze, lineageMarkdown } from '../vscode/src/adapter.mjs';
 
+import { fileURLToPath } from 'node:url';
+const DIST = fileURLToPath(new URL('../vscode/dist/extension.cjs', import.meta.url));
 const SQL = 'SELECT ad + \' \' + soyad AS tam, SUM(t) / SUM(a) AS oran\nFROM m\nWHERE tel = NULL\nGROUP BY ad, soyad';
 
 test('Uyarlayıcı: bulgu → satır/sütun aralığı, önem, mesaj; öneri ve yoksay', () => {
@@ -23,7 +25,7 @@ test('Uyarlayıcı: bulgu → satır/sütun aralığı, önem, mesaj; öneri ve 
   assert.equal(analyze(SQL, { dialect: 'tsql', config: { kurallar: { eqNull: 'kapali' } } }).res.findings.some(f => f.rule === 'eqNull'), false, 'ekip ayarı uygulanır');
 });
 
-test('Paketlenmiş eklenti: etkinleşir, açık SQL belgesine tanılama yazar, hızlı düzeltme önerir', { skip: !existsSync('vscode/dist/extension.cjs') && 'önce: cd vscode && npm install && node build.mjs' }, async () => {
+test('Paketlenmiş eklenti: etkinleşir, açık SQL belgesine tanılama yazar, hızlı düzeltme önerir', { skip: !existsSync(DIST) && 'önce: cd vscode && npm install && node build.mjs' }, async () => {
   const set = new Map(); const cmds = new Map(); let provider = null;
   class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
   class Diagnostic { constructor(r, m, s) { this.range = r; this.message = m; this.severity = s; } }
@@ -41,7 +43,7 @@ test('Paketlenmiş eklenti: etkinleşir, açık SQL belgesine tanılama yazar, h
   };
   const orig = Module._load; Module._load = function (req, ...rest) { return req === 'vscode' ? vscode : orig.call(this, req, ...rest); };
   try {
-    const ext = createRequire(import.meta.url)(path.resolve('vscode/dist/extension.cjs'));
+    const ext = createRequire(import.meta.url)(DIST);
     ext.activate({ subscriptions: [] });
     await new Promise(r => setTimeout(r, 50));
     const ds = set.get('file:///a.sql');
