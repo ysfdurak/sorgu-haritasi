@@ -1,5 +1,30 @@
 # Sürüm notları
 
+## 0.3.0 · 2 Aralık 2026
+
+Üç aşamalı genişletme: bilinen eksikler kapatıldı, günlük raporlama/ETL'de sık yazılan 65 yapıyla kullanım taraması yapıldı, sonra 395 gerçek iş SQL dosyasıyla (Microsoft WideWorldImporters ve AdventureWorks, PostgreSQL pagila, MySQL sakila, Oracle örnek şemaları, Google bigquery-utils; 7.336 ifade) sınandı. Gerçek dosyalarda "okunamayan parça" bildirimi **~925'ten 63'e** indi; kalan 63'ün hepsi gerçekten okunamaz (değişkenle kurulan dinamik SQL, `<tablo>` gibi şablon yer tutucuları) ya da kaynaktaki gerçek bir hatadır (`FROM FROM`). Çökme 0.
+
+**Artık okunanlar**
+- **Sabit dinamik SQL:** `EXEC('…')`, `EXEC sp_executesql N'…'`, `EXECUTE IMMEDIATE '…'` ve önce sabit metinle doldurulan değişken (`DECLARE @s = N'…'; EXEC(@s)`). İçteki ifadeler listede "dinamik SQL metninden" etiketiyle görünür. Metin değişkenle birleştiriliyorsa eskisi gibi "dinamik SQL" bildirilir.
+- **PostgreSQL `$$` gövdesi** (LANGUAGE sql / plpgsql) ve `DO $$ … $$` blokları; PL/pgSQL `SELECT … INTO değişken` tablo sanılmaz.
+- **İmleç ve döngüler:** T-SQL `DECLARE c CURSOR … FOR SELECT`, Oracle `CURSOR c IS SELECT`, PL/SQL `FOR r IN (SELECT …) LOOP` (döngü değişkeni `r.tutar` çözülemedi sayılmaz), `FORALL`, `BULK COLLECT INTO`.
+- **PIVOT / UNPIVOT çıktı sütunları ve kökeni:** `IN` listesindeki her değer bir sütun olur, kökeni toplanan sütun + `FOR` sütunudur (T-SQL, Oracle, BigQuery). Dinamik pivot (`IN (ANY)`, `IN (SELECT …)`) bildirilir.
+- **Oracle `INSERT ALL / FIRST`** her `INTO` için ayrı INSERT; `sira.NEXTVAL`, `LEVEL`/`ROWID` sözde sütunları, `ORDER SIBLINGS BY`, `AS OF TIMESTAMP`, `LISTAGG … ON OVERFLOW`.
+- **T-SQL:** `OUTPUT … INTO kayıt_tablosu` haritada ikinci hedef; `INSERT … EXEC yordam`; `NEXT VALUE FOR`; `FOR SYSTEM_TIME AS OF`; `WITH EXECUTE AS OWNER` ve parantezsiz parametreli yordam başlıkları; `BEGIN ATOMIC WITH (…)`; `SET kolon.modify(…)`, `@xml.value(…)`; `CONTAINSTABLE/FREETEXTTABLE(tablo, …)` tablo okuması; `c.Konum.Lat` (geography özelliği); MERGE `SET x += y`; tablo değişkeni şeması (`DECLARE @t TABLE (…)`).
+- **PostgreSQL:** CTE içinde DML (`WITH silinen AS (DELETE … RETURNING *) INSERT …`), JSONB işleçleri (`?`, `?|`, `#>>`, `@>`), `WITH ORDINALITY`, `COPY (SELECT …) TO`, `OPERATOR(pg_catalog.||)`, adlı bağımsız değişken (`p := 'x'`).
+- **MySQL:** `UPDATE a JOIN b … SET`, `@rn := @rn + 1`, `_utf8'metin'`, tetikleyicide `NEW.`/`OLD.`, yordam değişkenleri.
+- **BigQuery:** `ARRAY(SELECT AS STRUCT …)`, `WITH OFFSET`, `CREATE TABLE … PARTITION BY … AS`, seçim listesinin sonundaki virgül (`SELECT a, b, FROM`), `ARRAY_AGG(x IGNORE NULLS ORDER BY … LIMIT n)`, `ANY_VALUE(x HAVING MAX y)`, `DECLARE` betik değişkenleri ve geçici işlev parametreleri.
+- SSDT'nin kaydettiği **BOM'lu dosyalar** (ilk sözcük `CREATE` tanınmıyordu) ve uzun `0x…` ikili sabitler.
+
+**Yanlış uyarılar giderildi**
+- Aynı tabloya art arda iki UPDATE: ilk UPDATE'in değiştirdiği 2 sütun tablonun tamamı sanılıyor, sonraki WHERE sütunları "çözülemedi" çıkıyordu (WideWorldImporters'ta 120+ yanlış bildirim).
+- `ALTER TABLE … WITH CHECK ADD` ve `CREATE INDEX … WITH (…)` sonraki satırdaki `WITH`'i CTE sanıp ifadeyi bölüyordu.
+- CTE'ye UPDATE (`WITH x AS (… WHERE …) UPDATE x SET …`) "WHERE'siz UPDATE" sayılıyordu.
+
+**Yeni risk kuralı:** `MERGE … WHEN NOT MATCHED BY SOURCE THEN DELETE` — kaynakta olmayan her hedef satırı silinir. Kaynak WHERE ile süzülmüşse **yüksek** (süzgeç dışındaki satırlar da gider), değilse orta risk; `AND koşul` eklenmişse bulgu yok.
+
+**Testler:** 26 test (önceden 16). Yeni: `tests/kullanim.test.mjs` (65 yaygın yapı, özetleri sabit), `tests/gercek.test.mjs` (gerçek dosyalardan çıkan kalıpların kısa yeniden yazımı), 0.3.0 kapsam testleri. TPC-DS 103/103 yine sorunsuz.
+
 ## 0.2.0 · 2 Aralık 2026
 
 Gerçek ve karmaşık sorgularla zorlama testi: Apache Spark deposundaki 103 TPC-DS kıyaslama sorgusunun hepsi (en uzunu 120 satır, 13 tablo, 2 CTE) çökme ve ayrıştırma uyarısı olmadan okundu. İki eksik bulundu ve düzeltildi:

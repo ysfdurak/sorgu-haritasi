@@ -226,7 +226,7 @@ export function runRules(res) {
     // 14. Alt sorguda TOP'suz ORDER BY
     if ((b.role === 'cte' || b.role === 'derived' || b.role === 'view' || b.role === 'sub') && b.orderBy && b.orderBy.length && !limited) add('orderInSub', 'info', at, { where: b.role, name: node && node.name });
     // 15. WHERE'siz UPDATE / DELETE
-    if (b.dml && !b.dml.where && !b.joins.length && b.scope.sources.length <= 1) add('dmlNoWhere', 'high', at, { op: b.dml.kind.toUpperCase(), table: node && node.name });
+    if (b.dml && !b.dml.where && !b.joins.length && b.scope.sources.length <= 1 && !(b.scope.sources[0] && ['cte', 'subquery'].includes(b.scope.sources[0].kind))) add('dmlNoWhere', 'high', at, { op: b.dml.kind.toUpperCase(), table: node && node.name });
   }
   // Kullanılmayan CTE
   for (const u of res.unusedCtes || []) add('unusedCte', 'mid', { stmt: u.stmt, line: u.cte.def.line, node: u.cte.node.id }, { name: u.cte.name });
@@ -238,6 +238,8 @@ export function runRules(res) {
   for (const a of amb.values()) add('ambiguousCol', 'info', { stmt: a.stmt, line: a.line, node: a.node }, { cols: [...a.names].slice(0, 8).join(', '), more: Math.max(0, a.names.size - 8), guessed: a.guessed });
   // READ UNCOMMITTED yalıtım düzeyi
   for (const st of res.statements) {
+    // MERGE … WHEN NOT MATCHED BY SOURCE THEN DELETE: kaynakta olmayan her hedef satırı silinir; kaynak süzülmüşse süzgeç dışı kalan satırlar da gider
+    if (st.kind === 'merge' && st.deleteBySource) add('mergeDeleteBySource', st.sourceFiltered ? 'high' : 'mid', { stmt: st.index, line: st.line, node: st.result }, { table: st.target, filtered: !!st.sourceFiltered });
     if (st.kind === 'other' && /ISOLATION\s+LEVEL\s+READ\s+UNCOMMITTED/i.test(sql.slice(st.s, st.end))) add('nolock', 'mid', { stmt: st.index, line: st.line, node: null }, { table: 'SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED' });
   }
   // yinelenenleri ayıkla (aynı kural, ifade, satır, parametre)

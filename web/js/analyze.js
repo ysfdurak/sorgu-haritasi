@@ -118,6 +118,10 @@ class Analyzer {
       // üreten ifadenin sütunları bilinir
       n.schema = pn.order.map(k => this.cols.get(k).name).filter(x => x !== '*');
       if (pn.unknownStars.length) n.schema = null;
+      // UPDATE/DELETE/MERGE/OUTPUT INTO yalnız değişen sütunları bilir; kalıcı tabloya INSERT de sütunların bir kısmını yazabilir.
+      // Bunlar tablonun tam sütun listesi sayılmaz (sayılırsa sonraki ifadelerde WHERE sütunları "çözülemedi" görünüyordu).
+      const partial = ['UPDATE', 'DELETE', 'MERGE', 'OUTPUT INTO'].includes(pn.op) || (pn.op === 'INSERT' && !/^[#@]/.test(name));
+      if (partial || (n.schema && n.schema.some(c => c.startsWith('(')))) n.schema = sch ? sch.columns : null; // sütun listesiz INSERT … VALUES: adlar bilinmez
     }
     this.cur.tables.set(key, n);
     return n;
@@ -162,7 +166,7 @@ class Analyzer {
 
   // --- ifade ---
   statement(st) {
-    const info = { index: st.index, kind: st.kind, line: st.line, s: st.s, end: st.end, keyword: st.keyword, target: st.target ? st.target.name : null, ...(st.actions ? { actions: st.actions } : {}), nodes: [], tables: new Map(), result: null };
+    const info = { index: st.index, kind: st.kind, line: st.line, s: st.s, end: st.end, keyword: st.keyword, target: st.target ? st.target.name : null, ...(st.actions ? { actions: st.actions } : {}), ...(st.deleteBySource ? { deleteBySource: true, sourceFiltered: st.sourceFiltered } : {}), ...(st.dynamic ? { dynamic: true } : {}), ...(st.cursor ? { cursor: true } : {}), nodes: [], tables: new Map(), result: null };
     this.cur = info; this.stmts.push(info);
     const env = { ctes: new Map(), parent: null };
     if (st.withCtes) this.ctes(st.withCtes, env, st.index);
@@ -180,7 +184,17 @@ class Analyzer {
         if (!st.target) break;
         const kind = st.kind === 'view' ? 'view' : 'target';
         const out = this.node(st.index, kind, st.target.name, st.target, { op: st.kind === 'insert' ? 'INSERT' : st.kind === 'ctas' ? 'CREATE TABLE AS' : 'VIEW' });
-        if (st.query) this.query(st.query, env, out, null, st.kind === 'view' ? 'view' : 'insert', st.columns);
+        // Sütun listesiz INSERT: hedefin şeması biliniyorsa (CREATE TABLE, DECLARE @t TABLE, yapıştırılan şema) sütunlar sırayla eşlenir
+        const tsch = st.kind === 'insert' && !st.columns ? this.schema.lookup(st.target.parts || [st.target.name]) : null;
+        const names = st.columns || (tsch ? tsch.columns : null);
+        if (st.query) this.query(st.query, env, out, null, st.kind === 'view' ? 'view' : 'insert', names);
+        else if (st.execProc) {
+          // INSERT … EXEC yordam: satırlar yordamdan gelir; sütun listesi yazıldıysa çıktı sütunları bilinir
+          const fn = this.node(st.index, 'func', st.execProc.name, st.execProc, { argDeps: [], proc: true });
+          this.edge(fn.id, out.id, 'func', 'EXEC', null, st);
+          for (const c of st.columns || []) { const fc = this.addCol(fn, c, { kind: 'func', deps: [], inferred: true }); this.addCol(out, c, { kind: 'direct', deps: [{ key: fc.key, inferred: true }] }); }
+          if (!st.columns) fn.unknownStars = fn.unknownStars || [];
+        }
         this.produced.set(low(st.target.name), out.id);
         info.result = out.id;
         break;
@@ -188,6 +202,12 @@ class Analyzer {
       case 'update': case 'delete': case 'merge': this.dml(st, env); break;
       case 'create_table': info.defs = st.defs ? st.defs.length : 0; break;
       default: break;
+    }
+    // OUTPUT … INTO kayıt_tablosu: DML'in değiştirdiği satırlar ikinci bir tabloya yazılır
+    if (st.outputInto && info.result) {
+      const lg = this.node(st.index, 'target', st.outputInto.name, st.outputInto, { op: 'OUTPUT INTO' });
+      this.edge(info.result, lg.id, 'target', 'OUTPUT INTO', null, st);
+      this.produced.set(low(st.outputInto.name), lg.id);
     }
     if (env.own) for (const c of env.own) if (!c.refs) this.unusedCtes.push({ cte: c, stmt: st.index });
     info.nodeCount = info.nodes.length;
@@ -311,10 +331,10 @@ class Analyzer {
       this.refs(it.expr, scope, 'SELECT', consumerReal, deps, sub);
       const kind = classify(it.expr);
       if (kind === 'agg') block.hasAgg = true;
-      let name = it.alias || (it.expr.k === 'col' ? it.expr.parts[it.expr.parts.length - 1] : null);
+      let name = it.alias || (it.expr.k === 'col' ? it.expr.parts[it.expr.parts.length - 1] : (it.expr.pseudo || null));
       if (!name) { unnamed++; name = `(adsız ${unnamed})`; }
       if (names && names[specs.length]) name = names[specs.length];
-      specs.push({ name, kind, deps, expr: this.snip(it.expr, 240), line: it.line, unnamed: !it.alias && it.expr.k !== 'col' });
+      specs.push({ name, kind, deps, expr: this.snip(it.expr, 240), line: it.line, unnamed: !it.alias && it.expr.k !== 'col' && !it.expr.pseudo });
       if (it.alias) scope.outAliases.set(low(it.alias), it.expr);
     });
     for (const sp of specs) this.writeSpec(consumer, sp);
@@ -393,10 +413,21 @@ class Analyzer {
       if (it.type === 'func') {
         const n = this.node(this.cur.index, 'func', it.name, it, { argDeps: [] });
         const deps = [];
+        // T-SQL tam metin araması: CONTAINSTABLE/FREETEXTTABLE(tablo, sütun|*, …) — ilk bağımsız değişken bir tablodur
+        if (/^(CONTAINSTABLE|FREETEXTTABLE)$/i.test(it.fn.u) && it.fn.args[0] && it.fn.args[0].k === 'col') {
+          const tn = this.tableNode(this.cur.index, it.fn.args[0].parts, it);
+          this.edge(tn.id, n.id, 'func', 'FULLTEXT', null, it);
+          const rest = it.fn.args.slice(2);
+          for (const a of rest) this.refs(a, scope, 'FROM', consumer, deps);
+          n.argDeps = deps.map(d => d.key);
+          for (const c of ['KEY', 'RANK']) this.addCol(n, c, { kind: 'func', deps: [], inferred: true });
+          return add({ kind: 'func', node: n, alias: it.alias, name: it.name, parts: it.parts, line: it.line, s: it.s, end: it.end, known: true, colNames: new Set(['key', 'rank']), colList: ['KEY', 'RANK'], srcItem: it }, edgeLabel, cond);
+        }
         for (const a of it.fn.args) this.refs(a, scope, 'FROM', consumer, deps);
         n.argDeps = deps.map(d => d.key);
         const cols = it.colAliases || null;
         if (cols) for (const c of cols) this.addCol(n, c, { kind: 'func', deps: deps.slice(), inferred: true });
+        if (it.offsetAlias) this.addCol(n, it.offsetAlias, { kind: 'const', deps: [], inferred: true });
         return add({ kind: 'func', node: n, alias: it.alias, name: it.name, parts: it.parts, line: it.line, s: it.s, end: it.end, known: !!cols, colNames: new Set((cols || []).map(low)), colList: cols || [], srcItem: it }, edgeLabel, cond);
       }
       if (it.type === 'values') {
@@ -408,8 +439,45 @@ class Analyzer {
         const n = this.node(this.cur.index, 'pivot', it.alias || it.op, it, { argDeps: [] });
         const innerScope = { sources: [], parent: scope.parent, outAliases: new Map(), block: null, env };
         const inner = this.from(it.source, innerScope, env, n, it.op, null, null);
-        for (const s of inner) { s.used = true; n.unknownStars.push(s); }
-        return add({ kind: 'pivot', node: n, alias: it.alias, name: it.alias || it.op, line: it.line, s: it.s, end: it.end, known: false, colNames: new Set(), colList: [], srcItem: it }, edgeLabel, cond);
+        for (const s of inner) s.used = true;
+        const sp = it.spec;
+        if (!sp) {
+          for (const s of inner) n.unknownStars.push(s);
+          return add({ kind: 'pivot', node: n, alias: it.alias, name: it.alias || it.op, line: it.line, s: it.s, end: it.end, known: false, colNames: new Set(), colList: [], srcItem: it }, edgeLabel, cond);
+        }
+        // Çıktı = kaynağın geri kalan sütunları (gruplama) + IN listesinden doğan sütunlar.
+        const used = new Set(sp.forCols.map(low));
+        const valName = (v) => {
+          if (v.alias) return v.alias;
+          const e = v.e;
+          if (e.k === 'col') return e.parts[e.parts.length - 1];
+          if (e.k === 'lit' || e.k === 'str' || e.k === 'num') return String(e.v ?? e.value ?? this.snip(e, 60)).replace(/^'(.*)'$/, '$1');
+          return this.snip(e, 60).replace(/^'(.*)'$/, '$1');
+        };
+        if (it.op === 'PIVOT') {
+          const aggDeps = [];
+          for (const a of sp.aggs) { const d = []; this.refs(a.e, innerScope, 'PIVOT', n, d); aggDeps.push(d); walk(a.e, x => { if (x.k === 'col') used.add(low(x.parts[x.parts.length - 1])); }); }
+          const forDeps = []; for (const f of sp.forCols) this.refs({ k: 'col', parts: [f], line: it.line }, innerScope, 'PIVOT', n, forDeps);
+          const passthrough = inner.every(s => s.known) ? inner.flatMap(s => s.colList).filter(c => !used.has(low(c))) : null;
+          if (passthrough) for (const c of passthrough) { const d = []; this.refs({ k: 'col', parts: [c], line: it.line }, innerScope, 'SELECT', n, d); this.addCol(n, c, { kind: 'direct', deps: d }); }
+          else for (const s of inner) n.unknownStars.push(s);
+          for (const v of sp.vals) for (let ai = 0; ai < sp.aggs.length; ai++) {
+            const nm = sp.aggs.length > 1 ? `${valName(v)}_${sp.aggs[ai].alias || ai + 1}` : valName(v);
+            this.addCol(n, nm, { kind: 'agg', deps: [...aggDeps[ai], ...forDeps].map(d => ({ ...d })), expr: this.snip(sp.aggs[ai].e, 120) + ' · ' + sp.forCols.join(',') + ' = ' + valName(v), line: v.line });
+          }
+        } else {
+          const inCols = [];
+          for (const v of sp.vals) { const items = v.e.k === 'row' ? v.e.items : [v.e]; for (const c of items) if (c.k === 'col') inCols.push(c.parts[c.parts.length - 1]); }
+          inCols.forEach(c => used.add(low(c)));
+          const valDeps = []; for (const c of inCols) this.refs({ k: 'col', parts: [c], line: it.line }, innerScope, 'UNPIVOT', n, valDeps);
+          const passthrough = inner.every(s => s.known) ? inner.flatMap(s => s.colList).filter(c => !used.has(low(c))) : null;
+          if (passthrough) for (const c of passthrough) { const d = []; this.refs({ k: 'col', parts: [c], line: it.line }, innerScope, 'SELECT', n, d); this.addCol(n, c, { kind: 'direct', deps: d }); }
+          else for (const s of inner) n.unknownStars.push(s);
+          for (const f of sp.forCols) this.addCol(n, f, { kind: 'const', deps: [], expr: 'IN (' + inCols.join(', ') + ')' });
+          for (const vc of sp.valueCol) this.addCol(n, vc, { kind: 'calc', deps: valDeps.map(d => ({ ...d })), expr: 'UNPIVOT ' + inCols.join(', ') });
+        }
+        const known = !n.unknownStars.length;
+        return add({ kind: 'pivot', node: n, alias: it.alias, name: it.alias || it.op, line: it.line, s: it.s, end: it.end, known, colNames: new Set([...n.cols.keys()]), colList: n.order.map(k => this.cols.get(k).name), srcItem: it }, edgeLabel, cond);
       }
       return null;
     };
@@ -447,7 +515,7 @@ class Analyzer {
           }
         } else if (r.alias) {
           // çıktı takma adına başvuru (ORDER BY toplam)
-        } else if (!r.keys) this.issues.push({ code: 'unresolved', line: x.line, text: x.parts.join('.') });
+        } else if (!r.keys && !(r.qualifier && this.parsed.plVars && this.parsed.plVars.has(r.qualifier)) && !(x.parts.length === 1 && this.parsed.scriptVars && this.parsed.scriptVars.has(low(x.parts[0])))) this.issues.push({ code: 'unresolved', line: x.line, text: x.parts.join('.') });
         return;
       }
       // COUNT(*): değer, bloktaki kaynakların satırlarından gelir
@@ -490,6 +558,11 @@ class Analyzer {
       }
       // BigQuery yapı alanı: tablo.sütun.alan ya da sütun.alan. Yalnız BigQuery'de: diğer diyalektlerde "x.a"
       // tanımsız bir takma addır; yapı alanı sayılırsa hata sessizce yutulur ve köken yanlış tabloya bağlanırdı (GH-020).
+      // T-SQL CLR tür özelliği: takma.Konum.Lat (geography/geometry/hierarchyid) — sütun "Konum"dur
+      if (parts.length >= 3 && this.d === 'tsql') {
+        const head = this.resolve(parts.slice(0, 2), scope, role);
+        if (head.keys) return Object.assign(head, { field: parts.slice(2).join('.') });
+      }
       if (parts.length >= 2 && this.d === 'bigquery') {
         const head = this.resolve([parts[0]], scope, role);
         if (head.keys) return Object.assign(head, { field: parts.slice(1).join('.') });
@@ -502,6 +575,9 @@ class Analyzer {
         const withCol = sc.sources.filter(s => s.known && s.colNames.has(ln));
         if (role === 'ORDER BY' || !withCol.length) return { alias: true, name };
       }
+      // UNNEST(dizi) AS k [WITH OFFSET AS sira]: tek başına "k" ve "sira" o kaynağın kendisidir
+      const own = sc.sources.find(s => s.kind === 'func' && (s.aliasL === ln || (s.srcItem && s.srcItem.offsetAlias && low(s.srcItem.offsetAlias) === ln)));
+      if (own) return this.refTo(own, name, depth > 0, false);
       const withCol = sc.sources.filter(s => s.known && s.colNames.has(ln));
       if (withCol.length === 1) return this.refTo(withCol[0], name, depth > 0, false);
       if (withCol.length > 1) return this.multi(withCol, name, depth > 0);

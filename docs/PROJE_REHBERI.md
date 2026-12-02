@@ -74,6 +74,8 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 | Adlara yerleştirilmiş `<img onerror>`, `<script>` | Sayfada, SVG'de, Markdown'da çalışmaz | Çalışmıyor | ✓ |
 | CSP'li yerel sunucuda tüm sekmeler | Konsol hatası yok | İlk turda satır içi stil ihlali; düzeltildi | ✓ |
 | Telefon 390 px, İngilizce, koyu tema, klavye (Tab + Enter, Esc, ok tuşları) | Taşma yok, çalışır | İlk turda sekme çubuğu 17 px taşıyordu; düzeltildi | ✓ |
+| 0.3.0 kullanım taraması: 65 yaygın yapı (6 diyalekt) | Ayrıştırma hatası ve çözülemeyen sütun yok | İlk turda 11 yapı sorunlu (JSONB `?`, `WITH ORDINALITY`, `@rn :=`, `seq.NEXTVAL`, `ORDER SIBLINGS`, `BULK COLLECT`…); düzeltildi, `tests/kullanim.test.mjs` | ✓ |
+| 0.3.0 gerçek iş SQL'i: 395 dosya, 7.336 ifade (WideWorldImporters, AdventureWorks, pagila, sakila, Oracle, bigquery-utils) | Çökme yok; bildirimler yalnız gerçekten okunamayan yerlerde | Çökme 0; bildirim ~925 → 63, kalanlar gerçek dinamik SQL, şablon ya da kaynakta `FROM FROM` hatası | ✓ |
 | Gerçek bir iş sorgusunu (SSMS'ten kopyalanmış) Windows'ta yapıştırma | Okunur, harita mantıklı | **[doğrulanacak]** | — |
 | Canlı adres ve güvenlik başlıkları | — | **[yayından sonra]** | — |
 
@@ -89,10 +91,11 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 
 ## 7. Bilinen sınırlar ve sonraki adımlar
 
-- MERGE ve UPDATE/DELETE için sütun düzeyinde köken V2 (V1'de hedef ve kaynaklar haritada).
-- Prosedürel akış (IF/WHILE dalları), dinamik SQL ve `$$` fonksiyon gövdeleri okunmaz; bildirilir.
-- PIVOT çıktı sütunları bilinmez (şema verilse bile).
-- Oracle `LEVEL`, `ROWNUM` gibi sözde sütunlar tablo sütunu sanılabilir (zararsız, ama kökende görünür).
+- Prosedürel akış (IF/WHILE dalları) çizilmez; içindeki her sorgu ayrı ifade olarak okunur.
+- **Değişkenle kurulan** dinamik SQL (`N'SELECT … FROM ' + @tablo`) okunamaz; bildirilir. Sabit metinli olan 0.3.0'dan beri okunur.
+- `INSERT … EXEC yordam`: yordamın içi bilinmez; sütun listesi yazıldıysa hedef sütunları yordama bağlanır.
+- Dinamik pivot (`IN (ANY)`, `IN (SELECT …)`) çıktı sütunları bilinmez; bildirilir.
+- ~~PIVOT çıktı sütunları, `$$` gövdeleri, Oracle sözde sütunları~~ 0.3.0'da kapatıldı.
 - Kesit SQL'deki çözümlere "Haritada aç" düğmesi **[sonra]**.
 - Depo, Cloudflare bağlantısı, site proje sayfası, Rota kaydı, haftalık güvenlik taramasına ekleme **[depo açılınca]**.
 
@@ -107,6 +110,10 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 **"LEFT JOIN'in INNER'a döndüğünü nasıl anlıyorsun?"** LEFT JOIN'in sağ tarafındaki kaynaklar NULL gelebilir. WHERE'nin AND ile ayrılmış parçalarından biri bu kaynağa dokunup NULL satırı eliyorsa (örneğin `hd.hedef > 0`) sonuç INNER JOIN ile aynı olur. `IS NULL`, `COALESCE` ya da `OR … IS NULL` içeren koşulları istisna tutuyorum, çünkü onlar NULL'u koruyor.
 
 **"Yanlış alarmı nasıl ölçtün?"** Her kural için "bulmamalı" örnekleri yazdım ve altı diyalektteki 43 gerçekçi sorguda çıkan her bulguya tek tek baktım. Dört yanlış alarm buldum (LATERAL … ON true, BigQuery'de virgülle UNNEST, DISTINCT ON, yalnız gün tutan sütunda BETWEEN) ve kuralları daralttım.
+
+**"Okuyucunun gerçek dünyada çalıştığını nasıl gösterdin?"** Üç katmanda: önce elle yazılmış 43 sorgu, sonra 103 TPC-DS kıyaslama sorgusu, en son Microsoft'un WideWorldImporters SSDT projesi dahil 395 açık kaynak iş SQL dosyası. Gerçek dosyalarda ~925 "okunamadı" bildirimi çıktı; her birini kök nedenine göre grupladım. En büyük grup bir yanlış varsayımdı: bir UPDATE'in değiştirdiği iki sütunu tablonun tüm sütunları saymışım, bir sonraki ifadenin WHERE'i "çözülemedi" çıkıyordu (120+ bildirim). Bir başkası SSDT dosyalarının başındaki görünmez BOM karakteriydi. Kalan 63 bildirimin hepsi gerçekten okunamayan yerler; biri kaynaktaki gerçek bir yazım hatası (`FROM FROM`).
+
+**"Dinamik SQL'i nasıl okuyorsun, neden hepsini değil?"** Metin sabitse (`EXEC('…')` ya da önce sabitle doldurulan değişken) metni ayrı bir ayrıştırıcıyla okuyup konumları dış metne kaydırıyorum. Metin bir değişkenle birleştiriliyorsa (`' + @tablo`) çalışma anında ne olacağı bilinemez; tahmin etmek yerine "dinamik SQL" bildiriyorum. İç metin hatalı okunursa da yarım sonuç göstermiyorum, bildirime dönüyorum: yanlış harita, eksik haritadan kötüdür.
 
 **"Neden sunucu yok?"** Şirket sorgusu tablo adları ve iş kuralları taşır; dışarı çıkmaması gerekir. Okuma tamamen tarayıcıda, Web Worker'da yapılıyor. Aynı çekirdek MCP sunucusu olarak kullanıcının kendi bilgisayarında çalışıyor.
 
@@ -130,5 +137,12 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 **5 dakikalık demo:** Sayfayı aç (örnek yüklü) → özet cümlesini oku → kırmızı rozetli `hedefler`'e dokun, ayrıntıda LEFT JOIN koşulunu göster → Riskler'de ilk bulguyu oku, "satır 48"e tıklayıp SQL'de vurguyu göster → Sütun kökeni'nde `saatlik_verim`'i aç, COUNT(*) ve DATEDIFF zincirini göster → "Neyi etkiliyor?" ile `bitis_zamani`'nın üç çıktıyı ve WHERE'yi etkilediğini göster → Belge'den Markdown indir → "sorgu bu bilgisayardan çıkmadı" de.
 
 ## 11. Değişiklik günlüğü
+
+- **2 Aralık 2026 · 0.3.0:** Sabit dinamik SQL, `$$` gövdesi, imleç/PL döngüleri, PIVOT/UNPIVOT kökeni, INSERT ALL, OUTPUT INTO, INSERT…EXEC, CTE içinde DML, MySQL UPDATE JOIN, BigQuery betik yapıları; MERGE "kaynakta olmayanı sil" risk kuralı. 65 yapılık kullanım taraması ve 395 gerçek dosyayla sınama; kısmi şema varsayımı (art arda UPDATE) ve BOM düzeltildi. 26 test.
+- **2 Aralık 2026 · 0.2.0:** MERGE okunuyor; şemasız çok tabloda ad öneki tahmini. 103 TPC-DS sorgusu.
+
+> 💡 **Bu sürümden ders:** "Bir ifadenin dokunduğu sütunlar" ile "tablonun sütunları" aynı şey değildir. UPDATE, DELETE, MERGE ve kalıcı tabloya INSERT yalnız bir kısmını bilir; tam liste yalnız `CREATE TABLE`, `SELECT INTO`, CTAS, VIEW ve geçici tabloya ilk INSERT'ten gelir. Bu ayrım yapılmayınca araç kendi uydurduğu şemaya göre doğru sorguyu "hatalı" gösterdi.
+>
+> 🧪 **Bir test daha:** Kendi SSMS'inden, `EXEC sp_executesql` kullanan bir rapor yordamını yapıştır; dinamik metin sabitse içteki SELECT listede "dinamik SQL metninden" etiketiyle görünmeli.
 
 - **27 Kasım 2026 · 0.1.0:** Lexer, hataya dayanıklı ayrıştırıcı, ad çözümleme ve köken, 23 kural, harita (SVG + liste), köken (iki yön), riskler, SQL görünümü, belge, TR/EN, Worker, MCP (4 araç), testler; kullanıcı gözüyle ilk düzeltmeler.
