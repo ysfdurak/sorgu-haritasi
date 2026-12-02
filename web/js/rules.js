@@ -234,8 +234,8 @@ export function runRules(res) {
   for (const u of res.unionDistinct || []) add('unionDistinct', 'info', { stmt: u.stmt, line: u.line, node: u.node }, {});
   // Belirsiz sütunlar: blok başına tek bulgu
   const amb = new Map();
-  for (const a of res.ambiguous || []) { const k = a.stmt + '|' + a.block; if (!amb.has(k)) amb.set(k, { ...a, names: new Set() }); amb.get(k).names.add(a.name); }
-  for (const a of amb.values()) add('ambiguousCol', 'info', { stmt: a.stmt, line: a.line, node: a.node }, { cols: [...a.names].slice(0, 8).join(', '), more: Math.max(0, a.names.size - 8) });
+  for (const a of res.ambiguous || []) { const k = a.stmt + '|' + a.block; if (!amb.has(k)) amb.set(k, { ...a, names: new Set(), guessed: 0 }); const g = amb.get(k); if (!g.names.has(a.name) && a.guessed) g.guessed++; g.names.add(a.name); }
+  for (const a of amb.values()) add('ambiguousCol', 'info', { stmt: a.stmt, line: a.line, node: a.node }, { cols: [...a.names].slice(0, 8).join(', '), more: Math.max(0, a.names.size - 8), guessed: a.guessed });
   // READ UNCOMMITTED yalıtım düzeyi
   for (const st of res.statements) {
     if (st.kind === 'other' && /ISOLATION\s+LEVEL\s+READ\s+UNCOMMITTED/i.test(sql.slice(st.s, st.end))) add('nolock', 'mid', { stmt: st.index, line: st.line, node: null }, { table: 'SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED' });

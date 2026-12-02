@@ -10,10 +10,10 @@ export const DICT = {
     'in.schemaPh': 'CREATE TABLE siparis (id INT, musteri_id INT, tutar DECIMAL(12,2), ...);\nya da\nTABLE_NAME,COLUMN_NAME\nsiparis,id',
     'in.privacy': 'Sorgu ve şema yalnız bu sayfanın belleğinde tutulur; sayfa kapanınca silinir.',
     'd.tsql': 'SQL Server (T-SQL)', 'd.postgres': 'PostgreSQL', 'd.mysql': 'MySQL', 'd.oracle': 'Oracle', 'd.bigquery': 'BigQuery', 'd.sqlite': 'SQLite',
-    'st.label': 'İfade', 'st.of': '{i} / {n}', 'st.kind.select': 'SELECT', 'st.kind.select_into': 'SELECT INTO', 'st.kind.insert': 'INSERT', 'st.kind.view': 'VIEW', 'st.kind.ctas': 'CREATE TABLE AS', 'st.kind.update': 'UPDATE', 'st.kind.delete': 'DELETE', 'st.kind.create_table': 'CREATE TABLE', 'st.kind.other': 'okunmadı',
+    'st.label': 'İfade', 'st.of': '{i} / {n}', 'st.kind.select': 'SELECT', 'st.kind.select_into': 'SELECT INTO', 'st.kind.insert': 'INSERT', 'st.kind.view': 'VIEW', 'st.kind.ctas': 'CREATE TABLE AS', 'st.kind.update': 'UPDATE', 'st.kind.delete': 'DELETE', 'st.kind.merge': 'MERGE', 'st.kind.create_table': 'CREATE TABLE', 'st.kind.other': 'okunmadı',
     'sum.one': 'Bu sorgu {tables} tablodan{via} {cols} sütun üretiyor.', 'sum.via': ' {ctes} CTE{subs} üzerinden', 'sum.subs': ' ve {n} alt sorgu', 'sum.subsOnly': ' {n} alt sorgu üzerinden',
     'sum.risk0': 'Risk bulunmadı.', 'sum.risk': '{list} riskli bulgu var.', 'sum.rHigh': '{n} yüksek', 'sum.rMid': '{n} orta', 'sum.riskInfo': 'Yalnız {info} bilgi notu var.',
-    'sum.dml': 'Bu {op} ifadesi {target} tablosunu {tables} kaynakla güncelliyor.', 'sum.dmlDel': 'Bu DELETE ifadesi {target} tablosundan siliyor.',
+    'sum.dml': 'Bu {op} ifadesi {target} tablosunu {tables} kaynakla güncelliyor.', 'sum.dmlDel': 'Bu DELETE ifadesi {target} tablosundan siliyor.', 'sum.merge': 'Bu MERGE ifadesi {target} tablosunu {tables} kaynakla eşleştirip {ops} yapıyor.',
     'sum.script': 'Betikte {n} ifade var; {read} tanesi haritalandı.', 'sum.target': 'Sonuç {target} hedefine yazılıyor.',
     'tab.map': 'Harita', 'tab.lineage': 'Sütun kökeni', 'tab.risks': 'Riskler', 'tab.sql': 'SQL', 'tab.doc': 'Belge',
     'map.hint': 'Bir kutuya dokun: ayrıntısı ve SQL\'deki yeri açılır. Kenardaki etiket join türünü gösterir.',
@@ -49,10 +49,10 @@ export const DICT = {
     'in.schemaPh': 'CREATE TABLE orders (id INT, customer_id INT, amount DECIMAL(12,2), ...);\nor\nTABLE_NAME,COLUMN_NAME\norders,id',
     'in.privacy': 'The query and schema are kept only in this page\'s memory and are gone when it closes.',
     'd.tsql': 'SQL Server (T-SQL)', 'd.postgres': 'PostgreSQL', 'd.mysql': 'MySQL', 'd.oracle': 'Oracle', 'd.bigquery': 'BigQuery', 'd.sqlite': 'SQLite',
-    'st.label': 'Statement', 'st.of': '{i} / {n}', 'st.kind.select': 'SELECT', 'st.kind.select_into': 'SELECT INTO', 'st.kind.insert': 'INSERT', 'st.kind.view': 'VIEW', 'st.kind.ctas': 'CREATE TABLE AS', 'st.kind.update': 'UPDATE', 'st.kind.delete': 'DELETE', 'st.kind.create_table': 'CREATE TABLE', 'st.kind.other': 'not read',
+    'st.label': 'Statement', 'st.of': '{i} / {n}', 'st.kind.select': 'SELECT', 'st.kind.select_into': 'SELECT INTO', 'st.kind.insert': 'INSERT', 'st.kind.view': 'VIEW', 'st.kind.ctas': 'CREATE TABLE AS', 'st.kind.update': 'UPDATE', 'st.kind.delete': 'DELETE', 'st.kind.merge': 'MERGE', 'st.kind.create_table': 'CREATE TABLE', 'st.kind.other': 'not read',
     'sum.one': 'This query produces {cols} columns from {tables} tables{via}.', 'sum.via': ' through {ctes} CTEs{subs}', 'sum.subs': ' and {n} subqueries', 'sum.subsOnly': ' through {n} subqueries',
     'sum.risk0': 'No risks found.', 'sum.risk': '{list} risk findings.', 'sum.rHigh': '{n} high', 'sum.rMid': '{n} medium', 'sum.riskInfo': 'Only {info} notes.',
-    'sum.dml': 'This {op} statement updates {target} using {tables} sources.', 'sum.dmlDel': 'This DELETE statement deletes from {target}.',
+    'sum.dml': 'This {op} statement updates {target} using {tables} sources.', 'sum.dmlDel': 'This DELETE statement deletes from {target}.', 'sum.merge': 'This MERGE statement matches {target} with {tables} sources and runs {ops}.',
     'sum.script': 'The script has {n} statements; {read} were mapped.', 'sum.target': 'The result is written to {target}.',
     'tab.map': 'Map', 'tab.lineage': 'Column lineage', 'tab.risks': 'Risks', 'tab.sql': 'SQL', 'tab.doc': 'Document',
     'map.hint': 'Tap a box to see its details and its place in the SQL. Edge labels show the join type.',
@@ -110,7 +110,7 @@ const F = {
     dmlNoWhere: p => ({ title: `WHERE'siz ${p.op}: ${p.table || ''}`, why: `Bu ${p.op} tablodaki bütün satırları etkiler.`, fix: 'Bilerek yapılmıyorsa WHERE koşulu ekle; önce aynı koşulla bir SELECT COUNT(*) çalıştırıp etkilenecek satır sayısını gör.' }),
     unusedCte: p => ({ title: `Kullanılmayan CTE: ${p.name}`, why: 'Tanımlanmış ama hiçbir yerde okunmuyor. Bazı veritabanlarında yine de hesaplanır; okuyanı da yanıltır.', fix: 'Kaldır ya da kullanılması gereken yere bağla.' }),
     unionDistinct: () => ({ title: 'UNION yinelenen satırları siler', why: 'UNION (ALL olmadan) iki tarafta birebir aynı olan satırları teke indirir. Sonuç toplanacaksa aynı tutarlı iki gerçek kayıttan biri kaybolur.', fix: 'Yinelenenlerin silinmesi istenmiyorsa UNION ALL yaz.' }),
-    ambiguousCol: p => ({ title: `Tablo adı yazılmamış sütunlar: ${p.cols}${p.more ? ` (+${p.more})` : ''}`, why: 'Birden çok tablo var ve bu sütunların hangisinden geldiği sorgudan okunamıyor. Tablolardan birine aynı adlı sütun eklenirse sorgu hata verir ya da başka sütunu okur.', fix: 'Her sütunu takma adla yaz (s.tutar). Şemayı yapıştırırsan harita da bunları çözer.' })
+    ambiguousCol: p => ({ title: `Tablo adı yazılmamış sütunlar: ${p.cols}${p.more ? ` (+${p.more})` : ''}`, why: 'Birden çok tablo var ve bu sütunların hangisinden geldiği sorgudan okunamıyor. Tablolardan birine aynı adlı sütun eklenirse sorgu hata verir ya da başka sütunu okur.', fix: 'Her sütunu takma adla yaz (s.tutar). Şemayı yapıştırırsan harita da bunları çözer.' + (p.guessed ? ` Şema olmadığı için ${p.guessed} sütun ad önekine göre (ss_ → store_sales gibi) tahmini bağlandı; Sütun kökeni sekmesinde "tahmini" yazar.` : '') })
   },
   en: {
     cartesianJoin: p => ({ title: `${p.join} condition does not link the tables: ${p.right}`, why: p.cond ? `"${p.cond}" does not connect the two sides of the join. Every row on the left matches every row on the right; row counts multiply and totals inflate.` : 'There is no join condition. Every row on the left matches every row on the right.', fix: 'Write an equality on the key columns of both tables in ON. If the product is intended, write CROSS JOIN to make it explicit.' }),
@@ -135,7 +135,7 @@ const F = {
     dmlNoWhere: p => ({ title: `${p.op} without WHERE: ${p.table || ''}`, why: `This ${p.op} affects every row in the table.`, fix: 'If it is not intended, add a WHERE condition; first run SELECT COUNT(*) with the same condition to see how many rows will change.' }),
     unusedCte: p => ({ title: `Unused CTE: ${p.name}`, why: 'It is defined but never read. Some databases still compute it, and it misleads the reader.', fix: 'Remove it or connect it where it should be used.' }),
     unionDistinct: () => ({ title: 'UNION removes duplicate rows', why: 'UNION (without ALL) collapses rows that are identical on both sides. If the result is summed, one of two genuine records with the same amount is lost.', fix: 'Write UNION ALL unless removing duplicates is intended.' }),
-    ambiguousCol: p => ({ title: `Columns written without a table name: ${p.cols}${p.more ? ` (+${p.more})` : ''}`, why: 'There are several tables and which one these columns come from cannot be read from the query. If a same-named column is added to another table, the query fails or reads the other column.', fix: 'Qualify each column with an alias (o.amount). If you paste the schema, the map resolves them too.' })
+    ambiguousCol: p => ({ title: `Columns written without a table name: ${p.cols}${p.more ? ` (+${p.more})` : ''}`, why: 'There are several tables and which one these columns come from cannot be read from the query. If a same-named column is added to another table, the query fails or reads the other column.', fix: 'Qualify each column with an alias (o.amount). If you paste the schema, the map resolves them too.' + (p.guessed ? ` With no schema, ${p.guessed} columns were linked by name prefix (ss_ → store_sales); the Lineage tab marks them "inferred".` : '') })
   }
 };
 export function findingText(f, lang = 'tr') {

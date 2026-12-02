@@ -29,3 +29,59 @@ test('GH-020 desteklenen 43 gerçekçi sorguda gereksiz uyarı yok (yanlış ala
     .filter(({ r }) => r.issues.some((i) => ['unexpected', 'expected', 'unsupported', 'tooDeep'].includes(i.code)));
   assert.deepEqual(gurultu.map(({ c }) => c.sql.slice(0, 60)), [], 'okunabilir sorguda ayrıştırma hatası çıktı');
 });
+
+// 2 Aralık 2026: MERGE önceden "okunmadı" diye atlanıyor, hedef ve kaynak haritada görünmüyordu.
+test('MERGE: hedef, kaynak, ON koşulu ve UPDATE/INSERT sütunları haritada', () => {
+  const sql = `MERGE INTO dbo.DimMusteri AS hedef
+USING (SELECT m.MusteriId, m.Ad, m.Sehir FROM stg.Musteri m WHERE m.Aktif = 1) AS kaynak
+ON hedef.MusteriId = kaynak.MusteriId
+WHEN MATCHED AND hedef.Sehir <> kaynak.Sehir THEN UPDATE SET hedef.Sehir = kaynak.Sehir
+WHEN NOT MATCHED BY TARGET THEN INSERT (MusteriId, Ad, Sehir) VALUES (kaynak.MusteriId, kaynak.Ad, kaynak.Sehir)
+WHEN NOT MATCHED BY SOURCE THEN DELETE
+OUTPUT $action, inserted.MusteriId;`;
+  for (const d of ['tsql', 'oracle', 'postgres', 'bigquery']) {
+    const r = run(d === 'tsql' ? sql : sql.replace(/\nOUTPUT[^;]*/, ''), { dialect: d });
+    const s = r.stats[0];
+    assert.equal(s.kind, 'merge', d);
+    assert.equal(s.tables, 2, `${d}: hedef + stg.Musteri`);
+    assert.deepEqual(s.actions, ['UPDATE', 'INSERT', 'DELETE'], d);
+    assert.equal(r.issues.filter((i) => ['unexpected', 'expected'].includes(i.code)).length, 0, `${d}: ${JSON.stringify(r.issues)}`);
+  }
+  // Oracle: WHEN MATCHED THEN UPDATE … WHERE … DELETE WHERE …
+  const o = run(`MERGE INTO bonus b USING (SELECT employee_id, salary FROM employees WHERE department_id = 80) s ON (b.employee_id = s.employee_id)
+WHEN MATCHED THEN UPDATE SET b.bonus = b.bonus + s.salary * .01 DELETE WHERE (s.salary > 8000)
+WHEN NOT MATCHED THEN INSERT (b.employee_id, b.bonus) VALUES (s.employee_id, s.salary * .01) WHERE (s.salary <= 8000)`, { dialect: 'oracle' });
+  assert.equal(o.stats[0].kind, 'merge');
+  assert.equal(o.issues.length, 0, JSON.stringify(o.issues));
+});
+
+test('Zor T-SQL yapıları sessiz kalmaz ve çökmez: OUTER APPLY, pencere, GROUPING SETS, STRING_AGG WITHIN GROUP, OPENJSON WITH, OFFSET/FETCH', () => {
+  const Q = [
+    `SELECT c.Id, x.Son FROM Sales.Customer c OUTER APPLY (SELECT TOP (1) o.OrderDate AS Son FROM Sales.Ord o WHERE o.CustomerID = c.Id ORDER BY o.OrderDate DESC) x`,
+    `SELECT Bolge, SUM(Adet) OVER (PARTITION BY Bolge ORDER BY Tarih ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS H7, PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY Adet) OVER (PARTITION BY Bolge) AS P90 FROM dbo.F`,
+    `SELECT b.Ad, SUM(s.Tutar) AS T FROM dbo.Satis s JOIN dbo.Bolge b ON b.Id = s.BolgeId GROUP BY GROUPING SETS ((b.Ad), ())`,
+    `SELECT o.No, STRING_AGG(u.Ad, ', ') WITHIN GROUP (ORDER BY u.Ad) AS U FROM dbo.Sip o JOIN dbo.Urun u ON u.Id = o.UrunId GROUP BY o.No`,
+    `SELECT t.Id, j.Ad FROM dbo.Talep t CROSS APPLY OPENJSON(t.Govde) WITH (Ad nvarchar(50) '$.ad') j`,
+    `SELECT a.Ad FROM dbo.M a ORDER BY a.Ad OFFSET 0 ROWS FETCH NEXT 50 ROWS ONLY`,
+  ];
+  for (const sql of Q) {
+    const r = run(sql, { dialect: 'tsql' });
+    assert.ok(r.stats[0].mappable, sql.slice(0, 50));
+    assert.equal(r.issues.filter((i) => ['unexpected', 'expected', 'unsupported'].includes(i.code)).length, 0, `${sql.slice(0, 50)}: ${JSON.stringify(r.issues)}`);
+  }
+});
+
+// 2 Aralık 2026 (TPC-DS q64 ile bulundu): şema yokken tablo adı yazılmamış sütun her tabloya eklenip haritayı
+// şişiriyordu. Ad öneki tek tabloyu gösteriyorsa o tabloya "tahmini" bağlanır; göstermiyorsa eski davranış (tüm adaylar).
+test('Ad öneki kuralı: ss_ → store_sales, d_ → date_dim, c_ → customer; uymayan sütun belirsiz kalır', () => {
+  const r = run(`SELECT i_product_name, d_year, c_customer_sk, sum(ss_list_price) AS s, tutar
+FROM store_sales, date_dim, customer, item WHERE ss_sold_date_sk = d_date_sk AND ss_customer_sk = c_customer_sk AND ss_item_sk = i_item_sk
+GROUP BY i_product_name, d_year, c_customer_sk, tutar`, { dialect: 'tsql' });
+  const sutunlar = (t) => [...r.nodes.values()].find((n) => n.kind === 'table' && n.name === t).order.map((k) => r.cols.get(k).name);
+  assert.ok(sutunlar('store_sales').includes('ss_list_price'));
+  assert.ok(!sutunlar('store_sales').includes('i_product_name'), 'başka tablonun sütunu store_sales altında görünmemeli');
+  assert.ok(sutunlar('date_dim').includes('d_year') && sutunlar('item').includes('i_product_name'));
+  assert.ok(['store_sales', 'date_dim', 'customer', 'item'].every((t) => sutunlar(t).includes('tutar')), 'öneksiz sütun tüm adaylarda kalır');
+  const not = r.findings.find((f) => f.rule === 'ambiguousCol');
+  assert.ok(not && not.params.guessed >= 4, 'tahmin edildiği not olarak söylenir');
+});

@@ -162,7 +162,7 @@ class Analyzer {
 
   // --- ifade ---
   statement(st) {
-    const info = { index: st.index, kind: st.kind, line: st.line, s: st.s, end: st.end, keyword: st.keyword, target: st.target ? st.target.name : null, nodes: [], tables: new Map(), result: null };
+    const info = { index: st.index, kind: st.kind, line: st.line, s: st.s, end: st.end, keyword: st.keyword, target: st.target ? st.target.name : null, ...(st.actions ? { actions: st.actions } : {}), nodes: [], tables: new Map(), result: null };
     this.cur = info; this.stmts.push(info);
     const env = { ctes: new Map(), parent: null };
     if (st.withCtes) this.ctes(st.withCtes, env, st.index);
@@ -185,7 +185,7 @@ class Analyzer {
         info.result = out.id;
         break;
       }
-      case 'update': case 'delete': this.dml(st, env); break;
+      case 'update': case 'delete': case 'merge': this.dml(st, env); break;
       case 'create_table': info.defs = st.defs ? st.defs.length : 0; break;
       default: break;
     }
@@ -439,7 +439,7 @@ class Analyzer {
       if (x.k === 'col') {
         const r = this.resolve(x.parts, scope, role);
         x.ref = r;
-        if (r.ambiguous && !r.outer) this.ambiguous.push({ stmt: this.cur.index, block: scope.block ? scope.block.id : null, node: consumer.id, name: x.parts.join('.'), line: x.line, candidates: r.srcs.map(s => s.alias || s.name) });
+        if ((r.ambiguous || r.guessed) && !r.outer) this.ambiguous.push({ guessed: !!r.guessed, stmt: this.cur.index, block: scope.block ? scope.block.id : null, node: consumer.id, name: x.parts.join('.'), line: x.line, candidates: r.srcs.map(s => s.alias || s.name) });
         if (r.keys) {
           for (const k of r.keys) {
             if (deps) deps.push({ key: k, ambiguous: r.ambiguous, inferred: r.inferred, outer: r.outer });
@@ -507,7 +507,13 @@ class Analyzer {
       if (withCol.length > 1) return this.multi(withCol, name, depth > 0);
       const unknown = sc.sources.filter(s => !s.known);
       if (unknown.length === 1) return this.refTo(unknown[0], name, depth > 0, sc.sources.length > 1);
-      if (unknown.length > 1) return this.multi(unknown, name, depth > 0);
+      if (unknown.length > 1) {
+        // Şema yok, birden çok tablo: ad öneki kuralı (ss_ → store_sales, c_ → customer) tek tabloyu gösteriyorsa ona
+        // "tahmini" bağla; yoksa sütunu her aday tabloya eklemek haritayı şişirir (13 tabloda her tablo 29 sütun görünüyordu).
+        const g = prefixGuess(unknown, ln);
+        if (g) return Object.assign(this.refTo(g, name, depth > 0, true), { guessed: true, srcs: unknown });
+        return this.multi(unknown, name, depth > 0);
+      }
       if (depth === 0 && sc.outAliases.has(ln)) return { alias: true, name };
     }
     return { unresolved: true, name };
@@ -549,10 +555,25 @@ class Analyzer {
       const cname = s.col && s.col.k === 'col' ? s.col.parts[s.col.parts.length - 1] : '(satır)';
       this.addCol(out, cname, { kind: classify(s.e), deps, expr: this.snip(s.e, 240), line: s.line });
     }
-    if (st.where) this.refs(st.where, scope, 'WHERE', out);
+    if (st.where) this.refs(st.where, scope, st.kind === 'merge' ? 'ON' : 'WHERE', out);
+    if (st.conds) for (const c of st.conds) this.refs(c, scope, 'WHEN', out);
     info.result = out.id;
     this.produced.set(low(out.name), out.id);
   }
+}
+
+// TPC-DS, Oracle EBS gibi şemalarda sütun adı tablonun baş harfleriyle başlar: store_sales.ss_item_sk, date_dim.d_year.
+// Önek tam olarak bir adayın baş harflerine (yoksa tek harfli önekte ilk harfine) uyuyorsa o aday döner; aksi halde null.
+export function prefixGuess(srcs, ln) {
+  const m = /^([a-z]{1,4})_[a-z0-9]/.exec(ln);
+  if (!m) return null;
+  const p = m[1];
+  const base = (s) => (s.nameL || '').replace(/^[#@]+/, '');
+  const ini = (s) => base(s).split(/[_\s]+/).filter(Boolean).map((w) => w[0]).join('');
+  let hit = srcs.filter((s) => s.nameL && ini(s) === p);
+  if (!hit.length && p.length === 1) hit = srcs.filter((s) => s.nameL && base(s)[0] === p);
+  const tables = new Set(hit.map((s) => base(s)));
+  return tables.size === 1 && hit.length >= 1 ? hit[0] : null;
 }
 
 export function classify(e) {

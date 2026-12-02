@@ -11,6 +11,7 @@ const colName = (c) => c.name === '*' ? '*' : c.name;
 
 export function summaryText(data, i, lang) {
   const s = data.stats[i]; if (!s) return '';
+  if (s.kind === 'merge') return t(lang, 'sum.merge', { target: s.target, tables: s.tables, ops: (s.actions || []).join(' / ') || 'UPDATE' });
   if (s.kind === 'update' || s.kind === 'delete') return s.kind === 'delete' ? t(lang, 'sum.dmlDel', { target: s.target }) : t(lang, 'sum.dml', { op: 'UPDATE', target: s.target, tables: s.tables });
   let via = '';
   if (s.ctes) via = t(lang, 'sum.via', { ctes: s.ctes, subs: s.subs ? t(lang, 'sum.subs', { n: s.subs }) : '' });
