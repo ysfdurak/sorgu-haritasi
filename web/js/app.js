@@ -4,6 +4,8 @@
 import { t, findingText, DICT, ruleLabel } from './i18n.js';
 import { hydrate, traceUp, traceDown, outputsOf, mainStatement, applyFixes } from './core.js';
 import { impactOf, projectMarkdown } from './project.js';
+import { diffQueries } from './diff.js';
+import { xlsx, projectXlsx } from './xlsx.js';
 import { layoutStmt, mapSvg, MAP_MAX, edgeChip } from './map.js';
 import { sqlHtml } from './sqlview.js';
 import { sampleSql } from './sample.js';
@@ -21,7 +23,7 @@ const S = {
   data: null, sqlText: '', stmt: 0, tab: 'map', node: null, view: null,
   linMode: 'up', linKey: null, srcKey: null, riskAll: false, hi: null, sample: false, req: 0, lineStarts: null,
   // 0.4.0: proje taraması ve düzeltme önerileri
-  project: null, prFiles: null, prTab: 'files', prFilter: '', prTable: null, prTblFilter: '', fromProject: null, extraSchema: '', undo: null, fixMsg: ''
+  project: null, prFiles: null, prTab: 'files', prFilter: '', prFolder: '', prShow: 50, userRun: false, prTable: null, prTblFilter: '', fromProject: null, extraSchema: '', undo: null, fixMsg: ''
 };
 const L = (k, p) => t(S.lang, k, p);
 const narrow = () => matchMedia('(max-width: 640px)').matches;
@@ -67,7 +69,7 @@ function onResult(ev) {
   const m = ev.data; if (m.id !== S.req) return;
   if (m.progress) { $('status').textContent = L('pr.busy', { i: m.progress.i + 1, n: m.progress.n }); return; }
   $('runBtn').disabled = false;
-  if (m.ok && m.project) { S.project = m.data; S.prTable = null; $('status').textContent = L('done', { ms: m.data.ms }); renderProject(); return; }
+  if (m.ok && m.project) { S.project = m.data; S.prTable = null; S.trend = trendOf(m.data); $('status').textContent = L('done', { ms: m.data.ms }); renderProject(); return; }
   if (!m.ok) { $('status').textContent = ''; showErr(m.code === 'tooLarge' ? L('err.tooLarge') : m.code === 'tooManyFiles' ? L('err.tooManyFiles') : (m.message || 'Hata')); return; }
   const data = hydrate(m.data);
   S.data = data; S.node = null; S.hi = null; S.srcKey = null;
@@ -76,12 +78,19 @@ function onResult(ev) {
   const outs = main >= 0 ? outputsOf(data, S.stmt) : [];
   S.linKey = outs[0] ? outs[0].key : null;
   $('status').textContent = L('done', { ms: data.ms });
+  S.diff = null;
+  const oldSql = $('oldSql').value;
+  if (oldSql.trim()) { try { S.diff = diffQueries(oldSql, S.sqlText, { dialect: $('dialect').value, schema: [$('schema').value, S.extraSchema].filter(Boolean).join('\n') }); if (S.userRun) S.tab = 'diff'; } catch { S.diff = null; } }
+  else if (S.tab === 'diff') S.tab = 'map';
   if (S.keepTab) { S.tab = S.keepTab; S.keepTab = null; } else if (!S.pendingLine) S.fixMsg = '';
   if (S.pendingLine) { const ln = S.pendingLine; S.pendingLine = null; const st = data.statements.find(x => x.line <= ln && (x.index === data.statements.length - 1 || data.statements[x.index + 1].line > ln)); if (st && data.stats[st.index] && data.stats[st.index].mappable) S.stmt = st.index; S.hi = { from: ln, to: ln }; S.tab = 'risks'; }
   $('schemaCount').textContent = data.schema.tables ? `(${data.schema.tables})` : '';
   fillDialects();
   render();
   if (main < 0) showErr(L('err.nothing'));
+  // Telefonda sonuç cümlesi giriş kutusunun altında kalır: kullanıcı çalıştırdıysa sonuca kaydır
+  if ((S.userRun || S.fromProject) && narrow()) $('summary').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  S.userRun = false;
 }
 function showErr(msg) { const e = $('err'); e.textContent = msg; e.hidden = false; $('result').hidden = false; }
 function hideErr() { $('err').hidden = true; }
@@ -89,7 +98,7 @@ function hideErr() { $('err').hidden = true; }
 // --- çizim ---
 function render() {
   const d = S.data; if (!d) return;
-  $('result').hidden = false; $('project').hidden = true;
+  $('result').hidden = false; $('project').hidden = true; setProjMode(false);
   $('backBar').hidden = !S.fromProject || !S.project;
   const multi = d.stats.filter(s => s.mappable).length > 1;
   $('stmtbar').hidden = !multi;
@@ -104,7 +113,7 @@ function render() {
   if (st && st.mappable) {
     const cls = st.high ? 'high' : st.mid ? 'mid' : 'ok';
     const sc = st.score != null ? st.score : null;
-    rs.innerHTML = (sc != null ? `<span class="score ${scoreCls(sc)}" title="${esc(L('score.help'))}">${esc(L('score.label', { n: sc }))}</span> ` : '') + `<button class="link risklink ${cls}" type="button" data-tab="risks">${esc(riskText(d, S.stmt, S.lang))}</button>`;
+    rs.innerHTML = (sc != null ? `<span class="score ${scoreCls(sc)}" title="${esc(L('score.help'))}">${esc(L('score.label', { n: sc }))}</span> ` : '') + `<button class="link risklink ${cls}" type="button" data-tab="risks">${esc(riskText(d, S.stmt, S.lang))}</button>` + (S.sample ? ` <span class="muted fs13">${esc(L('risk.sampleNote'))}</span>` : '');
   } else rs.innerHTML = '';
   const any = d.stats.some(s => s.mappable);
   $('tabs').hidden = $('panel').hidden = !any;
@@ -114,12 +123,14 @@ function renderTabs() {
   const d = S.data; const st = d.stats[S.stmt];
   const n = st ? st.high + st.mid + st.info : 0;
   const tabs = [['map', L('tab.map')], ['lineage', L('tab.lineage')], ['risks', L('tab.risks') + (n ? ` <b>${n}</b>` : '')], ['sql', L('tab.sql')], ['doc', L('tab.doc')]];
+  if (S.diff) { const T = S.diff.totals; tabs.splice(0, 0, ['diff', L('tab.diff') + (T.rows + T.values ? ` <b>${T.rows + T.values}</b>` : '')]); }
   $('tabs').innerHTML = tabs.map(([k, label]) => `<button class="tab" type="button" role="tab" id="tab-${k}" aria-controls="panel" aria-selected="${S.tab === k}" tabindex="${S.tab === k ? 0 : -1}" data-tab="${k}">${label}</button>`).join('');
   $('panel').setAttribute('role', 'tabpanel'); $('panel').setAttribute('aria-labelledby', 'tab-' + S.tab);
 }
 function renderPanel() {
   const p = $('panel'); const st = S.data.stats[S.stmt];
   if (!st || !st.mappable) { p.innerHTML = S.tab === 'sql' ? sqlPanel() : `<p class="muted">${esc(L('map.empty'))}</p>`; return; }
+  if (S.tab === 'diff' && S.diff) { p.innerHTML = diffPanel(); return; }
   p.innerHTML = S.tab === 'map' ? mapPanel() : S.tab === 'lineage' ? linPanel() : S.tab === 'risks' ? riskPanel() : S.tab === 'sql' ? sqlPanel() : docPanel();
   if (S.tab === 'sql') scrollHi();
 }
@@ -206,6 +217,10 @@ function upView(key) {
   if (c.expr) h += `<code class="expr">${esc(c.expr)}</code>`;
   h += `<h4>${esc(L('lin.leaves'))}</h4>`;
   h += leaves.length ? `<div class="leaves">${leaves.map(l => `<span class="leaf${l.inferred || l.ambiguous ? ' soft' : ''}">${esc(srcLabel(l))}${l.ambiguous ? ` <i>${esc(L('lin.ambiguous'))}</i>` : l.inferred ? ` <i>${esc(L('lin.inferred'))}</i>` : ''}</span>`).join('')}</div>` : `<p class="muted">${esc(L('lin.none'))}</p>`;
+  // 0.5.0: veritabanındaki açıklama (MS_Description / COMMENT)
+  const D = d.descriptions || {}, bk = t => String(t || '').split('.').pop().replace(/[\[\]"`]/g, '').toLowerCase();
+  const dsc = [...new Set(leaves.filter(l => l.column).map(l => D[`${bk(l.table)}.${String(l.column).toLowerCase()}`]).filter(Boolean).map(e => `${e.column}: ${e.text}`))];
+  if (dsc.length) h += `<h4>${esc(L('lin.desc'))}</h4><p class="desc">${dsc.map(esc).join('<br>')}</p>`;
   h += `<h4>${esc(L('lin.chain'))}</h4><ol class="chain">`;
   for (const s of tr.steps.slice(0, 200)) {
     const n = s.node;
@@ -242,6 +257,8 @@ function riskPanel() {
   let h = '';
   if (d.statements.length > 1) h += `<div class="seg" role="group"><button type="button" class="segb" data-rscope="this" aria-pressed="${!S.riskAll}">${esc(L('risk.this'))}</button><button type="button" class="segb" data-rscope="all" aria-pressed="${S.riskAll}">${esc(L('risk.all'))} (${d.findings.length})</button></div>`;
   if (S.fixMsg) h += `<p class="fixmsg" role="status">${esc(S.fixMsg)} ${S.undo != null ? `<button type="button" class="btn ghost" data-undo="1">${esc(L('fix.undo'))}</button>` : ''}</p>`;
+  const sup = (d.suppressed || []).filter(x => S.riskAll || d.statements.some(st => st.index === S.stmt && x.line >= st.line && x.line <= lineOf(st.end || 0)));
+  if (sup.length) h += `<p class="muted fs13 m0">${esc(L('risk.suppressed', { n: sup.length }))}</p>`;
   if (!list.length) return h + `<p class="muted">${esc(L('risk.none'))}</p>`;
   const nfix = list.filter(f => f.params && f.params.fix).length;
   if (nfix) h += `<div class="btns"><button type="button" class="btn" data-applyfix="1">${esc(L('fix.applyAll', { n: nfix }))}</button><span class="muted fs13">${esc(L('fix.note'))}</span></div>`;
@@ -249,13 +266,60 @@ function riskPanel() {
   for (const f of list) {
     const ft = findingText(f, S.lang);
     const fx = f.params && f.params.fix;
+    const fi = d.findings.indexOf(f);
     h += `<article class="risk ${f.sev}"><header><span class="sev ${f.sev}">${esc(L('sev.' + f.sev))}</span><h3>${esc(ft.title)}</h3></header>
       <p class="meta muted fs13">${S.riskAll ? esc(L('risk.stmt', { n: f.stmt + 1 })) + ' · ' : ''}<button type="button" class="link" data-goline="${f.line}" data-gostmt="${f.stmt}">${esc(L('risk.line', { n: f.line }))}</button>${f.node && d.nodes.get(f.node) ? ` · <button type="button" class="link" data-shownode="${esc(f.node)}" data-gostmt="${f.stmt}">${esc(L('tab.map'))}: ${esc(nodeName(d.nodes.get(f.node)))}</button>` : ''}</p>
-      <p>${esc(ft.why)}</p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p>${fx ? `<div class="fixsql"><div class="fixhead"><b>${esc(L('fix.title'))}</b><button type="button" class="btn ghost sm" data-copyfix="${esc(fx.to)}">${esc(L('fix.copy'))}</button></div><pre class="was" aria-label="önce">${esc(fx.from)}</pre><pre class="now" aria-label="sonra">${esc(fx.to)}</pre></div>` : ''}</article>`;
+      <p>${esc(ft.why)}</p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p>${fx ? `<div class="fixsql"><div class="fixhead"><b>${esc(L('fix.title'))}</b><button type="button" class="btn ghost sm" data-copyfix="${esc(fx.to)}">${esc(L('fix.copy'))}</button></div><pre class="was" aria-label="önce">${esc(fx.from)}</pre><pre class="now" aria-label="sonra">${esc(fx.to)}</pre></div>` : ''}
+      ${f.params && f.params.check ? `<details class="chk"><summary>${esc(L('chk.title'))}</summary><p class="muted fs13">${esc(L('chk.hint'))}</p><pre>${esc(f.params.check)}</pre><button type="button" class="btn ghost sm" data-copyfix="${esc(f.params.check)}">${esc(L('fix.copy'))}</button></details>` : ''}
+      <div class="ract">${fx ? `<button type="button" class="btn sm" data-applyone="${fi}">${esc(L('fix.one'))}</button>` : ''}<button type="button" class="btn ghost sm" data-ignore="${fi}" title="${esc(L('risk.ignoreTitle', { r: f.rule }))}">${esc(L('risk.ignore'))}</button></div></article>`;
   }
   return h + '</div>';
 }
 
+function diffPanel() {
+  const D = S.diff, T = D.totals;
+  let h = `<p class="lead2">${esc(D.same ? L('df.same') : L('df.sum', { r: T.rows, v: T.values, n: T.newFindings, s: T.resolved }))}</p>`;
+  const label = c => {
+    const scope = c.scope ? ' · ' + L('df.scope', { s: c.scope }) : '';
+    const t = c.kind === 'findingNew' || c.kind === 'findingResolved' ? findingText(c.finding, S.lang).title : c.kind === 'stmtAdded' || c.kind === 'stmtRemoved' ? `${L('st.kind.' + c.statKind)}${c.target ? ' ' + c.target : ''}` : c.text;
+    return L('df.k.' + c.kind, { t, a: c.from, b: c.kind === 'distinct' ? L(c.to ? 'df.on' : 'df.off') : c.to, r: c.role || 'WHERE' }) + scope;
+  };
+  for (const st of D.statements) {
+    if (!st.changes.length) continue;
+    if (D.statements.length > 1) h += `<h3 class="fs135">${esc(st.label)}</h3>`;
+    for (const imp of ['rows', 'values', 'other']) {
+      const cs = st.changes.filter(c => c.impact === imp); if (!cs.length) continue;
+      h += `<h4 class="dfh ${imp}">${esc(L('df.' + imp))} (${cs.length})</h4><ul class="dfl">`;
+      for (const c of cs) {
+        h += `<li class="${c.kind}">${c.line ? `<button type="button" class="link" data-goline="${c.line}">${esc(L('risk.line', { n: c.line }))}</button> · ` : ''}${esc(label(c))}`;
+        if (c.kind === 'joinCond' || c.kind === 'colExpr' || c.kind === 'groupBy' || c.kind === 'colSource') h += `<div class="fixsql"><pre class="was">${esc(c.from || '—')}</pre><pre class="now">${esc(c.to || '—')}</pre></div>`;
+        else if (c.kind === 'joinAdded' && c.cond) h += ` <code>ON ${esc(c.cond)}</code>`;
+        if (L('df.why.' + c.kind) !== 'df.why.' + c.kind) h += `<p class="muted fs13 m0">${esc(L('df.why.' + c.kind))}</p>`;
+        h += '</li>';
+      }
+      h += '</ul>';
+    }
+  }
+  return h;
+}
+// Eğilim: aynı klasörün önceki taramasının yalnız sayıları bu tarayıcıda tutulur (SQL metni saklanmaz)
+function trendOf(P) {
+  // Klasör seçildiyse kök klasör adı; tek tek dosya seçildiyse dosya adlarının özeti (farklı seçimler karışmasın)
+  const names = [...new Set(P.files.map(f => f.name))].sort().join('|');
+  let hsh = 0; for (let i = 0; i < names.length; i++) hsh = (hsh * 31 + names.charCodeAt(i)) | 0;
+  const top = (P.files[0] && P.files[0].name.includes('/') ? P.files[0].name.split('/')[0] : '') || 'secim-' + (hsh >>> 0).toString(36);
+  const k = 'sh.trend.' + top + '.' + P.dialect;
+  let prev = null; try { prev = JSON.parse(store.get(k) || 'null'); } catch { prev = null; }
+  const T = P.totals; store.set(k, JSON.stringify({ at: Date.now(), high: T.high, mid: T.mid, filesHigh: T.filesHigh, files: T.files, score: P.score, metrics: T.metricsInconsistent || 0 }));
+  return prev;
+}
+const lineable = f => !f.origin || f.origin.kind === 'dbt'; // dbt modelinde satırlar dosyadakiyle aynı
+function originChip(f) { return f && f.origin ? ` <span class="chip org ${f.origin.kind}">${esc(L('org.' + f.origin.kind))}</span>` : ''; }
+function setProjMode(on) {
+  document.body.classList.toggle('projmode', !!on);
+  $('projBar').hidden = !on;
+  if (on && S.project) $('projBarText').textContent = L('pr.bar', { n: S.project.totals.files });
+}
 function scoreCls(n) { return n >= 85 ? 'ok' : n >= 60 ? 'mid' : 'high'; }
 
 // --- Proje taraması ---
@@ -264,48 +328,78 @@ function renderProject() {
   $('result').hidden = true; $('project').hidden = false; hideErr();
   const T = P.totals;
   $('prTitle').textContent = L('pr.title', { f: T.files.toLocaleString(S.lang === 'tr' ? 'tr-TR' : 'en-GB'), s: T.statements.toLocaleString(S.lang === 'tr' ? 'tr-TR' : 'en-GB'), t: T.tables });
-  $('prRisk').innerHTML = (P.score != null ? `<span class="score ${scoreCls(P.score)}" title="${esc(L('score.help'))}">${esc(L('score.label', { n: P.score }))}</span> ` : '') + `<span class="${T.high ? 'high' : T.mid ? 'mid' : 'ok'}">${esc(L('pr.risk', { h: T.high, m: T.mid, i: T.info, u: T.issues, ms: P.ms }))}</span>`;
-  $('prSchema').textContent = T.schemaTables ? L('pr.schema', { n: T.schemaTables }) : '';
-  const tabs = [['files', L('pr.tab.files')], ['tables', L('pr.tab.tables')], ['findings', L('pr.tab.findings') + (T.high + T.mid ? ` <b>${T.high + T.mid}</b>` : '')], ['report', L('pr.tab.report')]];
+  // Ortalama puan yüzlerce dosyada sorunları eritir (331 dosyada 9 yüksek risk varken 99/100); başlık riskli dosya sayısını söyler
+  $('prRisk').innerHTML = [T.filesHigh ? `<span class="pill high">${esc(L('pr.head.high', { n: T.filesHigh }))}</span>` : '', T.filesMid ? `<span class="pill mid">${esc(L('pr.head.mid', { n: T.filesMid }))}</span>` : '', `<span class="pill ok">${esc(L('pr.head.clean', { n: T.filesClean }))}</span>`, T.metricsInconsistent ? `<button type="button" class="pill mid linkpill" data-prtab="metrics">${esc(L('pr.head.metrics', { n: T.metricsInconsistent }))}</button>` : '', P.score != null ? `<span class="muted fs13" title="${esc(L('score.help'))}">${esc(L('pr.avg', { n: P.score }))}</span>` : ''].filter(Boolean).join(' ');
+  const tr0 = S.trend; const dt = tr0 ? new Date(tr0.at).toLocaleString(S.lang === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const C0 = T.consumers || {};
+  $('prSchema').textContent = [C0.powerbi || C0.ssis || C0.ssrs ? L('pr.consumers', { p: C0.powerbi || 0, s: C0.ssis || 0, r: C0.ssrs || 0 }) : '', T.dbtModels ? L('pr.dbt', { n: T.dbtModels }) : '', T.described ? L('pr.gloss', { n: T.described }) : '', tr0 ? L('pr.trend', { d: dt, a: tr0.high, b: T.high, c: tr0.mid, e: T.mid }) : '', L('pr.head.issues', { u: T.issues, ms: P.ms }), T.suppressed ? L('pr.head.sup', { n: T.suppressed }) : '', T.schemaTables ? L('pr.schema', { n: T.schemaTables }) : ''].filter(Boolean).join(' · ');
+  setProjMode(true);
+  const tabs = [['files', L('pr.tab.files')], ['tables', L('pr.tab.tables')], ['metrics', L('pr.tab.metrics') + (T.metricsInconsistent ? ` <b>${T.metricsInconsistent}</b>` : '')], ['findings', L('pr.tab.findings') + (T.high + T.mid ? ` <b>${T.high + T.mid}</b>` : '')], ['report', L('pr.tab.report')]];
   $('prTabs').innerHTML = tabs.map(([k, label]) => `<button class="tab" type="button" role="tab" id="prtab-${k}" aria-controls="prPanel" aria-selected="${S.prTab === k}" tabindex="${S.prTab === k ? 0 : -1}" data-prtab="${k}">${label}</button>`).join('');
   renderPrPanel();
 }
 function renderPrPanel() {
   const P = S.project; const p = $('prPanel');
   p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', 'prtab-' + S.prTab);
-  p.innerHTML = S.prTab === 'files' ? prFilesPanel() : S.prTab === 'tables' ? prTablesPanel() : S.prTab === 'findings' ? prFindingsPanel() : prReportPanel();
+  p.innerHTML = S.prTab === 'files' ? prFilesPanel() : S.prTab === 'tables' ? prTablesPanel() : S.prTab === 'metrics' ? prMetricsPanel() : S.prTab === 'findings' ? prFindingsPanel() : prReportPanel();
 }
+const dirOf = n => { const i = n.lastIndexOf('/'); return i < 0 ? '' : n.slice(0, i); };
+const baseOf = n => n.slice(n.lastIndexOf('/') + 1);
 function prFilesPanel() {
   const P = S.project; const q = S.prFilter.toLowerCase();
-  const rows = P.files.map((f, i) => ({ f, i })).filter(({ f }) => !q || f.name.toLowerCase().includes(q))
+  const dirs = new Map(); for (const f of P.files) { const d = dirOf(f.name); dirs.set(d, (dirs.get(d) || 0) + 1); }
+  const rowsAll = P.files.map((f, i) => ({ f, i })).filter(({ f }) => (!q || f.name.toLowerCase().includes(q)) && (!S.prFolder || dirOf(f.name) === S.prFolder))
     .sort((a, b) => (a.f.score ?? 101) - (b.f.score ?? 101) || (b.f.high || 0) - (a.f.high || 0) || a.f.name.localeCompare(b.f.name));
-  let h = `<label class="filter"><span class="vh">${esc(L('pr.filter'))}</span><input type="search" id="prFilter" placeholder="${esc(L('pr.filter'))}" value="${esc(S.prFilter)}"></label>`;
+  const rows = rowsAll.slice(0, S.prShow);
+  let h = `<div class="filters"><label class="filter"><span class="vh">${esc(L('pr.filter'))}</span><input type="search" id="prFilter" placeholder="${esc(L('pr.filter'))}" value="${esc(S.prFilter)}"></label>`;
+  if (dirs.size > 1) h += `<label class="filter"><span class="vh">${esc(L('pr.folder'))}</span><select id="prFolder"><option value="">${esc(L('pr.folder.all', { n: P.files.length }))}</option>${[...dirs].sort((a, b) => a[0].localeCompare(b[0])).map(([d, n]) => `<option value="${esc(d)}"${S.prFolder === d ? ' selected' : ''}>${esc(d || '/')} (${n})</option>`).join('')}</select></label>`;
+  h += '</div>';
   h += `<div class="tblwrap"><table class="prt"><thead><tr><th>${esc(L('pr.col.file'))}</th><th class="num">${esc(L('pr.col.score'))}</th><th class="num">${esc(L('pr.col.high'))}</th><th class="num">${esc(L('pr.col.mid'))}</th><th class="num">${esc(L('pr.col.info'))}</th><th class="num">${esc(L('pr.col.issues'))}</th><th>${esc(L('pr.col.writes'))}</th></tr></thead><tbody>`;
-  for (const { f, i } of rows.slice(0, 1000)) {
+  for (const { f, i } of rows) {
     const sc = f.error ? `<span class="muted">${esc(f.error === 'tooLarge' ? L('pr.skipped') : L('pr.err'))}</span>` : f.score == null ? `<span class="muted">${esc(L('pr.noScore'))}</span>` : `<span class="score ${scoreCls(f.score)}">${f.score}</span>`;
-    h += `<tr><td><button type="button" class="link" data-propen="${i}" ${f.error ? 'disabled' : ''}>${esc(f.name)}</button></td><td class="num">${sc}</td><td class="num${f.high ? ' high' : ''}">${f.high || 0}</td><td class="num${f.mid ? ' mid' : ''}">${f.mid || 0}</td><td class="num">${f.info || 0}</td><td class="num">${f.issues || 0}</td><td class="fs13">${(f.writes || []).slice(0, 4).map(w => `<button type="button" class="link" data-prtable="${esc(w.name)}">${esc(w.name)}</button>`).join(', ')}${(f.writes || []).length > 4 ? ` +${f.writes.length - 4}` : ''}</td></tr>`;
+    h += `<tr><td>${dirOf(f.name) && !S.prFolder ? `<span class="dir">${esc(dirOf(f.name))}/</span>` : ''}<button type="button" class="link fname" data-propen="${i}" ${f.error ? 'disabled' : ''}>${esc(baseOf(f.name))}</button>${originChip(f)}</td><td class="num">${sc}</td><td class="num${f.high ? ' high' : ''}">${f.high || 0}</td><td class="num${f.mid ? ' mid' : ''}">${f.mid || 0}</td><td class="num">${f.info || 0}</td><td class="num">${f.issues || 0}</td><td class="fs13">${(f.writes || []).slice(0, 4).map(w => `<button type="button" class="link" data-prtable="${esc(w.name)}">${esc(w.name)}</button>`).join(', ')}${(f.writes || []).length > 4 ? ` +${f.writes.length - 4}` : ''}</td></tr>`;
   }
-  return h + '</tbody></table></div>';
+  h += '</tbody></table></div>';
+  if (rowsAll.length > rows.length) h += `<p><button type="button" class="btn" data-prmore="1">${esc(L('pr.more', { n: Math.min(100, rowsAll.length - rows.length) }))}</button> <span class="muted fs13">${rows.length} / ${rowsAll.length}</span></p>`;
+  return h;
 }
 function prTablesPanel() {
   const P = S.project; const q = S.prTblFilter.toLowerCase();
   let h = `<div class="prgrid"><div><label class="filter"><span class="vh">${esc(L('pr.tbl.search'))}</span><input type="search" id="prTblFilter" placeholder="${esc(L('pr.tbl.search'))}" value="${esc(S.prTblFilter)}"></label>`;
-  h += `<ul class="tlist">` + P.tables.filter(t => !q || t.name.includes(q)).slice(0, 400).map(t => `<li><button type="button" class="link${S.prTable === t.name ? ' on' : ''}" data-prtable="${esc(t.name)}">${esc(t.name)}</button> <span class="muted fs13">${esc(L('pr.tbl.writers'))} ${new Set(t.writers.map(x => x.file)).size} · ${esc(L('pr.tbl.readers'))} ${new Set(t.readers.map(x => x.file)).size}</span></li>`).join('') + '</ul></div><div class="imp">';
+  h += `<ul class="tlist">` + P.tables.filter(t => !q || t.name.includes(q)).slice(0, 400).map(t => `<li><button type="button" class="link${S.prTable === t.name ? ' on' : ''}" data-prtable="${esc(t.name)}"${t.description ? ` title="${esc(t.description)}"` : ''}>${esc(t.name)}</button> <span class="muted fs13">${esc(L('pr.tbl.writers'))} ${new Set(t.writers.map(x => x.file)).size} · ${esc(L('pr.tbl.readers'))} ${new Set(t.readers.map(x => x.file)).size}</span></li>`).join('') + '</ul></div><div class="imp">';
   if (!S.prTable) h += `<p class="muted">${esc(L('pr.tbl.pick'))}</p><p class="muted fs13">${esc(L('pr.feeds', { n: P.feeds.length }))}</p>`;
   else {
     const im = impactOf(P, S.prTable);
     if (im) {
-      const fileBtn = (i, line) => `<button type="button" class="link" data-propen="${i}"${line ? ` data-prline="${line}"` : ''}>${esc(P.files[i].name)}</button>${line ? ` <span class="muted fs13">${esc(L('risk.line', { n: line }))}</span>` : ''}`;
+      const fileBtn = (i, line) => `<button type="button" class="link" data-propen="${i}"${line && lineable(P.files[i]) ? ` data-prline="${line}"` : ''}>${esc(P.files[i].name)}</button>${originChip(P.files[i])}${line && lineable(P.files[i]) ? ` <span class="muted fs13">${esc(L('risk.line', { n: line }))}</span>` : ''}`;
       const uniq = list => { const m = new Map(); for (const x of list) if (!m.has(x.file)) m.set(x.file, x); return [...m.values()]; };
       const writers = uniq(im.writers), readers = uniq(im.readers);
       const indirect = im.chain.filter(c => c.depth > 1);
-      h += `<h3>${esc(L('pr.imp.title', { t: im.table }))}</h3>`;
+      h += `<h3>${esc(L(im.column ? 'pr.imp.colTitle' : 'pr.imp.title', { t: im.table }))}</h3>`;
+      const desc = im.column ? im.description : (P.tables.find(t => t.name === im.table) || {}).description;
+      if (desc) h += `<p class="desc"><span class="muted fs13">${esc(L('lin.desc'))}:</span> ${esc(desc)}</p>`;
+      if (!im.column) {
+        const cols = new Set(); for (const f of P.files) for (const c of (f.colReads && f.colReads[im.table]) || []) cols.add(c);
+        if (cols.size) h += `<p class="muted fs13 m0">${esc(L('pr.imp.cols'))}</p><p class="colchips">${[...cols].sort().slice(0, 80).map(c => `<button type="button" class="chip" data-prtable="${esc(im.table + '.' + c)}">${esc(c)}</button>`).join(' ')}</p>`;
+      } else if (im.derived && im.derived.length) h += `<h4>${esc(L('pr.imp.derived', { n: im.derived.length }))}</h4><ul>${im.derived.slice(0, 100).map(dv => `<li><button type="button" class="link" data-prtable="${esc(dv.col)}">${esc(dv.col)}</button> <span class="muted fs13">← ${esc(dv.from)} · ${esc(baseOf(P.files[dv.file].name))}:${dv.line}</span></li>`).join('')}</ul>`;
       h += `<h4>${esc(L('pr.imp.writers', { n: writers.length }))}</h4><ul>${writers.map(w => `<li>${fileBtn(w.file, w.lines && w.lines[0])}${w.how && w.how.length ? ` <span class="chip">${esc(w.how.join(', '))}</span>` : ''}</li>`).join('') || '<li class="muted">—</li>'}</ul>`;
       h += `<h4>${esc(L('pr.imp.direct', { n: readers.length }))}</h4><ul>${readers.map(r => `<li>${fileBtn(r.file, r.lines && r.lines[0])}</li>`).join('') || `<li class="muted">${esc(L('pr.imp.none'))}</li>`}</ul>`;
       if (indirect.length) h += `<h4>${esc(L('pr.imp.indirect', { n: indirect.length }))}</h4><ul>${indirect.slice(0, 200).map(c => `<li>${fileBtn(c.file)} <span class="muted fs13">${esc(L('pr.imp.depth', { n: c.depth }))} · ${esc(L('pr.imp.via', { t: c.via }))}</span></li>`).join('')}</ul>`;
     }
   }
   return h + '</div></div>';
+}
+function prMetricsPanel() {
+  const P = S.project; const ms = P.metrics || [];
+  let h = `<p class="muted m0">${esc(L('pr.m.lead'))}</p>`;
+  if (!ms.length) return h + `<p>${esc(L('pr.m.none'))}</p>`;
+  h += '<div class="risks">';
+  for (const m of ms.slice(0, 200)) {
+    h += `<article class="risk ${m.type === 'formula' ? 'mid' : 'info'}"><header><span class="sev ${m.type === 'formula' ? 'mid' : 'info'}">${esc(L(m.type === 'formula' ? 'pr.m.formula' : 'pr.m.source'))}</span><h3>${esc(m.name)}</h3><span class="muted fs13">${esc(L('pr.m.files', { n: m.files }))}</span></header><ul class="mvar">`;
+    for (const v of m.variants) h += `<li><code>${esc(v.expr)}</code> <span class="muted fs13">${esc(L('pr.m.uses', { n: v.uses.length }))}: ${v.uses.slice(0, 6).map(u => `<button type="button" class="link" data-propen="${u.file}" data-prline="${u.line}">${esc(baseOf(P.files[u.file].name))}:${u.line}</button>`).join(', ')}${v.uses.length > 6 ? ' …' : ''}</span></li>`;
+    h += '</ul></article>';
+  }
+  return h + '</div>';
 }
 function prFindingsPanel() {
   const P = S.project;
@@ -326,13 +420,13 @@ function prFindingsPanel() {
 }
 function prReportPanel() {
   const md = projectMarkdown(S.project, S.lang, r => ruleLabel(r, S.lang));
-  return `<p class="muted m0">${esc(L('pr.report.lead'))}</p><div class="btns mt12"><button class="btn primary" type="button" data-prdl="md">${esc(L('doc.md'))}</button><button class="btn" type="button" data-prdl="copy">${esc(L('doc.copy'))}</button><span class="status muted" id="prMsg" role="status"></span></div><h3 class="fs135 mt12">${esc(L('doc.preview'))}</h3><pre class="mdprev">${esc(md)}</pre>`;
+  return `<p class="muted m0">${esc(L('pr.report.lead'))}</p><div class="btns mt12"><button class="btn primary" type="button" data-prdl="xlsx">${esc(L('doc.xlsx'))}</button><button class="btn" type="button" data-prdl="md">${esc(L('doc.md'))}</button><button class="btn" type="button" data-prdl="copy">${esc(L('doc.copy'))}</button><span class="status muted" id="prMsg" role="status"></span></div><h3 class="fs135 mt12">${esc(L('doc.preview'))}</h3><pre class="mdprev">${esc(md)}</pre>`;
 }
 async function readFiles(list) {
   hideErr();
-  const files = [...list].filter(f => /\.sql$/i.test(f.name));
+  const files = [...list].filter(f => /\.(sql|tmdl|bim|dtsx|rdlc?)$/i.test(f.name));
   if (!files.length) { showErr(L('err.noSqlFiles')); return; }
-  if (files.length === 1) { readFile(files[0]); return; }
+  if (files.length === 1 && /\.sql$/i.test(files[0].name)) { readFile(files[0]); return; }
   if (files.length > 2000) { showErr(L('err.tooManyFiles')); return; }
   const out = [];
   for (const f of files) {
@@ -342,7 +436,7 @@ async function readFiles(list) {
     out.push({ name: f.webkitRelativePath || f.name, sql: text });
   }
   out.sort((a, b) => a.name.localeCompare(b.name));
-  S.prFiles = out; S.prTab = 'files'; S.prFilter = ''; S.prTable = null; S.fromProject = null; S.extraSchema = '';
+  S.prFiles = out; S.prTab = 'files'; S.prFilter = ''; S.prFolder = ''; S.prShow = 50; S.prTable = null; S.fromProject = null; S.extraSchema = '';
   $('sql').value = ''; S.sample = false; $('sampleBadge').hidden = true; S.data = null;
   const id = ++S.req;
   $('status').textContent = L('pr.busy', { i: 0, n: out.length }); $('runBtn').disabled = true;
@@ -355,7 +449,9 @@ async function readFiles(list) {
   }
 }
 function openProjectFile(i, line) {
-  const f = S.prFiles && S.prFiles[i]; if (!f) return;
+  // Proje sonucundaki sıra girdi sırasından farklı olabilir (gömülü parçalar, dbt ref sırası): ada göre bul
+  const pf = S.project && S.project.files[i]; if (!pf) return;
+  const f = pf.partSql != null ? { sql: pf.partSql } : (S.prFiles || []).find(x => x.name === pf.name); if (!f) return;
   S.fromProject = { file: i, line: line || null }; S.extraSchema = S.project.schema || '';
   $('sql').value = f.sql; S.sample = false; $('sampleBadge').hidden = true; S.undo = null; S.fixMsg = '';
   S.pendingLine = line || null;
@@ -374,7 +470,7 @@ function goLine(line, end) { const to = end != null && end !== '' ? Math.max(lin
 // Belge
 function docPanel() {
   const md = docMarkdown(S.data, S.lang);
-  return `<p class="muted m0">${esc(L('doc.lead'))}</p><div class="btns mt12"><button class="btn primary" type="button" data-dl="md">${esc(L('doc.md'))}</button><button class="btn" type="button" data-dl="svg">${esc(L('doc.svg'))}</button><button class="btn" type="button" data-dl="copy">${esc(L('doc.copy'))}</button><span class="status muted" id="docMsg" role="status"></span></div>
+  return `<p class="muted m0">${esc(L('doc.lead'))}</p><div class="btns mt12"><button class="btn primary" type="button" data-dl="md">${esc(L('doc.md'))}</button><button class="btn" type="button" data-dl="xlsx">${esc(L('doc.xlsx'))}</button><button class="btn" type="button" data-dl="svg">${esc(L('doc.svg'))}</button><button class="btn" type="button" data-dl="copy">${esc(L('doc.copy'))}</button><span class="status muted" id="docMsg" role="status"></span></div>
     <h3 class="fs135 mt12">${esc(L('doc.preview'))}</h3><pre class="mdprev">${esc(md)}</pre>`;
 }
 function download(name, mime, text) {
@@ -382,6 +478,20 @@ function download(name, mime, text) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+// Tek sorgu → Excel: bulgular (öneri ve kontrol sorgusuyla), çıktı sütunlarının kökeni, okunan tablolar
+function queryXlsx() {
+  const d = S.data, tr = S.lang === 'tr';
+  const sev = { high: tr ? 'yüksek' : 'high', mid: tr ? 'orta' : 'medium', info: tr ? 'bilgi' : 'info' };
+  const b = [[tr ? 'İfade' : 'Statement', tr ? 'Satır' : 'Line', tr ? 'Önem' : 'Severity', tr ? 'Başlık' : 'Title', tr ? 'Neden' : 'Why', tr ? 'Öneri' : 'Suggestion', tr ? 'Önerilen yazım' : 'Suggested rewrite', tr ? 'Kontrol sorgusu' : 'Check query']];
+  for (const f of d.findings) { const ft = findingText(f, S.lang); b.push([f.stmt + 1, f.line, sev[f.sev], ft.title, ft.why, ft.fix, f.params.fix ? f.params.fix.to : '', f.params.check || '']); }
+  const k = [[tr ? 'İfade' : 'Statement', tr ? 'Çıktı sütunu' : 'Output column', tr ? 'Tür' : 'Kind', tr ? 'İfade metni' : 'Expression', tr ? 'Kaynak sütunlar' : 'Source columns']];
+  const t = [[tr ? 'İfade' : 'Statement', tr ? 'Tablo' : 'Table', tr ? 'Satır' : 'Line']];
+  for (const st of d.stats.filter(x => x.mappable)) {
+    for (const o of outputsOf(d, st.index)) k.push([st.index + 1, o.name, L('lin.kind.' + o.kind), o.expr || '', o.sources.map(x => x.rows ? `${x.table} (${L('lin.rows')})` : `${x.table}.${x.column}`).join(', ')]);
+    for (const id of d.statements[st.index].nodes) { const n = d.nodes.get(id); if (n && n.kind === 'table') t.push([st.index + 1, n.name, n.line]); }
+  }
+  return xlsx([{ name: tr ? 'Bulgular' : 'Findings', rows: b }, { name: tr ? 'Sütun kökeni' : 'Lineage', rows: k }, { name: tr ? 'Tablolar' : 'Tables', rows: t }]);
 }
 function fileBase() { const st = S.data.stats[S.stmt]; const base = (st && st.target) || (S.lang === 'tr' ? 'sorgu' : 'query'); return base.replace(/[^\p{L}\p{N}_.-]+/gu, '_').slice(0, 60) || 'sorgu'; }
 
@@ -395,13 +505,15 @@ function renderIssues() {
 
 // --- olaylar ---
 document.addEventListener('click', (ev) => {
-  const pe = ev.target.closest('[data-prtab],[data-propen],[data-prtable],[data-prdl],[data-copyfix],[data-applyfix],[data-undo]');
+  const pe = ev.target.closest('[data-prtab],[data-propen],[data-prtable],[data-prdl],[data-copyfix],[data-applyfix],[data-undo],[data-applyone],[data-ignore],[data-prmore]');
   if (pe) {
     if (pe.dataset.prtab) { S.prTab = pe.dataset.prtab; renderProject(); $('prtab-' + S.prTab).focus(); return; }
     if (pe.dataset.propen) { openProjectFile(+pe.dataset.propen, pe.dataset.prline ? +pe.dataset.prline : null); return; }
+    if (pe.dataset.prmore) { S.prShow += 100; renderPrPanel(); return; }
     if (pe.dataset.prtable) { S.prTable = pe.dataset.prtable; S.prTab = 'tables'; renderProject(); return; }
     if (pe.dataset.prdl) {
       const md = projectMarkdown(S.project, S.lang, r => ruleLabel(r, S.lang));
+      if (pe.dataset.prdl === 'xlsx') { download((S.lang === 'tr' ? 'proje-taramasi' : 'project-scan') + '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', projectXlsx(S.project, S.lang, r => ruleLabel(r, S.lang), f => findingText(f, S.lang).title)); return; }
       if (pe.dataset.prdl === 'md') download((S.lang === 'tr' ? 'proje-taramasi' : 'project-scan') + '.md', 'text/markdown;charset=utf-8', md);
       else navigator.clipboard && navigator.clipboard.writeText(md).then(() => { const m = $('prMsg'); if (m) m.textContent = L('doc.copied'); }, () => {});
       return;
@@ -414,6 +526,18 @@ document.addEventListener('click', (ev) => {
       S.undo = S.sqlText; $('sql').value = r.sql;
       S.fixMsg = L('fix.applied', { n: r.applied, s: r.skipped ? L('fix.skipped', { n: r.skipped }) : '' }); S.keepTab = 'risks';
       analyzeNow(); return;
+    }
+    if (pe.dataset.applyone != null && S.data) {
+      const f = S.data.findings[+pe.dataset.applyone]; if (!f) return;
+      const r = applyFixes(S.sqlText, [f]); if (!r.applied) return;
+      S.undo = S.sqlText; $('sql').value = r.sql; S.fixMsg = L('fix.applied', { n: 1, s: '' }); S.keepTab = 'risks'; analyzeNow(); return;
+    }
+    if (pe.dataset.ignore != null && S.data) {
+      const f = S.data.findings[+pe.dataset.ignore]; if (!f) return;
+      const lines = S.sqlText.split('\n'); const i = Math.max(0, f.line - 1);
+      if (i >= lines.length) return;
+      lines[i] = lines[i].replace(/\s+$/, '') + `  -- sorgu-haritasi: ${S.lang === 'tr' ? 'yoksay' : 'ignore'} ${f.rule}`;
+      S.undo = S.sqlText; $('sql').value = lines.join('\n'); S.fixMsg = L('risk.ignored', { r: f.rule }); S.keepTab = 'risks'; analyzeNow(); return;
     }
     if (pe.dataset.undo && S.undo != null) { $('sql').value = S.undo; S.undo = null; S.fixMsg = ''; S.keepTab = 'risks'; analyzeNow(); return; }
   }
@@ -430,6 +554,7 @@ document.addEventListener('click', (ev) => {
   if (el.dataset.rscope) { S.riskAll = el.dataset.rscope === 'all'; renderPanel(); return; }
   if (el.dataset.dl) {
     const msg = $('docMsg');
+    if (el.dataset.dl === 'xlsx') download(fileBase() + '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', queryXlsx());
     if (el.dataset.dl === 'md') download(fileBase() + '.md', 'text/markdown;charset=utf-8', docMarkdown(S.data, S.lang));
     if (el.dataset.dl === 'svg') { const Lyt = layoutStmt(S.data, S.stmt); download(fileBase() + '-harita.svg', 'image/svg+xml', mapSvg(Lyt, { label: nodeLabel, badge: nodeBadge, standalone: true, title: summaryText(S.data, S.stmt, S.lang) })); }
     if (el.dataset.dl === 'copy') { navigator.clipboard && navigator.clipboard.writeText(docMarkdown(S.data, S.lang)).then(() => { if (msg) msg.textContent = L('doc.copied'); }, () => {}); }
@@ -445,11 +570,12 @@ document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && S.node) { S.node = null; renderPanel(); }
 });
 document.addEventListener('change', (ev) => {
+  if (ev.target.id === 'prFolder') { S.prFolder = ev.target.value; S.prShow = 50; renderPrPanel(); $('prFolder').focus(); return; }
   if (ev.target.id === 'srcSel') { S.srcKey = ev.target.value; renderPanel(); $('srcSel').focus(); }
   if (ev.target.id === 'stmt') { S.stmt = +ev.target.value; S.node = null; S.hi = null; const o = outputsOf(S.data, S.stmt); S.linKey = o[0] ? o[0].key : null; S.srcKey = null; render(); }
 });
-$('runBtn').addEventListener('click', analyzeNow);
-$('sql').addEventListener('keydown', ev => { if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') { ev.preventDefault(); analyzeNow(); } });
+$('runBtn').addEventListener('click', () => { S.userRun = true; analyzeNow(); });
+$('sql').addEventListener('keydown', ev => { if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') { ev.preventDefault(); S.userRun = true; analyzeNow(); } });
 $('sql').addEventListener('input', () => { if (S.sample) { S.sample = false; $('sampleBadge').hidden = true; } });
 $('sampleBtn').addEventListener('click', () => loadSample());
 $('clearBtn').addEventListener('click', () => { $('sql').value = ''; S.sample = false; $('sampleBadge').hidden = true; S.data = null; S.project = null; S.prFiles = null; S.fromProject = null; S.extraSchema = ''; S.undo = null; S.fixMsg = ''; $('result').hidden = true; $('project').hidden = true; $('status').textContent = ''; $('sql').focus(); });
@@ -459,9 +585,11 @@ $('fileBtn').addEventListener('click', () => $('fileInput').click());
 $('fileInput').addEventListener('change', ev => { const fs = ev.target.files; if (fs.length > 1) readFiles(fs); else if (fs[0]) readFile(fs[0]); ev.target.value = ''; });
 $('folderBtn').addEventListener('click', () => $('folderInput').click());
 $('folderInput').addEventListener('change', ev => { if (ev.target.files.length) readFiles(ev.target.files); ev.target.value = ''; });
+$('projNewBtn').addEventListener('click', () => $('folderInput').click());
+$('projSingleBtn').addEventListener('click', () => { setProjMode(false); $('project').hidden = true; S.fromProject = null; S.extraSchema = ''; $('sql').focus(); });
 $('backBtn').addEventListener('click', () => { S.fromProject = null; S.extraSchema = ''; renderProject(); $('prtab-' + S.prTab).focus(); });
 document.addEventListener('input', ev => {
-  if (ev.target.id === 'prFilter') { S.prFilter = ev.target.value; const pos = ev.target.selectionStart; renderPrPanel(); const el = $('prFilter'); el.focus(); el.setSelectionRange(pos, pos); }
+  if (ev.target.id === 'prFilter') { S.prShow = 50; S.prFilter = ev.target.value; const pos = ev.target.selectionStart; renderPrPanel(); const el = $('prFilter'); el.focus(); el.setSelectionRange(pos, pos); }
   if (ev.target.id === 'prTblFilter') { S.prTblFilter = ev.target.value; const pos = ev.target.selectionStart; renderPrPanel(); const el = $('prTblFilter'); el.focus(); el.setSelectionRange(pos, pos); }
 });
 const drop = $('drop');

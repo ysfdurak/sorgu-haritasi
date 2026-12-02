@@ -1,4 +1,6 @@
 // Sorgu Haritası çekirdeği: web arayüzü, Web Worker ve MCP sunucusu bu tek girişi kullanır.
+import { dbtJinja, JINJA_RE } from './jinja.js';
+import { descriptions } from './describe.js';
 import { analyze, traceUp, traceDown, outputsOf } from './analyze.js';
 import { runRules } from './rules.js';
 import { stmtScore } from './score.js';
@@ -8,8 +10,19 @@ export const MAPPABLE = new Set(['select', 'select_into', 'insert', 'view', 'cta
 
 export function run(sql, opts = {}) {
   const t0 = Date.now();
+  // dbt / Jinja şablonu: aynı uzunlukta SQL'e çevrilir (satırlar korunur); düzeltme önerisi kaynakla örtüşmeyeceği için kapatılır
+  let jinja = null;
+  if (opts.jinja !== false && JINJA_RE.test(sql)) { jinja = dbtJinja(sql, opts.model); sql = jinja.sql; }
   const res = analyze(sql, opts);
-  res.findings = runRules(res);
+  if (jinja) res.jinja = { refs: jinja.refs, sources: jinja.sources };
+  else if (opts.dbt) res.jinja = { refs: [], sources: [] }; // proje modunda önceden çözülmüş dbt modeli
+  // 0.5.0: sütun/tablo açıklamaları (MS_Description, COMMENT) — iş sözlüğü
+  res.descriptions = Object.fromEntries(descriptions((opts.schema || '') + '\n' + sql));
+  const all = runRules(res);
+  if (jinja || opts.noFix) for (const f of all) delete f.fix;
+  const sup = suppressions(sql);
+  res.findings = all.filter(f => !isSuppressed(f, sup));
+  res.suppressed = all.filter(f => isSuppressed(f, sup)).map(f => ({ rule: f.rule, line: f.line, sev: f.sev }));
   res.stats = res.statements.map(st => stmtStats(res, st.index));
   res.ms = Date.now() - t0;
   return res;
@@ -46,8 +59,8 @@ export function serialize(res) {
   const statements = res.statements.map(s => ({ index: s.index, kind: s.kind, line: s.line, s: s.s, end: s.end, keyword: s.keyword, target: s.target, result: s.result, nodes: s.nodes }));
   return {
     dialect: res.dialect, detected: res.detected, ms: res.ms, statements, stats: res.stats, nodes, cols,
-    edges: res.edges, condUses: res.condUses, findings: res.findings,
-    issues: res.issues.slice(0, 300), schema: res.schema, lines: res.sql.split('\n').length
+    edges: res.edges, condUses: res.condUses, findings: res.findings, suppressed: res.suppressed || [],
+    issues: res.issues.slice(0, 300), schema: res.schema, descriptions: res.descriptions || {}, lines: res.sql.split('\n').length
   };
 }
 
@@ -77,4 +90,26 @@ export function applyFixes(sql, findings) {
     out = out.slice(0, c.at) + c.to + out.slice(c.end); lastStart = c.at; applied.push(c);
   }
   return { sql: out, applied: applied.length, skipped: skipped.length + findings.filter(f => f.params && f.params.fix).length - cands.length };
+}
+
+// 0.5.0: satır içi yoksayma. Ekip bilinçli bir kalıbı (ör. raporlama kopyasında NOLOCK) her taramada görmek istemez.
+//   -- sorgu-haritasi: yoksay nolock, countColumn      → o satırdaki ve bir alt satırdaki bulgular
+//   -- sorgu-haritasi: dosyada yoksay selectStar        → bütün betik
+//   İngilizce: ignore / ignore-file. "*" bütün kurallar demektir.
+const SUP_RE = /--\s*sorgu-haritasi\s*:\s*(dosyada\s+yoksay|yoksay|ignore-file|ignore)\s+([\w*,\s]+)/i;
+export function suppressions(sql) {
+  const lines = sql.split('\n'); const byLine = new Map(); const file = new Set();
+  lines.forEach((l, i) => {
+    if (!/sorgu-haritasi/i.test(l)) return;
+    const m = SUP_RE.exec(l); if (!m) return;
+    const rules = m[2].split(/[,\s]+/).filter(Boolean).map(r => r.toLowerCase());
+    if (/dosyada|file/i.test(m[1])) { rules.forEach(r => file.add(r)); return; }
+    for (const ln of [i + 1, i + 2]) { if (!byLine.has(ln)) byLine.set(ln, new Set()); rules.forEach(r => byLine.get(ln).add(r)); }
+  });
+  return { byLine, file };
+}
+function isSuppressed(f, sup) {
+  const r = f.rule.toLowerCase();
+  if (sup.file.has('*') || sup.file.has(r)) return true;
+  const s = sup.byLine.get(f.line); return !!(s && (s.has('*') || s.has(r)));
 }

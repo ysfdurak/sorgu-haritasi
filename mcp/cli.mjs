@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+// Sorgu Haritası komut satırı: CI'da kalite kapısı ve rapor. Web ve MCP ile aynı çekirdek; ağa çıkmaz, sorgu çalıştırmaz.
+//
+//   node cli.mjs <klasör ya da dosya>... [seçenekler]
+//     --diyalekt tsql|postgres|mysql|oracle|bigquery|sqlite|snowflake   (boşsa tahmin)
+//     --sema <dosya>        CREATE TABLE betiği ya da INFORMATION_SCHEMA çıktısı
+//     --esik yuksek|orta|bilgi|yok   bu önemde (ve üstünde) bulgu varsa çıkış kodu 1 (varsayılan: yuksek)
+//     --temel <önceki.json> yalnız temelde olmayan YENİ bulgular kapıya takılır; eğilim yazdırılır
+//     --json <dosya>        makinece okunur sonuç (sonraki çalıştırmada --temel olarak verilir)
+//     --md <dosya> --xlsx <dosya>   Markdown / Excel rapor
+//     --dil tr|en
+// Çıkış kodu: 0 geçti, 1 kapıya takıldı, 2 kullanım hatası.
+import path from 'node:path';
+import { promises as fs } from 'node:fs';
+import { runProject, projectMarkdown } from '../web/js/project.js';
+import { projectXlsx } from '../web/js/xlsx.js';
+import { t, findingText, ruleLabel } from '../web/js/i18n.js';
+
+process.stdout.on('error', e => { if (e.code === 'EPIPE') process.exit(process.exitCode || 0); throw e; }); // | head ile kesilirse sessiz çık
+const args = process.argv.slice(2);
+const opt = {}; const inputs = [];
+for (let i = 0; i < args.length; i++) { const a = args[i]; if (a.startsWith('--')) { opt[a.slice(2)] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true; } else inputs.push(a); }
+const lang = opt.dil === 'en' ? 'en' : 'tr';
+const say = (tr, en) => console.log(lang === 'tr' ? tr : en);
+if (!inputs.length || opt.yardim || opt.help) { say('Kullanım: node cli.mjs <klasör|dosya>... [--esik yuksek|orta|bilgi|yok] [--temel onceki.json] [--json sonuc.json] [--md rapor.md] [--xlsx rapor.xlsx] [--sema sema.sql] [--diyalekt tsql] [--dil tr|en]', 'Usage: node cli.mjs <folder|file>... [--esik yuksek|orta|bilgi|yok] [--temel previous.json] [--json result.json] [--md report.md] [--xlsx report.xlsx] [--sema schema.sql] [--diyalekt tsql] [--dil tr|en]'); process.exit(inputs.length ? 0 : 2); }
+
+async function readSql(p) {
+  const buf = await fs.readFile(p);
+  let s; try { s = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { s = new TextDecoder('windows-1254').decode(buf); }
+  return s.replace(/^﻿/, '');
+}
+const EXT = /\.(sql|tmdl|bim|dtsx|rdl)$/i;
+async function collect(p, base, out) {
+  const st = await fs.stat(p);
+  if (st.isDirectory()) { for (const e of await fs.readdir(p, { withFileTypes: true })) if (!e.name.startsWith('.') && e.name !== 'node_modules' && e.name !== 'target' && e.name !== 'dbt_packages') await collect(path.join(p, e.name), base, out); }
+  else if (EXT.test(p) && st.size <= 10_000_000) out.push({ name: path.relative(base, p).split(path.sep).join('/') || path.basename(p), sql: await readSql(p) });
+}
+const files = [];
+for (const inp of inputs) { const abs = path.resolve(inp); const st = await fs.stat(abs).catch(() => null); if (!st) { say(`Bulunamadı: ${inp}`, `Not found: ${inp}`); process.exit(2); } await collect(abs, st.isDirectory() ? abs : path.dirname(abs), files); }
+if (!files.length) { say('SQL dosyası bulunamadı.', 'No SQL files found.'); process.exit(2); }
+const schema = opt.sema ? await readSql(opt.sema) : '';
+const P = runProject(files, { dialect: opt.diyalekt || 'auto', schema });
+const T = P.totals;
+
+// Bulgu anahtarı satır numarasından bağımsızdır: dosyaya satır eklemek eski bulguyu "yeni" yapmasın
+const key = (file, f) => `${file}|${f.rule}|${JSON.stringify(Object.fromEntries(Object.entries(f.params || {}).filter(([k]) => !['fix', 'check'].includes(k))))}`;
+const all = []; P.files.forEach(f => (f.findings || []).forEach(x => all.push({ file: f.name, line: x.line, sev: x.sev, rule: x.rule, title: findingText(x, lang).title, key: key(f.name, x) })));
+const result = { tool: 'sorgu-haritasi', date: new Date().toISOString(), dialect: P.dialect, totals: T, score: P.score, metrics: (P.metrics || []).filter(m => m.type === 'formula').map(m => ({ name: m.name, variants: m.variants.map(v => v.expr) })), findings: all };
+
+let base = null;
+if (opt.temel) { try { base = JSON.parse(await fs.readFile(opt.temel, 'utf8')); } catch { say(`Temel okunamadı, bütün bulgular yeni sayılıyor: ${opt.temel}`, `Baseline could not be read; all findings count as new: ${opt.temel}`); } }
+const baseKeys = new Set((base && base.findings || []).map(f => f.key));
+const fresh = base ? all.filter(f => !baseKeys.has(f.key)) : all;
+const gone = base ? (base.findings || []).filter(f => !all.some(x => x.key === f.key)) : [];
+
+const sevName = { high: t(lang, 'sev.high'), mid: t(lang, 'sev.mid'), info: t(lang, 'sev.info') };
+say(`Sorgu Haritası · ${T.files} dosya · ${T.statements} ifade · ${T.tables} tablo · ${P.ms} ms`, `Query Map · ${T.files} files · ${T.statements} statements · ${T.tables} tables · ${P.ms} ms`);
+say(`${T.filesHigh} dosyada yüksek, ${T.filesMid} dosyada orta risk; ${T.filesClean} dosya temiz. Bulgular: ${T.high} yüksek, ${T.mid} orta, ${T.info} bilgi. Farklı formüllü metrik: ${T.metricsInconsistent || 0}.`,
+  `${T.filesHigh} files with high, ${T.filesMid} with medium risk; ${T.filesClean} clean. Findings: ${T.high} high, ${T.mid} medium, ${T.info} info. Metrics with differing formulas: ${T.metricsInconsistent || 0}.`);
+if (base && base.totals) {
+  const d = (a, b) => (b - a > 0 ? '+' : '') + (b - a);
+  say(`Eğilim (temel ${String(base.date || '').slice(0, 10)}): yüksek ${base.totals.high} → ${T.high} (${d(base.totals.high, T.high)}), orta ${base.totals.mid} → ${T.mid} (${d(base.totals.mid, T.mid)}), ortalama puan ${base.score ?? '—'} → ${P.score ?? '—'}. Yeni bulgu: ${fresh.length}, giderilen: ${gone.length}.`,
+    `Trend (baseline ${String(base.date || '').slice(0, 10)}): high ${base.totals.high} → ${T.high} (${d(base.totals.high, T.high)}), medium ${base.totals.mid} → ${T.mid} (${d(base.totals.mid, T.mid)}), average score ${base.score ?? '—'} → ${P.score ?? '—'}. New findings: ${fresh.length}, resolved: ${gone.length}.`);
+}
+const RANK = { high: 0, mid: 1, info: 2 };
+const lim = { yuksek: 0, high: 0, orta: 1, mid: 1, medium: 1, bilgi: 2, info: 2, yok: -1, none: -1 }[String(opt.esik || 'yuksek').toLowerCase()] ?? 0;
+const blocking = lim < 0 ? [] : fresh.filter(f => RANK[f.sev] <= lim);
+for (const f of fresh.sort((a, b) => RANK[a.sev] - RANK[b.sev]).slice(0, 60)) {
+  const tag = RANK[f.sev] <= lim ? (lang === 'tr' ? '✗' : '✗') : '·';
+  console.log(`${tag} ${f.file}:${f.line} [${sevName[f.sev]}] ${f.title}`);
+  // GitHub Actions açıklaması: PR'da ilgili satırın yanında görünür
+  if (process.env.GITHUB_ACTIONS && RANK[f.sev] <= 1) console.log(`::${f.sev === 'high' ? 'error' : 'warning'} file=${f.file},line=${f.line},title=${ruleLabel(f.rule, lang)}::${f.title.replace(/[\r\n]+/g, ' ')}`);
+}
+if (fresh.length > 60) say(`… ve ${fresh.length - 60} bulgu daha`, `… and ${fresh.length - 60} more`);
+
+if (opt.json) await fs.writeFile(opt.json, JSON.stringify(result, null, 1));
+if (opt.md) await fs.writeFile(opt.md, projectMarkdown(P, lang, r => ruleLabel(r, lang)));
+if (opt.xlsx) await fs.writeFile(opt.xlsx, projectXlsx(P, lang, r => ruleLabel(r, lang), f => findingText(f, lang).title));
+
+if (blocking.length) { say(`Kalite kapısı: ${blocking.length} ${base ? 'yeni ' : ''}bulgu eşiği aşıyor (--esik ${opt.esik || 'yuksek'}).`, `Quality gate: ${blocking.length} ${base ? 'new ' : ''}findings at or above the threshold (--esik ${opt.esik || 'yuksek'}).`); process.exit(1); }
+say('Kalite kapısı geçti.', 'Quality gate passed.');

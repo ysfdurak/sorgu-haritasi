@@ -6,11 +6,11 @@ Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod
 
 | | |
 |---|---|
-| Ne | SQL sorgusunu çalıştırmadan okuyup harita, sütun kökeni ve risk listesi çıkaran tarayıcı aracı + yerel MCP sunucusu |
+| Ne | SQL sorgusunu çalıştırmadan okuyup harita, sütun kökeni ve risk listesi çıkaran tarayıcı aracı + yerel MCP sunucusu + CI komutu; 0.5.0'dan beri bütün bir BI projesini (SQL, dbt, Power BI, SSIS, SSRS) birlikte okur |
 | Kimin için | Devraldığı raporun SQL'ini anlamaya çalışan analist ve BI geliştiricisi, sorgu inceleyen ekip lideri, Kesit SQL'de öğrenen kişi |
-| Canlı | sorgu-haritasi.ysfdurak.com **[depo ve alan adı açılınca]** |
-| Depo | ysfdurak/sorgu-haritasi **[açılacak]** |
-| Durum | 0.1.0, yayından önce; 1. aşama projesi (sunucu, API, hesap yok) |
+| Canlı | https://sorgu-haritasi.ysfdurak.com |
+| Depo | https://github.com/ysfdurak/sorgu-haritasi |
+| Durum | 0.5.0 (2 Aralık 2026); 1. aşama projesi (sunucu, API, hesap yok) |
 
 ## 2. Sorun ve kararlar
 
@@ -69,6 +69,12 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 - **`analyze.js`:** Her SELECT bloğu bir "kapsam" (scope) açar: kaynaklar, üst kapsam (korelasyonlu alt sorgu için) ve çıktı takma adları. `resolve()` sırası: önce nitelikli ad (`hd.x` → takma ad `hd`), sonra şemada bu sütunu tutan tek kaynak, sonra sütunları bilinmeyen tek kaynak; birden fazla aday varsa "belirsiz". `UNION`'da sağ dalın sütunları sola konumla eklenir; özyinelemeli CTE'de sol dal önce yazıldığı için sağ dal CTE'nin kendi sütunlarını görebilir. `SELECT INTO #t` ve `INSERT INTO t` hedefleri "üretilenler" listesine girer; sonraki ifade `#t`'yi okursa kökeni önceki ifadeye bağlanır. `COUNT(*)` bir sütundan değil satırlardan gelir; kökende "satır sayımı" olarak görünür.
 - **`rules.js`:** Her kural tek bir blok üzerinde çalışır. Kartezyen kontrolü virgüllü FROM'da bir birleşim-bul (union-find) yapısıyla grupları WHERE eşitlikleriyle birleştirir; sonunda birden çok grup kaldıysa bulgu. Tek satırlık kaynaklar (GROUP BY'sız toplama alt sorgusu, DUAL) ve UNNEST/LATERAL bilerek çarpılır, sayılmaz.
 - **`map.js`:** Katman = kaynaklardan en uzun yol; sonuç hep son katmanda. Katman içindeki sıra komşuların ortalama konumuna göre 4 tur düzenlenir (barycenter), böylece çizgi kesişmeleri azalır. Bir kutuya giren kenarlar kutunun yüksekliğine yayılır; etiketler çakışırsa aşağı kaydırılır.
+- **`project.js` (0.4.0, 0.5.0):** `runProject` önce gömülü dosyaları parçalara açar (`embedded.js`), sonra Jinja'lı dosyaları çözer (`jinja.js`) ve dbt modellerini ref sırasına dizer (derinlik öncelikli arama: bir model, okuduğu modellerden sonra gelir). Bütün `CREATE TABLE`'lar tek şemada toplanır; her dbt modeli okununca çıktı sütunları bu şemaya eklenir, böylece sonraki model `select *` ile okusa bile sütunları bilinir. Dosya başına `columnFacts` üç şey çıkarır: toplama metrikleri (metrik tutarlılığı için), tablo → okunan sütunlar ve yazılan sütun ← kaynak sütunlar (`flows`). `columnImpact` bu `flows` üzerinden halka halka yürür.
+- **`embedded.js` (0.5.0):** XML'i tam ayrıştırmaz, aradığı birkaç etiketi düzenli ifadeyle bulur: SSIS'te `SqlStatementSource` ve veri akışı bileşenleri, SSRS'te `CommandText`, Power BI'da Power Query M ifadesindeki `Sql.Database(…, [Query="…"])`. M dilinde metin içindeki `#(lf)` satır sonu ve `""` kaçışı açılır. Her parça "dosya › adım" adlı ayrı bir dosya gibi projeye girer.
+- **`jinja.js` (0.5.0):** Ana fikir: **her şablon parçasını aynı uzunlukta metinle değiştirmek.** `{{ ref('stg_orders') }}` 23 karakterdir; yerine `stg_orders` ve 13 boşluk yazılır. Parça birden çok satıra yayılıyorsa satır sonları korunur. Böylece bulgu satırları, vurgular ve "bu satıra git" bağlantıları değişmeden dosyadaki yere düşer. Bu, ayrı bir "konum eşleme tablosu" tutmaktan çok daha basittir.
+- **`describe.js` (0.5.0):** Ayrıştırıcıya dokunmadan, metin üzerinde çalışır. `sp_addextendedproperty` hem adlı (`@name = …`) hem sıralı parametreyle yazılabilir; sıralıda 1. parametre ad, 2. değer, 5-6. tablo, 7-8. sütundur. AdventureWorks köşeli parantezli ad kullandığı için (`[Person]`) ilk denemede 0 açıklama okundu; parametre deseni genişletildi, 528 okundu.
+- **`diff.js` (0.5.0):** İki sürümü metin olarak değil, okunmuş hâlleriyle karşılaştırır: tablolar, join türü ve koşulu, filtreler, gruplama, çıktı formülleri. Her farka bir etki türü verir (satır sayısı / değer / biçim). Boşluk ve büyük-küçük harf farkı bu yüzden "fark" sayılmaz.
+- **`xlsx.js` (0.5.0):** Excel dosyası aslında içinde XML dosyaları olan bir ZIP'tir. Sıkıştırmasız (store) ZIP ve CRC32 elle yazıldı; kütüphane yok, CSP'yi bozacak bir şey yok.
 - **`app.js`:** Tüm ekran metinleri `esc()` ile kaçışlanır; tablo ve sütun adları kullanıcıdan gelir. CSP satır içi `style` yasakladığı için köken zincirindeki girinti `d0…d8` sınıflarıyla verilir (bunu CSP'li yerel sunucuda yapılan test yakaladı).
 
 ## 5. Testler (örneklem)
@@ -90,6 +96,14 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 | Telefon 390 px, İngilizce, koyu tema, klavye (Tab + Enter, Esc, ok tuşları) | Taşma yok, çalışır | İlk turda sekme çubuğu 17 px taşıyordu; düzeltildi | ✓ |
 | 0.3.0 kullanım taraması: 65 yaygın yapı (6 diyalekt) | Ayrıştırma hatası ve çözülemeyen sütun yok | İlk turda 11 yapı sorunlu (JSONB `?`, `WITH ORDINALITY`, `@rn :=`, `seq.NEXTVAL`, `ORDER SIBLINGS`, `BULK COLLECT`…); düzeltildi, `tests/kullanim.test.mjs` | ✓ |
 | 0.3.0 gerçek iş SQL'i: 395 dosya, 7.336 ifade (WideWorldImporters, AdventureWorks, pagila, sakila, Oracle, bigquery-utils) | Çökme yok; bildirimler yalnız gerçekten okunamayan yerlerde | Çökme 0; bildirim ~925 → 63, kalanlar gerçek dinamik SQL, şablon ya da kaynakta `FROM FROM` hatası | ✓ |
+| 0.5.0: telefonda proje sayfası (WideWorldImporters 331 dosya) | Kısa, önce karar | 35.531 px → 3.305 px; giriş alanı proje modunda gizli; sonuca kayar | ✓ |
+| 0.5.0: 122 kontrol sorgusu yeniden okundu | Hepsi geçerli SQL | 122/122 | ✓ |
+| 0.5.0: çift sayım kuralı, 395 gerçek dosya + 103 TPC-DS | Yanlış alarm yok | 0 | ✓ |
+| 0.5.0: metrik tutarlılığı, WideWorldImporters | Gerçek farklar | İlk turda 49 (gürültü: genel adlar, toplama olmayan sütunlar) → 1 | ✓ |
+| 0.5.0: SSIS `DailyETLMain.dtsx` (66 adım) | Adım → tablo bağları | Gerçek hata: "Truncate Purchase_Staging" adımı `Order_Staging`'i siliyor | ✓ |
+| 0.5.0: Snowflake quickstart, 194 dosya | Bildirim yalnız gerçekten okunamayan yerde | 496 → 68; kalanlar `<your db>` şablonları. Arada bulanık test sonsuz döngü yakaladı | ✓ |
+| 0.5.0: dbt jaffle-shop | 13 model, sütun zinciri | Okunamayan 0; `stg_orders.order_total → orders → customers.lifetime_spend` | ✓ |
+| 0.5.0: AdventureWorks açıklamaları | Hepsi okunur | İlk turda 0 (köşeli parametre) → 528 | ✓ |
 | Gerçek bir iş sorgusunu (SSMS'ten kopyalanmış) Windows'ta yapıştırma | Okunur, harita mantıklı | **[doğrulanacak]** | — |
 | Canlı adres ve güvenlik başlıkları | — | **[yayından sonra]** | — |
 
@@ -101,7 +115,16 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 - **Betik getiren kullanıcı:** İfade listesinde `SET NOCOUNT ON` gibi okunmayan satırlar "okunmadı" diye yer kaplıyordu; liste yalnız haritalanan ifadeleri gösteriyor, okunmayanlar "Okunamayan parçalar" bölümünde.
 - **Tasarımcı:** Sonuç kutusuna giren beş kenar tek noktada birleşip join etiketleri üst üste biniyordu; kenarlar kutu yüksekliğine yayıldı, katman aralığı genişletildi.
 - **İlk gelen:** Sayfa örnek sorguyla dolu açılıyor, "Örnek sorgu" etiketi görünüyor; sorgu değişince etiket kalkıyor.
-- **Açık kalan:** Telefonda özet cümlesi SQL kutusunun altında, ilk ekranın biraz aşağısında kalıyor.
+- ~~**Açık kalan:** Telefonda özet cümlesi SQL kutusunun altında kalıyor.~~ 0.5.0: çalıştırınca özete kayıyor.
+
+**0.5.0 incelemesi (kullanıcı ve iş zekâsı uzmanı gözüyle).** Teşhis: araç tek bir sorgunun hatasını iyi buluyordu, ama BI ekibinin günlük soruları dosyalar ve katmanlar arasındaydı.
+- **Yönetici:** Proje başlığı "ortalama puan 99" diyordu, oysa 7 dosyada yüksek risk vardı. Ortalama kötü haberi saklıyordu. Başlık artık riskli dosya sayısını veriyor.
+- **Günlük kullanıcı (telefon):** 331 dosyalık tablo 35 bin piksel uzunluğundaydı. Sayfalama, klasör ve risk süzgeci eklendi; 3.305 px'e indi.
+- **BI uzmanı:** "Bu sayı neden iki raporda farklı?" sorusunun en sık cevabı bire-çok join'in toplamı çoğaltmasıdır (fan-out); kural yoktu. Bir de "aynı metrik iki yerde farklı formülle" sorunu vardı. İkisi de eklendi.
+- **BI uzmanı:** Bulgu "olabilir" diyor ama kanıt istiyorsun. Dokuz kurala, sorunu veride gösterecek hazır bir **kontrol sorgusu** eklendi.
+- **Ekip lideri:** Bilerek kabul edilen bir bulgu her taramada yeniden çıkıyordu. Satıra yazılan yoksay yorumu eklendi; kod incelemesinde görünür kalıyor.
+- **Alan gerçeği:** Raporu besleyen SQL'in yarısı `.sql` dosyasında değil, Power BI modelinde, SSIS paketinde ya da dbt'de duruyor. Bu katmanlar okunmadan "değişirse ne etkilenir" cevabı eksik kalıyordu.
+- **Ders:** Bu bulguları teknik test değil, işi bilen bakış buldu. Testler "doğru çalışıyor" diyordu; eksik olan, doğru soruya cevap vermekti.
 
 ## 7. Bilinen sınırlar ve sonraki adımlar
 
@@ -114,7 +137,10 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 - Proje taramasında tablo adları adla eşlenir; iki farklı veritabanında aynı adlı tablo (`dbo.Siparis`) tek tablo sayılır. Çapraz veritabanı adları (`Db.dbo.T`) ayrı tutulur.
 - Düzeltme önerisi yalnız anlamı koruyan mekanik yazımlarda verilir; `NOT IN` → `NOT EXISTS`, LEFT→INNER gibi niyet gerektirenlerde verilmez (yalnız açıklama).
 - Kesit SQL'deki çözümlere "Haritada aç" düğmesi **[sonra]**.
-- Depo, Cloudflare bağlantısı, site proje sayfası, Rota kaydı, haftalık güvenlik taramasına ekleme **[depo açılınca]**.
+- `.pbix` ikili dosyadır, okunmaz; Power BI Desktop'ta **Dosya → Farklı kaydet → Power BI proje dosyası (.pbip)** ile kaydedilince `.tmdl` dosyaları okunur.
+- dbt: `schema.yml` açıklamaları ve testleri, paket makrolarının (dbt_utils) gerçek SQL'i okunmaz. `{% for %}` döngüsü bir kez açılır. **[schema.yml sözlüğe alınabilir]**
+- Çift sayım kuralı şema anahtarı yoksa ad sezgisine dayanır (`siparis_id` gibi); bu yüzden o durumda orta risk verir.
+- Metrik tutarlılığı adla eşler; `ciro` ile `net_satis` aynı şeyi ölçse de bunu bilemez.
 
 ## 8. Mülakat soruları
 
@@ -135,6 +161,14 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 **"Düzeltme önerisinin sorguyu bozmadığından nasıl eminsin?"** Önerileri yalnız mekanik ve anlamı koruyan yazımlarla sınırladım (paydaya `NULLIF`, `= NULL` → `IS NULL`, `YEAR(x) = 2026` → tarih aralığı). Metni ağaçtan üretmiyorum; kullanıcının kendi yazdığı parçaları konumlarından kesip yeniden diziyorum, yani biçim ve takma adlar korunuyor. Her önerinin testi aynı: öneriyi uygula, sorguyu yeniden oku; okuma hatası olmamalı ve aynı bulgu kalkmalı. 18 önerinin 18'i geçiyor. Niyet tahmini gerektiren durumlarda (LEFT JOIN'i INNER'a çeviren koşul bilinçli mi?) öneri vermiyorum.
 
 **"Proje taramasında 'bu tablo değişirse ne etkilenir' nasıl hesaplanıyor?"** Her dosyanın okuduğu ve yazdığı kalıcı tabloları çıkarıp bir dizin kuruyorum. Etki, tablodan başlayan genişlik öncelikli bir arama: tabloyu okuyan dosyalar birinci halka; o dosyaların yazdığı tabloları okuyanlar ikinci halka… Her tablo ve dosya bir kez ziyaret edildiği için döngüler sorun olmuyor. Geçici tablolar (`#t`) dışarıda tutuluyor, çünkü dosyanın içinde kalıyorlar.
+
+**"Çift sayımı (fan-out) nasıl buluyorsun?"** Toplama yapan bir blokta, join koşulunun bir tarafı o tablonun anahtarıysa (ya da şema yoksa adı `id` ile bitiyorsa) o taraf "tek", öbür taraf "çok" sayılır. Toplanan sütun "tek" taraftaysa ve "çok" taraf join'le eklenmişse, tek taraftaki her değer eşleşen satır sayısı kadar tekrar toplanır. Kanıt için kontrol sorgusu, çok taraftaki anahtarı `GROUP BY … HAVING COUNT(*) > 1` ile sayar.
+
+**"Jinja'lı dbt dosyasını nasıl okuyorsun?"** Jinja'yı çalıştırmıyorum, çünkü Python ortamı ve veritabanı bağlantısı ister. Her şablon parçasını aynı uzunlukta SQL'e çeviriyorum: `ref` model adı olur, `source` şema.tablo olur, bilinmeyen makro aynı adlı bir fonksiyon çağrısı olur, gövdeyi üreten makro içi bilinmeyen bir tablo fonksiyonu olur. Uzunluk aynı kaldığı için satır numaraları değişmiyor. Model sırasını ref'lerden çıkarıyorum; önceki modelin sütunları sonrakinin şeması oluyor ve sütun soyu modeller boyunca izleniyor.
+
+**"SSIS paketinde nasıl gerçek bir hata buldun?"** Paketteki her SQL görevini adıyla birlikte ayrı bir parça olarak okudum. Bir adımın adında tablo adı geçiyor ama adım başka bir tabloya yazıyorsa (ve adındaki tablo projede varsa) bulgu veriyorum. Microsoft'un örneğinde "Truncate Purchase_Staging" adımı `Order_Staging`'i siliyordu; kopyala-yapıştır hatası. 66 adımda tek bulgu buydu, yani kural gürültü üretmiyor.
+
+**"CI'da eski projeye kalite kapısı nasıl konur?"** İlk gün kapı her şeyi düşürür, kimse kullanmaz. Bu yüzden bir **temel** dosyası var: bugünkü bulgular kaydedilir, sonraki çalıştırmada yalnız temelde olmayanlar kapıyı düşürür. Bulgu anahtarında satır numarası yok (dosya + kural + ifade metni), böylece dosyanın üstüne satır eklemek eski bulguyu "yeni" yapmıyor.
 
 **"Neden sunucu yok?"** Şirket sorgusu tablo adları ve iş kuralları taşır; dışarı çıkmaması gerekir. Okuma tamamen tarayıcıda, Web Worker'da yapılıyor. Aynı çekirdek MCP sunucusu olarak kullanıcının kendi bilgisayarında çalışıyor.
 
@@ -158,6 +192,16 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 **5 dakikalık demo:** Sayfayı aç (örnek yüklü) → özet cümlesini oku → kırmızı rozetli `hedefler`'e dokun, ayrıntıda LEFT JOIN koşulunu göster → Riskler'de ilk bulguyu oku, "satır 48"e tıklayıp SQL'de vurguyu göster → Sütun kökeni'nde `saatlik_verim`'i aç, COUNT(*) ve DATEDIFF zincirini göster → "Neyi etkiliyor?" ile `bitis_zamani`'nın üç çıktıyı ve WHERE'yi etkilediğini göster → Belge'den Markdown indir → "sorgu bu bilgisayardan çıkmadı" de.
 
 ## 11. Değişiklik günlüğü
+
+- **2 Aralık 2026 · 0.5.0:** Dört aşama (kullanıcı ve BI uzmanı incelemesinden):
+  - **Kullanıcı düzeltmeleri:** riskli dosya başlığı, sayfalama ve süzgeçler, sonuca kayma, bulgu başına uygula/yoksay.
+  - **BI çekirdeği:** çift sayım kuralı, kontrol sorgusu, metrik tutarlılığı, sütun düzeyinde etki.
+  - **Ekip ve rapor katmanı:** sürüm karşılaştırma, Excel, CI kapısı, Power BI/SSIS/SSRS, Snowflake, dbt, iş sözlüğü.
+  - **Ölçümler:** aynı ölçümler yeniden çalıştırıldı. 38 kural, 7 diyalekt, MCP 8 araç, 55 test.
+
+> 💡 **Bu sürümden ders:** "Yeni yapıyı ekle, testler geçsin" yetmiyor. Snowflake için eklenen dizi sabiti tek başına doğru çalışıyordu, ama bulanık test (rastgele bozulmuş 1000 sorgu) onu sonsuz döngüde yakaladı: `[` ile açılan dizide bir belirteç ifade olarak okunamayınca döngü hiç ilerlemiyordu. Döngü yazdığın her yerde iki soru sor: "her turda en az bir belirteç tüketiliyor mu?" ve "metin biterse çıkıyor muyum?". Bir de: `x::DATE < '2026-03-01'` içindeki `<`, `ARRAY<INT>` gibi tür parametresi sanılıyor ve sorgunun gerisini yutuyordu. Aynı işaretin iki anlamı olunca bağlama bak.
+>
+> 🧪 **Bir test daha:** Elinde bir Power BI raporu varsa PBIP olarak kaydet, `.tmdl` klasörünü SQL klasörünle birlikte "Klasör tara"ya ver. Tablolar sekmesinde en çok kullanılan tabloya dokun; "okuyan dosyalar" listesinde Power BI tablolarını gör. İş bilginle kontrol et: eksik bir rapor var mı?
 
 - **2 Aralık 2026 · 0.4.0:** 12 yeni kural (toplam 36), şemadan tür/NOT NULL/anahtar, 18 düzeltme önerisi ve "uygula/geri al", kalite puanı, proje taraması (dosyalar, tablo etkisi, bulgular, rapor), MCP'ye 3 araç. 33 test.
 

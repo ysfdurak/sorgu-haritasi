@@ -67,10 +67,14 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
     }
     const outs = outputsOf(data, s.index);
     if (outs.length) {
-      L.push(`${h} ${t(lang, 'doc.h.outputs')}`, '', `| ${t(lang, 'lin.colhead')} | ${t(lang, 'lin.kindhead')} | ${t(lang, 'lin.expr')} | ${t(lang, 'lin.leaves')} |`, '|---|---|---|---|');
+      // 0.5.0: kaynak sütunun açıklaması (MS_Description / COMMENT) varsa ayrı sütunda
+      const D = data.descriptions || {};
+      const descOf = o => [...new Set([s.target && D[`${String(s.target).split('.').pop().replace(/[\[\]"`]/g, '').toLowerCase()}.${String(o.name).toLowerCase()}`], ...o.sources.filter(x => x.column).map(x => D[`${String(x.table).split('.').pop().replace(/[\[\]"`]/g, '').toLowerCase()}.${String(x.column).toLowerCase()}`])].filter(Boolean).map(e => e.text))].join(' / ');
+      const withDesc = outs.some(o => descOf(o));
+      L.push(`${h} ${t(lang, 'doc.h.outputs')}`, '', `| ${t(lang, 'lin.colhead')} | ${t(lang, 'lin.kindhead')} | ${t(lang, 'lin.expr')} | ${t(lang, 'lin.leaves')} |${withDesc ? ` ${t(lang, 'lin.desc')} |` : ''}`, withDesc ? '|---|---|---|---|---|' : '|---|---|---|---|');
       for (const o of outs) {
         const src = o.sources.map(x => `${x.table}${x.rows ? ' (' + t(lang, 'lin.rows') + ')' : '.' + x.column}${x.ambiguous ? ' (' + t(lang, 'lin.ambiguous') + ')' : x.inferred ? ' (' + t(lang, 'lin.inferred') + ')' : ''}`);
-        L.push(`| ${cell(colName(o))} | ${cell(t(lang, 'lin.kind.' + o.kind))} | ${o.expr ? code(cell(o.expr)) : ''} | ${cell(src.join(', ') || '—')} |`);
+        L.push(`| ${cell(colName(o))} | ${cell(t(lang, 'lin.kind.' + o.kind))} | ${o.expr ? code(cell(o.expr)) : ''} | ${cell(src.join(', ') || '—')} |${withDesc ? ` ${cell(descOf(o) || '—')} |` : ''}`);
       }
       L.push('');
     }
@@ -80,7 +84,10 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
     for (const f of fs) {
       const ft = findingText(f, lang);
       L.push(`- **${t(lang, 'sev.' + f.sev)}** · ${t(lang, 'risk.line', { n: f.line })} · ${text(ft.title)}  `, `  ${text(ft.why)}  `, `  _${t(lang, 'risk.fix')}:_ ${text(ft.fix)}`);
-      if (f.params && f.params.fix) L.push('', '  ```sql', '  -- ' + t(lang, 'fix.title'), ...String(f.params.fix.to).split('\n').map(x => '  ' + x), '  ```');
+      // SQL kod bloğu: "<etiket" dizileri "< etiket" yapılır; SQL'de anlam aynıdır, Markdown görüntüleyicide etiket oluşmaz
+      const safeSql = x => String(x).replace(/<(?=[A-Za-z\/!?])/g, '< ').replace(/```/g, "'''");
+      if (f.params && f.params.fix) L.push('', '  ```sql', '  -- ' + t(lang, 'fix.title'), ...safeSql(f.params.fix.to).split('\n').map(x => '  ' + x), '  ```');
+      if (f.params && f.params.check) L.push('', '  ```sql', '  -- ' + t(lang, 'chk.title'), ...safeSql(f.params.check).split('\n').map(x => '  ' + x), '  ```');
     }
     L.push('');
   }

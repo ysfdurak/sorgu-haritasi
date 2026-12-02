@@ -231,7 +231,7 @@ table.prt { border-collapse: collapse; width: 100%; font-size: 14px }
 .prt th { background: var(--sunken); font-weight: 600; font-size: 13px; position: sticky; top: 0 }
 .prt td.num, .prt th.num { text-align: right; white-space: nowrap }
 .prt td.high { color: var(--high); font-weight: 600 } .prt td.mid { color: var(--mid); font-weight: 600 }
-.prt td:first-child .link { text-align: left; word-break: break-all }
+.prt td:first-child .link { text-align: left; overflow-wrap: anywhere }
 .prgrid { display: grid; grid-template-columns: minmax(240px, 1fr) 2fr; gap: 18px; margin-top: 4px }
 .tlist { list-style: none; padding: 0; margin: 10px 0 0; max-height: 560px; overflow: auto; border: 1px solid var(--line); border-radius: 5px; background: var(--surface) }
 .tlist li { padding: 5px 10px; border-bottom: 1px solid var(--line) }
@@ -242,3 +242,31 @@ table.prt { border-collapse: collapse; width: 100%; font-size: 14px }
 ul.rc { list-style: none; padding: 0; margin: 0; columns: 2 280px; column-gap: 24px }
 ul.rc li { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--line); padding: 4px 0; break-inside: avoid }
 @media (max-width: 640px) { .prgrid { grid-template-columns: 1fr } .prt th:nth-child(5), .prt td:nth-child(5), .prt th:nth-child(7), .prt td:nth-child(7) { display: none } }
+
+/* 0.5.0: proje modu, başlık çipleri, sayfalama, bulgu eylemleri */
+body.projmode #sql, body.projmode #schemaBox, body.projmode #cmpBox, body.projmode #runBtn, body.projmode #sampleBtn, body.projmode #fileBtn, body.projmode #folderBtn, body.projmode #clearBtn, body.projmode .inhead, body.projmode .input > p { display: none }
+.projbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px }
+.projbar span { font-weight: 500 }
+.pill { display: inline-block; border: 1px solid currentColor; border-radius: 12px; padding: 1px 10px; font-size: 14px; font-weight: 600; margin: 0 6px 4px 0 }
+.pill.high { color: var(--high) } .pill.mid { color: var(--mid) } .pill.ok { color: var(--ok) }
+.filters { display: flex; flex-wrap: wrap; gap: 8px }
+.filter select { padding: 7px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; max-width: 100% }
+.prt .dir { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere }
+.prt .fname { overflow-wrap: anywhere; word-break: normal }
+.ract { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap }
+#oldSql { width: 100%; min-height: 120px; font-family: var(--f-mono); font-size: 13px; border: 1px solid var(--line); border-radius: 4px; padding: 8px; background: var(--code); color: var(--ink); resize: vertical }
+.lead2 { font-size: 16px; font-weight: 500; margin: 0 0 6px }
+.dfh { margin: 14px 0 4px; font-size: 14px } .dfh.rows { color: var(--high) } .dfh.values { color: var(--mid) } .dfh.other { color: var(--muted) }
+ul.dfl { margin: 0; padding-left: 18px } ul.dfl li { margin: 6px 0 }
+details.chk { margin-top: 8px; border: 1px dashed var(--line); border-radius: 4px; padding: 4px 10px }
+details.chk summary { cursor: pointer; font-weight: 600; font-size: 13.5px }
+details.chk pre { font-family: var(--f-mono); font-size: 12.5px; white-space: pre-wrap; background: var(--code); padding: 6px 8px; border-radius: 3px; margin: 6px 0 }
+ul.mvar { margin: 6px 0 0; padding-left: 18px } ul.mvar li { margin: 4px 0 } ul.mvar code { font-size: 12.5px; overflow-wrap: anywhere }
+.colchips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px } .colchips .chip { cursor: pointer; background: var(--surface) }
+.chip.org { font-size: 11px; margin-left: 4px; border-color: var(--accent); color: var(--accent) }
+.linkpill { background: transparent; cursor: pointer; font-family: inherit }
+@media (max-width: 640px) { .prt th:nth-child(6), .prt td:nth-child(6) { display: none } .prt td:first-child { min-width: 150px } }
+
+/* 0.5.0: veritabanındaki açıklama (MS_Description / COMMENT) */
+.imp .desc, .desc { margin: .2rem 0 .6rem; padding: .4rem .6rem; border-left: 3px solid var(--accent, #2563eb); background: var(--soft, rgba(37,99,235,.06)); border-radius: 4px; }
+.chip.org.dbt { background: #fff1e6; color: #9a3412; }

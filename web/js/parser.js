@@ -793,7 +793,9 @@ class Parser {
     const st = this.peek();
     let src;
     let lateral = !!this.eatW('LATERAL');
-    if (this.atOp('(')) {
+    // Snowflake / Databricks / PostgreSQL: FROM VALUES (…), (…) — parantezsiz satır listesi (sütunlar column1, column2…)
+    if (this.atW('VALUES') && this.atOp('(', 1)) { const v = this.values(); src = { type: 'values', values: v, implicitNames: true }; }
+    else if (this.atOp('(')) {
       if (this.isW(this.peek(1), 'SELECT', 'WITH') || (this.atOp('(', 1) && this.looksQuery(1))) {
         this.next(); const q = this.query(); this.expectOp(')');
         src = { type: 'subquery', query: q, lateral };
@@ -806,7 +808,12 @@ class Parser {
       }
     } else if (this.isNameTok(this.peek()) && !(this.peek().t === 'word' && CLAUSE_STOP.has(this.peek().u) && !this.atOp('(', 1))) {
       const name = this.objectName();
-      if (this.atOp('(') && !this.isTableHintParen()) {
+      // Snowflake anlamsal görünüm sorgusu: SEMANTIC_VIEW(db.sema.gorunum DIMENSIONS … METRICS … WHERE …) → görünüm okunur
+      if (this.d === 'snowflake' && /^SEMANTIC_VIEW$/i.test(name.parts[name.parts.length - 1]) && this.atOp('(')) {
+        this.next(); const sv = this.objectName(); let dep = 0;
+        while (!this.eof()) { if (this.atOp('(')) dep++; else if (this.atOp(')')) { if (dep === 0) break; dep--; } this.next(); }
+        this.expectOp(')'); src = { type: 'table', name: sv.name, parts: sv.parts, semanticView: true };
+      } else if (this.atOp('(') && !this.isTableHintParen()) {
         const fn = this.call(name.parts.join('.'), name);
         src = { type: 'func', name: name.name, parts: name.parts, fn, lateral };
         if (this.atW('WITH') && this.isW(this.peek(1), 'ORDINALITY')) { this.next(); this.next(); src.ordinality = true; } // PostgreSQL
@@ -927,6 +934,7 @@ class Parser {
     }
     if (t.t === 'op') {
       if (t.v === ':=') return 1; // MySQL kullanıcı değişkenine atama: @rn := @rn + 1
+      if (t.v === ':' && this.d === 'snowflake') return 11; // Snowflake yol işleci: v:a.b
       if (COMP_OPS.has(t.v)) return 4;
       if (t.v === '||' || t.v === '|' || t.v === '&' || t.v === '^' || t.v === '<<' || t.v === '>>') return 5;
       if (t.v === '+' || t.v === '-') return 6;
@@ -943,6 +951,21 @@ class Parser {
       const prec = this.binPrec(t);
       if (prec == null || prec <= minPrec) break;
       if (t.t === 'word' && t.u === 'COLLATE') { this.next(); this.next(); continue; }
+      // Snowflake yarı yapılandırılmış yol: sütun:alan.alt[0] — yol parçaları sütun değil sabittir
+      if (t.t === 'op' && t.v === ':' && this.d === 'snowflake') {
+        this.next(); const p0 = this.peek(); let path = '';
+        for (let g = 0; g < 50 && !this.eof(); g++) {
+          const q = this.peek();
+          if (q.t === 'word' || q.t === 'qid' || q.t === 'str' || q.t === 'num') { path += q.v; this.next(); }
+          else if (q.t === 'op' && q.v === '[') { this.skipBalanced(); path += '[]'; }
+          else break;
+          if (this.atOp('.') && this.peek(1) && ['word', 'qid'].includes(this.peek(1).t)) { this.next(); path += '.'; continue; }
+          if (!this.atOp('[')) break;
+        }
+        left = this.span({ k: 'fn', name: 'GET_PATH', u: 'GET_PATH', args: [left, { k: 'lit', lt: 'str', v: path, s: p0 && p0.s, end: this.lastEnd }] }, st);
+        while (this.atOp('::')) { this.next(); const ty = this.type(); left = this.span({ k: 'cast', fn: '::', e: left, type: ty }, st); }
+        continue;
+      }
       if (t.t === 'word' && t.u === 'OPERATOR') { this.next(); this.skipBalanced(); const r = this.binary(prec); left = this.span({ k: 'bin', op: 'OPERATOR', l: left, r }, st); continue; } // PostgreSQL: a OPERATOR(pg_catalog.||) b
       if (t.t === 'word' && t.u === 'AT') { this.next(); this.next(); this.eatW('ZONE'); const r = this.unary(); left = this.span({ k: 'bin', op: 'AT TIME ZONE', l: left, r }, st); continue; }
       if (t.t === 'word' && t.u === 'IS') {
@@ -1008,7 +1031,8 @@ class Parser {
     if (this.isNameTok(t)) { this.next(); name = t.v; while (this.atOp('.') && this.isNameTok(this.peek(1))) { this.next(); name += '.' + this.next().v; } }
     while (this.atW('PRECISION', 'VARYING', 'UNSIGNED', 'SIGNED', 'INTEGER', 'INT', 'CHAR', 'CHARACTER', 'LARGE', 'OBJECT', 'BYTE')) name += ' ' + this.next().v;
     if (this.atW('WITH', 'WITHOUT') && this.isW(this.peek(1), 'TIME', 'LOCAL')) { while (this.atW('WITH', 'WITHOUT', 'TIME', 'LOCAL', 'ZONE')) this.next(); }
-    if (this.atOp('<')) this.skipAngle();
+    // Genel tür parametresi yalnız kapsayıcı türlerde: ARRAY<INT>, STRUCT<…>, MAP<…>; 'x::DATE < tarih' karşılaştırmasını yutmasın
+    if (this.atOp('<') && /^(ARRAY|STRUCT|MAP|OBJECT|VECTOR|LIST|RANGE|TABLE|ROW|NESTED|TUPLE|NULLABLE|LOWCARDINALITY)$/i.test(name.split(/[ .]/).pop())) this.skipAngle();
     if (this.atOp('(')) this.skipBalanced();
     while (this.atOp('[') && this.atOp(']', 1)) { this.next(); this.next(); }
     return name || this.sql.slice(st ? st.s : 0, this.lastEnd);
@@ -1025,6 +1049,8 @@ class Parser {
         return this.span({ k: 'row', items: list }, st);
       }
       if (st.v === '*') { this.next(); return this.span({ k: 'star', q: null }, st); }
+      // Dizi sabiti: ['A', 'B'] (Snowflake, DuckDB, BigQuery) ve nesne sabiti {'a': 1} (Snowflake)
+      if ((st.v === '[' || st.v === '{') && this.d !== 'tsql') { this.next(); const items = []; const close = st.v === '[' ? ']' : '}'; while (!this.eof() && !this.atOp(close) && !this.atOp(';')) { if (this.eatOp(',') || this.eatOp(':')) continue; const p0 = this.i; items.push(this.expr()); if (this.i === p0) this.next(); } this.expectOp(close); return this.span({ k: 'row', items }, st); }
       if ([')', ',', ';'].includes(st.v)) { this.issue('unexpected', st); return this.span({ k: 'other', empty: true }, st); }
       if (st.v === '{') { this.skipCurly(); return this.span({ k: 'other' }, st); }
       this.issue('unexpected', st); this.next(); return this.span({ k: 'other' }, st);

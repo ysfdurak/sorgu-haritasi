@@ -21,7 +21,7 @@ test('MCP: harita, köken (iki yön), riskler, belge; korumalar', async () => {
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '../mcp/server.mjs'), dir] }));
   const call = async (name, args) => { const r = await client.callTool({ name, arguments: args }); return { text: r.content[0].text, err: !!r.isError }; };
   try {
-    assert.deepEqual((await client.listTools()).tools.map(x => x.name).sort(), ['belge_kaydet', 'duzeltilmis_sql', 'proje_tara', 'riskleri_listele', 'sorgu_haritasi', 'sutun_kokeni', 'tablo_etkisi']);
+    assert.deepEqual((await client.listTools()).tools.map(x => x.name).sort(), ['belge_kaydet', 'duzeltilmis_sql', 'proje_tara', 'riskleri_listele', 'sorgu_haritasi', 'surum_karsilastir', 'sutun_kokeni', 'tablo_etkisi']);
     const m = await call('sorgu_haritasi', { dosya: f });
     assert.match(m.text, /Bu sorgu 6 tablodan 4 CTE üzerinden 8 sütun üretiyor/);
     assert.match(m.text, /hedefler \[LEFT JOIN: hd\.depo_kodu = tp\.depo_kodu/);
@@ -72,5 +72,7 @@ test('MCP: duzeltilmis_sql, proje_tara, tablo_etkisi; rapor üzerine yazılmaz, 
     const again = await call('proje_tara', { klasor: dir, rapor });
     assert.ok(again.err || /üzerine yazılmaz/.test(again.text));
     assert.ok((await call('proje_tara', { klasor: os.tmpdir() })).err, 'izinli klasör dışı reddedilir');
+    const df = await call('surum_karsilastir', { eski_sql: 'SELECT a.x FROM a LEFT JOIN b ON b.id = a.id', sql: 'SELECT a.x FROM a JOIN b ON b.id = a.id WHERE a.y = 1' });
+    assert.match(df.text, /Satır sayısını etkileyebilecek 2 değişiklik/); assert.match(df.text, /Join türü değişti: b \(LEFT → INNER\)/); assert.match(df.text, /Yeni filtre \(WHERE\): a\.y = 1/);
   } finally { await client.close(); }
 });

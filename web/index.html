@@ -44,6 +44,12 @@
         <p class="muted fs13" data-i18n="in.schemaHint"></p>
         <textarea id="schema" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" data-i18n-attr="placeholder:in.schemaPh"></textarea>
       </details>
+      <details class="schema" id="cmpBox">
+        <summary data-i18n="cmp.open">Önceki sürümle karşılaştır</summary>
+        <p class="muted fs13" data-i18n="cmp.hint"></p>
+        <label class="vh" for="oldSql" data-i18n="cmp.label"></label>
+        <textarea id="oldSql" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" data-i18n-attr="placeholder:cmp.ph"></textarea>
+      </details>
       <div class="btns">
         <button class="btn primary" type="button" id="runBtn" data-i18n="in.run" data-i18n-attr="title:in.runTitle">Haritayı çıkar</button>
         <button class="btn" type="button" id="sampleBtn" data-i18n="in.sample">Örnek sorguyu aç</button>
@@ -52,8 +58,13 @@
         <button class="btn ghost" type="button" id="clearBtn" data-i18n="in.clear">Temizle</button>
         <span class="status muted" id="status" role="status"></span>
       </div>
+      <div class="projbar" id="projBar" hidden>
+        <span id="projBarText"></span>
+        <button class="btn" type="button" id="projNewBtn" data-i18n="pr.new">Başka klasör tara</button>
+        <button class="btn ghost" type="button" id="projSingleBtn" data-i18n="pr.single">Tek sorgu yaz</button>
+      </div>
       <p class="muted fs125 m0" data-i18n="in.privacy"></p>
-      <input type="file" id="fileInput" accept=".sql,.txt,text/plain" multiple hidden>
+      <input type="file" id="fileInput" accept=".sql,.txt,.tmdl,.bim,.dtsx,.rdl,.rdlc,text/plain" multiple hidden>
       <input type="file" id="folderInput" webkitdirectory directory multiple hidden>
     </div>
   </header>

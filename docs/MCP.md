@@ -4,7 +4,7 @@ Claude Desktop'a (ya da MCP destekleyen başka bir istemciye) eklendiğinde Clau
 
 - **Yerel.** stdio ile çalışır, ağ portu açmaz, internete çıkmaz. VPS gerekmez.
 - **Veritabanına dokunmaz.** Sorgu çalıştırılmaz; yalnız metin okunur.
-- **Sınırlı erişim.** Yalnızca başlatırken verdiğin klasörlerin altındaki `.sql` ve `.txt` dosyalarını okur.
+- **Sınırlı erişim.** Yalnızca başlatırken verdiğin klasörlerin altındaki `.sql`, `.txt` ve rapor katmanı dosyalarını (Power BI `.tmdl`/`model.bim`, SSIS `.dtsx`, SSRS `.rdl`) okur.
 - **Aslına dokunmaz.** Tek yazan araç `belge_kaydet`'tir; yeni bir `.md` yazar, var olan dosyanın üzerine yazmaz.
 - **Web ile aynı sonuç.** `web/js/` altındaki çekirdeği doğrudan kullanır.
 
@@ -43,10 +43,11 @@ npm test        # isteğe bağlı
 | `riskleri_listele` | Kural tabanlı bulgular: önem, satır, neden, öneri. `en_az: high` ile yalnız yüksekler | Hayır |
 | `belge_kaydet` | Markdown sorgu belgesi | Yalnızca yeni `.md` |
 | `duzeltilmis_sql` | Mekanik düzeltme önerilerini sorguya uygular; yeni SQL, önce/sonra bulgu sayısı ve kalite puanı (0.4.0) | Hayır (metin döner) |
-| `proje_tara` | `klasor` içindeki bütün `.sql` dosyaları: dosya puanları, en çok kullanılan tablolar, kural sayıları, dosyalar arası besleme; `rapor` verilirse Markdown rapor (0.4.0) | Yalnızca yeni `.md` |
-| `tablo_etkisi` | `klasor` + `tablo`: yazan dosyalar, doğrudan okuyanlar ve halka halka dolaylı etki, satır numaralarıyla (0.4.0) | Hayır |
+| `proje_tara` | `klasor` içindeki bütün `.sql` dosyaları ve rapor katmanı: riskli dosya sayıları, dosya puanları, en çok kullanılan tablolar, farklı formüllü metrikler, dbt modelleri, iş sözlüğü, dosyalar arası besleme; `rapor` verilirse Markdown rapor (0.4.0, 0.5.0) | Yalnızca yeni `.md` |
+| `tablo_etkisi` | `klasor` + `tablo`: yazan dosyalar, doğrudan okuyanlar ve halka halka dolaylı etki, satır numaralarıyla. `şema.tablo.sütun` verilirse sütun düzeyinde: o sütundan türeyen sütunlar ve veritabanındaki açıklaması (0.4.0, 0.5.0) | Hayır |
+| `surum_karsilastir` | `eski_sql`/`eski_dosya` ile `sql`/`dosya`: okunan tablo, join, filtre, gruplama ve sütun formülü farkı; satır sayısını ya da değeri etkileyen değişiklikler ayrı; yeni ve giderilen bulgular (0.5.0) | Hayır |
 
-Ortak seçenekler: `sql` (metin) ya da `dosya` (yol), `diyalekt` (`tsql`, `postgres`, `mysql`, `oracle`, `bigquery`, `sqlite`; boşsa tahmin), `sema` ya da `sema_dosyasi` (CREATE TABLE betikleri ya da `TABLE_NAME,COLUMN_NAME` satırları), `ifade` (betikte kaçıncı ifade), `dil` (`tr`/`en`).
+Ortak seçenekler: `sql` (metin) ya da `dosya` (yol), `diyalekt` (`tsql`, `postgres`, `mysql`, `oracle`, `bigquery`, `snowflake`, `sqlite`; boşsa tahmin), `sema` ya da `sema_dosyasi` (CREATE TABLE betikleri ya da `TABLE_NAME,COLUMN_NAME` satırları), `ifade` (betikte kaçıncı ifade), `dil` (`tr`/`en`).
 
 ## Örnek sorular
 
@@ -58,7 +59,43 @@ Ortak seçenekler: `sql` (metin) ya da `dosya` (yol), `diyalekt` (`tsql`, `postg
 - "Bu sorgudaki düzeltme önerilerini uygulayıp yeni hâlini ver."
 - "Raporlar klasöründeki SQL projesini tara; en riskli 5 dosya hangisi?"
 - "satis.Siparis tablosuna bir sütun ekleyeceğim; hangi yordamlar ve raporlar etkilenir?"
+- "satis.Siparis.Tutar sütununun anlamını değiştirirsem hangi sütunlar ondan türüyor, Power BI'da kim kullanıyor?"
+- "Bu rapor geçen aydan farklı sayı veriyor; eski sorgu eski.sql, yeni sorgu yeni.sql. Ne değişti, satır sayısını etkiler mi?"
+
+## CI kalite kapısı
+
+Aynı çekirdek bir komut satırı aracı olarak da çalışır (`mcp/cli.mjs`). Sunucu ya da veritabanı gerekmez; SQL dosyaları okunur, sorgu çalıştırılmaz.
+
+```bash
+cd mcp && npm install
+node cli.mjs ../sql --esik yuksek --json sonuc.json --md rapor.md --xlsx rapor.xlsx
+```
+
+- `--esik yuksek|orta|bilgi|yok`: bu önemde ya da üstünde bulgu varsa çıkış kodu 1 olur. Varsayılan `yuksek`. Çıkış kodları: 0 geçti, 1 kapıya takıldı, 2 kullanım hatası.
+- `--temel onceki.json`: eski bulgular kapıyı düşürmez, yalnız **yeni** bulgular düşürür. Eski projeye kapıyı bugün koyup borcu zamanla eritmek için kullanılır. Eğilim ("yüksek 9 → 7") yazdırılır. Bulgu anahtarında satır numarası yoktur, böylece üstüne satır eklemek bulguyu "yeni" yapmaz.
+- GitHub Actions'ta yüksek bulgular `::error`, orta bulgular `::warning` satır notu olarak yazılır ve PR'da ilgili satırda görünür.
+- Kasıtlı bir istisna için satıra `-- sorgu-haritasi: yoksay kural_adi` yazılır. Aynı satırda ya da bir alt satırda geçerlidir. Dosyanın tamamı için `-- sorgu-haritasi: dosyada yoksay kural_adi` yazılır.
+
+GitHub Actions örneği (`.github/workflows/sql-kalite.yml`):
+
+```yaml
+name: SQL kalite
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  tara:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: ysfdurak/sorgu-haritasi, path: .sorgu-haritasi }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: cd .sorgu-haritasi/mcp && npm ci
+      - run: node .sorgu-haritasi/mcp/cli.mjs sql --esik yuksek --md sql-rapor.md
+
 
 ## English (short)
 
-A local stdio MCP server on the same core as the web app; it never runs the query or touches a database. Install with `cd mcp && npm install`, then add `node <repo>/mcp/server.mjs <allowed folder> [...]` to `claude_desktop_config.json`. Tools: `sorgu_haritasi` (summary, map, outputs and their sources), `sutun_kokeni` (lineage up from an output column or down from a `table.column`), `riskleri_listele` (rule-based findings with line, reason and suggestion) and `belge_kaydet` (writes a new Markdown document; never overwrites). Since 0.4.0: `duzeltilmis_sql` (applies safe rewrites and returns the new SQL), `proje_tara` (scan a folder of `.sql` files) and `tablo_etkisi` (who writes/reads a table and what is indirectly affected). Pass `dil: "en"` for English output.
+A local stdio MCP server on the same core as the web app; it never runs the query or touches a database. Install with `cd mcp && npm install`, then add `node <repo>/mcp/server.mjs <allowed folder> [...]` to `claude_desktop_config.json`. Tools: `sorgu_haritasi` (summary, map, outputs and their sources), `sutun_kokeni` (lineage up from an output column or down from a `table.column`), `riskleri_listele` (rule-based findings with line, reason and suggestion) and `belge_kaydet` (writes a new Markdown document; never overwrites). Since 0.4.0: `duzeltilmis_sql` (applies safe rewrites and returns the new SQL), `proje_tara` (scan a folder of `.sql` files) and `tablo_etkisi` (who writes/reads a table and what is indirectly affected). Since 0.5.0: `surum_karsilastir` (semantic diff of two versions), column-level `tablo_etkisi`, Power BI / SSIS / SSRS / dbt files in `proje_tara`, and a CI quality gate: `node mcp/cli.mjs <folder> --esik yuksek [--temel previous.json]` (exit code 1 when new findings at or above the threshold). Pass `dil: "en"` for English output.
