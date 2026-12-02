@@ -1,0 +1,65 @@
+# Sürüm paketi: GitHub'da Actions → "Sürüm paketi" → Run workflow (main dalı) ile çalıştırılır.
+#   1) Sürüm mcp/package.json'dan okunur; vscode/package.json, mcp/server.mjs, DURUM.md ve RELEASE_NOTES.md aynı sürümü göstermeli (yoksa durur).
+#   2) Testler geçmeli; ortak Power BI okuyucu Measure Sieve ile aynı olmalı.
+#   3) Yüklenenler: web zip'i (kurum içi web sunucusu), VS Code eklentisi (.vsix), kaynak zip'i (MCP + komut satırı), SHA256SUMS.txt.
+# Etiket (v<sürüm>) Release oluşturulurken açılır. Aynı sürüm daha önce yayımlandıysa durur.
+name: Sürüm paketi
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: surum
+jobs:
+  paket:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { repository: ysfdurak/measure-sieve, path: measure-sieve-kaynak }
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Sürüm tutarlılığı
+        id: s
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          test "$GITHUB_REF_NAME" = main || { echo "Yalnız main dalından çalıştırılır"; exit 1; }
+          S="$(node -p "require('./mcp/package.json').version")"
+          if gh release view "v$S" >/dev/null 2>&1; then echo "v$S zaten yayımlanmış; önce sürümü yükseltin"; exit 1; fi
+          test "$(node -p "require('./vscode/package.json').version")" = "$S" || { echo "vscode/package.json sürümü $S değil"; exit 1; }
+          grep -q "version: '$S'" mcp/server.mjs || { echo "mcp/server.mjs sürümü $S değil"; exit 1; }
+          grep -q "| \*\*Sürüm\*\* | $S |" DURUM.md || { echo "DURUM.md sürümü $S değil"; exit 1; }
+          grep -q "^## $S " RELEASE_NOTES.md || { echo "RELEASE_NOTES.md'de '## $S' başlığı yok"; exit 1; }
+          echo "surum=$S" >> "$GITHUB_OUTPUT"
+      - name: Testler ve ortak okuyucu
+        run: |
+          (cd mcp && npm ci && npm test)
+          node tools/ortak-esitle.mjs --denetle measure-sieve-kaynak
+      - name: Paketler
+        run: |
+          S=${{ steps.s.outputs.surum }}
+          # Çıktılar depo klasörünün DIŞINDA toplanır (İvme 1.0.0 dersi: kaynak paketine çıktı girmesin)
+          C="$RUNNER_TEMP/cikti"; mkdir -p "$C"
+          (cd vscode && npm ci && npx --yes @vscode/vsce@3 package --no-dependencies -o "$C/sorgu-haritasi-$S.vsix")
+          W="$RUNNER_TEMP/web/sorgu-haritasi-$S-web"; mkdir -p "$W"
+          cp -r web/. "$W/" && cp LICENSE.md docs/KURULUM.md "$W/"
+          (cd "$RUNNER_TEMP/web" && zip -qr "$C/sorgu-haritasi-$S-web.zip" "sorgu-haritasi-$S-web")
+          git archive --format=zip --prefix="sorgu-haritasi-$S/" -o "$C/sorgu-haritasi-$S-kaynak.zip" HEAD
+          for z in "$C"/*.zip "$C"/*.vsix; do b=$(stat -c %s "$z"); [ "$b" -lt 20971520 ] || { echo "$z çok büyük ($b bayt)"; unzip -l "$z" | sort -nr | head; exit 1; }; done
+          (cd "$C" && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          echo "C=$C" >> "$GITHUB_ENV"
+          awk -v s="## $S " 'index($0,s)==1{f=1;next} /^## [0-9]/{if(f)exit} f' RELEASE_NOTES.md > notlar.md
+          cat >> notlar.md <<NOT
+
+          ---
+          **Kurulum:** [docs/KURULUM.md](https://github.com/${{ github.repository }}/blob/v$S/docs/KURULUM.md) · VS Code: \`code --install-extension sorgu-haritasi-$S.vsix\` · Doğrulama: \`sha256sum -c SHA256SUMS.txt\`
+          NOT
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          S=${{ steps.s.outputs.surum }}
+          gh release create "v$S" "$C"/* --title "Sorgu Haritası $S" --notes-file notlar.md --target "$GITHUB_SHA"
