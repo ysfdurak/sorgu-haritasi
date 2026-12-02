@@ -1,5 +1,26 @@
 # Sürüm notları
 
+## 0.6.1 · 2 Aralık 2026 · denetim sürümü
+
+0.6.0 denetmen gözüyle (16 bakış) ve kullanıcı gözüyle yeniden incelendi. Kayıt: `docs/DENETIM.md`. Her bulgu önce başarısız olan bir testle kanıtlandı, sonra düzeltildi (`tests/denetim.test.mjs`, 8 test).
+
+**Düzeltilen gerçek hatalar**
+- **Tarayıcıda kural ayarları hiç uygulanmıyordu.** Web Worker `config` alanını çekirdeğe iletmiyordu; "Kural ayarları" kutusunda bir kuralı kapatmak ya da önemini değiştirmek sonucu değiştirmiyordu (CLI, MCP ve VS Code etkilenmedi). İş `web/js/job.js` modülüne alındı ve testle bağlandı.
+- **Türkçe büyük İ.** JavaScript'te `'İ'.toLowerCase()` iki karakter (`i̇`) verir. Bu yüzden `İSİM` ile `isim` aynı sütun sayılmıyor, `dbo.SİPARİŞ` ile `dbo.Sipariş` iki ayrı tablo görünüyordu (yazan ve okuyan dosya bağlanmıyordu). Bütün çekirdekte tek bir katlama (`web/js/fold.js`) kullanılıyor.
+- **Betik döngüsü.** BigQuery, Snowflake ve Databricks'te `FOR r IN (SELECT …) DO … END FOR` içindeki okunan tablo kayboluyordu. sqlglot ile karşılaştırmada bulundu.
+- **Sıkıştırma bombası.** `.pbix/.pbit` içindeki bir girdinin açılmış boyutu artık en çok 120 MB. Hem ZIP'te yazan boyut hem akışta gerçekten açılan bayt denetleniyor; boyutunu küçük gösteren dosya da kesiliyor.
+- **Erişilebilirlik (axe):** sayfada `main` bölgesi yoktu; akış haritası `role="img"` olduğu hâlde içinde tıklanan kutular vardı. İkisi de düzeltildi; axe 390 ve 1280 px'te 5 ekranda 0 ihlal.
+
+**Kullanıcı gözüyle**
+- "Klasör tara" düğmesinin açıklaması yalnız `.sql` diyordu (İngilizcesinde Power BI hiç yoktu). Artık okunan her biçimi sayıyor: dbt, `.pbit/.pbix/PBIP`, SSIS, SSRS ve ekip ayarı.
+- Ekip ayarı bir bulgunun önemini değiştirdiyse bulgunun yanında "(ekip ayarı; kural: Orta)" yazıyor. Kodun verdiği önem gizlenmiyor.
+
+**Kanıtla doğrulananlar (değişiklik gerekmedi)**
+- Saldırgan adlar (`<img onerror>` içeren tablo, ölçü, sayfa ve dosya adları): HTML, SVG ve Markdown çıktısında kaçışlanıyor. Tarayıcıda diyalog açılmadı.
+- sqlglot ile tablo düzeyi okuma/yazma karşılaştırması: TPC-DS 103 sorguda 103 aynı.
+- 400 dosyalık (≈32.000 satır) proje yaklaşık 0,5 sn'de okunuyor; CI bütçesi 5 sn.
+- README ve DURUM'daki sayılar koddan denetleniyor (38 + 7 kural, 8 diyalekt, 10 MCP aracı). Eklenti lisansı depo lisansıyla aynı, sürümler eşit.
+
 ## 0.6.0 · 2 Aralık 2026
 
 Rakip ürünlerin (Measure Killer, Gudu SQLFlow, dbt Catalog, Datafold, SQLFluff, Redgate SQL Prompt) sunucu gerektirmeyen güçlü özellikleri aynı çekirdeğe eklendi. Gereksiz bulunanlar en altta, gerekçeleriyle yazılı.

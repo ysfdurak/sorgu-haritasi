@@ -270,7 +270,7 @@ function riskPanel() {
     const ft = findingText(f, S.lang);
     const fx = f.params && f.params.fix;
     const fi = d.findings.indexOf(f);
-    h += `<article class="risk ${f.sev}"><header><span class="sev ${f.sev}">${esc(L('sev.' + f.sev))}</span><h3>${esc(ft.title)}</h3></header>
+    h += `<article class="risk ${f.sev}"><header><span class="sev ${f.sev}">${esc(L('sev.' + f.sev))}</span>${sevNote(f)}<h3>${esc(ft.title)}</h3></header>
       <p class="meta muted fs13">${S.riskAll ? esc(L('risk.stmt', { n: f.stmt + 1 })) + ' · ' : ''}<button type="button" class="link" data-goline="${f.line}" data-gostmt="${f.stmt}">${esc(L('risk.line', { n: f.line }))}</button>${f.node && d.nodes.get(f.node) ? ` · <button type="button" class="link" data-shownode="${esc(f.node)}" data-gostmt="${f.stmt}">${esc(L('tab.map'))}: ${esc(nodeName(d.nodes.get(f.node)))}</button>` : ''}</p>
       <p>${esc(ft.why)}</p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p>${fx ? `<div class="fixsql"><div class="fixhead"><b>${esc(L('fix.title'))}</b><button type="button" class="btn ghost sm" data-copyfix="${esc(fx.to)}">${esc(L('fix.copy'))}</button></div><pre class="was" aria-label="önce">${esc(fx.from)}</pre><pre class="now" aria-label="sonra">${esc(fx.to)}</pre></div>` : ''}
       ${f.params && f.params.check ? `<details class="chk"><summary>${esc(L('chk.title'))}</summary><p class="muted fs13">${esc(L('chk.hint'))}</p><pre>${esc(f.params.check)}</pre><button type="button" class="btn ghost sm" data-copyfix="${esc(f.params.check)}">${esc(L('fix.copy'))}</button></details>` : ''}
@@ -415,7 +415,7 @@ function prPowerBIPanel() {
   for (const g of gs) {
     h += `<h3 class="fs135 mt12">${esc(g.name)}</h3><p class="fs13 m0">${esc(L('pbi.sum', { t: g.tables.length, m: g.measures.length, v: g.visuals.length, r: g.relationships.length }))}${g.hasReport ? ' · ' + esc(L('pbi.unused', { m: g.unusedMeasures.length, c: g.unusedColumns.length })) : ` · <span class="muted">${esc(L(g.hasModel ? 'pbi.noReport' : 'pbi.noModel'))}</span>`}</p>`;
     if (g.findings.length) {
-      h += `<div class="risks">` + g.findings.slice(0, 100).map(x => { const ft = findingText(x, S.lang); return `<article class="risk ${x.sev}"><header><span class="sev ${x.sev}">${esc(L('sev.' + x.sev))}</span><h3>${esc(ft.title)}</h3></header><p>${esc(ft.why)}</p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p>${x.where.file ? `<p class="meta muted fs13">${esc(baseOf(x.where.file))}${x.where.line ? ' · ' + esc(L('risk.line', { n: x.where.line })) : ''}</p>` : ''}</article>`; }).join('') + '</div>';
+      h += `<div class="risks">` + g.findings.slice(0, 100).map(x => { const ft = findingText(x, S.lang); return `<article class="risk ${x.sev}"><header><span class="sev ${x.sev}">${esc(L('sev.' + x.sev))}</span>${sevNote(x)}<h3>${esc(ft.title)}</h3></header><p>${esc(ft.why)}</p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p>${x.where.file ? `<p class="meta muted fs13">${esc(baseOf(x.where.file))}${x.where.line ? ' · ' + esc(L('risk.line', { n: x.where.line })) : ''}</p>` : ''}</article>`; }).join('') + '</div>';
     }
     h += `<div class="prgrid"><div><label class="filter"><span class="vh">${esc(L('pbi.search'))}</span><input type="search" id="pbiFilter" placeholder="${esc(L('pbi.search'))}" value="${esc(S.pbiFilter || '')}"></label><ul class="tlist">`
       + g.measures.filter(m => !q || (m.table + ' ' + m.name).toLowerCase().includes(q)).slice(0, 300).map(m => { const ref = `${m.table}[${m.name}]`; const un = g.unusedMeasures.some(u => u.table === m.table && u.name === m.name); return `<li><button type="button" class="link${S.pbiItem === ref ? ' on' : ''}" data-pbi="${esc(ref)}">${esc(ref)}</button>${un ? ` <span class="chip">${esc(L('pbi.unusedChip'))}</span>` : ''}</li>`; }).join('')
@@ -460,7 +460,7 @@ function prFindingsPanel() {
     h += `<h3 class="fs135">${esc(L('pr.top'))}</h3><div class="risks">`;
     for (const x of top.slice(0, 200)) {
       const ft = findingText(x, S.lang);
-      h += `<article class="risk ${x.sev}"><header><span class="sev ${x.sev}">${esc(L('sev.' + x.sev))}</span><h3>${esc(ft.title)}</h3></header><p class="meta muted fs13"><button type="button" class="link" data-propen="${x.file}" data-prline="${x.line}">${esc(P.files[x.file].name)} · ${esc(L('risk.line', { n: x.line }))}</button></p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p></article>`;
+      h += `<article class="risk ${x.sev}"><header><span class="sev ${x.sev}">${esc(L('sev.' + x.sev))}</span>${sevNote(x)}<h3>${esc(ft.title)}</h3></header><p class="meta muted fs13"><button type="button" class="link" data-propen="${x.file}" data-prline="${x.line}">${esc(P.files[x.file].name)} · ${esc(L('risk.line', { n: x.line }))}</button></p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p></article>`;
     }
     h += '</div>';
   }
@@ -685,6 +685,8 @@ document.addEventListener('keydown', ev => {
 // Ayar tarayıcıda (localStorage) kalır; "Ayar dosyasını indir" aynı ayarı .sorgu-haritasi.json olarak verir (CI ve ekip için)
 function uiRules() { try { return JSON.parse(store.get('sh.rules') || '{}') || {}; } catch { return {}; } }
 function uiConfig() { const r = uiRules(); return Object.keys(r).length ? { kurallar: r } : null; }
+// Ekip ayarı önemi değiştirdiyse bulgunun yanında söylenir (kodun verdiği önem gizlenmez)
+function sevNote(f) { return f.sevFrom ? ` <span class="muted fs13" title="${esc(L('cfg.changedTitle'))}">${esc(L('cfg.changed', { s: L('sev.' + f.sevFrom) }))}</span>` : ''; }
 function renderRuleBox() {
   const r = uiRules(); const labels = RULE_LABELS[S.lang] || RULE_LABELS.tr;
   const opts = [['', L('cfg.default')], ['kapali', L('cfg.off')], ['yuksek', L('sev.high')], ['orta', L('sev.mid')], ['bilgi', L('sev.info')]];

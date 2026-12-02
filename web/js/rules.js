@@ -2,6 +2,7 @@
 // bu yüzden bulgular "olabilir" diliyle yazılır. Her kural bir fonksiyondur ve ayrı test edilir.
 // Bulgu: { rule, sev: 'high'|'mid'|'info', stmt, line, node, params }
 // Metinler i18n.js'deki findingText ile üretilir.
+import { TR_FOLD, trFold } from './fold.js';
 import { walk, classify, AGG, snippet } from './analyze.js';
 import { children } from './parser.js';
 
@@ -88,7 +89,7 @@ export function runRules(res) {
   const add = (rule, sev, at, params = {}) => F.push({ rule, sev, stmt: at.stmt, line: at.line, node: at.node, params });
   const sql = res.sql;
   const snip = (e, m = 120) => snippet(sql, e, m);
-  const name = s => s.alias ? (s.alias.toLowerCase() === String(s.name).toLowerCase().split('.').pop() ? s.name : `${s.alias} (${s.name})`) : s.name;
+  const name = s => s.alias ? (s.alias.toLowerCase().replace(TR_FOLD, trFold) === String(s.name).toLowerCase().replace(TR_FOLD, trFold).split('.').pop() ? s.name : `${s.alias} (${s.name})`) : s.name;
   const dialect = res.dialect;
   // 0.4.0: düzeltme önerisi. Yalnız anlamı değiştirmeyen, mekanik yeniden yazımlar; metin sorgunun kendisinden kesilir.
   const src = e => (e && e.s != null && e.end != null ? sql.slice(e.s, e.end) : '');
@@ -193,12 +194,12 @@ export function runRules(res) {
     if (sel && !sel.groupByAll && (sel.groupBy.length || sel.items.some(it => it.expr && classify(it.expr) === 'agg')) && !sel.rollupOnly) {
       const keyOf = e => {
         if (e.k === 'col' && e.ref && e.ref.keys && e.ref.keys.length === 1) return 'k:' + e.ref.keys[0];
-        return 't:' + snip(e, 400).toLowerCase().replace(/[\s\[\]"`]/g, '');
+        return 't:' + snip(e, 400).toLowerCase().replace(TR_FOLD, trFold).replace(/[\s\[\]"`]/g, '');
       };
       const keys = new Set();
       for (const g of sel.groupBy) {
         if (g.k === 'lit' && g.lt === 'num') { const it = sel.items[+g.v - 1]; if (it && it.expr) { keys.add(keyOf(it.expr)); colsOf(it.expr).forEach(c => keys.add(keyOf(c))); } continue; }
-        if (g.k === 'col' && g.parts.length === 1 && g.ref && g.ref.alias) { const it = sel.items.find(i => i.alias && i.alias.toLowerCase() === g.parts[0].toLowerCase()); if (it) { keys.add(keyOf(it.expr)); colsOf(it.expr).forEach(c => keys.add(keyOf(c))); } continue; }
+        if (g.k === 'col' && g.parts.length === 1 && g.ref && g.ref.alias) { const it = sel.items.find(i => i.alias && i.alias.toLowerCase().replace(TR_FOLD, trFold) === g.parts[0].toLowerCase().replace(TR_FOLD, trFold)); if (it) { keys.add(keyOf(it.expr)); colsOf(it.expr).forEach(c => keys.add(keyOf(c))); } continue; }
         keys.add(keyOf(g)); colsOf(g).forEach(c => keys.add(keyOf(c)));
       }
       const missing = [];
@@ -341,9 +342,9 @@ export function runRules(res) {
         if (x.k === 'bin' && x.op === 'OR') {
           for (const [side, other] of [[x.l, x.r], [x.r, x.l]]) {
             if (side.k !== 'bin' || side.op !== 'AND' || side.paren) continue;
-            const otherCols = new Set(colsOf(other).map(c => c.ref && c.ref.keys ? c.ref.keys.join('|') : c.parts.join('.').toLowerCase()));
+            const otherCols = new Set(colsOf(other).map(c => c.ref && c.ref.keys ? c.ref.keys.join('|') : c.parts.join('.').toLowerCase().replace(TR_FOLD, trFold)));
             const andFirst = conjuncts(side)[0];
-            const shared = colsOf(andFirst).some(c => otherCols.has(c.ref && c.ref.keys ? c.ref.keys.join('|') : c.parts.join('.').toLowerCase()));
+            const shared = colsOf(andFirst).some(c => otherCols.has(c.ref && c.ref.keys ? c.ref.keys.join('|') : c.parts.join('.').toLowerCase().replace(TR_FOLD, trFold)));
             if (shared) { const cj = conjuncts(side); add('andOrPrecedence', 'mid', { ...at, line: x.line }, fx({ expr: snip(x, 110) }, src(x), `(${src(other)} OR ${src(cj[0])}) AND ${cj.slice(1).map(src).join(' AND ')}`)); break; }
           }
         }
@@ -403,7 +404,7 @@ export function runRules(res) {
     if (sel && (sel.groupBy.length || sel.items.some(it => it.expr && classify(it.expr) === 'agg'))) {
       const sums = [];
       for (const it of sel.items) if (it.expr) walk(it.expr, y => { if (y.k === 'fn' && (y.u === 'SUM' || y.u === 'AVG') && !y.distinct && !y.over && y.args[0]) sums.push(y); });
-      const baseL = n => String(n || '').toLowerCase().split('.').pop().replace(/[\[\]"`]/g, '').replace(/^(tbl_?|t_)/, '');
+      const baseL = n => String(n || '').toLowerCase().replace(TR_FOLD, trFold).split('.').pop().replace(/[\[\]"`]/g, '').replace(/^(tbl_?|t_)/, '');
       for (const j of b.joins) {
         if (!['INNER', 'LEFT'].includes(j.kind) || !j.on || j.right.length !== 1) continue;
         const R = j.right[0]; if (R.kind !== 'table') continue;
@@ -418,7 +419,7 @@ export function runRules(res) {
         if (ki && ki.keys.length) { const used = new Set(pairs.map(([rc]) => (res.colKeysOf(rc) || {}).col).filter(Boolean)); many = !ki.keys.some(k => k.cols.every(c => used.has(c))); sure = true; }
         else {
           const rb = baseL(R.name);
-          many = pairs.some(([rc, oc]) => { const rn = rc.parts[rc.parts.length - 1].toLowerCase(), lb = baseL(oc.ref.src.name); return lb && lb !== rb && rn.includes(lb) && rn !== 'id' && rn !== rb + 'id' && rn !== rb + '_id'; });
+          many = pairs.some(([rc, oc]) => { const rn = rc.parts[rc.parts.length - 1].toLowerCase().replace(TR_FOLD, trFold), lb = baseL(oc.ref.src.name); return lb && lb !== rb && rn.includes(lb) && rn !== 'id' && rn !== rb + 'id' && rn !== rb + '_id'; });
         }
         if (!many) continue;
         const rcol = src(pairs[0][0]);
@@ -465,7 +466,7 @@ function subqueryExcludesNull(q) {
   const sel = q && q.body && q.body.type === 'select' ? q.body : null;
   if (!sel || sel.items.length !== 1 || !sel.items[0].expr) return false;
   const e = sel.items[0].expr;
-  const target = e.k === 'col' ? e.parts[e.parts.length - 1].toLowerCase() : null;
+  const target = e.k === 'col' ? e.parts[e.parts.length - 1].toLowerCase().replace(TR_FOLD, trFold) : null;
   if (!target) return false;
-  return conjuncts(sel.where).some(c => c.k === 'is' && c.not && c.what === 'NULL' && c.e.k === 'col' && c.e.parts[c.e.parts.length - 1].toLowerCase() === target);
+  return conjuncts(sel.where).some(c => c.k === 'is' && c.not && c.what === 'NULL' && c.e.k === 'col' && c.e.parts[c.e.parts.length - 1].toLowerCase().replace(TR_FOLD, trFold) === target);
 }

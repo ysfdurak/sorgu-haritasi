@@ -2,6 +2,7 @@
 // {% docs ad %}…{% enddocs %} blokları (.md). Tam YAML değil, dbt dosyalarında kullanılan alt küme okunur:
 // girintili eşlemler, "- " listeleri, düz/tırnaklı değerler, | ve > blok metinleri, [a, b] satır içi listeler.
 
+import { TR_FOLD, trFold } from './fold.js';
 function scalar(v) {
   v = v.trim();
   if (v === '' ) return null;
@@ -96,8 +97,8 @@ export function dbtDocs(ymlTexts, mdTexts = []) {
     for (const c of Array.isArray(e.columns) ? e.columns : []) {
       if (!c || !c.name) continue;
       const cd = resolveDoc(c.description, docs); if (cd) descriptions.push({ table: tableName, column: String(c.name), text: cd, how: 'dbt' });
-      addTests(tableName, String(c.name).toLowerCase(), [...(c.data_tests || []), ...(c.tests || [])]);
-      if (c.constraints) for (const k of c.constraints) { if (k && k.type === 'not_null') addTests(tableName, String(c.name).toLowerCase(), ['not_null']); if (k && (k.type === 'unique' || k.type === 'primary_key')) addTests(tableName, String(c.name).toLowerCase(), ['unique', 'not_null']); }
+      addTests(tableName, String(c.name).toLowerCase().replace(TR_FOLD, trFold), [...(c.data_tests || []), ...(c.tests || [])]);
+      if (c.constraints) for (const k of c.constraints) { if (k && k.type === 'not_null') addTests(tableName, String(c.name).toLowerCase().replace(TR_FOLD, trFold), ['not_null']); if (k && (k.type === 'unique' || k.type === 'primary_key')) addTests(tableName, String(c.name).toLowerCase().replace(TR_FOLD, trFold), ['unique', 'not_null']); }
     }
   };
   for (const t of ymlTexts) {

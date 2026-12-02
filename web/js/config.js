@@ -3,6 +3,7 @@
 // İngilizce anahtarlar da olur: rules / ignore / threshold / dialect; değerler off|high|mid|info.
 // Web (Kural ayarları), CLI (--ayar ya da klasör kökündeki dosya) ve MCP (klasör kökü) aynı kuralı uygular.
 
+import { TR_FOLD, trFold } from './fold.js';
 export const CONFIG_NAME = '.sorgu-haritasi.json';
 const SEV = { kapali: 'off', kapalı: 'off', off: 'off', false: 'off', yuksek: 'high', yüksek: 'high', high: 'high', orta: 'mid', mid: 'mid', medium: 'mid', bilgi: 'info', info: 'info', acik: 'on', açık: 'on', on: 'on', true: 'on' };
 
@@ -11,7 +12,7 @@ export function parseConfig(input) {
   if (typeof input === 'string') { try { j = JSON.parse(input.replace(/^﻿/, '')); } catch { return { error: 'json', rules: new Map(), ignore: [] }; } }
   if (!j || typeof j !== 'object') return { rules: new Map(), ignore: [] };
   const rules = new Map(); const errors = [];
-  for (const [k, v] of Object.entries(j.kurallar || j.rules || {})) { const s = SEV[String(v).toLowerCase()]; if (s && s !== 'on') rules.set(k, s); else if (!s) errors.push(k); }
+  for (const [k, v] of Object.entries(j.kurallar || j.rules || {})) { const s = SEV[String(v).toLowerCase().replace(TR_FOLD, trFold)]; if (s && s !== 'on') rules.set(k, s); else if (!s) errors.push(k); }
   const ignore = [].concat(j.yoksay || j.ignore || []).map(String).filter(Boolean);
   const th = j.esik || j.threshold; const dialect = j.diyalekt || j.dialect;
   return { rules, ignore, threshold: th ? String(th) : null, dialect: dialect ? String(dialect) : null, errors };

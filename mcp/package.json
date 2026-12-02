@@ -1,6 +1,6 @@
 {
   "name": "sorgu-haritasi-mcp",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "type": "module",
   "description": "Sorgu Haritası MCP sunucusu: SQL sorgusunun haritası, sütun kökeni ve riskleri (stdio, yerel; sorgu çalıştırmaz, veritabanına bağlanmaz)",

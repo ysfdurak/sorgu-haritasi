@@ -18,7 +18,7 @@ function decode(buf) {
 export async function readProjectFile(name, buf) {
   if (BINARY_EXT.test(name)) {
     try { const r = await unpackPowerBI(name, buf); return r.text ? { name, sql: r.text, layout: r.layout || null, pbir: r.pbir || [], partial: !!r.partial } : { name, sql: '', note: r.note, layout: r.layout || null, pbir: r.pbir || [] }; }
-    catch { return { name, sql: '', note: 'pbixCompressed' }; }
+    catch { return { name, sql: '', note: 'notZip' }; }
   }
   if (/(^|[\\/])(TMDLScripts|\.pbi|cultures|StaticResources)[\\/]/i.test(name)) return null; // betik, önbellek, çeviri, tema: model değil
   if (String(name).split(/[\\/]/).pop() === CONFIG_NAME) return { name, sql: decode(buf), config: true };

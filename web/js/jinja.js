@@ -3,6 +3,7 @@
 // değişmeden okunabilir SQL'e çevirmek. Her parça aynı uzunlukta metinle değiştirilir; satır sonları korunur,
 // böylece bulguların satır numaraları dosyadaki satırla aynı kalır.
 
+import { TR_FOLD, trFold } from './fold.js';
 export const JINJA_RE = /\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}|\{#[\s\S]*?#\}/;
 export const hasJinja = sql => /\{\{[\s\S]*?\}\}|\{%-?\s*(if|for|set|macro|call|config|snapshot|materialization)\b/.test(sql);
 
@@ -48,7 +49,7 @@ function expr(inner, ctx, model) {
     const name = m[1].split('.').pop();
     const a = args(m[2]).map(x => {
       const v = unq(x);
-      if (/^['"]/.test(x) && /^[A-Za-z_][\w.]*$/.test(v) && !DATE_PARTS.has(v.toLowerCase())) return v; // 'sutun' → sutun (soy kaybolmasın)
+      if (/^['"]/.test(x) && /^[A-Za-z_][\w.]*$/.test(v) && !DATE_PARTS.has(v.toLowerCase().replace(TR_FOLD, trFold))) return v; // 'sutun' → sutun (soy kaybolmasın)
       return x.replace(/"/g, "'");
     });
     return `${name}(${a.join(', ')})`;

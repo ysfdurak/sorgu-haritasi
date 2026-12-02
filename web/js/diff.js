@@ -1,12 +1,13 @@
 // Sorgu Haritası: iki sürüm arasında anlam farkı. "Rapor dün 1.200 satır, bugün 1.150; sorguda ne değişti?"
 // Metin farkı yerine yapı farkı: okunan tablolar, join türü ve koşulu, filtreler, gruplama, çıktı sütunlarının
 // formülü ve kökeni, bulgular. Satır sayısını etkileyebilecek değişiklikler ayrıca işaretlenir.
+import { TR_FOLD, trFold } from './fold.js';
 import { run, outputsOf, mainStatement } from './core.js';
 import { conjuncts } from './rules.js';
 import { snippet } from './analyze.js';
 
-const norm = s => String(s || '').toLowerCase().replace(/[\[\]"`]/g, '').replace(/\s+/g, ' ').trim();
-const low = s => String(s || '').toLowerCase();
+const norm = s => String(s || '').toLowerCase().replace(TR_FOLD, trFold).replace(/[\[\]"`]/g, '').replace(/\s+/g, ' ').trim();
+const low = s => String(s || '').toLowerCase().replace(TR_FOLD, trFold);
 
 function facts(res, i) {
   const sql = res.sql;

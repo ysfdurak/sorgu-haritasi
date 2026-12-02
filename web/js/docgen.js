@@ -1,6 +1,7 @@
 // Sorgu Haritası: sorgu belgesi (Markdown). Web'de indirilir, MCP'de dosyaya yazılır.
 // Metinlerin hepsi kullanıcının sorgusundan gelir; Markdown içinde HTML olarak çalışmasın diye
 // < ve | kaçışlanır, kod parçaları ters tırnak sayısı ayarlanarak yazılır.
+import { TR_FOLD, trFold } from './fold.js';
 import { t, findingText } from './i18n.js';
 import { traceUp, outputsOf, MAPPABLE } from './core.js';
 
@@ -41,7 +42,7 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
   const multi = mapped.length > 1;
   for (const s of mapped) {
     const h = multi ? '###' : '##';
-    if (multi) L.push(`## ${s.index + 1}. ${t(lang, 'st.label').toLowerCase()} · ${t(lang, 'st.kind.' + s.kind)}${s.target ? ' ' + text(s.target) : ''} · ${t(lang, 'risk.line', { n: s.line })}`, '');
+    if (multi) L.push(`## ${s.index + 1}. ${t(lang, 'st.label').toLowerCase().replace(TR_FOLD, trFold)} · ${t(lang, 'st.kind.' + s.kind)}${s.target ? ' ' + text(s.target) : ''} · ${t(lang, 'risk.line', { n: s.line })}`, '');
     L.push(`${h} ${t(lang, 'doc.h.summary')}`, '', text(summaryText(data, s.index, lang)) + ' ' + text(riskText(data, s.index, lang)), '');
     const st = data.statements[s.index];
     const nodes = st.nodes.map(id => data.nodes.get(id));
@@ -69,7 +70,7 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
     if (outs.length) {
       // 0.5.0: kaynak sütunun açıklaması (MS_Description / COMMENT) varsa ayrı sütunda
       const D = data.descriptions || {};
-      const descOf = o => [...new Set([s.target && D[`${String(s.target).split('.').pop().replace(/[\[\]"`]/g, '').toLowerCase()}.${String(o.name).toLowerCase()}`], ...o.sources.filter(x => x.column).map(x => D[`${String(x.table).split('.').pop().replace(/[\[\]"`]/g, '').toLowerCase()}.${String(x.column).toLowerCase()}`])].filter(Boolean).map(e => e.text))].join(' / ');
+      const descOf = o => [...new Set([s.target && D[`${String(s.target).split('.').pop().replace(/[\[\]"`]/g, '').toLowerCase().replace(TR_FOLD, trFold)}.${String(o.name).toLowerCase().replace(TR_FOLD, trFold)}`], ...o.sources.filter(x => x.column).map(x => D[`${String(x.table).split('.').pop().replace(/[\[\]"`]/g, '').toLowerCase().replace(TR_FOLD, trFold)}.${String(x.column).toLowerCase().replace(TR_FOLD, trFold)}`])].filter(Boolean).map(e => e.text))].join(' / ');
       const withDesc = outs.some(o => descOf(o));
       L.push(`${h} ${t(lang, 'doc.h.outputs')}`, '', `| ${t(lang, 'lin.colhead')} | ${t(lang, 'lin.kindhead')} | ${t(lang, 'lin.expr')} | ${t(lang, 'lin.leaves')} |${withDesc ? ` ${t(lang, 'lin.desc')} |` : ''}`, withDesc ? '|---|---|---|---|---|' : '|---|---|---|---|');
       for (const o of outs) {

@@ -25,15 +25,26 @@ export function zipEntries(b) {
   return out;
 }
 
-async function inflateRaw(data) {
-  const ds = new DecompressionStream('deflate-raw');
-  const stream = new Blob([data]).stream().pipeThrough(ds);
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+// Sıkıştırma bombasına karşı: bir girdinin açılmış boyutu en çok 120 MB (gerçek model JSON'ları birkaç MB–onlarca MB).
+// Hem ZIP'te bildirilen boyut hem akış sırasında gerçekten açılan bayt sayısı denetlenir (boyutu yalan söyleyen dosya).
+export const MAX_ENTRY = 120 * 1024 * 1024;
+const tooLarge = () => Object.assign(new Error('tooLarge'), { code: 'tooLarge' });
+async function inflateRaw(data, limit = MAX_ENTRY) {
+  const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const parts = []; let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    total += value.length; if (total > limit) { try { await reader.cancel(); } catch { /* geç */ } throw tooLarge(); }
+    parts.push(value);
+  }
+  const out = new Uint8Array(total); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
 }
 
 export async function zipRead(b, entry) {
   const p = entry.off; if (u32(b, p) !== 0x04034b50) return null;
   const start = p + 30 + u16(b, p + 26) + u16(b, p + 28);
+  if (entry.size > MAX_ENTRY || entry.csize > MAX_ENTRY) throw tooLarge();
   const data = b.subarray(start, start + entry.csize);
   if (entry.method === 0) return data;
   if (entry.method === 8) return inflateRaw(data);
@@ -63,6 +74,9 @@ export function sectionToBim(m) {
 
 // Ana giriş. bytes: Uint8Array. Dönüş: { text } (model.bim JSON metni) ya da { note }
 export async function unpackPowerBI(name, bytes) {
+  try { return await unpack(name, bytes); } catch (e) { if (e && e.code === 'tooLarge') return { note: 'tooLarge' }; throw e; }
+}
+async function unpack(name, bytes) {
   const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const ents = zipEntries(b); if (!ents) return { note: 'notZip' };
   const get = n => ents.find(e => e.name.toLowerCase() === n.toLowerCase());
