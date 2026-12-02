@@ -3,6 +3,7 @@
 // Böylece "bu tablo değişirse hangi Power BI tablosu / SSIS paketi / SSRS raporu etkilenir?" sorusu cevaplanır.
 // Çıkan her parça: { name, sql, origin: { kind: 'powerbi'|'ssis'|'ssrs', file, part } }
 
+import { TR_FOLD, trFold } from './fold.js';
 export const EMBED_EXT = /\.(tmdl|bim|dtsx|rdl|rdlc|pbix|pbit)$/i; // .pbix/.pbit: readers.js model JSON'una çevirmiş olur
 
 const xmlUnescape = s => String(s).replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
@@ -16,7 +17,7 @@ function mString(src, i) { // src[i] === '"'
   while (j < src.length) {
     const c = src[j];
     if (c === '"') { if (src[j + 1] === '"') { out += '"'; j += 2; continue; } return { value: out, end: j + 1 }; }
-    if (c === '#' && src[j + 1] === '(') { const k = src.indexOf(')', j); const code = src.slice(j + 2, k).toLowerCase(); out += code === 'lf' ? '\n' : code === 'cr' ? '' : code === 'tab' ? '\t' : code === '#' ? '#' : ''; j = k + 1; continue; }
+    if (c === '#' && src[j + 1] === '(') { const k = src.indexOf(')', j); const code = src.slice(j + 2, k).toLowerCase().replace(TR_FOLD, trFold); out += code === 'lf' ? '\n' : code === 'cr' ? '' : code === 'tab' ? '\t' : code === '#' ? '#' : ''; j = k + 1; continue; }
     out += c; j++;
   }
   return { value: out, end: j };

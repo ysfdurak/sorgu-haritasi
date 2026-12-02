@@ -3,7 +3,8 @@
 // PBIP report.json) ve PBIR (definition/pages/*/page.json, visuals/*/visual.json).
 // Sonuç: SQL sütunu → Power BI sütunu → ölçü → görsel zinciri, kullanılmayan ölçü/sütunlar ve model kuralları.
 
-const low = s => String(s || '').toLowerCase();
+import { TR_FOLD, trFold } from './fold.js';
+const low = s => String(s || '').toLowerCase().replace(TR_FOLD, trFold);
 const unq = s => { s = String(s || '').trim(); return /^'.*'$/s.test(s) ? s.slice(1, -1).replace(/''/g, "'") : s; };
 const AUTO_TABLE = /^(LocalDateTable_|DateTableTemplate_)/;
 

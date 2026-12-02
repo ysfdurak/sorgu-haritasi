@@ -3,6 +3,7 @@
 // sütun tanımındaki COMMENT '…' (MySQL, Snowflake, Databricks) ve BigQuery OPTIONS(description="…").
 // Anahtar: "tablo.sütun" ya da tablo için "tablo" (küçük harf, şema öneki atılır; çakışma olmasın diye tam ad da tutulur).
 
+import { TR_FOLD, trFold } from './fold.js';
 const unbr = s => String(s || '').trim().replace(/^[\["`]|[\]"`]$/g, '');
 const lastPart = s => unbr(String(s).split('.').pop());
 const strLit = s => { const m = /^N?'((?:[^']|'')*)'$/s.exec(String(s).trim()) || /^"((?:[^"]|"")*)"$/s.exec(String(s).trim()); return m ? m[1].replace(/''/g, "'").replace(/""/g, '"') : null; };
@@ -12,7 +13,7 @@ const nameParts = s => (String(s).match(/\[[^\]]+\]|"[^"]+"|`[^`]+`|[^.\s]+/g) |
 
 function put(map, table, column, text, how) {
   if (!table || !text) return;
-  const t = lastPart(table).toLowerCase(), key = column ? `${t}.${unbr(column).toLowerCase()}` : t;
+  const t = lastPart(table).toLowerCase().replace(TR_FOLD, trFold), key = column ? `${t}.${unbr(column).toLowerCase().replace(TR_FOLD, trFold)}` : t;
   if (!map.has(key)) map.set(key, { table: lastPart(table), column: column ? unbr(column) : null, text: text.trim(), how });
 }
 
@@ -24,7 +25,7 @@ export function descriptions(sql) {
   const first = src.split(/\r?\n/, 1)[0] || '';
   if (/column_name/i.test(first) && /description|aciklama|açıklama|comment/i.test(first)) {
     const sep = first.includes('\t') ? '\t' : first.includes(';') ? ';' : first.includes('|') ? '|' : ',';
-    const head = first.split(sep).map(h => h.trim().replace(/^["']|["']$/g, '').toLowerCase());
+    const head = first.split(sep).map(h => h.trim().replace(/^["']|["']$/g, '').toLowerCase().replace(TR_FOLD, trFold));
     const ti = head.indexOf('table_name'), ci = head.indexOf('column_name'), di = head.findIndex(h => /^(description|aciklama|açıklama|comment)$/.test(h));
     if (ti >= 0 && ci >= 0 && di >= 0) for (const l of src.split(/\r?\n/).slice(1)) { const f = l.split(sep); const d = f.slice(di).join(sep).trim().replace(/^["']|["']$/g, ''); if (d && !/^(null)?$/i.test(d)) put(map, f[ti].trim(), f[ci].trim(), d, 'şema sorgusu'); }
   }
@@ -36,9 +37,9 @@ export function descriptions(sql) {
     const body = m[1];
     const vals = []; const named = {};
     const argRe = /(@\w+)\s*=\s*(N?'(?:[^']|'')*'|\[[^\]]+\]|[\w.]+)|(N?'(?:[^']|'')*'|\[[^\]]+\]|[A-Za-z_][\w]*)/gi; let a;
-    while ((a = argRe.exec(body))) { const v = a[1] ? a[2] : a[3]; const val = strLit(v) ?? (/^NULL$/i.test(v) ? null : unbr(v)); if (a[1]) named[a[1].toLowerCase()] = val; else vals.push(val); }
+    while ((a = argRe.exec(body))) { const v = a[1] ? a[2] : a[3]; const val = strLit(v) ?? (/^NULL$/i.test(v) ? null : unbr(v)); if (a[1]) named[a[1].toLowerCase().replace(TR_FOLD, trFold)] = val; else vals.push(val); }
     const get = (k, i) => named[k] ?? vals[i];
-    if (String(get('@name', 0)).toLowerCase() !== 'ms_description') continue;
+    if (String(get('@name', 0)).toLowerCase().replace(TR_FOLD, trFold) !== 'ms_description') continue;
     const value = get('@value', 1), l1 = String(get('@level1type', 4) || '').toUpperCase(), l1n = get('@level1name', 5);
     const l2 = String(get('@level2type', 6) || '').toUpperCase(), l2n = get('@level2name', 7);
     if (!/TABLE|VIEW/.test(l1) || !l1n) continue;
@@ -80,7 +81,7 @@ export function descriptions(sql) {
 // Bir sütunun açıklaması: önce tablo.sütun, yoksa boş
 export function describeColumn(map, table, column) {
   if (!map || !table || !column) return null;
-  const e = map.get(`${lastPart(table).toLowerCase()}.${unbr(column).toLowerCase()}`);
+  const e = map.get(`${lastPart(table).toLowerCase().replace(TR_FOLD, trFold)}.${unbr(column).toLowerCase().replace(TR_FOLD, trFold)}`);
   return e ? e.text : null;
 }
-export function describeTable(map, table) { const e = map && table ? map.get(lastPart(table).toLowerCase()) : null; return e ? e.text : null; }
+export function describeTable(map, table) { const e = map && table ? map.get(lastPart(table).toLowerCase().replace(TR_FOLD, trFold)) : null; return e ? e.text : null; }

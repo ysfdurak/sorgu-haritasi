@@ -3,12 +3,13 @@
 // result (ifadenin sonucu), target (INSERT/CTAS/SELECT INTO/UPDATE hedefi), view.
 // Her düğümün sütunları vardır; her sütun "deps" ile bir önceki adımdaki sütunlara bağlanır.
 // Kaynak tablo sütunları zincirin yapraklarıdır.
+import { TR_FOLD, trFold } from './fold.js';
 import { parse, children, subqueries } from './parser.js';
 import { detectDialect } from './lexer.js';
 
 export const AGG = new Set('SUM COUNT AVG MIN MAX COUNT_BIG STDEV STDEVP VAR VARP STRING_AGG GROUP_CONCAT LISTAGG ARRAY_AGG MEDIAN PERCENTILE_CONT PERCENTILE_DISC ANY_VALUE BOOL_AND BOOL_OR EVERY APPROX_COUNT_DISTINCT CHECKSUM_AGG GROUPING GROUPING_ID STDDEV STDDEV_POP STDDEV_SAMP VARIANCE VAR_POP VAR_SAMP JSON_AGG JSONB_AGG JSON_ARRAYAGG JSON_OBJECTAGG BIT_AND BIT_OR XMLAGG MODE COUNTIF LOGICAL_AND LOGICAL_OR APPROX_QUANTILES CORR COVAR_POP COVAR_SAMP REGR_SLOPE'.split(' '));
 
-const low = s => String(s || '').toLowerCase();
+const low = s => String(s || '').toLowerCase().replace(TR_FOLD, trFold);
 const KINDS_WITH_COLS = new Set(['cte', 'derived', 'result', 'target', 'view', 'values']);
 
 export function snippet(sql, e, max = 160) {
@@ -105,7 +106,7 @@ class Schema {
       else { if (f.length <= Math.max(ti, ci)) continue; col = f[ci]; parts = si >= 0 && f[si] ? [f[si], f[ti]] : [f[ti]]; }
       if (!col || !parts.length) continue;
       const k = parts.join('.'); if (!by.has(k)) by.set(k, { parts, cols: [], meta: [] }); by.get(k).cols.push(col);
-      by.get(k).meta.push({ name: col, type: di >= 0 && f[di] ? f[di].toLowerCase() : null, notNull: ni >= 0 && f[ni] ? /^(no|n|hayır|hayir|false|0)$/i.test(f[ni]) : undefined });
+      by.get(k).meta.push({ name: col, type: di >= 0 && f[di] ? f[di].toLowerCase().replace(TR_FOLD, trFold) : null, notNull: ni >= 0 && f[ni] ? /^(no|n|hayır|hayir|false|0)$/i.test(f[ni]) : undefined });
       if (ki >= 0 && /^(yes|y|evet|true|1|pk|pri)$/i.test(f[ki] || '')) (by.get(k).key = by.get(k).key || []).push(col);
     }
     // is_key sütunları birlikte tablonun (birleşik olabilecek) birincil anahtarıdır

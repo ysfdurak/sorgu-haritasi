@@ -1,4 +1,5 @@
 // Sorgu Haritası çekirdeği: web arayüzü, Web Worker ve MCP sunucusu bu tek girişi kullanır.
+import { TR_FOLD, trFold } from './fold.js';
 import { dbtJinja, JINJA_RE } from './jinja.js';
 import { descriptions } from './describe.js';
 import { parseConfig, applyConfig } from './config.js';
@@ -105,17 +106,17 @@ export function suppressions(sql) {
   lines.forEach((l, i) => {
     // 0.6.0: SQLFluff uyumu: "-- noqa" (satırdaki her bulgu) ya da "-- noqa: kural1,kural2" yalnız aynı satır için
     const nq = /--\s*noqa\b(?!\s*:\s*(?:disable|enable)=)(?:\s*:\s*([\w*,\s]+))?/i.exec(l);
-    if (nq) { const rules = nq[1] ? nq[1].split(/[,\s]+/).filter(Boolean).map(r => r.toLowerCase()) : ['*']; if (!byLine.has(i + 1)) byLine.set(i + 1, new Set()); rules.forEach(r => byLine.get(i + 1).add(r)); }
+    if (nq) { const rules = nq[1] ? nq[1].split(/[,\s]+/).filter(Boolean).map(r => r.toLowerCase().replace(TR_FOLD, trFold)) : ['*']; if (!byLine.has(i + 1)) byLine.set(i + 1, new Set()); rules.forEach(r => byLine.get(i + 1).add(r)); }
     if (!/sorgu-haritasi/i.test(l)) return;
     const m = SUP_RE.exec(l); if (!m) return;
-    const rules = m[2].split(/[,\s]+/).filter(Boolean).map(r => r.toLowerCase());
+    const rules = m[2].split(/[,\s]+/).filter(Boolean).map(r => r.toLowerCase().replace(TR_FOLD, trFold));
     if (/dosyada|file/i.test(m[1])) { rules.forEach(r => file.add(r)); return; }
     for (const ln of [i + 1, i + 2]) { if (!byLine.has(ln)) byLine.set(ln, new Set()); rules.forEach(r => byLine.get(ln).add(r)); }
   });
   return { byLine, file };
 }
 function isSuppressed(f, sup) {
-  const r = f.rule.toLowerCase();
+  const r = f.rule.toLowerCase().replace(TR_FOLD, trFold);
   if (sup.file.has('*') || sup.file.has(r)) return true;
   const s = sup.byLine.get(f.line); return !!(s && (s.has('*') || s.has(r)));
 }

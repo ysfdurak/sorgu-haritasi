@@ -5,9 +5,9 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 
 | Alan | Değer |
 |---|---|
-| **Sürüm** | 0.6.0 |
-| **Son doğrulama** | 2026-12-02 · 0.6.0: Power BI anlam katmanı (ölçü, görsel, kullanılmayanlar, 7 model kuralı; 4 biçimde aynı rapor ve Microsoft örnekleri), akış haritası, ekip kural ayarı, hazır şema sorgusu (8 diyalekt, hepsi kendi okuyucumuzla okunur), Databricks (82 defter dosyasında bildirim 156 → 5), PR etkisi, VS Code eklentisi (.vsix 104 KB, sahte API duman testi); 395 gerçek dosya ve 103 TPC-DS değişmedi; başsız Chrome 390/1280 px temiz; 77 test |
-| **Test** | `node --test tests/*.test.mjs` (77 test: derlem, kurallar, şema türleri, düzeltme ve yoksay, çift sayım, metrik, sürüm farkı, Excel, CI, rapor katmanı, .pbit/.pbix, dbt/Snowflake/Databricks, Power BI soyu, ayar ve şema sorgusu, VS Code eklentisi, MCP 10 araç) |
+| **Sürüm** | 0.6.1 |
+| **Son doğrulama** | 2026-12-02 · 0.6.1 denetimi (`docs/DENETIM.md`): 16 bakış, 5 gerçek hata düzeltildi (tarayıcıda kural ayarı, Türkçe İ, betik döngüsü, sıkıştırma bombası, axe), sqlglot ile TPC-DS 103/103 aynı, axe 0 ihlal, 85 test · 0.6.0: Power BI anlam katmanı (ölçü, görsel, kullanılmayanlar, 7 model kuralı; 4 biçimde aynı rapor ve Microsoft örnekleri), akış haritası, ekip kural ayarı, hazır şema sorgusu (8 diyalekt, hepsi kendi okuyucumuzla okunur), Databricks (82 defter dosyasında bildirim 156 → 5), PR etkisi, VS Code eklentisi (.vsix 104 KB, sahte API duman testi); 395 gerçek dosya ve 103 TPC-DS değişmedi; başsız Chrome 390/1280 px temiz; 77 test |
+| **Test** | `node --test tests/*.test.mjs` (85 test: denetim (Türkçe İ, sıkıştırma bombası, saldırgan adlar, sınır durumlar, iddia = kanıt, performans bütçesi, worker ayarı, betik döngüsü), derlem, kurallar, şema türleri, düzeltme ve yoksay, çift sayım, metrik, sürüm farkı, Excel, CI, rapor katmanı, .pbit/.pbix, dbt/Snowflake/Databricks, Power BI soyu, ayar ve şema sorgusu, VS Code eklentisi, MCP 10 araç) |
 | **Demo** | https://sorgu-haritasi.ysfdurak.com/ |
 | **Yayın** | Cloudflare Workers (statik varlık, `cf-derleme.yml`) |
 | **Bilinen sınır** | Değişkenle kurulan dinamik SQL ve yordamın (`INSERT … EXEC`) içi okunmaz. Yeni .pbix'te sıkıştırılmış model okunmaz (rapor düzeni okunur; model için .pbit/PBIP). Gerçek BigQuery/Snowflake/Databricks sunucusunda ve gerçek VS Code penceresinde doğrulanmadı (eklenti sahte API'yle sınandı). Destek matrisi `docs/DESTEK_MATRISI.md`. |

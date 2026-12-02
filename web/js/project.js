@@ -6,6 +6,7 @@
 // 3) Tablo → yazan dosyalar / okuyan dosyalar dizini ve dosyalar arası "besleme" ilişkisi kurulur:
 //    "bu tabloyu değiştirirsem ne etkilenir?" sorusunun cevabı.
 // Web arayüzü, Web Worker ve MCP sunucusu bu modülü kullanır. Hiçbir şey çalıştırılmaz, ağa çıkılmaz.
+import { TR_FOLD, trFold } from './fold.js';
 import { run, outputsOf } from './core.js';
 import { parse } from './parser.js';
 import { tokenize, detectDialect } from './lexer.js';
@@ -20,7 +21,7 @@ export { EMBED_EXT };
 export const PROJECT_MAX_FILES = 2000;
 export const PROJECT_MAX_CHARS = 30_000_000;
 
-const low = s => String(s || '').toLowerCase();
+const low = s => String(s || '').toLowerCase().replace(TR_FOLD, trFold);
 // [Sales].[Orders] / "sales"."orders" / `p.d.t` → sales.orders
 export const normName = s => low(String(s || '').replace(/[\[\]"`]/g, '')).replace(/\s*\.\s*/g, '.');
 const isTemp = n => /^[#@]/.test(n) || /^tempdb\./.test(n) || /^__ssis_/.test(n);
@@ -64,8 +65,8 @@ function objectsAndCalls(sql, dialect) {
 
 // 0.5.0: sütun düzeyi bilgiler. metrics: hesaplanan çıktı sütunları (metrik tutarlılığı için);
 // colReads: tablo → okunan sütunlar; flows: yazılan tablo.sütun ← kaynak tablo.sütun (sütun düzeyinde etki için)
-const normExpr = e => String(e || '').toLowerCase().replace(/[\[\]"`]/g, '').replace(/\b[a-z_][\w$#@]*\.(?=[a-z_\[])/g, '').replace(/\s+/g, '');
-export const normMetric = n => String(n || '').toLowerCase().replace(/[\[\]"`]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
+const normExpr = e => String(e || '').toLowerCase().replace(TR_FOLD, trFold).replace(/[\[\]"`]/g, '').replace(/\b[a-z_][\w$#@]*\.(?=[a-z_\[])/g, '').replace(/\s+/g, '');
+export const normMetric = n => String(n || '').toLowerCase().replace(TR_FOLD, trFold).replace(/[\[\]"`]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
 function columnFacts(res) {
   const metrics = [], flows = [], colReads = {};
   for (const n of res.nodes.values()) {
@@ -147,9 +148,9 @@ export function runProject(files, opts = {}) {
     return { ...f, sql: isModel ? `CREATE ${mat} ${model} AS ` + j.sql : j.sql, dbt: { model: isModel ? model : null, refs: j.refs, sources: j.sources }, original: f.sql };
   });
   if (dbtModels) {
-    const byModel = new Map(files.filter(f => f.dbt && f.dbt.model).map(f => [f.dbt.model.toLowerCase(), f]));
+    const byModel = new Map(files.filter(f => f.dbt && f.dbt.model).map(f => [f.dbt.model.toLowerCase().replace(TR_FOLD, trFold), f]));
     const seen = new Set(), ordered = [];
-    const visit = (f, depth = 0) => { if (seen.has(f) || depth > 200) return; seen.add(f); for (const r of (f.dbt && f.dbt.refs) || []) { const g = byModel.get(String(r).toLowerCase()); if (g) visit(g, depth + 1); } ordered.push(f); };
+    const visit = (f, depth = 0) => { if (seen.has(f) || depth > 200) return; seen.add(f); for (const r of (f.dbt && f.dbt.refs) || []) { const g = byModel.get(String(r).toLowerCase().replace(TR_FOLD, trFold)); if (g) visit(g, depth + 1); } ordered.push(f); };
     files.forEach(f => visit(f)); files = ordered;
   }
   if (files.length > PROJECT_MAX_FILES) { const e = new Error('tooManyFiles'); e.code = 'tooManyFiles'; throw e; }
@@ -186,8 +187,8 @@ export function runProject(files, opts = {}) {
     // schema.yml'deki not_null / unique testleri NOT NULL ve tekil anahtar olur (çift sayım ve NULL kuralları için)
     if (f.dbt && f.dbt.model && res.statements.length) {
       const cols = outputsOf(res, 0).map(o => o.name).filter(n => n && /^[A-Za-z_]\w*$/.test(n));
-      const tst = dbtMeta.tests.get(f.dbt.model) || dbtMeta.tests.get(f.dbt.model.toLowerCase()) || new Map();
-      const has = (c, t) => tst.has(c.toLowerCase()) && tst.get(c.toLowerCase()).has(t);
+      const tst = dbtMeta.tests.get(f.dbt.model) || dbtMeta.tests.get(f.dbt.model.toLowerCase().replace(TR_FOLD, trFold)) || new Map();
+      const has = (c, t) => tst.has(c.toLowerCase().replace(TR_FOLD, trFold)) && tst.get(c.toLowerCase().replace(TR_FOLD, trFold)).has(t);
       const defs = cols.map(c => c + (has(c, 'not_null') ? ' NOT NULL' : '')).concat(cols.filter(c => has(c, 'unique')).map(c => `UNIQUE (${c})`));
       if (cols.length) schema += `\nCREATE TABLE ${f.dbt.model} (${defs.join(', ')});`;
     }
@@ -299,8 +300,8 @@ export function runProject(files, opts = {}) {
   // 0.5.0: iş sözlüğü — MS_Description / COMMENT açıklamaları ve sütunun kaç dosyada okunduğu
   const gl = descriptions(opts.schema || '');
   for (const f of files) for (const [k, v] of descriptions(f.original || f.sql)) if (!gl.has(k)) gl.set(k, v);
-  for (const d of dbtMeta.descriptions) { const k = d.table.split('.').pop().toLowerCase() + (d.column ? '.' + d.column.toLowerCase() : ''); if (!gl.has(k)) gl.set(k, { table: d.table.split('.').pop(), column: d.column, text: d.text, how: d.how }); }
-  const base = n => String(n).split('.').pop().toLowerCase();
+  for (const d of dbtMeta.descriptions) { const k = d.table.split('.').pop().toLowerCase().replace(TR_FOLD, trFold) + (d.column ? '.' + d.column.toLowerCase().replace(TR_FOLD, trFold) : ''); if (!gl.has(k)) gl.set(k, { table: d.table.split('.').pop(), column: d.column, text: d.text, how: d.how }); }
+  const base = n => String(n).split('.').pop().toLowerCase().replace(TR_FOLD, trFold);
   // 0.6.0: açıklama mirası (dbt Catalog'daki gibi): değiştirilmeden taşınan sütun kaynağın açıklamasını alır
   let inherited = 0;
   for (let pass = 0; pass < 10; pass++) {
@@ -314,8 +315,8 @@ export function runProject(files, opts = {}) {
     if (!changed) break;
   }
   const glossary = [...gl.values()].map(e => {
-    const tb = e.table.toLowerCase(), cl = e.column && e.column.toLowerCase();
-    const used = out.filter(f => f.colReads && Object.entries(f.colReads).some(([t, cols]) => base(t) === tb && (!cl || cols.some(c => c.toLowerCase() === cl)))).length;
+    const tb = e.table.toLowerCase().replace(TR_FOLD, trFold), cl = e.column && e.column.toLowerCase().replace(TR_FOLD, trFold);
+    const used = out.filter(f => f.colReads && Object.entries(f.colReads).some(([t, cols]) => base(t) === tb && (!cl || cols.some(c => c.toLowerCase().replace(TR_FOLD, trFold) === cl)))).length;
     return { table: e.table, column: e.column, text: e.text, how: e.how, used, ...(e.from ? { from: e.from } : {}) };
   }).sort((a, b) => b.used - a.used || a.table.localeCompare(b.table) || String(a.column || '').localeCompare(String(b.column || '')));
   for (const t of tables.values()) { const d = gl.get(base(t.name)); if (d) t.description = d.text; }
@@ -483,14 +484,14 @@ export function columnImpact(proj, key) {
     frontier = next;
   }
   const writers = []; proj.files.forEach((f, fi) => { for (const fl of f.flows || []) if (fl.to === start) writers.push({ file: fi, lines: [fl.line], how: ['←' + (fl.from.join(', ') || '?')] }); });
-  const g = (proj.glossary || []).find(x => x.column && x.table.toLowerCase() === t.name.split('.').pop().toLowerCase() && x.column.toLowerCase() === cname.toLowerCase());
+  const g = (proj.glossary || []).find(x => x.column && x.table.toLowerCase().replace(TR_FOLD, trFold) === t.name.split('.').pop().toLowerCase().replace(TR_FOLD, trFold) && x.column.toLowerCase().replace(TR_FOLD, trFold) === cname.toLowerCase().replace(TR_FOLD, trFold));
   return { table: start, column: true, description: g ? g.text : null, writers, readers: direct, chain, derived, powerbi: pbiImpacts(proj, new Set([start, ...derived.map(d => d.col)])) };
 }
 
 // 0.6.0: değişen dosyaların aşağı akış etkisi (PR yorumu için; Datafold/Paradime'ın "lineage diff"inin karşılığı)
 // names: depo köküne göre yollar (git diff --name-only çıktısı). Dosya adı sonu eşleşmesiyle bulunur.
 export function changeImpact(proj, names) {
-  const norm = s => String(s).replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+  const norm = s => String(s).replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase().replace(TR_FOLD, trFold);
   const out = [];
   for (const raw of names) {
     const n = norm(raw); if (!n) continue;

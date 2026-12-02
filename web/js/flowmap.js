@@ -59,5 +59,5 @@ export function flowSvg(proj, tableName, opts = {}) {
   });
   const heads = heads0.map((h, i) => h && cols[i].length ? `<text class="fhead" x="${PAD + i * (W + GX)}" y="${PAD + 10}">${esc(h)}</text>` : '').join('');
   const lines = fl.edges.map(([a, b]) => { const p = pos.get(a), q = pos.get(b); if (!p || !q) return ''; const x1 = p.x + W, y1 = p.y + H / 2, x2 = q.x, y2 = q.y + H / 2, mx = (x1 + x2) / 2; return `<path class="fedge" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}"/>`; }).join('');
-  return `<div class="flowwrap"><svg class="flowmap" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${esc(opts.aria || tableName)}">${heads}${lines}${boxes.join('')}</svg></div>`;
+  return `<div class="flowwrap"><svg class="flowmap" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="group" aria-label="${esc(opts.aria || tableName)}">${heads}${lines}${boxes.join('')}</svg></div>`;
 }

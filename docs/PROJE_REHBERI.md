@@ -134,6 +134,12 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 - **İlk gelen:** Sayfa örnek sorguyla dolu açılıyor, "Örnek sorgu" etiketi görünüyor; sorgu değişince etiket kalkıyor.
 - ~~**Açık kalan:** Telefonda özet cümlesi SQL kutusunun altında kalıyor.~~ 0.5.0: çalıştırınca özete kayıyor.
 
+**0.6.1 denetimi (denetmen ve kullanıcı gözüyle).** Teşhis: testler çekirdeği sınıyordu, çekirdekle arayüz arasındaki "kablo"yu sınamıyordu.
+- **Günlük kullanıcı:** Kural ayarları kutusunda bir kuralı kapattım, bulgu yerinde duruyordu. Neden: arayüz ayarı Web Worker'a gönderiyor, worker ise mesajdan `config`'i hiç okumuyordu. Çekirdek testleri yeşildi, çünkü çekirdek ayarı doğru uyguluyordu; ayar oraya hiç ulaşmıyordu. Ders: bir özellik "uçtan uca" en az bir testle sınanmalı. Worker'ın işi `job.js`'e alındı, test oradan giriyor.
+- **Türk kullanıcı:** `Personel.İSİM` sütunu `ISIM` ve `İsim` yazımlarıyla bulunamıyordu. JavaScript'te `'İ'.toLowerCase()` → `'i̇'` (i + birleşik nokta, 2 karakter). `toLocaleLowerCase('tr')` de çözüm değil: o zaman `I` → `ı` olur ve İngilizce `ID` → `ıd` olur. Doğru yol: önce `toLowerCase()`, sonra birleşik noktayı sil ve `ı`'yı `i` yap (`fold.js`). SQL Server da varsayılan harmanlamada böyle eşler.
+- **Tasarımcı:** Ekip ayarı önemi değiştirdiğinde bulgu kartı bunu söylemiyordu; artık "(ekip ayarı; kural: Orta)" yazıyor.
+- **Karşı görüş:** "Kural ayarında varsayılan önemi göster" önerisi uygulanmadı. Bazı kuralların önemi bağlama göre değişiyor (ör. tarih aralığı kuralı saatli sütunda Orta, tarih sütununda Bilgi), tek bir "varsayılan" yazmak yanıltır.
+
 **0.6.0 incelemesi.**
 - **İlk gelen (yalnız Power BI dosyası veren):** Başlık "0 dosya · 0 ifade" ve "0 dosya temiz" diyordu, Power BI sekmesi ise kenarda kalıyordu. Artık başlık model özetini veriyor ve Power BI sekmesi kendiliğinden açılıyor.
 - **BI uzmanı:** Başlığı olmayan görseller "donutChart", "map" diye görünüyordu. Artık "halka grafik", "harita" yazıyor.
@@ -228,6 +234,7 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 
 ## 11. Değişiklik günlüğü
 
+- **2 Aralık 2026 · 0.6.1 (denetim):** tarayıcıda kural ayarı worker'a iletilmiyordu (düzeltildi), Türkçe İ katlaması (`fold.js`), BigQuery/Snowflake/Databricks `FOR … DO` döngüsü, `.pbix` sıkıştırma bombası sınırı, axe (main bölgesi, akış haritası rolü), klasör düğmesi açıklaması, ekip ayarı notu. Kayıt `docs/DENETIM.md`.
 - **2 Aralık 2026 · 0.6.0:** Rakiplerin sunucusuz özellikleri eklendi:
   - Power BI anlam katmanı (ölçü/görsel soyu, kullanılmayanlar, 7 model kuralı)
   - akış haritası
