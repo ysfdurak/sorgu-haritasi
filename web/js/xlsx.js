@@ -71,6 +71,16 @@ export function projectXlsx(proj, lang = 'tr', ruleLabel = r => r, findingTitle 
   const besleme = [[tr ? 'Kaynak dosya' : 'From file', tr ? 'Hedef dosya' : 'To file', tr ? 'Bağ' : 'Link', tr ? 'Üzerinden' : 'Via']];
   for (const x of proj.feeds) besleme.push([F[x.from].name, F[x.to].name, x.kind === 'call' ? (tr ? 'yordam çağrısı' : 'procedure call') : (tr ? 'tablo' : 'table'), x.via]);
   const sheets = [{ name: tr ? 'Özet' : 'Summary', rows: ozet }, { name: tr ? 'Dosyalar' : 'Files', rows: dosyalar }, { name: tr ? 'Bulgular' : 'Findings', rows: bulgular }, { name: tr ? 'Tablolar' : 'Tables', rows: tablolar }, { name: tr ? 'Metrikler' : 'Metrics', rows: metrikler }, { name: tr ? 'Besleme' : 'Feeds', rows: besleme }];
+  for (const g of proj.powerbi || []) for (const x of g.findings) bulgular.push([(x.where.file || g.name).replace(/ › .*$/, ''), x.where.line || '', sevTr[x.sev], ruleLabel(x.rule), findingTitle(x), '', '']);
+  if ((proj.powerbi || []).length) {
+    const pbi = [[tr ? 'Model' : 'Model', tr ? 'Tür' : 'Type', tr ? 'Tablo' : 'Table', tr ? 'Ad' : 'Name', tr ? 'DAX / kaynak' : 'DAX / source', tr ? 'Kullandığı alanlar' : 'Uses', tr ? 'Görsel sayısı' : 'Visuals', tr ? 'Kullanılıyor mu' : 'Used']];
+    for (const g of proj.powerbi) {
+      const vis = (t, n, k) => g.visuals.filter(v => v.fields.some(f => f.kind === k && f.table.toLowerCase() === t.toLowerCase() && f.name.toLowerCase() === n.toLowerCase())).length;
+      for (const m of g.measures) pbi.push([g.name, tr ? 'ölçü' : 'measure', m.table, m.name, m.expr, m.refs.map(r => `${r.table}[${r.name}]`).join(', '), vis(m.table, m.name, 'measure'), g.hasReport ? (g.unusedMeasures.some(u => u.table === m.table && u.name === m.name) ? (tr ? 'hayır' : 'no') : (tr ? 'evet' : 'yes')) : '']);
+      for (const c of g.columns) pbi.push([g.name, c.calculated ? (tr ? 'hesaplanmış sütun' : 'calculated column') : (tr ? 'sütun' : 'column'), c.table, c.name, c.sql.join(', '), c.refs.map(r => `${r.table}[${r.name}]`).join(', '), vis(c.table, c.name, 'column'), g.hasReport ? (g.unusedColumns.some(u => u.table === c.table && u.name === c.name) ? (tr ? 'hayır' : 'no') : (tr ? 'evet' : 'yes')) : '']);
+    }
+    sheets.push({ name: 'Power BI', rows: pbi });
+  }
   if ((proj.glossary || []).length) {
     const sozluk = [[tr ? 'Tablo' : 'Table', tr ? 'Sütun' : 'Column', tr ? 'Açıklama' : 'Description', tr ? 'Okuyan dosya' : 'Files reading', tr ? 'Kaynak' : 'Source']];
     for (const g of proj.glossary) sozluk.push([g.table, g.column || '', g.text, g.used, g.how]);

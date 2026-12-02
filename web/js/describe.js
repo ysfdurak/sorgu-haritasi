@@ -20,6 +20,14 @@ export function descriptions(sql) {
   const map = new Map();
   if (!sql || !/MS_Description|COMMENT|description/i.test(sql)) return map;
   const src = String(sql);
+  // 0.6.0: şema sorgusu çıktısı (TABLE_NAME, COLUMN_NAME, …, DESCRIPTION başlıklı tablo)
+  const first = src.split(/\r?\n/, 1)[0] || '';
+  if (/column_name/i.test(first) && /description|aciklama|açıklama|comment/i.test(first)) {
+    const sep = first.includes('\t') ? '\t' : first.includes(';') ? ';' : first.includes('|') ? '|' : ',';
+    const head = first.split(sep).map(h => h.trim().replace(/^["']|["']$/g, '').toLowerCase());
+    const ti = head.indexOf('table_name'), ci = head.indexOf('column_name'), di = head.findIndex(h => /^(description|aciklama|açıklama|comment)$/.test(h));
+    if (ti >= 0 && ci >= 0 && di >= 0) for (const l of src.split(/\r?\n/).slice(1)) { const f = l.split(sep); const d = f.slice(di).join(sep).trim().replace(/^["']|["']$/g, ''); if (d && !/^(null)?$/i.test(d)) put(map, f[ti].trim(), f[ci].trim(), d, 'şema sorgusu'); }
+  }
 
   // 1) sp_addextendedproperty — adlı (@name = …) ya da sıralı parametreler
   const spRe = /\bsp_(?:add|update)extendedproperty\b\]?([\s\S]*?)(?=;|\n\s*GO\b|\bEXEC(?:UTE)?\b|$)/gi;

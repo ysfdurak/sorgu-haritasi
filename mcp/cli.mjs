@@ -2,17 +2,21 @@
 // Sorgu Haritası komut satırı: CI'da kalite kapısı ve rapor. Web ve MCP ile aynı çekirdek; ağa çıkmaz, sorgu çalıştırmaz.
 //
 //   node cli.mjs <klasör ya da dosya>... [seçenekler]
-//     --diyalekt tsql|postgres|mysql|oracle|bigquery|sqlite|snowflake   (boşsa tahmin)
+//     --diyalekt tsql|postgres|mysql|oracle|bigquery|sqlite|snowflake|databricks   (boşsa tahmin)
 //     --sema <dosya>        CREATE TABLE betiği ya da INFORMATION_SCHEMA çıktısı
 //     --esik yuksek|orta|bilgi|yok   bu önemde (ve üstünde) bulgu varsa çıkış kodu 1 (varsayılan: yuksek)
 //     --temel <önceki.json> yalnız temelde olmayan YENİ bulgular kapıya takılır; eğilim yazdırılır
 //     --json <dosya>        makinece okunur sonuç (sonraki çalıştırmada --temel olarak verilir)
 //     --md <dosya> --xlsx <dosya>   Markdown / Excel rapor
+//     --ayar <dosya>        ekip kural ayarı (yoksa klasör kökündeki .sorgu-haritasi.json)
+//     --degisen a.sql,b.sql değişen dosyaların aşağı akış etkisi (PR yorumu için); @liste.txt de olur
+//     --pr-yorum <dosya>    yalnız etki bölümünü Markdown olarak yazar (gh pr comment --body-file)
 //     --dil tr|en
 // Çıkış kodu: 0 geçti, 1 kapıya takıldı, 2 kullanım hatası.
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
-import { runProject, projectMarkdown } from '../web/js/project.js';
+import { runProject, projectMarkdown , changeImpact, changeImpactMarkdown } from '../web/js/project.js';
+import { parseConfig } from '../web/js/config.js';
 import { readProjectFile, PROJECT_EXT, BINARY_EXT } from '../web/js/readers.js';
 import { projectXlsx } from '../web/js/xlsx.js';
 import { t, findingText, ruleLabel } from '../web/js/i18n.js';
@@ -23,7 +27,7 @@ const opt = {}; const inputs = [];
 for (let i = 0; i < args.length; i++) { const a = args[i]; if (a.startsWith('--')) { opt[a.slice(2)] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true; } else inputs.push(a); }
 const lang = opt.dil === 'en' ? 'en' : 'tr';
 const say = (tr, en) => console.log(lang === 'tr' ? tr : en);
-if (!inputs.length || opt.yardim || opt.help) { say('Kullanım: node cli.mjs <klasör|dosya>... [--esik yuksek|orta|bilgi|yok] [--temel onceki.json] [--json sonuc.json] [--md rapor.md] [--xlsx rapor.xlsx] [--sema sema.sql] [--diyalekt tsql] [--dil tr|en]', 'Usage: node cli.mjs <folder|file>... [--esik yuksek|orta|bilgi|yok] [--temel previous.json] [--json result.json] [--md report.md] [--xlsx report.xlsx] [--sema schema.sql] [--diyalekt tsql] [--dil tr|en]'); process.exit(inputs.length ? 0 : 2); }
+if (!inputs.length || opt.yardim || opt.help) { say('Kullanım: node cli.mjs <klasör|dosya>... [--esik yuksek|orta|bilgi|yok] [--temel onceki.json] [--json sonuc.json] [--md rapor.md] [--xlsx rapor.xlsx] [--sema sema.sql] [--ayar .sorgu-haritasi.json] [--degisen a.sql,b.sql] [--diyalekt tsql] [--dil tr|en]', 'Usage: node cli.mjs <folder|file>... [--esik yuksek|orta|bilgi|yok] [--temel previous.json] [--json result.json] [--md report.md] [--xlsx report.xlsx] [--sema schema.sql] [--ayar .sorgu-haritasi.json] [--degisen a.sql,b.sql] [--diyalekt tsql] [--dil tr|en]'); process.exit(inputs.length ? 0 : 2); }
 
 async function readSql(p) {
   const buf = await fs.readFile(p);
@@ -40,12 +44,18 @@ const files = [];
 for (const inp of inputs) { const abs = path.resolve(inp); const st = await fs.stat(abs).catch(() => null); if (!st) { say(`Bulunamadı: ${inp}`, `Not found: ${inp}`); process.exit(2); } await collect(abs, st.isDirectory() ? abs : path.dirname(abs), files); }
 if (!files.length) { say('SQL dosyası bulunamadı.', 'No SQL files found.'); process.exit(2); }
 const schema = opt.sema ? await readSql(opt.sema) : '';
-const P = runProject(files, { dialect: opt.diyalekt || 'auto', schema });
+// Ekip kural ayarı: --ayar dosya, yoksa ilk klasörün kökündeki .sorgu-haritasi.json
+let config = null, cfgPath = opt.ayar || null;
+if (!cfgPath) for (const inp of inputs) { const c = path.join(path.resolve(inp), '.sorgu-haritasi.json'); if (await fs.stat(c).then(s => s.isFile(), () => false)) { cfgPath = c; break; } }
+if (cfgPath) { try { config = await fs.readFile(cfgPath, 'utf8'); const pc = parseConfig(config); if (pc.error) { say(`Ayar dosyası okunamadı (geçersiz JSON): ${cfgPath}`, `Settings file is not valid JSON: ${cfgPath}`); process.exit(2); } if (!opt.esik && pc.threshold) opt.esik = pc.threshold; } catch { say(`Ayar dosyası bulunamadı: ${cfgPath}`, `Settings file not found: ${cfgPath}`); process.exit(2); } }
+const P = runProject(files, { dialect: opt.diyalekt || 'auto', schema, config });
 const T = P.totals;
 
 // Bulgu anahtarı satır numarasından bağımsızdır: dosyaya satır eklemek eski bulguyu "yeni" yapmasın
 const key = (file, f) => `${file}|${f.rule}|${JSON.stringify(Object.fromEntries(Object.entries(f.params || {}).filter(([k]) => !['fix', 'check'].includes(k))))}`;
 const all = []; P.files.forEach(f => (f.findings || []).forEach(x => all.push({ file: f.name, line: x.line, sev: x.sev, rule: x.rule, title: findingText(x, lang).title, key: key(f.name, x) })));
+// Power BI modeli ve rapor bulguları (kırık başvuru, görselde olmayan alan, "/" ile bölme…)
+for (const g of P.powerbi || []) for (const x of g.findings) { const file = (x.where.file || g.name).replace(/ › .*$/, ''); all.push({ file, line: x.where.line || 1, sev: x.sev, rule: x.rule, title: findingText(x, lang).title, key: key(file, x) }); }
 const result = { tool: 'sorgu-haritasi', date: new Date().toISOString(), dialect: P.dialect, totals: T, score: P.score, metrics: (P.metrics || []).filter(m => m.type === 'formula').map(m => ({ name: m.name, variants: m.variants.map(v => v.expr) })), findings: all };
 
 let base = null;
@@ -59,6 +69,8 @@ say(`Sorgu Haritası · ${T.files} dosya · ${T.statements} ifade · ${T.tables}
 say(`${T.filesHigh} dosyada yüksek, ${T.filesMid} dosyada orta risk; ${T.filesClean} dosya temiz. Bulgular: ${T.high} yüksek, ${T.mid} orta, ${T.info} bilgi. Farklı formüllü metrik: ${T.metricsInconsistent || 0}.`,
   `${T.filesHigh} files with high, ${T.filesMid} with medium risk; ${T.filesClean} clean. Findings: ${T.high} high, ${T.mid} medium, ${T.info} info. Metrics with differing formulas: ${T.metricsInconsistent || 0}.`);
 if (T.pbixCompressed) say(`${T.pbixCompressed} .pbix dosyasının modeli Power BI'ın kendi sıkıştırmasıyla saklanıyor, açılamadı. Power BI Desktop'ta Dosya → Dışarı aktar → Power BI şablonu (.pbit) ya da Farklı kaydet → .pbip ile kaydedip onu verin.`, `The model of ${T.pbixCompressed} .pbix files uses Power BI's own compression and could not be opened. Export a Power BI template (.pbit) or save as .pbip in Power BI Desktop and pass that instead.`);
+if (cfgPath) say(`Ayar: ${path.relative(process.cwd(), cfgPath) || cfgPath} (${T.configRules} kural değiştirildi${T.ignoredFiles ? `, ${T.ignoredFiles} dosya yok sayıldı` : ''})`, `Settings: ${path.relative(process.cwd(), cfgPath) || cfgPath} (${T.configRules} rules changed${T.ignoredFiles ? `, ${T.ignoredFiles} files ignored` : ''})`);
+if ((P.powerbi || []).length) say(`Power BI: ${T.pbiMeasures} ölçü, ${T.pbiVisuals} görsel; ${T.pbiFindings} bulgu (${T.pbiHigh} yüksek); kullanılmayan ${T.pbiUnusedMeasures} ölçü, ${T.pbiUnusedColumns} sütun.`, `Power BI: ${T.pbiMeasures} measures, ${T.pbiVisuals} visuals; ${T.pbiFindings} findings (${T.pbiHigh} high); unused ${T.pbiUnusedMeasures} measures, ${T.pbiUnusedColumns} columns.`);
 if (T.dbtModels) say(`dbt: ${T.dbtModels} model, schema.yml'den ${T.dbtTests || 0} test ve ${T.described || 0} sütun açıklaması.`, `dbt: ${T.dbtModels} models, ${T.dbtTests || 0} tests and ${T.described || 0} column descriptions from schema.yml.`);
 if (base && base.totals) {
   const d = (a, b) => (b - a > 0 ? '+' : '') + (b - a);
@@ -76,8 +88,18 @@ for (const f of fresh.sort((a, b) => RANK[a.sev] - RANK[b.sev]).slice(0, 60)) {
 }
 if (fresh.length > 60) say(`… ve ${fresh.length - 60} bulgu daha`, `… and ${fresh.length - 60} more`);
 
+// --degisen: PR'da değişen dosyaların aşağı akış etkisi. "a.sql,b.sql" ya da @liste.txt (git diff --name-only çıktısı)
+let impactMd = '';
+if (opt.degisen) {
+  let list = String(opt.degisen === true ? '' : opt.degisen);
+  if (list.startsWith('@')) { try { list = await fs.readFile(list.slice(1), 'utf8'); } catch { say(`Liste okunamadı: ${list.slice(1)}`, `List could not be read: ${list.slice(1)}`); process.exit(2); } }
+  const names = list.split(/[,\r\n]+/).map(s => s.trim()).filter(s => s && /\.(sql|tmdl|bim|pbit|pbix|dtsx|rdlc?|json)$/i.test(s));
+  impactMd = changeImpactMarkdown(P, changeImpact(P, names), lang);
+  console.log('\n' + impactMd + '\n');
+  if (opt['pr-yorum']) await fs.writeFile(opt['pr-yorum'], impactMd + '\n');
+}
 if (opt.json) await fs.writeFile(opt.json, JSON.stringify(result, null, 1));
-if (opt.md) await fs.writeFile(opt.md, projectMarkdown(P, lang, r => ruleLabel(r, lang)));
+if (opt.md) await fs.writeFile(opt.md, (impactMd ? impactMd + '\n\n' : '') + projectMarkdown(P, lang, r => ruleLabel(r, lang)));
 if (opt.xlsx) await fs.writeFile(opt.xlsx, projectXlsx(P, lang, r => ruleLabel(r, lang), f => findingText(f, lang).title));
 
 if (blocking.length) { say(`Kalite kapısı: ${blocking.length} ${base ? 'yeni ' : ''}bulgu eşiği aşıyor (--esik ${opt.esik || 'yuksek'}).`, `Quality gate: ${blocking.length} ${base ? 'new ' : ''}findings at or above the threshold (--esik ${opt.esik || 'yuksek'}).`); process.exit(1); }

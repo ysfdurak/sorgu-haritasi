@@ -1,5 +1,79 @@
 # Sürüm notları
 
+## 0.6.0 · 2 Aralık 2026
+
+Rakip ürünlerin (Measure Killer, Gudu SQLFlow, dbt Catalog, Datafold, SQLFluff, Redgate SQL Prompt) sunucu gerektirmeyen güçlü özellikleri aynı çekirdeğe eklendi. Gereksiz bulunanlar en altta, gerekçeleriyle yazılı.
+
+**1. Power BI anlam katmanı (Measure Killer'ın karşılığı, artı SQL tarafı).** Model okunuyor: tablolar, sütunlar, ölçüler (DAX), hesaplanmış sütunlar ve ilişkiler. Okunan biçimler:
+- PBIP `.tmdl` ve `model.bim`
+- `.pbit`
+- rapor düzeni: `.pbix`/`.pbit` içindeki `Report/Layout`, PBIP `report.json`, PBIR `pages/*/visuals/*/visual.json`; `.pbix` içindeki PBIR dahil
+
+Bunlarla şimdi yapılabilenler:
+- **Zincir uçtan uca:** SQL sütunu → Power BI sütunu (`sourceColumn` ile) → ölçü → ölçüyü kullanan ölçüler → sayfa ve görsel. "stg.siparis.net değişirse" sorusunun cevabı artık "Özet sayfasındaki kart" da içeriyor.
+- **Kullanılmayan ölçü ve sütunlar:** Hiçbir görselde, filtrede, ölçüde, ilişkide ya da sıralama sütununda geçmeyenler listeleniyor. Silmeyi bilerek araca bırakmadık.
+- **7 model kuralı:**
+  - olmayan alana başvuru (yeniden adlandırma sonrası kırık ölçü)
+  - görselde olmayan alan
+  - ölçüde `/` ile bölme (DIVIDE önerisi)
+  - IFERROR/ISERROR
+  - tablonun tamamında FILTER
+  - çift yönlü ilişki
+  - çoka-çok ilişki
+- **Gerçek dosyalarla sınandı:** Microsoft powerbi-desktop-samples'tan 4 dosya ve alisonpezzott/pbi_file_formats deposunun 4 biçimi (pbit, PBIP-TMSL, PBIP-TMDL, PBIR). Hepsinde aynı 7 tablo, 1 ölçü ve 7 ilişki okundu. COVID örneğinde 10 ölçünün 1'i kullanılmıyor.
+- İlk denemede `.pbix`'ten yalnız Power Query sorguları okunduğunda (sütunsuz model) her görsel "olmayan alan" sayılıyordu. Eksik modelde alan denetimi artık yapılmıyor.
+
+**2. Proje akış haritası (SQLFlow'un grafiği).** Tablolar sekmesinde seçilen tablo için beş katman çiziliyor: kaynak tablolar → yazan dosyalar → tablo → okuyan dosyalar → sonraki tablolar ve Power BI sayfaları. Kutuya dokununca o tablo ya da dosya açılıyor; klavyeyle de çalışıyor. Telefonda yatay kaydırılıyor, sayfa taşmıyor.
+
+**3. Ekip kural ayarı (SQLFluff `.sqlfluff`, SQL Prompt kural yönetimi).**
+- `.sorgu-haritasi.json` ile kural kapatılıyor, önem değiştiriliyor, dosya deseni yok sayılıyor; CI eşiği ve diyalekt de buraya yazılabiliyor.
+- Web'de "Kural ayarları" kutusu var (tarayıcıda saklanır, dosya olarak indirilir). CLI `--ayar` alıyor ya da klasör kökündeki dosyayı okuyor; MCP de klasör kökünü okuyor.
+- SQLFluff'ın `-- noqa` ve `-- noqa: kural` yorumları da tanınıyor, iki araç aynı depoda birlikte kullanılabiliyor.
+
+**4. Hazır şema sorgusu (rakiplerin veritabanı bağlantısının yerine).** 8 diyalekt için tek sorgu hazır: sütun, tür, boş olabilirlik, birincil anahtar ve açıklama (MS_Description / COMMENT). Kullanıcı kendi veritabanında çalıştırıp sonucu yapıştırıyor; bağlantı gerekmiyor. Şema okuyucu artık `IS_KEY` sütununu anahtar, `DESCRIPTION` sütununu sözlük olarak alıyor. Ayraç başlık satırından seçildiği için virgüllü açıklama sütunları kaydırmıyor. Bu sorguların hepsi kendi okuyucumuzla hatasız okunuyor (test).
+
+**5. Databricks / Spark SQL (8. diyalekt).** Okunan yapılar:
+- Lakeflow/DLT: `CREATE OR REFRESH STREAMING TABLE/MATERIALIZED VIEW`, `CONSTRAINT … EXPECT … ON VIOLATION`, `STREAM(live.x)`, `live.` öneki
+- tablo seçenekleri: `USING DELTA`, `PARTITIONED BY`, `TBLPROPERTIES`
+- struct alanı ve struct yıldızı (`a.usage_metadata.*`)
+- yazımlar: `raw:a.b::string`, `GROUP BY ALL` / `ORDER BY ALL`, `MERGE … UPDATE SET * / INSERT *`
+- değişkenler: `DECLARE VARIABLE`, `${var}`
+- sütun adı olarak `start`
+
+Databricks'in iki örnek deposundaki 82 dosyada okunamayan parça **156 → 5** oldu. Kalan 5'i, tanımı YAML olan metric view sütunları. İlk ölçümde `CREATE OR REFRESH` ifadeleri sessizce atlanıyordu; sayı bu yüzden yanıltıcı biçimde iyi görünüyordu.
+
+**6. Rakiplerden alınan diğer özellikler**
+- **PR'da değişikliğin etkisi (Datafold/Paradime "lineage diff"):** `--degisen a.sql,b.sql` (ya da `@liste.txt`) ile değişen dosyanın yazdığı tablolar, onları okuyan dosyalar (halka halka) ve etkilenen Power BI sayfaları çıkıyor. `--pr-yorum` bu bölümü PR yorumu olarak yazıyor. MCP `proje_tara` aynı bilgiyi `degisen` parametresiyle veriyor.
+- **Açıklama mirası (dbt Catalog):** Değiştirilmeden taşınan sütun kaynağın açıklamasını alıyor; hesaplanan sütun almıyor.
+- **VS Code eklentisi (SQL Prompt'un "yazarken" deneyimi):**
+  - yazarken bulgu (kırmızı/sarı/mavi)
+  - Ctrl+. ile güvenli öneri, "bu satırda yoksay" ve kontrol sorgusunu kopyala
+  - belge, sütun kökeni ve çalışma alanı taraması komutları
+  - durum çubuğunda kalite puanı
+  - `.sorgu-haritasi.json` ve şema dosyası ayarı
+
+  Aynı çekirdek esbuild ile tek dosyaya paketleniyor (`vscode/`, .vsix 104 KB).
+
+**MCP:** 10 araç. Yeniler: `powerbi_etkisi` (ölçü/sütun → sayfa ve görsel; özet, kullanılmayanlar, bulgular) ve `sema_sorgusu`. `tablo_etkisi` Power BI etkisini de veriyor.
+
+**Aynı kontroller yeniden:** 395 gerçek dosya ve 103 TPC-DS değişmedi; Snowflake 68 → 67; 122 kontrol sorgusu geçerli. Başsız Chrome 390/1280 px'de denenen akışlar:
+- kural ayarı
+- şema sorgusu
+- Power BI sekmesi (PBIR + .pbit)
+- akış haritası
+- WideWorldImporters taraması
+
+Konsol hatası yok, taşma yok. Testler 60 → 77, buna paketlenmiş VS Code eklentisinin sahte API'yle duman testi de dahil.
+
+**Yapılmayanlar ve nedenleri**
+- **Biçimlendirme ve girinti düzeltme (SQLFluff, SQL Prompt):** Bu iki araç bu işi zaten iyi yapıyor. Bizim hataya dayanıklı okuyucumuz bütün sözdizimi ağacını tutmuyor, bu yüzden yeniden biçimlendirme kodu bozma riski taşır. Odağımız stil değil anlam hatası. Yerine `noqa` uyumu eklendi; iki araç birlikte çalışıyor.
+- **Veriyi çalıştırıp karşılaştırma (Datafold data diff), veritabanına bağlanma (SQLFlow):** Sunucu ve veritabanı erişimi ister; "sorgu bilgisayardan çıkmaz" ilkesine de aykırı. Yerine kontrol sorgusu ve hazır şema sorgusu var: kullanıcı çalıştırır, sonucu bize verir.
+- **Kullanılmayan ölçüyü otomatik silme ve Power Query kodu üretme (Measure Killer "kill"):** Paylaşılan anlam modelini başka raporlar da kullanabilir; yanlış silme raporu bozar. Liste ve Excel veriyoruz, silme kararı ve işlemi Power BI Desktop'ta kullanıcıda.
+- **Power BI Service kiracı taraması (Measure Killer):** Kurum hesabıyla oturum ve API anahtarı ister; sunucu kapsamı dışında.
+- **Otomatik tamamlama ve kod parçacıkları (SQL Prompt):** SSMS ve VS Code'da zaten var; aracın değeri bu değil.
+- **Katalog, sahiplik, yorum, ekip geçmişi (Atlan, DataHub, dbt Catalog):** Kalıcı veri ve oturum demek, yani sunucu. İstenirse VPS projesi olarak ayrıca planlanmalı.
+- **Sıkıştırılmış .pbix modelini açmak (XPress9):** Microsoft'un sıkıştırma algoritmasını tarayıcıda yeniden yazmak gerekir. Power BI Desktop'ta tek tıkla .pbit ya da PBIP almak çok daha ucuz. Yeni .pbix dosyalarında rapor düzeni yine okunuyor.
+
 ## 0.5.1 · 2 Aralık 2026
 
 0.5.0'da "eksik" diye yazılan iki şey kapatıldı. Üçüncüsü bu ortamda kapatılamaz; nedeni aşağıda.

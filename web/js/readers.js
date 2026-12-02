@@ -2,8 +2,10 @@
 // Metin dosyaları UTF-8 (olmazsa Windows-1254) çözülür; Power BI .pbix/.pbit içinden model JSON'u çıkarılır;
 // dbt belge dosyaları (.yml, .md) yalnız açıklama taşıyorsa alınır.
 import { unpackPowerBI } from './pbix.js';
+import { isReportJson } from './powerbi.js';
+import { CONFIG_NAME } from './config.js';
 
-export const PROJECT_EXT = /\.(sql|tmdl|bim|dtsx|rdlc?|pbix|pbit|ya?ml|md)$/i;
+export const PROJECT_EXT = /\.(sql|tmdl|bim|dtsx|rdlc?|pbix|pbit|ya?ml|md|json)$/i;
 export const BINARY_EXT = /\.(pbix|pbit)$/i;
 
 function decode(buf) {
@@ -15,9 +17,12 @@ function decode(buf) {
 // Dönüş: { name, sql } | { name, sql: '', note } | null (projeye alınmaz)
 export async function readProjectFile(name, buf) {
   if (BINARY_EXT.test(name)) {
-    try { const r = await unpackPowerBI(name, buf); return r.text ? { name, sql: r.text } : { name, sql: '', note: r.note }; }
+    try { const r = await unpackPowerBI(name, buf); return r.text ? { name, sql: r.text, layout: r.layout || null, pbir: r.pbir || [], partial: !!r.partial } : { name, sql: '', note: r.note, layout: r.layout || null, pbir: r.pbir || [] }; }
     catch { return { name, sql: '', note: 'pbixCompressed' }; }
   }
+  if (/(^|[\\/])(TMDLScripts|\.pbi|cultures|StaticResources)[\\/]/i.test(name)) return null; // betik, önbellek, çeviri, tema: model değil
+  if (String(name).split(/[\\/]/).pop() === CONFIG_NAME) return { name, sql: decode(buf), config: true };
+  if (/\.json$/i.test(name) && !isReportJson(name)) return null; // yalnız Power BI rapor tanımları (PBIP/PBIR)
   const s = decode(buf);
   if (/\.ya?ml$/i.test(name)) return /^\s*(models|sources|seeds|snapshots)\s*:/m.test(s) && /description\s*:|data_tests\s*:|tests\s*:/.test(s) ? { name, sql: s } : null;
   if (/\.md$/i.test(name)) return /\{%-?\s*docs\s/.test(s) ? { name, sql: s } : null;
