@@ -88,6 +88,7 @@ class Parser {
     if (this.atW('INSERT', 'REPLACE') && !(this.peek(1) && this.peek(1).v === '(')) return this.insert(st);
     if (this.atW('UPDATE')) return this.update(st);
     if (this.atW('DELETE')) return this.del(st);
+    if (this.atW('MERGE') && this.d !== 'mysql' && this.d !== 'sqlite') return this.merge(st);
     if (this.atW('CREATE', 'ALTER')) return this.create(st);
     if (this.atW('IF', 'WHILE', 'ELSIF')) {
       this.next(); this.procNote(st); this.expr(); this.eatW('THEN', 'LOOP'); return null;
@@ -204,6 +205,56 @@ class Parser {
     const where = this.eatW('WHERE') ? this.expr() : null;
     if (this.atW('RETURNING', 'OPTION', 'LIMIT', 'ORDER')) this.skipStatement();
     return this.span({ kind: 'delete', target, from, where }, st);
+  }
+  // MERGE hedef USING kaynak ON koşul WHEN [NOT] MATCHED [BY TARGET|SOURCE] [AND k] THEN UPDATE SET … | INSERT (…) VALUES (…) | DELETE
+  // T-SQL, Oracle, PostgreSQL 15+, BigQuery, Snowflake. Haritada UPDATE gibi gösterilir: hedef, kaynak, SET/INSERT sütunları.
+  merge(st) {
+    this.next();
+    this.topClause();
+    this.eatW('INTO');
+    const target = this.tablePrimary();
+    if (!this.eatW('USING')) { this.issue('expected', this.peek(), 'USING'); return this.skipStatement(st); }
+    const source = this.tablePrimary();
+    const on = this.eatW('ON') ? this.expr() : null;
+    const sets = [], conds = [], actions = [];
+    while (this.atW('WHEN')) {
+      this.next();
+      const not = !!this.eatW('NOT');
+      if (!this.eatW('MATCHED')) { this.issue('expected', this.peek(), 'MATCHED'); break; }
+      let by = null;
+      if (this.eatW('BY')) { by = this.peek() ? this.peek().u : null; this.next(); }
+      if (this.eatW('AND')) conds.push(this.expr());
+      if (!this.eatW('THEN')) { this.issue('expected', this.peek(), 'THEN'); break; }
+      if (this.atW('UPDATE')) {
+        this.next(); this.eatW('SET'); actions.push('UPDATE');
+        do {
+          const s0 = this.peek();
+          const col = this.primary();
+          if (this.atOp('=')) this.next(); else this.issue('expected', this.peek(), '=');
+          sets.push(this.span({ col, e: this.expr() }, s0));
+        } while (this.eatOp(','));
+        if (this.eatW('WHERE')) conds.push(this.expr()); // Oracle
+        if (this.atW('DELETE')) { this.next(); if (this.eatW('WHERE')) conds.push(this.expr()); actions.push('DELETE'); } // Oracle
+      } else if (this.atW('INSERT')) {
+        this.next(); actions.push('INSERT');
+        const cols = this.atOp('(') ? this.nameList() : null;
+        if (this.eatW('VALUES')) {
+          const s0 = this.peek();
+          this.expectOp('(');
+          const vals = [];
+          if (!this.atOp(')')) do { vals.push(this.expr()); } while (this.eatOp(','));
+          this.expectOp(')');
+          vals.forEach((e, k) => sets.push(this.span({ col: { k: 'col', parts: [cols && cols[k] ? cols[k] : `(${k + 1}. değer)`] }, e }, s0)));
+          if (this.eatW('WHERE')) conds.push(this.expr()); // Oracle
+        } else if (this.atW('ROW')) { this.next(); } // BigQuery: INSERT ROW
+        else this.eatW('DEFAULT') && this.eatW('VALUES');
+      } else if (this.atW('DELETE')) { this.next(); actions.push('DELETE'); }
+      else if (this.atW('DO')) { this.next(); this.eatW('NOTHING'); actions.push('NOTHING'); } // PostgreSQL
+      else { this.issue('unexpected', this.peek()); break; }
+      void not; void by;
+    }
+    if (this.atW('OUTPUT', 'RETURNING', 'OPTION', 'LOG')) this.skipStatement();
+    return this.span({ kind: 'merge', target, sets, from: [source], where: on, conds, actions: [...new Set(actions)] }, st);
   }
   topClause() {
     if (this.atW('TOP')) { this.next(); if (this.atOp('(')) this.skipBalanced(); else this.next(); this.eatW('PERCENT'); }

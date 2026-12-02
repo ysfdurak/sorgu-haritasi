@@ -3,7 +3,7 @@ import { analyze, traceUp, traceDown, outputsOf } from './analyze.js';
 import { runRules } from './rules.js';
 export { traceUp, traceDown, outputsOf };
 
-export const MAPPABLE = new Set(['select', 'select_into', 'insert', 'view', 'ctas', 'update', 'delete']);
+export const MAPPABLE = new Set(['select', 'select_into', 'insert', 'view', 'ctas', 'update', 'delete', 'merge']);
 
 export function run(sql, opts = {}) {
   const t0 = Date.now();
@@ -26,7 +26,7 @@ export function stmtStats(res, i) {
     tables: tables.length, ctes: nodes.filter(n => n.kind === 'cte').length, subs: nodes.filter(n => n.kind === 'derived').length,
     cols: out ? out.order.length : 0, target: st.target || (out && out.kind !== 'result' ? out.name : null),
     high: f.filter(x => x.sev === 'high').length, mid: f.filter(x => x.sev === 'mid').length, info: f.filter(x => x.sev === 'info').length,
-    nodes: ids.length
+    nodes: ids.length, ...(st.actions ? { actions: st.actions } : {})
   };
 }
 
