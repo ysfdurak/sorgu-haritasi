@@ -4,7 +4,7 @@ Claude Desktop'a (ya da MCP destekleyen başka bir istemciye) eklendiğinde Clau
 
 - **Yerel.** stdio ile çalışır, ağ portu açmaz, internete çıkmaz. VPS gerekmez.
 - **Veritabanına dokunmaz.** Sorgu çalıştırılmaz; yalnız metin okunur.
-- **Sınırlı erişim.** Yalnızca başlatırken verdiğin klasörlerin altındaki `.sql`, `.txt` ve rapor katmanı dosyalarını (Power BI `.tmdl`/`model.bim`, SSIS `.dtsx`, SSRS `.rdl`) okur.
+- **Sınırlı erişim.** Yalnızca başlatırken verdiğin klasörlerin altındaki `.sql`, `.txt` ve rapor katmanı dosyalarını (Power BI `.tmdl`/`model.bim`/`.pbit`/`.pbix`, SSIS `.dtsx`, SSRS `.rdl`) ve dbt `schema.yml`/docs `.md` dosyalarını okur.
 - **Aslına dokunmaz.** Tek yazan araç `belge_kaydet`'tir; yeni bir `.md` yazar, var olan dosyanın üzerine yazmaz.
 - **Web ile aynı sonuç.** `web/js/` altındaki çekirdeği doğrudan kullanır.
 

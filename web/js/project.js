@@ -12,6 +12,7 @@ import { tokenize, detectDialect } from './lexer.js';
 import { extractEmbedded, EMBED_EXT } from './embedded.js';
 import { dbtJinja, JINJA_RE, dbtModelName, isSelectBody } from './jinja.js';
 import { descriptions } from './describe.js';
+import { dbtDocs } from './dbtyml.js';
 export { EMBED_EXT };
 
 export const PROJECT_MAX_FILES = 2000;
@@ -106,8 +107,14 @@ function readsWrites(res) {
 export function runProject(files, opts = {}) {
   const t0 = Date.now();
   // 0.5.0: Power BI / SSIS / SSRS dosyaları içindeki SQL ve tablo başvuruları ayrı "tüketici" parçalar olur
+  // 0.5.1: dbt belge dosyaları (.yml / .md) SQL değildir: açıklama ve testler için ayrılır.
+  // Açılamayan .pbix (sıkıştırılmış model) listede nedeniyle görünür.
+  const ymlTexts = files.filter(f => /\.ya?ml$/i.test(f.name)).map(f => f.sql), mdTexts = files.filter(f => /\.md$/i.test(f.name)).map(f => f.sql);
+  const dbtMeta = dbtDocs(ymlTexts, mdTexts);
+  const notes = files.filter(f => f.note).map(f => ({ name: f.name, error: f.note, lines: 0, origin: { kind: 'powerbi', file: f.name, part: '' } }));
+  files = files.filter(f => !f.note && !/\.(ya?ml|md)$/i.test(f.name));
   const expanded = [];
-  for (const f of files) { if (EMBED_EXT.test(f.name)) { for (const p of extractEmbedded(f.name, f.sql)) expanded.push(p); } else expanded.push(f); }
+  for (const f of files) { if (EMBED_EXT.test(f.name)) { const parts = extractEmbedded(f.name, f.sql); if (parts.length) expanded.push(...parts); else notes.push({ name: f.name, error: 'noSqlSource', lines: 0, origin: { kind: /\.(dtsx)$/i.test(f.name) ? 'ssis' : /\.rdlc?$/i.test(f.name) ? 'ssrs' : 'powerbi', file: f.name, part: '' } }); } else expanded.push(f); }
   files = expanded;
   // 0.5.0: dbt modelleri — Jinja çözülür, dosya adı yazılan tablo olur (CREATE VIEW model AS …), modeller ref sırasına dizilir
   let dbtModels = 0;
@@ -144,7 +151,7 @@ export function runProject(files, opts = {}) {
   let schema = [opts.schema || '', schemaParts.join('\n')].filter(Boolean).join('\n');
 
   // 2) dosyalar
-  const out = [];
+  const out = [...notes];
   const ruleCounts = {}; const sev = { high: 0, mid: 0, info: 0 };
   let stmtTotal = 0, mappableTotal = 0, issueTotal = 0, ms = 0;
   files.forEach((f, idx) => {
@@ -156,7 +163,14 @@ export function runProject(files, opts = {}) {
     const { metrics, colReads, flows } = columnFacts(res);
     const { defines, calls } = objectsAndCalls(f.sql, projDialect);
     // dbt: modelin sütunları sonraki modellerin şemasına eklenir (ref zinciri boyunca sütun soyu)
-    if (f.dbt && f.dbt.model && res.statements.length) { const cols = outputsOf(res, 0).map(o => o.name).filter(n => n && /^[A-Za-z_]\w*$/.test(n)); if (cols.length) schema += `\nCREATE TABLE ${f.dbt.model} (${cols.join(', ')});`; }
+    // schema.yml'deki not_null / unique testleri NOT NULL ve tekil anahtar olur (çift sayım ve NULL kuralları için)
+    if (f.dbt && f.dbt.model && res.statements.length) {
+      const cols = outputsOf(res, 0).map(o => o.name).filter(n => n && /^[A-Za-z_]\w*$/.test(n));
+      const tst = dbtMeta.tests.get(f.dbt.model) || dbtMeta.tests.get(f.dbt.model.toLowerCase()) || new Map();
+      const has = (c, t) => tst.has(c.toLowerCase()) && tst.get(c.toLowerCase()).has(t);
+      const defs = cols.map(c => c + (has(c, 'not_null') ? ' NOT NULL' : '')).concat(cols.filter(c => has(c, 'unique')).map(c => `UNIQUE (${c})`));
+      if (cols.length) schema += `\nCREATE TABLE ${f.dbt.model} (${defs.join(', ')});`;
+    }
     const m = res.stats.filter(s => s.mappable);
     const fsev = { high: 0, mid: 0, info: 0 };
     for (const x of res.findings) { fsev[x.sev]++; sev[x.sev]++; ruleCounts[x.rule] = (ruleCounts[x.rule] || 0) + 1; }
@@ -258,6 +272,7 @@ export function runProject(files, opts = {}) {
   // 0.5.0: iş sözlüğü — MS_Description / COMMENT açıklamaları ve sütunun kaç dosyada okunduğu
   const gl = descriptions(opts.schema || '');
   for (const f of files) for (const [k, v] of descriptions(f.original || f.sql)) if (!gl.has(k)) gl.set(k, v);
+  for (const d of dbtMeta.descriptions) { const k = d.table.split('.').pop().toLowerCase() + (d.column ? '.' + d.column.toLowerCase() : ''); if (!gl.has(k)) gl.set(k, { table: d.table.split('.').pop(), column: d.column, text: d.text, how: d.how }); }
   const base = n => String(n).split('.').pop().toLowerCase();
   const glossary = [...gl.values()].map(e => {
     const tb = e.table.toLowerCase(), cl = e.column && e.column.toLowerCase();
@@ -274,7 +289,7 @@ export function runProject(files, opts = {}) {
     tables: [...tables.values()].sort((a, b) => (b.writers.length + b.readers.length) - (a.writers.length + a.readers.length) || a.name.localeCompare(b.name)),
     objects: [...objects.values()],
     feeds, metrics,
-    totals: { consumers: { powerbi: out.filter(f => f.origin && f.origin.kind === 'powerbi').length, ssis: out.filter(f => f.origin && f.origin.kind === 'ssis').length, ssrs: out.filter(f => f.origin && f.origin.kind === 'ssrs').length }, metricsInconsistent: metrics.filter(m => m.type === 'formula').length, metricsSource: metrics.filter(m => m.type === 'source').length, described: glossary.filter(g => g.column).length, dbtModels: out.filter(f => f.origin && f.origin.kind === 'dbt').length, filesHigh: out.filter(f => f.high).length, filesMid: out.filter(f => !f.high && f.mid).length, filesClean: out.filter(f => !f.error && !f.high && !f.mid).length, suppressed: out.reduce((a, f) => a + (f.suppressed || 0), 0),
+    totals: { consumers: { powerbi: out.filter(f => !f.error && f.origin && f.origin.kind === 'powerbi').length, ssis: out.filter(f => !f.error && f.origin && f.origin.kind === 'ssis').length, ssrs: out.filter(f => !f.error && f.origin && f.origin.kind === 'ssrs').length }, metricsInconsistent: metrics.filter(m => m.type === 'formula').length, metricsSource: metrics.filter(m => m.type === 'source').length, described: glossary.filter(g => g.column).length, dbtModels: out.filter(f => f.origin && f.origin.kind === 'dbt').length, dbtTests: [...dbtMeta.tests.values()].reduce((a, m) => a + [...m.values()].reduce((b, x) => b + x.size, 0), 0), pbixCompressed: notes.filter(n => n.error === 'pbixCompressed').length, filesHigh: out.filter(f => f.high).length, filesMid: out.filter(f => !f.high && f.mid).length, filesClean: out.filter(f => !f.error && !f.high && !f.mid).length, suppressed: out.reduce((a, f) => a + (f.suppressed || 0), 0),
       files: out.length, lines: out.reduce((a, f) => a + (f.lines || 0), 0), statements: stmtTotal, mapped: mappableTotal, issues: issueTotal, tables: tables.size, schemaTables, errors: out.filter(f => f.error).length, ...sev },
     ruleCounts,
     score: scored.length ? Math.round(scored.reduce((a, f) => a + f.score, 0) / scored.length) : null,
@@ -318,6 +333,8 @@ export function projectMarkdown(proj, lang = 'tr', label = (k, p) => k) {
     : `${T.files} files · ${T.lines.toLocaleString('en-GB')} lines · ${T.statements} statements (${T.mapped} mapped) · ${T.tables} persistent tables · dialect: ${proj.dialect}`, '');
   L.push(tr ? `**${T.filesHigh} dosyada yüksek, ${T.filesMid} dosyada orta risk; ${T.filesClean} dosya temiz.** Bulgular: ${T.high} yüksek, ${T.mid} orta, ${T.info} bilgi · okunamayan parça: ${T.issues} · ortalama dosya puanı: ${proj.score ?? '—'}/100`
     : `**${T.filesHigh} files with high, ${T.filesMid} with medium risk; ${T.filesClean} clean.** Findings: ${T.high} high, ${T.mid} medium, ${T.info} info · unreadable parts: ${T.issues} · average file score: ${proj.score ?? '—'}/100`, '');
+  if (T.pbixCompressed) L.push(tr ? `> ${T.pbixCompressed} .pbix dosyasının modeli Power BI'ın kendi sıkıştırmasıyla saklanıyor, okunamadı. Power BI Desktop'ta Dosya → Dışarı aktar → Power BI şablonu (.pbit) ya da .pbip olarak kaydedip onu verin.` : `> The model of ${T.pbixCompressed} .pbix files uses Power BI's own compression and was not read. Export a .pbit template or save as .pbip in Power BI Desktop.`, '');
+  if (T.dbtModels) L.push(tr ? `dbt: ${T.dbtModels} model; schema.yml'den ${T.dbtTests || 0} test (not_null, unique) şemaya eklendi.` : `dbt: ${T.dbtModels} models; ${T.dbtTests || 0} schema.yml tests (not_null, unique) added to the schema.`, '');
   L.push(tr ? '## Dosyalar (puana göre, en düşük önce)' : '## Files (by score, lowest first)', '');
   L.push(tr ? '| Dosya | Puan | Yüksek | Orta | Bilgi | Okunamayan | Yazdığı tablolar |' : '| File | Score | High | Medium | Info | Unreadable | Writes |', '|---|---:|---:|---:|---:|---:|---|');
   for (const f of [...proj.files].sort((a, b) => (a.score ?? 101) - (b.score ?? 101))) {

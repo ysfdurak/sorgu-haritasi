@@ -3,7 +3,7 @@
 // Böylece "bu tablo değişirse hangi Power BI tablosu / SSIS paketi / SSRS raporu etkilenir?" sorusu cevaplanır.
 // Çıkan her parça: { name, sql, origin: { kind: 'powerbi'|'ssis'|'ssrs', file, part } }
 
-export const EMBED_EXT = /\.(tmdl|bim|dtsx|rdl|rdlc)$/i;
+export const EMBED_EXT = /\.(tmdl|bim|dtsx|rdl|rdlc|pbix|pbit)$/i; // .pbix/.pbit: readers.js model JSON'una çevirmiş olur
 
 const xmlUnescape = s => String(s).replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
@@ -123,7 +123,7 @@ function fromRdl(name, text) {
 
 export function extractEmbedded(name, text) {
   if (/\.tmdl$/i.test(name)) return fromTmdl(name, text);
-  if (/\.bim$/i.test(name)) return fromBim(name, text);
+  if (/\.(bim|pbix|pbit)$/i.test(name)) return fromBim(name, text);
   if (/\.dtsx$/i.test(name)) return fromDtsx(name, text);
   if (/\.rdlc?$/i.test(name)) return fromRdl(name, text);
   return [];

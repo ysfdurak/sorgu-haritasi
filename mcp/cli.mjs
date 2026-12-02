@@ -13,6 +13,7 @@
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { runProject, projectMarkdown } from '../web/js/project.js';
+import { readProjectFile, PROJECT_EXT, BINARY_EXT } from '../web/js/readers.js';
 import { projectXlsx } from '../web/js/xlsx.js';
 import { t, findingText, ruleLabel } from '../web/js/i18n.js';
 
@@ -29,11 +30,11 @@ async function readSql(p) {
   let s; try { s = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { s = new TextDecoder('windows-1254').decode(buf); }
   return s.replace(/^﻿/, '');
 }
-const EXT = /\.(sql|tmdl|bim|dtsx|rdl)$/i;
+// Web ve MCP ile aynı okuma kuralı: .sql, Power BI (.tmdl/.bim/.pbit/.pbix), SSIS, SSRS, dbt .yml/.md
 async function collect(p, base, out) {
   const st = await fs.stat(p);
   if (st.isDirectory()) { for (const e of await fs.readdir(p, { withFileTypes: true })) if (!e.name.startsWith('.') && e.name !== 'node_modules' && e.name !== 'target' && e.name !== 'dbt_packages') await collect(path.join(p, e.name), base, out); }
-  else if (EXT.test(p) && st.size <= 10_000_000) out.push({ name: path.relative(base, p).split(path.sep).join('/') || path.basename(p), sql: await readSql(p) });
+  else if (PROJECT_EXT.test(p) && st.size <= (BINARY_EXT.test(p) ? 300_000_000 : 10_000_000)) { const r = await readProjectFile(path.relative(base, p).split(path.sep).join('/') || path.basename(p), await fs.readFile(p)); if (r) out.push(r); }
 }
 const files = [];
 for (const inp of inputs) { const abs = path.resolve(inp); const st = await fs.stat(abs).catch(() => null); if (!st) { say(`Bulunamadı: ${inp}`, `Not found: ${inp}`); process.exit(2); } await collect(abs, st.isDirectory() ? abs : path.dirname(abs), files); }
@@ -57,6 +58,8 @@ const sevName = { high: t(lang, 'sev.high'), mid: t(lang, 'sev.mid'), info: t(la
 say(`Sorgu Haritası · ${T.files} dosya · ${T.statements} ifade · ${T.tables} tablo · ${P.ms} ms`, `Query Map · ${T.files} files · ${T.statements} statements · ${T.tables} tables · ${P.ms} ms`);
 say(`${T.filesHigh} dosyada yüksek, ${T.filesMid} dosyada orta risk; ${T.filesClean} dosya temiz. Bulgular: ${T.high} yüksek, ${T.mid} orta, ${T.info} bilgi. Farklı formüllü metrik: ${T.metricsInconsistent || 0}.`,
   `${T.filesHigh} files with high, ${T.filesMid} with medium risk; ${T.filesClean} clean. Findings: ${T.high} high, ${T.mid} medium, ${T.info} info. Metrics with differing formulas: ${T.metricsInconsistent || 0}.`);
+if (T.pbixCompressed) say(`${T.pbixCompressed} .pbix dosyasının modeli Power BI'ın kendi sıkıştırmasıyla saklanıyor, açılamadı. Power BI Desktop'ta Dosya → Dışarı aktar → Power BI şablonu (.pbit) ya da Farklı kaydet → .pbip ile kaydedip onu verin.`, `The model of ${T.pbixCompressed} .pbix files uses Power BI's own compression and could not be opened. Export a Power BI template (.pbit) or save as .pbip in Power BI Desktop and pass that instead.`);
+if (T.dbtModels) say(`dbt: ${T.dbtModels} model, schema.yml'den ${T.dbtTests || 0} test ve ${T.described || 0} sütun açıklaması.`, `dbt: ${T.dbtModels} models, ${T.dbtTests || 0} tests and ${T.described || 0} column descriptions from schema.yml.`);
 if (base && base.totals) {
   const d = (a, b) => (b - a > 0 ? '+' : '') + (b - a);
   say(`Eğilim (temel ${String(base.date || '').slice(0, 10)}): yüksek ${base.totals.high} → ${T.high} (${d(base.totals.high, T.high)}), orta ${base.totals.mid} → ${T.mid} (${d(base.totals.mid, T.mid)}), ortalama puan ${base.score ?? '—'} → ${P.score ?? '—'}. Yeni bulgu: ${fresh.length}, giderilen: ${gone.length}.`,
