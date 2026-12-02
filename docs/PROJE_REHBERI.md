@@ -193,6 +193,33 @@ web/js/xpress9.js sıkıştırma çözücü ┘              web/js/ortak/xpress
 
 ## 8. Mülakat soruları
 
+### Sesli anlatılacak üç hikâye (her biri ~1 dakika)
+
+Biçim: **Durum → Ne yaptım → Sonuç → Ne öğrendim.** Kodu Claude yazdı; bu hikâyelerde senin payın sorunu fark eden, kararı veren ve sonucu doğrulayan olman. Bunu açık söylemek inandırıcılığı artırır. "Kodu yapay zekâyla yazdım; ben ne yapılacağına ve doğru çalışıp çalışmadığına karar verdim" demek yeterli.
+
+**1. "Testler yeşildi ama özellik çalışmıyordu."**
+- *Durum:* 0.6.0'da ekip kural ayarı geldi: bir kuralı kapatabiliyor ya da önemini değiştirebiliyorsun. Bütün testler geçiyordu.
+- *Ne yaptım:* Denetimde testleri bıraktım, kullanıcı gibi görev verdim: "NOLOCK kuralını Bilgi'ye indir." Ekranda bulgu Orta olarak kaldı. Sebebi: ayar ekrandan Web Worker'a gidiyordu, ama worker mesajdaki ayarı çekirdeğe hiç iletmiyordu. Testler çekirdeği doğrudan çağırdığı için bu kablo hiç sınanmıyordu.
+- *Sonuç:* Worker'ın işi ayrı bir modüle alındı ve test oradan giriyor (DEN-07). Tarayıcıda da doğrulandı.
+- *Öğrendiğim:* Birim testi "doğru hesaplıyor" der; "kullanıcının ayarı hesaba ulaşıyor mu" sorusunu ancak uçtan uca bir test sorar. Her özelliğin en az bir uçtan uca testi olmalı.
+
+**2. "Türkçe büyük İ iki tabloyu ayırıyordu."**
+- *Durum:* Araç büyük-küçük harfe duyarsız eşleştiriyor; SQL Server da öyle çalışıyor.
+- *Ne yaptım:* Denetimde Türkçe adlı bir şemayla denedim. `dbo.SİPARİŞ` ile `dbo.Sipariş` iki ayrı tablo çıktı; yazan dosya ile okuyan dosya bağlanmıyordu. Sebebi: JavaScript'te `'İ'.toLowerCase()` iki karakter veriyor (i + birleşik nokta). Türkçe yerel ayarla küçültmek de çözüm değil: o zaman İngilizce `ID`, `ıd` olur.
+- *Sonuç:* Tek bir katlama işlevi yazıldı: küçült, birleşik noktayı sil, ı'yı i yap. Bütün çekirdek bu işlevi kullanıyor (`fold.js`, DEN-01).
+- *Öğrendiğim:* "Büyük-küçük harfe duyarsız" dil bağımsız bir işlem değil. Türkiye'de çalışan bir veri aracında bu ilk sınanacak şeylerden biri olmalı.
+
+**3. "İki aracım birbirinin hatasını buldu."**
+- *Durum:* Sorgu Haritası 0.6.0'da Power BI okumaya başladı ve kendi "kullanılmayan ölçü" hesabını yaptı. Bu işi zaten yapan Measure Sieve'im vardı.
+- *Ne yaptım:* İkisini 12 gerçek Power BI dosyasında yan yana çalıştırdım. Sayılar farklı çıktı. Her farkta dosyaya bakıp kimin haklı olduğuna karar verdim. Bazı farklarda Measure Sieve haklıydı: hiyerarşi düzeyi, tablo anahtarı, alt klasördeki rapor sayfası. Birinde de Sorgu Haritası yakaladı: alt sayfanın adı "?" görünüyordu.
+- *Sonuç:* Hatalar iki depoda da düzeltildi. Sonra kararı tek koda indirdim: Sorgu Haritası Measure Sieve'in okuyucusunu kopya olarak taşıyor. Kopya elle değişirse test kırmızı yanıyor, Measure Sieve değişirse CI uyarıyor. 12 dosyanın 12'sinde liste artık aynı.
+- *Öğrendiğim:* Aynı işi yapan iki kod bir risk; ama önce karşılaştırılırsa en ucuz bağımsız test oluyor. Farkı bulunca karar dosyaya bakarak verilir, sonra tek kaynağa geçilir.
+
+**Olası ek sorular:**
+- "Neden npm paketi değil kopya?" İki proje de derleme adımı olmayan statik siteler. Kopya ve parmak izi aynı güvenceyi daha az parçayla veriyor.
+- "Neden bulgular 'olabilir' diyor?" Kurallar veriyi görmüyor. Dokuz kuralda sorunu veride gösteren bir kontrol sorgusu var; son sözü veri söylüyor.
+- "Kimse kullandı mı?" Dürüst cevap: şu ana kadar herkese açık gerçek dosyalarla sınandı. Gerçek bir ekipte deneme bir sonraki adım. (Bir kullanım olursa bu cevabı o vakayla değiştir.)
+
 **"Neden hazır bir SQL ayrıştırıcısı kullanmadın?"** Hazır ayrıştırıcılar dil bilgisine kesin uyar; tanımadıkları tek bir parçada bütün sorgu için hata verirler. Devralınan rapor sorgularında neredeyse her zaman böyle bir parça olur. Benim amacım derlemek değil haritalamaktı; tanınmayan parçayı atlayıp kalanını gösteren bir okuyucu yazdım ve 1000 bozuk sorguyla çökmediğini doğruladım.
 
 **"Sütun kökenini nasıl çıkarıyorsun?"** Her SELECT bloğu bir kapsam açıyor. Bir sütun başvurusunu önce takma adla, sonra şemayla, sonra tek aday kaynakla çözüyorum. Her çıktı sütunu, bir önceki adımdaki sütunlara bağlanıyor; zinciri kaynak tablo sütunlarına kadar yürüyünce kök çıkıyor. Ters yöndeki etki analizi aynı bağların tersinden yürüyor.
