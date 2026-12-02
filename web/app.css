@@ -268,5 +268,32 @@ ul.mvar { margin: 6px 0 0; padding-left: 18px } ul.mvar li { margin: 4px 0 } ul.
 @media (max-width: 640px) { .prt th:nth-child(6), .prt td:nth-child(6) { display: none } .prt td:first-child { min-width: 150px } }
 
 /* 0.5.0: veritabanındaki açıklama (MS_Description / COMMENT) */
-.imp .desc, .desc { margin: .2rem 0 .6rem; padding: .4rem .6rem; border-left: 3px solid var(--accent, #2563eb); background: var(--soft, rgba(37,99,235,.06)); border-radius: 4px; }
+.imp .desc, .desc { margin: .2rem 0 .6rem; padding: .4rem .6rem; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 4px; }
 .chip.org.dbt { background: #fff1e6; color: #9a3412; }
+/* 0.6.0: Power BI etkisi */
+.pbiimp { margin-top: .8rem; padding: .5rem .7rem; border: 1px solid var(--line); border-radius: 6px; }
+.pbiimp h4 { margin: 0 0 .3rem; }
+/* 0.6.0: akış haritası */
+.flowwrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; margin: .3rem 0 .8rem; background: var(--surface); }
+.flowmap { display: block; width: 100%; height: auto; min-width: 560px; }
+.flowmap .fhead { font-size: 13px; fill: var(--muted); }
+.flowmap .fedge { fill: none; stroke: var(--muted); stroke-width: 1.2; opacity: .7; }
+.flowmap .fbox rect { fill: var(--sunken); stroke: var(--line); }
+.flowmap .fbox text { font-size: 14px; fill: var(--ink); }
+.flowmap .fbox.file rect { fill: #eef4ff; stroke: #9db5e8; }
+.flowmap .fbox.powerbi rect, .flowmap .fbox.page rect { fill: #fff7e0; stroke: #e0b84f; }
+.flowmap .fbox.dbt rect { fill: #fff1e6; stroke: #e7a77c; }
+.flowmap .fbox.focus rect { fill: var(--accent); stroke: var(--accent); }
+.flowmap .fbox.focus text { fill: var(--accent-ink); font-weight: 600; }
+.flowmap [role=button] { cursor: pointer; }
+.flowmap [role=button]:hover rect, .flowmap [role=button]:focus rect { stroke-width: 2.2; }
+.flowmap [role=button]:focus { outline: none; }
+@media (prefers-color-scheme: dark) { .flowmap .fbox.file rect { fill: #1c2a44; stroke: #3d5a8f; } .flowmap .fbox.powerbi rect, .flowmap .fbox.page rect { fill: #3a3012; stroke: #8a7330; } .flowmap .fbox.dbt rect { fill: #3a2414; stroke: #8a5a3a; } }
+.prgrid > * { min-width: 0 } .flowwrap { max-width: 100% }
+.imp li, .imp .link, .imp p { overflow-wrap: anywhere; } .imp .link { text-align: left; }
+/* 0.6.0: kural ayarları, şema sorgusu */
+.rulelist { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .3rem .8rem; max-height: 320px; overflow: auto; padding: .2rem 0; }
+.rulelist .rule { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-size: 13px; border-bottom: 1px solid var(--line); padding: .2rem 0; }
+.rulelist select { font: inherit; padding: .1rem .2rem; }
+.sqpre { max-height: 220px; overflow: auto; font-size: 12px; background: var(--sunken); padding: .5rem; border-radius: 4px; white-space: pre; }
+.btn.small { padding: .25rem .6rem; font-size: 13px; }

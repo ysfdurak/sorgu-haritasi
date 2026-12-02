@@ -43,6 +43,14 @@
         <summary><span data-i18n="in.schema">Şema (isteğe bağlı)</span> <span class="muted" id="schemaCount"></span></summary>
         <p class="muted fs13" data-i18n="in.schemaHint"></p>
         <textarea id="schema" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" data-i18n-attr="placeholder:in.schemaPh"></textarea>
+        <p class="fs13 m0"><button class="btn small" type="button" id="schemaQueryBtn" data-i18n="sq.copy">Şema sorgusunu kopyala</button> <span class="muted" id="schemaQueryMsg" role="status"></span></p>
+        <details class="sq"><summary class="fs13" data-i18n="sq.how">Nasıl kullanılır?</summary><p class="muted fs13" data-i18n="sq.help"></p><pre class="sqpre" id="schemaQueryText"></pre></details>
+      </details>
+      <details class="schema" id="ruleBox">
+        <summary><span data-i18n="cfg.title">Kural ayarları</span> <span class="muted" id="ruleCount"></span></summary>
+        <p class="muted fs13" data-i18n="cfg.hint"></p>
+        <div id="ruleList" class="rulelist"></div>
+        <p class="btns"><button class="btn small" type="button" id="cfgDownload" data-i18n="cfg.download">Ayar dosyasını indir</button><button class="btn small ghost" type="button" id="cfgReset" data-i18n="cfg.reset">Varsayılana dön</button></p>
       </details>
       <details class="schema" id="cmpBox">
         <summary data-i18n="cmp.open">Önceki sürümle karşılaştır</summary>

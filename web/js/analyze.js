@@ -87,7 +87,9 @@ class Schema {
     }
     // INFORMATION_SCHEMA çıktısı ya da "tablo,sütun" satırları
     const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    const split = l => l.split(/\t|;|,|\|/).map(x => x.trim().replace(/^["'`\[]|["'`\]]$/g, ''));
+    // Ayraç başlık satırından seçilir (SSMS "Copy with Headers" sekme, CSV virgül/noktalı virgül); açıklamadaki virgül sütun kaydırmasın
+    const h0 = lines[0] || ''; const sep = h0.includes('\t') ? /\t/ : h0.includes(';') ? /;/ : h0.includes('|') ? /\|/ : /,/;
+    const split = l => l.split(sep).map(x => x.trim().replace(/^["'`\[]|["'`\]]$/g, ''));
     let ti = 0, ci = 1, si = -1, start = 0;
     const head = split(lines[0] || '').map(low);
     if (head.includes('column_name') || head.includes('sutun') || head.includes('sütun')) {
@@ -95,6 +97,7 @@ class Schema {
     }
     // INFORMATION_SCHEMA.COLUMNS: data_type ve is_nullable sütunları varsa tür bilgisi de alınır
     const di = head.findIndex(h => h === 'data_type' || h === 'tur' || h === 'tür'), ni = head.findIndex(h => h === 'is_nullable' || h === 'bos_olabilir');
+    const ki = head.findIndex(h => h === 'is_key' || h === 'anahtar' || h === 'pk' || h === 'is_primary_key');
     const by = new Map();
     for (const l of lines.slice(start)) {
       let f = split(l), parts, col;
@@ -103,8 +106,10 @@ class Schema {
       if (!col || !parts.length) continue;
       const k = parts.join('.'); if (!by.has(k)) by.set(k, { parts, cols: [], meta: [] }); by.get(k).cols.push(col);
       by.get(k).meta.push({ name: col, type: di >= 0 && f[di] ? f[di].toLowerCase() : null, notNull: ni >= 0 && f[ni] ? /^(no|n|hayır|hayir|false|0)$/i.test(f[ni]) : undefined });
+      if (ki >= 0 && /^(yes|y|evet|true|1|pk|pri)$/i.test(f[ki] || '')) (by.get(k).key = by.get(k).key || []).push(col);
     }
-    for (const { parts, cols, meta } of by.values()) this.add(parts, cols, 'schema', meta);
+    // is_key sütunları birlikte tablonun (birleşik olabilecek) birincil anahtarıdır
+    for (const { parts, cols, meta, key } of by.values()) this.add(parts, cols, 'schema', meta, key ? [{ cols: key.map(low), orig: key }] : undefined);
   }
   summary() { return { tables: this.count, list: [...this.full.values()].map(e => ({ name: e.name, columns: e.columns.length, from: e.from })) }; }
 }
@@ -379,6 +384,9 @@ class Analyzer {
     if (q && q.length) {
       const ql = low(q[q.length - 1]), full = low(q.join('.'));
       srcs = scope.sources.filter(s => s.aliasL === ql || (!s.alias && (s.nameL === ql || s.fullL === full)));
+      // BigQuery / Databricks yapı yıldızı: takma.yapi_sutunu.* (alanları şemasız bilinmez; bildirim yok)
+      if (!srcs.length && q.length >= 2 && (this.d === 'bigquery' || this.d === 'databricks') && scope.sources.some(s => s.aliasL === low(q[0]) || s.nameL === low(q[0]))) return [];
+      if (!srcs.length && q.length === 1 && (this.d === 'bigquery' || this.d === 'databricks') && scope.sources.some(s => !s.known || s.colNames.has(low(q[0])))) return []; // yapı sütunu.*
       if (!srcs.length) { this.issues.push({ code: 'unknownAlias', line: it.line, text: q.join('.') }); return []; }
     }
     const except = new Set((it.star.except || []).map(low));
@@ -589,7 +597,7 @@ class Analyzer {
         const head = this.resolve(parts.slice(0, 2), scope, role);
         if (head.keys) return Object.assign(head, { field: parts.slice(2).join('.') });
       }
-      if (parts.length >= 2 && this.d === 'bigquery') {
+      if (parts.length >= 2 && (this.d === 'bigquery' || this.d === 'databricks')) { // Databricks/Spark: struct alanı da a.b.c
         const head = this.resolve([parts[0]], scope, role);
         if (head.keys) return Object.assign(head, { field: parts.slice(1).join('.') });
       }

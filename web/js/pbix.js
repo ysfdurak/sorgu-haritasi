@@ -66,8 +66,15 @@ export async function unpackPowerBI(name, bytes) {
   const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const ents = zipEntries(b); if (!ents) return { note: 'notZip' };
   const get = n => ents.find(e => e.name.toLowerCase() === n.toLowerCase());
+  // Rapor düzeni (sayfalar, görseller, alanlar): model sıkıştırılmış olsa bile .pbix'te okunabilir
+  let layout = null; const lay = get('Report/Layout');
+  if (lay) { try { const raw = await zipRead(b, lay); if (raw) layout = decodeText(raw); } catch { layout = null; } }
+  // Yeni biçim (PBIR) .pbix içinde: Report/definition/pages/*/page.json ve visuals/*/visual.json
+  const pbir = [];
+  for (const e of ents) if (/^Report\/definition\/.*(page|visual|report)\.json$/i.test(e.name) && pbir.length < 3000) { try { const raw = await zipRead(b, e); if (raw) pbir.push({ name: e.name, sql: decodeText(raw) }); } catch { /* geç */ } }
+  if (pbir.length) layout = layout || null;
   const dms = get('DataModelSchema');
-  if (dms) { const raw = await zipRead(b, dms); if (raw) return { text: decodeText(raw) }; }
+  if (dms) { const raw = await zipRead(b, dms); if (raw) return { text: decodeText(raw), layout, pbir }; }
   const mash = get('DataMashup');
   if (mash) {
     const raw = await zipRead(b, mash);
@@ -76,8 +83,8 @@ export async function unpackPowerBI(name, bytes) {
       const len = u32(raw, 4); const inner = raw.subarray(8, 8 + len);
       const ie = zipEntries(inner);
       const sec = ie && ie.find(e => /Formulas\/Section1\.m$/i.test(e.name));
-      if (sec) { const s = await zipRead(inner, sec); if (s) { const bim = sectionToBim(decodeText(s)); if (bim.model.tables.length) return { text: JSON.stringify(bim) }; } }
+      if (sec) { const s = await zipRead(inner, sec); if (s) { const bim = sectionToBim(decodeText(s)); if (bim.model.tables.length) return { text: JSON.stringify(bim), layout, pbir, partial: true }; } }
     }
   }
-  return { note: 'pbixCompressed' };
+  return { note: 'pbixCompressed', layout, pbir };
 }

@@ -12,8 +12,9 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { run, outputsOf, mainStatement, traceUp, traceDown, applyFixes } from '../web/js/core.js';
 import { readProjectFile, PROJECT_EXT, BINARY_EXT } from '../web/js/readers.js';
+import { SCHEMA_QUERIES } from '../web/js/schemaquery.js';
 import { t, findingText, ruleLabel } from '../web/js/i18n.js';
-import { runProject, impactOf, projectMarkdown, PROJECT_MAX_FILES } from '../web/js/project.js';
+import { runProject, impactOf, powerbiItemImpact, projectMarkdown, PROJECT_MAX_FILES , changeImpact, changeImpactMarkdown } from '../web/js/project.js';
 import { diffQueries } from '../web/js/diff.js';
 import { summaryText, riskText, docMarkdown, issueList } from '../web/js/docgen.js';
 import { DIALECTS } from '../web/js/lexer.js';
@@ -44,7 +45,7 @@ const text = s => ({ content: [{ type: 'text', text: s }] });
 const SRC = {
   sql: z.string().max(MAX_BYTES).optional().describe('SQL metni (ya da dosya)'),
   dosya: z.string().optional().describe('İzinli klasördeki .sql/.txt dosyasının yolu (ya da sql)'),
-  diyalekt: z.enum(['auto', ...DIALECTS]).optional().describe('tsql, postgres, mysql, oracle, bigquery, sqlite; boşsa tahmin edilir'),
+  diyalekt: z.enum(['auto', ...DIALECTS]).optional().describe('tsql, postgres, mysql, oracle, bigquery, sqlite, snowflake, databricks; boşsa tahmin edilir'),
   sema: z.string().max(MAX_BYTES).optional().describe('İsteğe bağlı şema: CREATE TABLE betikleri ya da TABLE_NAME,COLUMN_NAME satırları'),
   sema_dosyasi: z.string().optional().describe('İsteğe bağlı şema dosyası (.sql/.txt)'),
   dil: z.enum(['tr', 'en']).optional().describe('Yanıt dili / answer language (tr varsayılan)')
@@ -71,7 +72,7 @@ function findCol(res, i, name) {
 }
 
 const server = new McpServer({ name: 'sorgu-haritasi', version: '0.5.1' }, {
-  instructions: 'Sorgu Haritası bir SQL sorgusunu (ya da .sql betiğini) çalıştırmadan okur: hangi tabloların hangi join\'lerle bağlandığını, her çıktı sütununun hangi kaynak sütunlardan geldiğini ve satır kaybettirebilecek ya da çoğaltabilecek kalıpları kural tabanlı olarak bulur. Akış: önce sorgu_haritasi ile özet ve harita; "bu sütun nereden geliyor / neyi etkiliyor" sorularına sutun_kokeni ile hesaplanmış cevap ver, tahmin etme; risk sorularına riskleri_listele. Kurallar veriyi görmez: bulguları "olabilir" diliyle aktar ve satır numarasını ver. Kullanıcı isterse belge_kaydet ile Markdown belge yaz. Düzeltilmiş SQL istenirse duzeltilmis_sql (yalnız mekanik, anlamı koruyan yazımlar). Bir klasördeki SQL projesi için proje_tara; "bu tabloyu değiştirirsem ne etkilenir" için tablo_etkisi; "rapor neden farklı sayı veriyor / sorguda ne değişti" için surum_karsilastir.'
+  instructions: 'Sorgu Haritası bir SQL sorgusunu (ya da .sql betiğini) çalıştırmadan okur: hangi tabloların hangi join\'lerle bağlandığını, her çıktı sütununun hangi kaynak sütunlardan geldiğini ve satır kaybettirebilecek ya da çoğaltabilecek kalıpları kural tabanlı olarak bulur. Akış: önce sorgu_haritasi ile özet ve harita; "bu sütun nereden geliyor / neyi etkiliyor" sorularına sutun_kokeni ile hesaplanmış cevap ver, tahmin etme; risk sorularına riskleri_listele. Kurallar veriyi görmez: bulguları "olabilir" diliyle aktar ve satır numarasını ver. Kullanıcı isterse belge_kaydet ile Markdown belge yaz. Düzeltilmiş SQL istenirse duzeltilmis_sql (yalnız mekanik, anlamı koruyan yazımlar). Bir klasördeki SQL projesi için proje_tara; "bu tabloyu değiştirirsem ne etkilenir" için tablo_etkisi; Power BI ölçüsü/görseli için powerbi_etkisi; "rapor neden farklı sayı veriyor / sorguda ne değişti" için surum_karsilastir.'
 });
 
 server.registerTool('sorgu_haritasi', {
@@ -208,19 +209,22 @@ const PROJ = {
 const projCache = new Map();
 async function project(a) {
   const files = await readFolder(a.klasor, a.desen);
-  const key = JSON.stringify([a.klasor, a.desen, a.diyalekt, a.sema, files.map(f => [f.name, f.sql.length])]);
+  const key = JSON.stringify([a.klasor, a.desen, a.diyalekt, a.sema, files.map(f => [f.name, f.sql.length, f.sql.slice(0, 64)])]);
   if (projCache.has(key)) return projCache.get(key);
-  const p = runProject(files.filter(f => !f.skipped), { dialect: a.diyalekt || 'auto', schema: a.sema || '' });
+  // Klasör kökündeki .sorgu-haritasi.json (ekip kural ayarı) okunur
+  let config = null; try { const cp = path.join(await checkPath(a.klasor), '.sorgu-haritasi.json'); const real = await fs.realpath(cp); if (inside(real)) config = await fs.readFile(real, 'utf8'); } catch { config = null; }
+  const p = runProject(files.filter(f => !f.skipped), { dialect: a.diyalekt || 'auto', schema: a.sema || '', config });
   projCache.clear(); projCache.set(key, p); return p;
 }
 server.registerTool('proje_tara', {
   title: 'SQL projesini tara',
   description: 'Bir klasördeki bütün .sql dosyalarını (saklı yordamlar, görünümler, ETL betikleri) ve rapor katmanındaki gömülü SQL\'i (Power BI .tmdl/model.bim/.pbit/.pbix, SSIS .dtsx, SSRS .rdl) birlikte okur; dbt modellerinde Jinja ve schema.yml (açıklama, not_null/unique testleri) okunur, Jinja çözülür ({{ ref() }}, {{ source() }}) ve dosya adı modelin tablosu sayılır. Tablo tanımları dosyalar arasında şema olarak paylaşılır. Dosya başına kalite puanı ve bulgular, en çok kullanılan tablolar (kim yazıyor, kim okuyor), dosyalar arası besleme ve en sık kural ihlalleri ve veritabanındaki açıklamalardan (MS_Description, COMMENT) iş sözlüğü döner. İstenirse Markdown rapor yeni bir dosyaya yazılır.',
-  inputSchema: { ...PROJ, rapor: z.string().optional().describe('İsteğe bağlı: raporun yazılacağı yeni .md dosyası (üzerine yazılmaz)') },
+  inputSchema: { ...PROJ, rapor: z.string().optional().describe('İsteğe bağlı: raporun yazılacağı yeni .md dosyası (üzerine yazılmaz)'), degisen: z.array(z.string()).max(500).optional().describe('İsteğe bağlı: değişen dosyalar (klasöre göre yol). Her birinin aşağı akış etkisi (okuyan dosyalar, Power BI sayfaları) eklenir; PR incelemesi için.') },
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
 }, async a => {
   const lang = a.dil || 'tr'; const p = await project(a); const T = p.totals;
-  const out = [`## ${t(lang, 'pr.title', { f: T.files, s: T.statements, t: T.tables })}`, [t(lang, 'pr.head.high', { n: T.filesHigh }), t(lang, 'pr.head.mid', { n: T.filesMid }), t(lang, 'pr.head.clean', { n: T.filesClean })].join(' · '), `${t(lang, 'pr.risk', { h: T.high, m: T.mid, i: T.info, u: T.issues, ms: p.ms })} · ${t(lang, 'pr.avg', { n: p.score ?? '—' })}`];
+  const impact = a.degisen && a.degisen.length ? changeImpactMarkdown(p, changeImpact(p, a.degisen), lang) : '';
+  const out = [...(impact ? [impact, ''] : []), `## ${t(lang, 'pr.title', { f: T.files, s: T.statements, t: T.tables })}`, [t(lang, 'pr.head.high', { n: T.filesHigh }), t(lang, 'pr.head.mid', { n: T.filesMid }), t(lang, 'pr.head.clean', { n: T.filesClean })].join(' · '), `${t(lang, 'pr.risk', { h: T.high, m: T.mid, i: T.info, u: T.issues, ms: p.ms })} · ${t(lang, 'pr.avg', { n: p.score ?? '—' })}`];
   if (T.schemaTables) out.push(t(lang, 'pr.schema', { n: T.schemaTables }));
   out.push('', `### ${lang === 'tr' ? 'En düşük puanlı dosyalar' : 'Lowest-scoring files'}`);
   for (const f of [...p.files].filter(f => f.score != null).sort((x, y) => x.score - y.score).slice(0, 15)) out.push(`- ${f.name}: ${f.score} (${t(lang, 'sev.high')} ${f.high}, ${t(lang, 'sev.mid')} ${f.mid})${f.findings.filter(x => x.sev === 'high').slice(0, 3).map(x => ` · ${ruleLabel(x.rule, lang)} ${t(lang, 'risk.line', { n: x.line })}`).join('')}`);
@@ -256,6 +260,46 @@ server.registerTool('tablo_etkisi', {
   const ind = im.chain.filter(c => c.depth > 1);
   if (ind.length) out.push('', `### ${t(lang, 'pr.imp.indirect', { n: ind.length })}`, ...ind.slice(0, 200).map(c => `- ${p.files[c.file].name} · ${t(lang, 'pr.imp.depth', { n: c.depth })} · ${t(lang, 'pr.imp.via', { t: c.via })}`));
   if (im.derived && im.derived.length) out.push('', `### ${t(lang, 'pr.imp.derived', { n: im.derived.length })}`, ...im.derived.slice(0, 100).map(d => `- ${d.col} ← ${d.from} (${p.files[d.file].name}:${d.line})`));
+  for (const x of im.powerbi || []) out.push('', `### ${t(lang, 'pbi.imp.title', { g: x.group })}`, x.measures.length ? `${t(lang, 'pbi.measures', { n: x.measures.length })}: ${x.measures.join(', ')}` : '', x.visuals.length ? `${t(lang, 'pbi.visuals', { n: x.visuals.length })}: ${x.pages.map(pg => `${pg} (${x.visuals.filter(v => v.page === pg).map(v => v.title).join(', ')})`).join('; ')}` : t(lang, 'pbi.noVisual'));
+  return text(out.join('\n'));
+});
+
+server.registerTool('sema_sorgusu', {
+  title: 'Hazır şema sorgusu',
+  description: 'Kullanıcının kendi veritabanında çalıştıracağı, yalnız okuyan hazır sorgu: tablo, sütun, tür, boş olabilirlik, birincil anahtar ve açıklama (MS_Description / COMMENT). Sonuç başlıklarıyla kopyalanıp sema parametresine verilince SELECT * çözülür, tür ve anahtar kuralları kesinleşir. Bu sunucu veritabanına bağlanmaz; sorguyu kullanıcı çalıştırır.',
+  inputSchema: { diyalekt: z.enum(['tsql', 'postgres', 'mysql', 'oracle', 'bigquery', 'snowflake', 'databricks', 'sqlite']).optional().describe('varsayılan tsql'), dil: SRC.dil },
+  annotations: { readOnlyHint: true, openWorldHint: false }
+}, async a => {
+  const d = a.diyalekt || 'tsql'; const tr = (a.dil || 'tr') === 'tr';
+  return text([tr ? `## ${d} şema sorgusu` : `## ${d} schema query`, '', '```sql', SCHEMA_QUERIES[d], '```', '', tr ? 'Çalıştırın, sonucu başlıklarıyla kopyalayın (SSMS: sağ tık → Copy with Headers) ve sema parametresine verin.' : 'Run it, copy the result with headers (SSMS: right-click → Copy with Headers) and pass it as the sema parameter.'].join('\n'));
+});
+
+server.registerTool('powerbi_etkisi', {
+  title: 'Power BI ölçü ve görsel etkisi',
+  description: 'Proje klasöründeki Power BI modelini (PBIP .tmdl, model.bim, .pbit; .pbix rapor düzeni) okur. oge boşsa özet: tablolar, ölçüler, görseller, kullanılmayan ölçü/sütunlar ve model bulguları (olmayan alana başvuru, görselde olmayan alan, "/" ile bölme, çift yönlü / çoka-çok ilişki). oge "Tablo[Ölçü]" ya da "Tablo[Sütun]" ise: DAX ifadesi, kullandığı alanlar, veritabanındaki SQL kaynağı ve onu kullanan ölçüler, sayfalar ve görseller. "Bu ölçüyü değiştirirsem hangi rapor sayfası etkilenir?" sorusu için.',
+  inputSchema: { ...PROJ, oge: z.string().optional().describe("Ör. Satis[Ciro] ya da 'Sales Order'[Amount]") },
+  annotations: { readOnlyHint: true, openWorldHint: false }
+}, async a => {
+  const lang = a.dil || 'tr'; const p = await project(a); const tr = lang === 'tr';
+  if (!(p.powerbi || []).length) return text(tr ? 'Klasörde Power BI modeli ya da rapor tanımı bulunamadı (.tmdl, model.bim, .pbit, .pbix ya da PBIP rapor klasörü).' : 'No Power BI model or report definition found in the folder.');
+  if (a.oge) {
+    const it = powerbiItemImpact(p, a.oge);
+    if (!it) return text((tr ? 'Öğe bulunamadı: ' : 'Item not found: ') + a.oge);
+    const out = [`## ${it.ref} (${tr ? (it.kind === 'measure' ? 'ölçü' : 'sütun') : it.kind})`];
+    if (it.expr) out.push('', '```dax', it.expr, '```');
+    if (it.refs && it.refs.length) out.push('', `**${t(lang, 'pbi.uses')}:** ${it.refs.map(r => `${r.table}[${r.name}]`).join(', ')}`);
+    if (it.sql && it.sql.length) out.push('', `**${t(lang, 'pbi.sql')}:** ${it.sql.join(', ')}`);
+    const ms = it.measures.filter(m => m !== it.ref);
+    out.push('', `**${t(lang, 'pbi.measures', { n: ms.length })}:** ${ms.join(', ') || '—'}`, '', `**${t(lang, 'pbi.visuals', { n: it.visuals.length })}:** ${it.pages.map(pg => `${pg} (${it.visuals.filter(v => v.page === pg).map(v => v.title).join(', ')})`).join('; ') || t(lang, 'pbi.noVisual')}`);
+    return text(out.join('\n'));
+  }
+  const out = [];
+  for (const g of p.powerbi) {
+    out.push(`## ${g.name}`, t(lang, 'pbi.sum', { t: g.tables.length, m: g.measures.length, v: g.visuals.length, r: g.relationships.length }) + (g.hasReport ? ' · ' + t(lang, 'pbi.unused', { m: g.unusedMeasures.length, c: g.unusedColumns.length }) : ''));
+    for (const x of g.findings.slice(0, 60)) { const ft = findingText(x, lang); out.push(`- [${t(lang, 'sev.' + x.sev)}] ${ft.title} — ${ft.fix}`); }
+    if (g.unusedMeasures.length) out.push('', `${tr ? 'Kullanılmayan ölçüler' : 'Unused measures'}: ${g.unusedMeasures.map(u => `${u.table}[${u.name}]`).join(', ')}`);
+    out.push('');
+  }
   return text(out.join('\n'));
 });
 

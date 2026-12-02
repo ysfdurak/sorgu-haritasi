@@ -4,7 +4,7 @@
 // Yorumlar atlanır. Diyalekt farkları: "..." MySQL ve BigQuery'de metindir, diğerlerinde ad.
 // T-SQL'de [ad] tırnaklı addır; #gecici ve @degisken kabul edilir. PostgreSQL'de $$...$$ metindir.
 
-export const DIALECTS = ['tsql', 'postgres', 'mysql', 'oracle', 'bigquery', 'sqlite', 'snowflake'];
+export const DIALECTS = ['tsql', 'postgres', 'mysql', 'oracle', 'bigquery', 'sqlite', 'snowflake', 'databricks'];
 
 const WORD_START = /[A-Za-z_À-￿]/;
 const WORD_CHAR = /[A-Za-z0-9_$À-￿]/;
@@ -14,7 +14,7 @@ export function tokenize(sql, dialect = 'tsql') {
   const out = [];
   const n = sql.length;
   let i = 0, line = 1;
-  const dq = dialect === 'mysql' || dialect === 'bigquery' ? 'str' : 'qid';
+  const dq = dialect === 'mysql' || dialect === 'bigquery' || dialect === 'databricks' ? 'str' : 'qid'; // Spark/Databricks: "…" metindir
   const push = (t, v, s, e, extra) => { out.push(Object.assign({ t, v, s, e, line: lineAt(s) }, extra)); };
   // Satır numarası: başlangıç konumuna göre (her belirteçte baştan saymamak için artımlı)
   let lastPos = 0, lastLine = 1;
@@ -26,7 +26,7 @@ export function tokenize(sql, dialect = 'tsql') {
   function readQuoted(q, close, start) {
     // Kapanış karakteri ikilenerek kaçışlanır ('' "" ]] ``). MySQL ve BigQuery'de ters bölü de kaçış.
     let j = start + 1, val = '';
-    const bs = dialect === 'mysql' || dialect === 'bigquery';
+    const bs = dialect === 'mysql' || dialect === 'bigquery' || dialect === 'databricks';
     while (j < n) {
       const c = sql[j];
       if (bs && c === '\\' && q !== '`') { val += sql[j + 1] ?? ''; j += 2; continue; }
@@ -110,13 +110,15 @@ export function tokenize(sql, dialect = 'tsql') {
       if (j > i + 1) { push('param', sql.slice(i, j), s, j); i = j; continue; }
     }
     // Snowflake yarı yapılandırılmış yol: v:musteri.ad::string — bir ifadenin ardından gelen ":" parametre değil yol işlecidir
-    if (c === ':' && dialect === 'snowflake' && sql[i + 1] !== ':' && sql[i - 1] !== ':') {
+    if (c === ':' && (dialect === 'snowflake' || dialect === 'databricks') && sql[i + 1] !== ':' && sql[i - 1] !== ':') {
       const pv = out[out.length - 1];
       if (pv && ((pv.t === 'word' && !PARAM_BEFORE.has(pv.u)) || pv.t === 'qid' || (pv.t === 'op' && (pv.v === ')' || pv.v === ']')))) { push('op', ':', s, i + 1); i++; continue; }
     }
     // Snowflake aşama (stage) başvurusu: @RAW.BELGELER/yol/dosya.csv tek belirteçtir
     if (c === '@' && dialect === 'snowflake' && /[A-Za-z_~%]/.test(sql[i + 1] || '')) { let j = i + 1; while (j < n && /[\w.$\/~%-]/.test(sql[j])) j++; push('param', sql.slice(i, j), s, j); i = j; continue; }
     // Snowflake: $1, $degisken (aşama dosyası sütunu, oturum değişkeni)
+    // Databricks pencere öğesi / değişken: ${ortam} ve {{parametre}}
+    if (dialect === 'databricks' && ((c === '$' && sql[i + 1] === '{') || (c === '{' && sql[i + 1] === '{'))) { const close = c === '$' ? '}' : '}}'; const j = sql.indexOf(close, i + 2); if (j > 0 && j - i < 200) { push('param', sql.slice(i, j + close.length), s, j + close.length); i = j + close.length; continue; } }
     if (c === '$' && dialect === 'snowflake' && /[A-Za-z0-9_]/.test(sql[i + 1] || '') && sql[i + 1] !== '$') { let j = i + 1; while (j < n && /[A-Za-z0-9_]/.test(sql[j])) j++; push('param', sql.slice(i, j), s, j); i = j; continue; }
     if (c === ':' && WORD_START.test(sql[i + 1] || '') && sql[i - 1] !== ':') {
       let j = i + 1; while (j < n && WORD_CHAR.test(sql[j])) j++; push('param', sql.slice(i, j), s, j); i = j; continue;
@@ -152,6 +154,7 @@ const HINTS = {
   oracle: [/\bNVL2?\s*\(/gi, /\bSYSDATE\b/gi, /\bROWNUM\b/gi, /\bFROM\s+DUAL\b/gi, /\(\s*\+\s*\)/g, /\bCONNECT\s+BY\b/gi, /\bDECODE\s*\(/gi, /\bTO_CHAR\s*\(/gi, /\bVARCHAR2\b/gi, /\bMINUS\b/gi, /\bTRUNC\s*\(\s*\w+\s*\)/gi],
   bigquery: [/`[\w-]+\.[\w-]+\.[\w-]+`/g, /\bSAFE_CAST\s*\(/gi, /\bUNNEST\s*\(/gi, /\bSAFE_DIVIDE\s*\(/gi, /\bQUALIFY\b/gi, /\bSTRUCT\s*\(/gi, /\bDATE_DIFF\s*\(/gi, /\bEXCEPT\s*\(\s*\w/gi, /\bARRAY_AGG\s*\(/gi],
   snowflake: [/\bFLATTEN\s*\(/gi, /\bIFF\s*\(/gi, /\bTRANSIENT\b/gi, /\bVARIANT\b/gi, /\w:\w+(\.\w+)*::\w/g, /\bCOPY\s+INTO\b/gi, /\bWAREHOUSE\b/gi, /\bOBJECT_CONSTRUCT\s*\(/gi, /\bPARSE_JSON\s*\(/gi, /\bTRY_TO_\w+\s*\(/gi, /\bSNOWFLAKE\.CORTEX\b/gi, /\bQUALIFY\b/gi, /\bARRAY_CONSTRUCT\s*\(/gi, /\bTO_VARCHAR\s*\(/gi],
+  databricks: [/^--\s*Databricks notebook source/gim, /^--\s*MAGIC\b/gim, /\bUSING\s+DELTA\b/gi, /\bTBLPROPERTIES\b/gi, /\bCREATE\s+(OR\s+REFRESH\s+)?(STREAMING|MATERIALIZED)\s+(LIVE\s+)?(TABLE|VIEW)\b/gi, /\bSTREAM\s*\(\s*live\./gi, /\blive\.\w/gi, /\bcloud_files\s*\(/gi, /\bread_files\s*\(/gi, /\bZORDER\s+BY\b/gi, /\bLATERAL\s+VIEW\b/gi, /\bexplode\s*\(/gi, /\bEXPECT\s*\(.+\)\s*ON\s+VIOLATION/gi, /\bOPTIMIZE\s+\w/gi, /\bsystem\.(billing|access|compute)\./gi, /\bINSERT\s+OVERWRITE\b/gi],
   sqlite: [/\bstrftime\s*\(/gi, /\bjulianday\s*\(/gi, /\bAUTOINCREMENT\b/gi, /\bdate\s*\(\s*'now'/gi, /\bPRAGMA\b/gi]
 };
 

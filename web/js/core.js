@@ -1,6 +1,7 @@
 // Sorgu Haritası çekirdeği: web arayüzü, Web Worker ve MCP sunucusu bu tek girişi kullanır.
 import { dbtJinja, JINJA_RE } from './jinja.js';
 import { descriptions } from './describe.js';
+import { parseConfig, applyConfig } from './config.js';
 import { analyze, traceUp, traceDown, outputsOf } from './analyze.js';
 import { runRules } from './rules.js';
 import { stmtScore } from './score.js';
@@ -22,6 +23,8 @@ export function run(sql, opts = {}) {
   if (jinja || opts.noFix) for (const f of all) delete f.fix;
   const sup = suppressions(sql);
   res.findings = all.filter(f => !isSuppressed(f, sup));
+  // 0.6.0: ekip kural ayarı (.sorgu-haritasi.json ya da web'deki Kural ayarları): kapalı kural düşer, önem değişir
+  if (opts.config) { const cfg = opts.config.rules instanceof Map ? opts.config : parseConfig(opts.config); const ac = applyConfig(res.findings, cfg); res.findings = ac.kept; res.configOff = ac.dropped.length; }
   res.suppressed = all.filter(f => isSuppressed(f, sup)).map(f => ({ rule: f.rule, line: f.line, sev: f.sev }));
   res.stats = res.statements.map(st => stmtStats(res, st.index));
   res.ms = Date.now() - t0;
@@ -100,6 +103,9 @@ const SUP_RE = /--\s*sorgu-haritasi\s*:\s*(dosyada\s+yoksay|yoksay|ignore-file|i
 export function suppressions(sql) {
   const lines = sql.split('\n'); const byLine = new Map(); const file = new Set();
   lines.forEach((l, i) => {
+    // 0.6.0: SQLFluff uyumu: "-- noqa" (satırdaki her bulgu) ya da "-- noqa: kural1,kural2" yalnız aynı satır için
+    const nq = /--\s*noqa\b(?!\s*:\s*(?:disable|enable)=)(?:\s*:\s*([\w*,\s]+))?/i.exec(l);
+    if (nq) { const rules = nq[1] ? nq[1].split(/[,\s]+/).filter(Boolean).map(r => r.toLowerCase()) : ['*']; if (!byLine.has(i + 1)) byLine.set(i + 1, new Set()); rules.forEach(r => byLine.get(i + 1).add(r)); }
     if (!/sorgu-haritasi/i.test(l)) return;
     const m = SUP_RE.exec(l); if (!m) return;
     const rules = m[2].split(/[,\s]+/).filter(Boolean).map(r => r.toLowerCase());

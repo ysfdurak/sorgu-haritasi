@@ -190,7 +190,7 @@ export function runRules(res) {
       });
     }
     // 5. GROUP BY'da olmayan, toplanmayan sütun
-    if (sel && (sel.groupBy.length || sel.items.some(it => it.expr && classify(it.expr) === 'agg')) && !sel.rollupOnly) {
+    if (sel && !sel.groupByAll && (sel.groupBy.length || sel.items.some(it => it.expr && classify(it.expr) === 'agg')) && !sel.rollupOnly) {
       const keyOf = e => {
         if (e.k === 'col' && e.ref && e.ref.keys && e.ref.keys.length === 1) return 'k:' + e.ref.keys[0];
         return 't:' + snip(e, 400).toLowerCase().replace(/[\s\[\]"`]/g, '');
@@ -320,7 +320,7 @@ export function runRules(res) {
           else if (!colType && intLike(x.r) && x.l.k === 'fn' && x.l.u === 'SUM' && x.l.args[0] && x.l.args[0].k === 'col') add('intDivision', 'info', { ...at, line: x.line }, fx({ expr: snip(x), maybe: x.l.args[0].parts.join('.') }, src(x), `1.0 * ${src(x)}`));
         }
         // 18. NULL ile metin birleştirme: T-SQL "+", PostgreSQL/BigQuery "||", MySQL/BigQuery CONCAT() — bir parça NULL ise sonuç NULL
-        if (x.k === 'bin' && ((x.op === '+' && dialect === 'tsql') || (x.op === '||' && (dialect === 'postgres' || dialect === 'bigquery' || dialect === 'sqlite' || dialect === 'snowflake')))) {
+        if (x.k === 'bin' && ((x.op === '+' && dialect === 'tsql') || (x.op === '||' && (dialect === 'postgres' || dialect === 'bigquery' || dialect === 'sqlite' || dialect === 'snowflake' || dialect === 'databricks')))) {
           if (chainSeen.has(x)) return;
           const parts = []; const flat = (y) => { if (y.k === 'bin' && y.op === x.op && !y.paren) { chainSeen.add(y); flat(y.l); flat(y.r); } else parts.push(y); };
           flat(x);
@@ -329,7 +329,7 @@ export function runRules(res) {
             if (risky.length >= 2 || (risky.length >= 1 && parts.filter(p => p.k === 'col').length >= 2)) add('nullConcat', nullable && risky.some(p => nullable(p) === true) ? 'mid' : 'info', { ...at, line: x.line }, chk(fx({ expr: snip(x, 90), cols: risky.map(p => p.parts.join('.')).join(', '), op: x.op }, src(x), replaceIn(x, risky.map(p => [p, `${nz}(${src(p)}, '')`]))), fromText(sel) ? `SELECT COUNT(*) AS bos_gorunecek_satir\nFROM ${fromText(sel)}\nWHERE ${where ? '(' + src(where) + ') AND ' : ''}(${risky.map(p => src(p) + ' IS NULL').join(' OR ')})` : null));
           }
         }
-        if (x.k === 'fn' && x.u === 'CONCAT' && (dialect === 'mysql' || dialect === 'bigquery' || dialect === 'snowflake')) {
+        if (x.k === 'fn' && x.u === 'CONCAT' && (dialect === 'mysql' || dialect === 'bigquery' || dialect === 'snowflake' || dialect === 'databricks')) {
           const risky = x.args.filter(p => p.k === 'col' && p.ref && p.ref.keys && !(nullable && nullable(p) === false));
           if (risky.length >= 2) add('nullConcat', nullable && risky.some(p => nullable(p) === true) ? 'mid' : 'info', { ...at, line: x.line }, fx({ expr: snip(x, 90), cols: risky.map(p => p.parts.join('.')).join(', '), op: 'CONCAT' }, src(x), replaceIn(x, risky.map(p => [p, `${nz}(${src(p)}, '')`]))));
         }
