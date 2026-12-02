@@ -249,14 +249,34 @@ class Parser {
     let columns = null;
     if (this.atOp('(') && !this.looksQuery(1)) columns = this.nameList();
     const outputInto = this.outputClause();
-    let query = null, execProc = null;
+    let query = null, execProc = null, dynamicSource = false;
     if (this.atW('WITH', 'SELECT') || (this.atOp('(') && this.looksQuery(1))) query = this.query();
     else if (this.atW('VALUES')) query = { type: 'query', ctes: [], body: this.values(), orderBy: [], limit: null };
-    else if (this.atW('EXEC', 'EXECUTE')) { this.next(); if (this.peek() && this.peek().t === 'param' && this.atOp('=', 1)) { this.next(); this.next(); } if (this.isNameTok(this.peek())) execProc = this.objectName(); this.skipStatement(); }
+    else if (this.atW('EXEC', 'EXECUTE')) {
+      this.next();
+      if (this.peek() && this.peek().t === 'param' && this.atOp('=', 1)) { this.next(); this.next(); }
+      // INSERT … EXEC('…') / EXEC sp_executesql N'…' | @sabitMetin: metin okunabiliyorsa satırların kaynağı odur
+      let k = 0;
+      if (this.atOp('(')) k = 1;
+      else if (this.peek() && this.peek().t === 'word' && /^sp_executesql$/i.test(this.peek().v)) k = 1;
+      let lit = k ? this.peek(k) : null;
+      if (lit && lit.t === 'param' && this.strVars.has(lit.v.toLowerCase())) lit = this.strVars.get(lit.v.toLowerCase());
+      const after = k ? this.peek(k + 1) : null;
+      if (lit && lit.t === 'str' && !(after && after.t === 'op' && ['+', '||'].includes(after.v)) && this.subDepth < 3) {
+        const inner = this.subScript(lit, { strict: true });
+        const q = inner && inner.filter(x => x.kind !== 'other');
+        if (q && q.length === 1 && q[0].kind === 'select' && q[0].query && !q[0].query.into) { query = q[0].query; dynamicSource = true; }
+      }
+      if (!query) {
+        if (this.peek() && this.peek().t === 'word' && /^sp_executesql$/i.test(this.peek().v) || this.atOp('(')) this.issue('dynamicSql', st);
+        else if (this.isNameTok(this.peek())) execProc = this.objectName();
+      }
+      this.skipStatement();
+    }
     else if (this.atW('DEFAULT')) { this.next(); this.eatW('VALUES'); }
     if (this.atW('ON')) { this.skipStatement(); }
     if (this.atW('RETURNING')) this.skipStatement();
-    return this.span({ kind: 'insert', target, columns, query, execProc, outputInto }, st);
+    return this.span({ kind: 'insert', target, columns, query, execProc, outputInto, ...(dynamicSource ? { dynamic: true } : {}) }, st);
   }
   update(st) {
     this.next();
