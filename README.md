@@ -5,13 +5,16 @@ Uzun bir SQL sorgusunu ya da `.sql` betiğini çalıştırmadan okur ve üç şe
 **Canlı:** https://sorgu-haritasi.ysfdurak.com · [English](#english)
 
 - **Sorgu bilgisayarından çıkmaz.** Veritabanına bağlanmaz, sorguyu çalıştırmaz; okuma tarayıcıda yapılır, sunucu yoktur.
-- **Altı diyalekt:** SQL Server (T-SQL), PostgreSQL, MySQL, Oracle, BigQuery, SQLite. Diyalekt kendiliğinden tahmin edilir, değiştirilebilir.
+- **Yedi diyalekt:** SQL Server (T-SQL), PostgreSQL, MySQL, Oracle, BigQuery, Snowflake, SQLite; dbt modelleri (Jinja) de okunur. Diyalekt kendiliğinden tahmin edilir, değiştirilebilir.
 - **Harita:** kaynak tablolar → CTE ve alt sorgular → sonuç; kenarda join türü, ayrıntıda koşul. Bir kutuya dokununca SQL'deki yeri açılır. Telefonda liste görünümü.
 - **Sütun kökeni, iki yönlü:** "Net Tutar nereden geliyor?" sorusuna kaynak sütunlara kadar adım adım zincir; "bu sütunu değiştirirsem ne etkilenir?" sorusuna etkilenen çıktılar ve koşullar (WHERE, JOIN, GROUP BY).
-- **Riskler (36 kural):** koşulsuz join, WHERE yüzünden INNER'a dönen LEFT JOIN, NULL dönen `NOT IN`, `= NULL`, GROUP BY eksiği, sıfıra bölme, tamsayı bölmesi (oran hep 0), NULL ile metin birleştirme, `LAST_VALUE` çerçevesi, AND/OR önceliği, `YEAR(tarih) = 2026` gibi indeks kullanamayan filtre, tarih `BETWEEN` gün sonu, MERGE'ün kaynakta olmayanı silmesi … Şema verilince türe dayananlar da: tamsayı ortalaması, gizli tür dönüşümü, tekil olmayan `ROW_NUMBER` sırası. Her bulguda neden ve öneri. Kurallar veriyi görmez; "olabilir" diye konuşur.
+- **Riskler (38 kural):** koşulsuz join, WHERE yüzünden INNER'a dönen LEFT JOIN, NULL dönen `NOT IN`, `= NULL`, GROUP BY eksiği, sıfıra bölme, tamsayı bölmesi (oran hep 0), NULL ile metin birleştirme, `LAST_VALUE` çerçevesi, AND/OR önceliği, `YEAR(tarih) = 2026` gibi indeks kullanamayan filtre, tarih `BETWEEN` gün sonu, MERGE'ün kaynakta olmayanı silmesi, bire-çok join'in toplamı çoğaltması (çift sayım) … Şema verilince türe dayananlar da: tamsayı ortalaması, gizli tür dönüşümü, tekil olmayan `ROW_NUMBER` sırası. Her bulguda neden ve öneri; dokuz kuralda sorunu veride gösterecek hazır **kontrol sorgusu**. Kurallar veriyi görmez; "olabilir" diye konuşur. Bir bulgu bilerek kabul edildiyse satıra `-- sorgu-haritasi: yoksay kural` yazılır (düğmeyle de eklenir).
 - **Düzeltme önerisi:** mekanik olarak güvenli 18 durumda önce/sonra SQL (`SUM(a)/SUM(b)` → `SUM(a)/NULLIF(SUM(b), 0)`); "Önerileri SQL'e uygula" ile tek seferde, geri alınabilir. Her önerinin uygulandığında sorguyu bozmadığı ve bulguyu kaldırdığı test edilir.
 - **Kalite puanı:** ifade ve dosya başına açıklanabilir 0–100 puan (100 − 20·yüksek − 7·orta − 2·bilgi).
-- **Proje taraması (klasör):** bir klasördeki yüzlerce `.sql` dosyası birlikte okunur; tablo tanımları dosyalar arasında paylaşılır. Dosya puanları, tablo → yazan/okuyan dizini, dosyalar arası besleme ve "bu tablo değişirse hangi dosyalar etkilenir" (dolaylı etki dahil). Microsoft WideWorldImporters'ın 336 dosyası ~2 saniyede.
+- **Proje taraması (klasör):** bir klasördeki yüzlerce `.sql` dosyası birlikte okunur; tablo tanımları dosyalar arasında paylaşılır. Dosya puanları, tablo → yazan/okuyan dizini, dosyalar arası besleme ve "bu tablo değişirse hangi dosyalar etkilenir" (dolaylı etki dahil). Sütun düzeyinde etki (o sütundan türeyen sütunlar dahil), aynı adlı metriğin dosyalar arasında farklı formülle hesaplanması ve iş sözlüğü (veritabanındaki `MS_Description` / `COMMENT` açıklamaları). Microsoft WideWorldImporters'ın 336 dosyası ~2-3 saniyede.
+- **Rapor katmanı:** Power BI (`.tmdl`, `model.bim`), SSIS (`.dtsx`) ve SSRS (`.rdl`) içindeki SQL de okunur; "bu tablo değişirse hangi Power BI tablosu ya da SSIS adımı etkilenir" sorusu bu dosyaları kapsar.
+- **Sürüm karşılaştırma:** eski ve yeni sorgu arasındaki anlamsal fark ve etkisi (satır sayısı mı, değer mi, yalnız biçim mi değişir).
+- **Excel ve CI:** tek sorgu ve proje raporu `.xlsx`; `node mcp/cli.mjs klasör --esik yuksek` komutu CI'da kalite kapısı olarak çalışır ([MCP.md](docs/MCP.md#ci-kalite-kapisi)).
 - **Hataya dayanıklı:** tanımadığı bir parçayı (PIVOT, prosedür kodu, dinamik SQL) atlar, "okunamayan parçalar" listesine yazar, kalanı gösterir. Prosedür gövdesindeki sorgular tek tek okunur; `#gecici` tablolar ifadeler arasında bağlanır.
 - **Şema (isteğe bağlı):** `CREATE TABLE` betikleri ya da `INFORMATION_SCHEMA.COLUMNS` çıktısı yapıştırılırsa `SELECT *` ve tablo adı yazılmamış sütunlar da çözülür. Şema yoksa bu sütunlar tahmin edilmez, "belirsiz" diye işaretlenir.
 - **Belge:** özet, kaynak tablolar, ara adımlar, köken tablosu ve risklerden oluşan Markdown; harita SVG olarak.
@@ -29,6 +32,13 @@ web/                 Tarayıcı sürümü (Cloudflare'de sorgu-haritasi.ysfdurak
   js/parser.js       Hataya dayanıklı özyinelemeli iniş ayrıştırıcı
   js/analyze.js      Ad çözümleme (takma ad, CTE, korelasyonlu alt sorgu), harita, sütun kökeni
   js/rules.js        Risk kuralları
+  js/project.js      Proje taraması, sütun etkisi, metrik tutarlılığı, iş sözlüğü
+  js/embedded.js     Power BI / SSIS / SSRS dosyalarından SQL çıkarma
+  js/jinja.js        dbt Jinja ön işleme (satırlar korunur)
+  js/describe.js     MS_Description / COMMENT açıklamaları
+  js/diff.js         İki sorgu sürümünün anlamsal farkı
+  js/xlsx.js         Bağımlılıksız Excel yazıcı
+  js/score.js        Kalite puanı
   js/core.js         Tek giriş: web, Web Worker ve MCP aynı run() fonksiyonunu kullanır
   js/map.js          Katmanlı harita yerleşimi ve SVG
   js/docgen.js       Markdown belge ve özet cümleleri
@@ -36,7 +46,7 @@ web/                 Tarayıcı sürümü (Cloudflare'de sorgu-haritasi.ysfdurak
   js/i18n.js         TR/EN metinler ve bulgu açıklamaları
   js/sample.js       Örnek: Yıldız Ev & Yaşam depo performans raporu (kurgusal)
   js/app.js          Arayüz
-mcp/                 MCP sunucusu (Node, stdio)
+mcp/                 MCP sunucusu (Node, stdio) ve CI komutu (cli.mjs)
 tests/               Otomatik testler (43 sorguluk diyalekt seti, kurallar, bulanık test, MCP)
 docs/                Proje rehberi, MCP kurulumu
 ```
@@ -52,7 +62,7 @@ npm run web                           # http://localhost:8080 (güvenlik başlı
 
 - Sayfa dışarıya hiçbir istek atmaz: sıkı içerik güvenlik politikası (`web/_headers`), yazı tipleri depoda, ölçüm ya da analitik yok. Sorgu ve şema yalnız sayfanın belleğinde tutulur; adres çubuğuna konmaz, paylaşılabilir bağlantı yoktur.
 - Sorgudan gelen her ad ve SQL parçası ekrana, SVG'ye ve Markdown belgeye kaçışlanarak yazılır (testte HTML ve betik denemeleriyle doğrulanır). Metin boyutu 2 MB ile sınırlıdır.
-- MCP sunucusu yalnız başlatırken verilen klasörlerin altından `.sql`/`.txt` okur; tek yazan araç yeni bir `.md` yazar, var olan dosyanın üzerine yazmaz.
+- MCP sunucusu yalnız başlatırken verilen klasörlerin altından `.sql`/`.txt` ve rapor katmanı dosyalarını (`.tmdl`, `.bim`, `.dtsx`, `.rdl`) okur; tek yazan araç yeni bir `.md` yazar, var olan dosyanın üzerine yazmaz.
 
 ## Lisans
 
@@ -76,12 +86,13 @@ Query Map reads a long SQL query or `.sql` script without running it and shows t
 **Live:** https://sorgu-haritasi.ysfdurak.com/?lang=en
 
 - Your query never leaves your computer: no database connection, nothing is executed, no server.
-- Six dialects: SQL Server (T-SQL), PostgreSQL, MySQL, Oracle, BigQuery, SQLite, detected automatically.
+- Seven dialects: SQL Server (T-SQL), PostgreSQL, MySQL, Oracle, BigQuery, Snowflake, SQLite, detected automatically; dbt models (Jinja) are read too.
 - **Map** with join types and conditions; tap a box to jump to its place in the SQL. List view on phones.
 - **Two-way lineage:** where an output column comes from, step by step down to source columns; and which outputs and conditions a source column affects.
-- **36 rules** such as missing join conditions, LEFT JOINs turned into INNER by WHERE, `NOT IN` with NULLs, `= NULL`, incomplete GROUP BY, division by zero, integer division, NULL concatenation, `LAST_VALUE` frames, AND/OR precedence, non-sargable filters, end-of-day `BETWEEN`; with a schema also integer averages, implicit conversions and non-unique `ROW_NUMBER` order. Each comes with a reason and a suggestion; the rules do not see the data.
+- **38 rules** such as missing join conditions, LEFT JOINs turned into INNER by WHERE, `NOT IN` with NULLs, `= NULL`, incomplete GROUP BY, division by zero, integer division, NULL concatenation, `LAST_VALUE` frames, AND/OR precedence, non-sargable filters, end-of-day `BETWEEN`, one-to-many joins that double-count totals; with a schema also integer averages, implicit conversions and non-unique `ROW_NUMBER` order. Each comes with a reason and a suggestion, nine with a ready **check query** that shows the problem in the data; the rules do not see the data.
 - **Suggested rewrites** for 18 mechanically safe cases, applied in one click and undoable; each is tested to keep the query readable and remove the finding.
-- **Quality score** per statement and file, and a **project scan**: read a whole folder of `.sql` files together, see who writes and who reads each table and what is affected (directly and indirectly) if a table changes.
+- **Quality score** per statement and file, and a **project scan**: read a whole folder of `.sql` files together, see who writes and who reads each table and what is affected (directly and indirectly) if a table or a column changes, metrics computed differently across files, and a business glossary from `MS_Description` / `COMMENT`. Power BI (`.tmdl`, `model.bim`), SSIS (`.dtsx`) and SSRS (`.rdl`) files are read with the SQL.
+- **Version diff** (what changed and whether rows or values are affected), **Excel export**, and a **CI quality gate** (`node mcp/cli.mjs folder --esik yuksek`).
 - **Fault tolerant:** unknown parts (PIVOT, procedural code, dynamic SQL) are skipped and listed; queries inside procedure bodies are read one by one and temp tables are linked across statements.
 - Optional schema (CREATE TABLE scripts or INFORMATION_SCHEMA.COLUMNS) resolves `SELECT *` and unqualified columns.
 - Markdown document and SVG map export. The same core runs as a local MCP server for Claude.

@@ -4,7 +4,7 @@
 // Yorumlar atlanır. Diyalekt farkları: "..." MySQL ve BigQuery'de metindir, diğerlerinde ad.
 // T-SQL'de [ad] tırnaklı addır; #gecici ve @degisken kabul edilir. PostgreSQL'de $$...$$ metindir.
 
-export const DIALECTS = ['tsql', 'postgres', 'mysql', 'oracle', 'bigquery', 'sqlite'];
+export const DIALECTS = ['tsql', 'postgres', 'mysql', 'oracle', 'bigquery', 'sqlite', 'snowflake'];
 
 const WORD_START = /[A-Za-z_À-￿]/;
 const WORD_CHAR = /[A-Za-z0-9_$À-￿]/;
@@ -87,7 +87,7 @@ export function tokenize(sql, dialect = 'tsql') {
       const r = readQuoted('[', ']', i); push('qid', r.val, s, r.end); i = r.end; continue;
     }
     // PostgreSQL dolar metni: $$...$$ ya da $etiket$...$etiket$
-    if (c === '$' && dialect === 'postgres') {
+    if (c === '$' && (dialect === 'postgres' || dialect === 'snowflake')) {
       const m = /^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(sql.slice(i, i + 64));
       if (m) {
         const tag = m[0]; const end = sql.indexOf(tag, i + tag.length);
@@ -106,9 +106,18 @@ export function tokenize(sql, dialect = 'tsql') {
     // parametreler ve değişkenler
     if (c === '@') {
       let j = i + 1; if (sql[j] === '@') j++;
-      while (j < n && (WORD_CHAR.test(sql[j]) || sql[j] === '#')) j++;
+      while (j < n && (WORD_CHAR.test(sql[j]) || sql[j] === '#' || (dialect === 'snowflake' && /[.\/~%-]/.test(sql[j]) && /[\w~%]/.test(sql[j + 1] || '')))) j++; // Snowflake aşaması: @RAW.BELGELER/yol
       if (j > i + 1) { push('param', sql.slice(i, j), s, j); i = j; continue; }
     }
+    // Snowflake yarı yapılandırılmış yol: v:musteri.ad::string — bir ifadenin ardından gelen ":" parametre değil yol işlecidir
+    if (c === ':' && dialect === 'snowflake' && sql[i + 1] !== ':' && sql[i - 1] !== ':') {
+      const pv = out[out.length - 1];
+      if (pv && ((pv.t === 'word' && !PARAM_BEFORE.has(pv.u)) || pv.t === 'qid' || (pv.t === 'op' && (pv.v === ')' || pv.v === ']')))) { push('op', ':', s, i + 1); i++; continue; }
+    }
+    // Snowflake aşama (stage) başvurusu: @RAW.BELGELER/yol/dosya.csv tek belirteçtir
+    if (c === '@' && dialect === 'snowflake' && /[A-Za-z_~%]/.test(sql[i + 1] || '')) { let j = i + 1; while (j < n && /[\w.$\/~%-]/.test(sql[j])) j++; push('param', sql.slice(i, j), s, j); i = j; continue; }
+    // Snowflake: $1, $degisken (aşama dosyası sütunu, oturum değişkeni)
+    if (c === '$' && dialect === 'snowflake' && /[A-Za-z0-9_]/.test(sql[i + 1] || '') && sql[i + 1] !== '$') { let j = i + 1; while (j < n && /[A-Za-z0-9_]/.test(sql[j])) j++; push('param', sql.slice(i, j), s, j); i = j; continue; }
     if (c === ':' && WORD_START.test(sql[i + 1] || '') && sql[i - 1] !== ':') {
       let j = i + 1; while (j < n && WORD_CHAR.test(sql[j])) j++; push('param', sql.slice(i, j), s, j); i = j; continue;
     }
@@ -142,6 +151,7 @@ const HINTS = {
   mysql: [/`[^`.]+`/g, /\bIFNULL\s*\(/gi, /\bDATE_FORMAT\s*\(/gi, /\bNOW\s*\(\s*\)/gi, /\bGROUP_CONCAT\s*\(/gi, /\bSTRAIGHT_JOIN\b/gi, /\bLIMIT\s+\d+\s*,\s*\d+/gi, /\bDATE_SUB\s*\(/gi, /\bAUTO_INCREMENT\b/gi],
   oracle: [/\bNVL2?\s*\(/gi, /\bSYSDATE\b/gi, /\bROWNUM\b/gi, /\bFROM\s+DUAL\b/gi, /\(\s*\+\s*\)/g, /\bCONNECT\s+BY\b/gi, /\bDECODE\s*\(/gi, /\bTO_CHAR\s*\(/gi, /\bVARCHAR2\b/gi, /\bMINUS\b/gi, /\bTRUNC\s*\(\s*\w+\s*\)/gi],
   bigquery: [/`[\w-]+\.[\w-]+\.[\w-]+`/g, /\bSAFE_CAST\s*\(/gi, /\bUNNEST\s*\(/gi, /\bSAFE_DIVIDE\s*\(/gi, /\bQUALIFY\b/gi, /\bSTRUCT\s*\(/gi, /\bDATE_DIFF\s*\(/gi, /\bEXCEPT\s*\(\s*\w/gi, /\bARRAY_AGG\s*\(/gi],
+  snowflake: [/\bFLATTEN\s*\(/gi, /\bIFF\s*\(/gi, /\bTRANSIENT\b/gi, /\bVARIANT\b/gi, /\w:\w+(\.\w+)*::\w/g, /\bCOPY\s+INTO\b/gi, /\bWAREHOUSE\b/gi, /\bOBJECT_CONSTRUCT\s*\(/gi, /\bPARSE_JSON\s*\(/gi, /\bTRY_TO_\w+\s*\(/gi, /\bSNOWFLAKE\.CORTEX\b/gi, /\bQUALIFY\b/gi, /\bARRAY_CONSTRUCT\s*\(/gi, /\bTO_VARCHAR\s*\(/gi],
   sqlite: [/\bstrftime\s*\(/gi, /\bjulianday\s*\(/gi, /\bAUTOINCREMENT\b/gi, /\bdate\s*\(\s*'now'/gi, /\bPRAGMA\b/gi]
 };
 

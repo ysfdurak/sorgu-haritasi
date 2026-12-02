@@ -1,5 +1,70 @@
 # Sürüm notları
 
+## 0.5.0 · 2 Aralık 2026
+
+0.4.0 bir sorgunun hatasını buluyordu. 0.5.0 iş zekâsı ekibinin sorularına da cevap veriyor: "bu sayı neden iki raporda farklı", "bu sütunu değiştirirsem hangi rapor bozulur", "sorguda ne değişti", "hatayı nasıl kanıtlarım". Dört aşamada yapıldı, her aşamadan sonra aynı ölçümler yeniden çalıştırıldı.
+
+**1. Kullanıcı düzeltmeleri**
+- Proje başlığı ortalama puan yerine riskli dosya sayısını söylüyor ("7 dosyada yüksek, 16 dosyada orta risk; 308 dosya temiz"). Ortalama 99 iken 7 dosyada yüksek risk olabiliyordu; ortalama kötü haberi saklıyordu.
+- Dosya tablosunda sayfalama (50'şer), klasör süzgeci ve risk süzgeci var; telefonda gereksiz sütunlar gizli. WideWorldImporters (331 dosya) telefonda **35.531 px → 3.305 px** uzunlukta.
+- Çalıştırınca telefonda sonuç özetine kayıyor. Proje modunda tek sorgu giriş alanı gizli, üstte "Proje taraması açık" çubuğu var.
+- Her bulguda "Bu öneriyi uygula" ve "Yoksay" düğmesi var. Yoksay, satıra `-- sorgu-haritasi: yoksay kural` yorumu ekler. Yorum aynı satırda ya da bir alt satırda geçerlidir; `dosyada yoksay` ile dosyanın tamamında geçerlidir.
+- Örnek sorguda "bu tuzaklar bilerek konuldu" notu var.
+
+**2. İş zekâsı çekirdeği**
+- **Çift sayım (fan-out) kuralı (37. kural).** Toplama yapan bir sorguda bire-çok join satırları çoğaltıyorsa uyarır. Şemada anahtar varsa yüksek risk, yalnız ad sezgisiyle bulunduysa orta risk verir. 395 gerçek dosyada ve 103 TPC-DS sorgusunda yanlış alarm çıkmadı.
+- **Kontrol sorgusu.** Dokuz kuralda bulgunun yanında, sorunu veride gösterecek hazır bir sorgu var. Örnek: "LEFT JOIN'de kaç satır kaybolur", "kaç satırda payda 0", "NOT IN listesinde kaç NULL var". Üretilen 122 kontrol sorgusunun hepsi hatasız okunuyor.
+- **Metrik tutarlılığı.** Aynı adlı metrik farklı dosyalarda farklı formülle ya da farklı kaynaktan hesaplanıyorsa ayrı bir sekmede gösterilir. İlk denemede WideWorldImporters'ta 49 bulgu çıktı ve çoğu gürültüydü. Ölçüm yalnız toplama sütunlarına daraltıldı, genel adlar dışarıda bırakıldı; geriye 1 gerçek kaynak farkı kaldı.
+- **Sütun düzeyinde etki.** Tablolar sekmesinde bir sütuna dokununca etki gösterilir: o sütunu okuyan dosyalar, ondan türeyen sütunlar ve bunların dolaylı zinciri.
+
+**3. Ekip ve rapor katmanı**
+- **Sürüm karşılaştırma.** "Önceki sürümle karşılaştır" alanına eski sorgu yapıştırılır. Fark anlamsal olarak, etkisiyle birlikte verilir: satır sayısı değişir (join türü, filtre), değer değişir (ifade, toplama) ya da yalnız biçim değişir.
+- **Excel.** Tek sorgu ve proje raporu `.xlsx` olarak indirilir. Ek kütüphane yoktur, dosya tarayıcıda üretilir. Projede 6 sayfa vardır, açıklama varsa Sözlük sayfası eklenir.
+- **CI kalite kapısı.** `node mcp/cli.mjs klasör --esik yuksek` komutu bir eşik ve temel (`--temel`) ile çalışır. Yalnız yeni bulgular kapıyı düşürür. GitHub'da bulgular satır notu olarak görünür. Çıktı biçimleri: `--json`, `--md`, `--xlsx`.
+- **Rapor katmanındaki SQL.** Şu dosyalar SQL ile birlikte okunur:
+  - Power BI (`.tmdl`, `model.bim`: Power Query `Sql.Database(…, [Query=…])`, `Value.NativeQuery`, `Schema/Item` ile tablo seçimi)
+  - SSIS (`.dtsx`: SQL görevleri, veri akışı kaynağından hedefine)
+  - SSRS (`.rdl` veri kümeleri)
+
+  "Bu tabloyu değiştirirsem hangi Power BI tablosu ya da SSIS adımı etkilenir?" sorusunun cevabı da artık bu dosyaları kapsıyor.
+- **Gerçek bir hata bulundu.** Microsoft'un WideWorldImporters `DailyETLMain.dtsx` paketinde "Truncate Purchase_Staging" adlı adım aslında `DELETE FROM Integration.Order_Staging` çalıştırıyor. Bu kopyala-yapıştır hatasıdır: satın alma ara tablosu hiç boşaltılmıyor. Yeni kural (adım adı ile yazılan tablo uyuşmuyor) paketteki 66 SSIS adımı içinde yalnız bunu buldu.
+- **Snowflake diyalekti (7. diyalekt).** Okunan yapılar:
+  - `payload:user.name::STRING` yol erişimi
+  - `:bind` değişkenleri ve `$1`
+  - `@aşama/yol`
+  - `$$` gövdesi
+  - dizi ve nesne sabiti
+  - parantezsiz `FROM VALUES (…), (…)`
+  - `SEMANTIC_VIEW(…)`
+
+  Snowflake'in 194 quickstart dosyasında bildirim **496 → 68**'e indi. Kalanlar `<your db>` gibi doldurulmamış şablon yer tutucuları.
+- **dbt.** `{{ ref() }}`, `{{ source() }}`, makrolar, `{% if %}` ve `{# #}` aynı uzunlukta SQL'e çevrilir, böylece satır numaraları dosyayla aynı kalır. Dosya adı modelin tablosu sayılır, modeller ref sırasıyla okunur ve her modelin sütunları bir sonrakine şema olur. jaffle_shop'ta 13 model hatasız okundu; `stg_orders.order_total → orders.order_total → customers.lifetime_spend` zinciri izleniyor. dbt'nin `select * from {{ ref() }}` deyimi bulgu sayılmıyor.
+- **İş sözlüğü.** Veritabanındaki açıklamalar okunur:
+  - SQL Server `MS_Description` (adlı, sıralı ve köşeli parametreli)
+  - `COMMENT ON COLUMN/TABLE`
+  - satır içi `COMMENT '…'`
+  - BigQuery `OPTIONS(description=…)`
+
+  Açıklamalar sütun kökeninde, belgedeki çıktı tablosunda, etki panelinde, proje raporunda ve Excel'in Sözlük sayfasında görünür. AdventureWorks kurulum betiğinden 528 açıklama çıktı.
+
+**Aynı kontroller, yeniden (2 Aralık 2026)**
+- 395 gerçek dosyada çökme 0, bildirim değişmedi (63). 103 TPC-DS sorgusu PostgreSQL ve BigQuery'de hatasız. 65 yaygın yapıda ayrıştırma hatası yok.
+- Başsız Chrome 390 ve 1280 px'de şunlar denendi, konsol hatası çıkmadı, yatay taşma yok, CSP temiz:
+  - çalıştır, yoksay ve tek öneri
+  - WideWorldImporters proje taraması
+  - dbt projesi ve sütun etkisi
+  - AdventureWorks sözlüğü
+  - Excel indirme
+- Testler 33 → 55: ekip, BI, sürüm, Excel, CLI, rapor katmanı, dbt/Snowflake/sözlük ve MCP'de 8 araç.
+
+**Bulunup düzeltilen kendi hatalarım**
+- Snowflake'te `x::DATE < '2026-03-01'` karşılaştırmasındaki `<` genel tür parametresi (`ARRAY<…>`) sanılıyor, sorgunun geri kalanı yutuluyordu. Artık yalnız kapsayıcı türlerde böyle okunuyor.
+- Dizi sabiti döngüsü ilerlemeyen bir belirteçte sonsuza kadar dönüyordu; bulanık testte (fuzz) yakalandı, ilerleme koruması eklendi.
+- Proje görünümünde dosyaya dokununca açılan dosya bazen başka bir dosyaydı. Sonuç sırası, gömülü parçalar ve dbt sıralaması yüzünden girdi sırasından farklıydı. Dosya artık adıyla bulunuyor; gömülü parçada çıkarılan SQL açılıyor.
+- Tek tek seçilen farklı dosya grupları aynı "önceki tarama" kaydına yazılıyordu. Kayıt artık dosya adlarının özetiyle ayrılıyor.
+
+**MCP:** 8 araç. `surum_karsilastir` yeni. `tablo_etkisi` sütun düzeyinde de çalışıyor ve açıklamayı gösteriyor. `proje_tara` dbt, Power BI, SSIS ve SSRS dosyalarını okuyor.
+
 ## 0.4.0 · 2 Aralık 2026
 
 Sorgu Haritası okumanın ötesine geçti: hatayı bulmakla kalmıyor, düzeltilmiş yazımı öneriyor ve tek dosya yerine bütün bir SQL projesini birlikte okuyor.
