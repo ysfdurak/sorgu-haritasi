@@ -1,5 +1,9 @@
 # Sürüm notları
 
+## 0.6.2 · 2 Aralık 2026
+
+- **PBIR'de alt klasördeki sayfalar.** Power BI bazı sayfaları `pages/<sayfa>/<alt sayfa>/visuals/` altına koyuyor (Microsoft'un Adventure Works örneğinde 12 görselin 4'ü). Bu görseller okunmuyordu; kullandıkları 5 sütun yanlışlıkla "kullanılmıyor" görünüyordu. Measure Sieve ile aynı dosyalarda yapılan karşılaştırmada bulundu (`tests/denetim.test.mjs` DEN-09). Şimdi iki araç PBIP, PBIR ve .pbit biçimlerinde aynı kullanılmayan ölçü ve sütun listesini veriyor.
+
 ## 0.6.1 · 2 Aralık 2026 · denetim sürümü
 
 0.6.0 denetmen gözüyle (16 bakış) ve kullanıcı gözüyle yeniden incelendi. Kayıt: `docs/DENETIM.md`. Her bulgu önce başarısız olan bir testle kanıtlandı, sonra düzeltildi (`tests/denetim.test.mjs`, 8 test).

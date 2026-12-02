@@ -234,6 +234,7 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 
 ## 11. Değişiklik günlüğü
 
+- **2 Aralık 2026 · 0.6.2:** Measure Sieve ile karşılaştırma: alt klasördeki PBIR sayfası okunuyor. Ders: aynı işi yapan iki araç birbirinin bağımsız referansıdır; farkı bulunca hangisinin haklı olduğu dosyaya bakılarak belirlenir.
 - **2 Aralık 2026 · 0.6.1 (denetim):** tarayıcıda kural ayarı worker'a iletilmiyordu (düzeltildi), Türkçe İ katlaması (`fold.js`), BigQuery/Snowflake/Databricks `FOR … DO` döngüsü, `.pbix` sıkıştırma bombası sınırı, axe (main bölgesi, akış haritası rolü), klasör düğmesi açıklaması, ekip ayarı notu. Kayıt `docs/DENETIM.md`.
 - **2 Aralık 2026 · 0.6.0:** Rakiplerin sunucusuz özellikleri eklendi:
   - Power BI anlam katmanı (ölçü/görsel soyu, kullanılmayanlar, 7 model kuralı)

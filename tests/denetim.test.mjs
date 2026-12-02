@@ -126,3 +126,19 @@ test('DEN-08 Betik döngüsü: FOR … IN/AS (SELECT …) DO içindeki okunan ta
   assert.ok([...sf.nodes.values()].some(n => n.kind === 'table' && n.name.toLowerCase() === 'db.k'));
   assert.equal(sf.issues.filter(i => i.code === 'parse').length, 0);
 });
+
+test('DEN-09 PBIR: alt klasördeki sayfanın (pages/<sayfa>/<alt>/visuals) görselleri de okunur (Measure Sieve karşılaştırması)', () => {
+  const vis = (e, p) => JSON.stringify({ name: 'v', visual: { visualType: 'tableEx', query: { queryState: { Values: { projections: [{ field: { Column: { Expression: { SourceRef: { Entity: e } }, Property: p } } }] } } } } });
+  const tm = 'table Urun\n\tcolumn Ad\n\t\tsourceColumn: Ad\n\tcolumn Resim\n\t\tsourceColumn: Resim\n';
+  const p = runProject([
+    { name: 'R.SemanticModel/definition/tables/Urun.tmdl', sql: tm },
+    { name: 'R.Report/definition/pages/p1/page.json', sql: JSON.stringify({ displayName: 'Ana' }) },
+    { name: 'R.Report/definition/pages/p1/visuals/v1/visual.json', sql: vis('Urun', 'Ad') },
+    { name: 'R.Report/definition/pages/p1/alt/page.json', sql: JSON.stringify({ displayName: 'Ayrıntı' }) },
+    { name: 'R.Report/definition/pages/p1/alt/visuals/v2/visual.json', sql: vis('Urun', 'Resim') }
+  ], { dialect: 'tsql' });
+  const g = p.powerbi[0];
+  assert.equal(g.visuals.length, 2);
+  assert.deepEqual(g.visuals.map(v => v.page).sort(), ['Ana', 'Ayrıntı']);
+  assert.deepEqual(g.unusedColumns, [], 'Resim sütunu alt sayfada kullanılıyor');
+});
