@@ -1,0 +1,21 @@
+name: Ortak okuyucu
+# Power BI okuyucu ve "kullanılmıyor" kararı Measure Sieve'den kopyalanır (web/js/ortak).
+# Bu iş kopyanın Measure Sieve main dalıyla aynı olduğunu denetler; ayrışınca kırmızı yanar (birleştirmeyi engellemez).
+# Eşitlemek için: git clone https://github.com/ysfdurak/measure-sieve ../measure-sieve && node tools/ortak-esitle.mjs ../measure-sieve
+on:
+  push: { branches: [main] }
+  pull_request:
+  schedule: [{ cron: '17 6 * * 1' }]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ortak:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with: { repository: ysfdurak/measure-sieve, path: measure-sieve-kaynak }
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - run: node tools/ortak-esitle.mjs --denetle measure-sieve-kaynak

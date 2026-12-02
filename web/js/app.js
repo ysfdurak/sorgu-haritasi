@@ -430,8 +430,9 @@ function prPowerBIPanel() {
     } else h += `<p class="muted">${esc(L('pbi.pick'))}</p>`;
     h += '</div></div>';
     if (g.hasReport && (g.unusedMeasures.length || g.unusedColumns.length)) {
-      h += `<details class="mt12"><summary>${esc(L('pbi.unusedList', { m: g.unusedMeasures.length, c: g.unusedColumns.length }))}</summary><p class="muted fs13">${esc(L('pbi.unusedHelp'))}</p><ul>`
-        + g.unusedMeasures.map(u => `<li>${esc(u.table)}[${esc(u.name)}] <span class="chip">${esc(L('pbi.measure'))}</span></li>`).join('')
+      h += `<details class="mt12"><summary>${esc(L('pbi.unusedList', { m: g.unusedMeasures.length, c: g.unusedColumns.length }))}</summary><p class="muted fs13">${esc(L('pbi.unusedHelp'))}</p>`
+        + `<p class="fs13"><a href="https://measure-sieve.ysfdurak.com/" target="_blank" rel="noopener">${esc(L('pbi.sieve'))} ↗</a><br><span class="muted">${esc(L('pbi.sieveHelp'))}</span></p><ul>`
+        + g.unusedMeasures.map(u => `<li>${esc(u.table)}[${esc(u.name)}] <span class="chip">${esc(L('pbi.measure'))}</span>${u.status === 'chain' ? ` <span class="chip">${esc(L('pbi.chain'))}</span>` : ''}</li>`).join('')
         + g.unusedColumns.slice(0, 500).map(u => `<li>${esc(u.table)}[${esc(u.name)}]${u.hidden ? ` <span class="chip">${esc(L('pbi.hidden'))}</span>` : ''}${u.calculated ? ` <span class="chip">${esc(L('pbi.calc'))}</span>` : ''}</li>`).join('') + '</ul></details>';
     }
   }
@@ -491,7 +492,7 @@ async function readFiles(list) {
   const msg = { id, type: 'project', files: out, dialect: $('dialect').value, schema: $('schema').value, config: uiConfig() };
   if (worker) worker.postMessage(msg);
   else {
-    const pm = await import('./project.js');
+    const pm = await import('./project.js'); await (await import('./job.js')).prepareJob(msg);
     try { onResult({ data: { id, ok: true, project: true, data: pm.runProject(out, { dialect: msg.dialect, schema: msg.schema, config: msg.config }) } }); }
     catch (e) { onResult({ data: { id, ok: false, code: e.code || 'internal' } }); }
   }
@@ -631,7 +632,8 @@ $('clearBtn').addEventListener('click', () => { $('sql').value = ''; S.sample = 
 $('dialect').addEventListener('change', () => { if (S.data) analyzeNow(); });
 $('schema').addEventListener('change', () => { if (S.data) analyzeNow(); });
 $('fileBtn').addEventListener('click', () => $('fileInput').click());
-$('fileInput').addEventListener('change', ev => { const fs = ev.target.files; if (fs.length > 1) readFiles(fs); else if (fs[0]) readFile(fs[0]); ev.target.value = ''; });
+// Tek dosya .sql/.txt değilse (.pbix, .pbit, .tmdl, .dtsx…) klasör taramasıyla okunur; önce "yalnız .sql" hatası veriyordu
+$('fileInput').addEventListener('change', ev => { const fs = ev.target.files; if (fs.length > 1 || (fs[0] && !/\.(sql|txt)$/i.test(fs[0].name))) readFiles(fs); else if (fs[0]) readFile(fs[0]); ev.target.value = ''; });
 $('folderBtn').addEventListener('click', () => $('folderInput').click());
 $('folderInput').addEventListener('change', ev => { if (ev.target.files.length) readFiles(ev.target.files); ev.target.value = ''; });
 $('projNewBtn').addEventListener('click', () => $('folderInput').click());
@@ -645,7 +647,7 @@ document.addEventListener('input', ev => {
 const drop = $('drop');
 drop.addEventListener('dragover', ev => { ev.preventDefault(); drop.classList.add('over'); });
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-drop.addEventListener('drop', ev => { ev.preventDefault(); drop.classList.remove('over'); const fs = ev.dataTransfer.files; if (fs.length > 1) readFiles(fs); else if (fs[0]) readFile(fs[0]); });
+drop.addEventListener('drop', ev => { ev.preventDefault(); drop.classList.remove('over'); const fs = ev.dataTransfer.files; if (fs.length > 1 || (fs[0] && !/\.(sql|txt)$/i.test(fs[0].name))) readFiles(fs); else if (fs[0]) readFile(fs[0]); });
 async function readFile(f) {
   hideErr();
   if (!/\.(sql|txt)$/i.test(f.name)) { showErr(L('err.fileType')); return; }
