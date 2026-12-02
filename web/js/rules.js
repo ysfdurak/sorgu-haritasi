@@ -184,6 +184,8 @@ export function runRules(res) {
         const [side, ...others] = cmp;
         const tryFlag = (s, rest) => {
           if (!(s.k === 'fn' || s.k === 'cast')) return false;
+          // SQL Server istisnası: CAST(tarihsaat AS date) = … dizin aramasını bozmaz (iyi bilinen "dinamik arama" kuralı)
+          if (dialect === 'tsql' && s.k === 'cast' && s.type && /^date$/i.test(String(s.type.name || s.type).trim())) return false;
           const inner = colsOf(s).filter(x => x.ref && x.ref.src && x.ref.src.kind === 'table' && !x.ref.outer);
           if (!inner.length || rest.some(hasCols)) return false;
           add('nonSargable', 'mid', { ...at, line: c.line }, { cond: snip(c), fn: s.k === 'fn' ? s.u : 'CAST', col: inner[0].parts.join('.'), year: s.k === 'fn' && s.u === 'YEAR' && others[0] && others[0].k === 'lit' ? others[0].v : null });

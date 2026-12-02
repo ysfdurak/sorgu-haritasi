@@ -1,5 +1,13 @@
 # Sürüm notları
 
+## 0.3.1 · 2 Aralık 2026
+
+SQL bağlantısı olmadan uçtan uca deneme: Microsoft Learn'deki iki `sp_executesql` örneği ve depo işine uygun yazılmış bir günlük sevkiyat raporu yordamı (`tests/ornek-depo-rapor-yordami.sql`: dinamik SQL, INSERT…EXEC, geçici tablolar, MERGE, OUTPUT INTO).
+
+- **`INSERT INTO #t … EXEC sp_executesql @sabitMetin` / `EXEC('…')` okunuyor.** Önceden bilinmeyen bir yordam sayılıyor, geçici tablonun hangi tablodan dolduğu kayboluyordu. Artık metindeki SELECT kaynak olur, sütun kökeni geçici tablodan asıl tabloya kadar izlenir; listede "dinamik SQL metninden" yazar.
+- **Yanlış alarm:** SQL Server'da `CAST(tarihsaat AS date) = @Tarih` (ve `CONVERT(date, …)`) dizin aramasını bozmaz; "dizin kullanılamaz" bulgusu artık çıkmıyor. Diğer dönüşümler ve diğer diyalektler için kural aynı.
+- Denemenin yakaladığı gerçek riskler: süzülmüş kaynaklı MERGE'ün diğer günlerin özetini silmesi (`WHEN NOT MATCHED BY SOURCE THEN DELETE`) ve `WHERE m.Aktif = 1`'in LEFT JOIN'i INNER'a çevirmesi.
+
 ## 0.3.0 · 2 Aralık 2026
 
 Üç aşamalı genişletme: bilinen eksikler kapatıldı, günlük raporlama/ETL'de sık yazılan 65 yapıyla kullanım taraması yapıldı, sonra 395 gerçek iş SQL dosyasıyla (Microsoft WideWorldImporters ve AdventureWorks, PostgreSQL pagila, MySQL sakila, Oracle örnek şemaları, Google bigquery-utils; 7.336 ifade) sınandı. Gerçek dosyalarda "okunamayan parça" bildirimi **~925'ten 63'e** indi; kalan 63'ün hepsi gerçekten okunamaz (değişkenle kurulan dinamik SQL, `<tablo>` gibi şablon yer tutucuları) ya da kaynaktaki gerçek bir hatadır (`FROM FROM`). Çökme 0.

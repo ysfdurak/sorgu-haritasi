@@ -78,3 +78,23 @@ END`);
   temiz('oracle', `SELECT o.order_id, LISTAGG(p.product_name, ', ' ON OVERFLOW TRUNCATE '...' WITH COUNT) WITHIN GROUP (ORDER BY p.product_name) AS urunler
 FROM orders o JOIN order_items i ON i.order_id = o.order_id JOIN products p ON p.product_id = i.product_id GROUP BY o.order_id`);
 });
+
+// 2 Aralık 2026: SQL erişimi olmadan uçtan uca deneme. Depo raporu yordamı (tests/ornek-depo-rapor-yordami.sql):
+// INSERT … EXEC sp_executesql @sabitMetin önceden "bilinmeyen yordam" sayılıyor, #Sevk'in kaynağı kayboluyordu.
+import fs from 'node:fs';
+test('Depo rapor yordamı: INSERT … EXEC sp_executesql sabit metni okunur, gerçek riskler bulunur, CAST AS date yanlış alarm vermez', () => {
+  const sql = fs.readFileSync(new URL('./ornek-depo-rapor-yordami.sql', import.meta.url), 'utf8');
+  const r = run(sql, { dialect: 'tsql' });
+  const sevk = r.statements.find((s) => s.kind === 'insert' && s.target === '#Sevk');
+  assert.ok(sevk && sevk.dynamic, '#Sevk dinamik SQL metninden dolduruluyor');
+  assert.ok(tablolar(r).includes('depo.sevkiyat'), 'dinamik metindeki tablo haritada');
+  const kurallar = r.findings.map((f) => f.rule);
+  assert.ok(kurallar.includes('mergeDeleteBySource'), 'MERGE kaynakta olmayan günleri de silebilir');
+  assert.ok(kurallar.includes('leftToInner'), 'WHERE m.Aktif = 1 LEFT JOIN\'i INNER\'a çevirir');
+  assert.ok(!kurallar.includes('nonSargable'), 'CAST(x AS date) = @Tarih SQL Server\'da dizin kullanabilir');
+  assert.equal(r.issues.filter((i) => i.code === 'dynamicSql').length, 1, 'yalnız aya göre değişen arşiv tablosu okunamaz');
+  // Microsoft Learn'deki iki sp_executesql kalıbı: doğrudan sabit metin ve önce SET ile doldurulan değişken
+  temiz('tsql', `EXECUTE sp_executesql N'SELECT * FROM HumanResources.Employee WHERE BusinessEntityID = @level', N'@level tinyint', @level = 109;`);
+  const set = temiz('tsql', `DECLARE @S nvarchar(500); SET @S = N'SELECT JobTitle FROM HumanResources.Employee WHERE BusinessEntityID = @Id'; EXECUTE sp_executesql @S, N'@Id int', @Id = 197;`);
+  assert.ok(tablolar(set).includes('humanresources.employee'));
+});

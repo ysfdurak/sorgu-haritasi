@@ -5,9 +5,9 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 
 | Alan | Değer |
 |---|---|
-| **Sürüm** | 0.3.0 |
-| **Son doğrulama** | 2026-12-02 · 395 gerçek iş SQL dosyası (WideWorldImporters, AdventureWorks, pagila, sakila, Oracle örnekleri, bigquery-utils; 7.336 ifade): çökme 0, bildirim ~925 → 63 (kalanlar gerçek dinamik SQL/şablon/kaynak hatası); 65 yapılık kullanım taraması ve 103 TPC-DS sorgusu sorunsuz; 26 test, CI yeşil |
-| **Test** | `node --test tests/*.test.mjs` (26 test: derlem, kapsam, kullanım taraması, gerçek dosya kalıpları) |
+| **Sürüm** | 0.3.1 |
+| **Son doğrulama** | 2026-12-02 · 395 gerçek iş SQL dosyası (WideWorldImporters, AdventureWorks, pagila, sakila, Oracle örnekleri, bigquery-utils; 7.336 ifade): çökme 0, bildirim ~925 → 63 (kalanlar gerçek dinamik SQL/şablon/kaynak hatası); 65 yapılık kullanım taraması, 103 TPC-DS sorgusu ve depo rapor yordamıyla uçtan uca deneme sorunsuz; 27 test, CI yeşil |
+| **Test** | `node --test tests/*.test.mjs` (27 test: derlem, kapsam, kullanım taraması, gerçek dosya kalıpları) |
 | **Demo** | https://sorgu-haritasi.ysfdurak.com/ |
 | **Yayın** | Cloudflare Workers (statik varlık, `cf-derleme.yml`) |
 | **Bilinen sınır** | Değişkenle kurulan dinamik SQL ve yordamın (`INSERT … EXEC`) içi okunmaz; gerçek BigQuery sunucusunda doğrulanmadı; destek matrisi `docs/DESTEK_MATRISI.md`. |
