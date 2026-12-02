@@ -148,12 +148,12 @@ export function parseLegacyLayout(text, file) {
 export function parsePbir(files) {
   const pages = new Map(); const visuals = [], filters = [];
   for (const f of files) {
-    const m = /pages[\\/]([^\\/]+)[\\/]page\.json$/i.exec(f.name);
+    const m = /pages[\\/](?:[^\\/]+[\\/])*?([^\\/]+)[\\/]page\.json$/i.exec(f.name); // alt klasördeki sayfa da (Measure Sieve karşılaştırması, 2026-12-02)
     if (m) { const j = jparse(f.sql); if (j) { pages.set(m[1], j.displayName || m[1]); for (const x of fieldsOf(j.filterConfig || {})) filters.push({ ...x, page: j.displayName || m[1] }); } }
     if (/[\\/]report\.json$/i.test(f.name) && !/sections/.test(f.sql.slice(0, 2000))) { const j = jparse(f.sql); if (j) for (const x of fieldsOf(j.filterConfig || {})) filters.push({ ...x, page: null }); }
   }
   for (const f of files) {
-    const m = /pages[\\/]([^\\/]+)[\\/]visuals[\\/]([^\\/]+)[\\/]visual\.json$/i.exec(f.name); if (!m) continue;
+    const m = /pages[\\/](?:[^\\/]+[\\/])*?([^\\/]+)[\\/]visuals[\\/]([^\\/]+)[\\/]visual\.json$/i.exec(f.name); if (!m) continue;
     const j = jparse(f.sql); if (!j) continue;
     const v = j.visual || {}; let title = null;
     try { title = String(v.visualContainerObjects.title[0].properties.text.expr.Literal.Value).replace(/^'|'$/g, ''); } catch { title = null; }
