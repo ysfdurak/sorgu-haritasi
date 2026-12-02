@@ -11,6 +11,7 @@ import { sqlHtml } from './sqlview.js';
 import { sampleSql } from './sample.js';
 import { summaryText, riskText, docMarkdown, issueList } from './docgen.js';
 import { DIALECTS } from './lexer.js';
+import { readProjectFile, PROJECT_EXT } from './readers.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -332,7 +333,7 @@ function renderProject() {
   $('prRisk').innerHTML = [T.filesHigh ? `<span class="pill high">${esc(L('pr.head.high', { n: T.filesHigh }))}</span>` : '', T.filesMid ? `<span class="pill mid">${esc(L('pr.head.mid', { n: T.filesMid }))}</span>` : '', `<span class="pill ok">${esc(L('pr.head.clean', { n: T.filesClean }))}</span>`, T.metricsInconsistent ? `<button type="button" class="pill mid linkpill" data-prtab="metrics">${esc(L('pr.head.metrics', { n: T.metricsInconsistent }))}</button>` : '', P.score != null ? `<span class="muted fs13" title="${esc(L('score.help'))}">${esc(L('pr.avg', { n: P.score }))}</span>` : ''].filter(Boolean).join(' ');
   const tr0 = S.trend; const dt = tr0 ? new Date(tr0.at).toLocaleString(S.lang === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   const C0 = T.consumers || {};
-  $('prSchema').textContent = [C0.powerbi || C0.ssis || C0.ssrs ? L('pr.consumers', { p: C0.powerbi || 0, s: C0.ssis || 0, r: C0.ssrs || 0 }) : '', T.dbtModels ? L('pr.dbt', { n: T.dbtModels }) : '', T.described ? L('pr.gloss', { n: T.described }) : '', tr0 ? L('pr.trend', { d: dt, a: tr0.high, b: T.high, c: tr0.mid, e: T.mid }) : '', L('pr.head.issues', { u: T.issues, ms: P.ms }), T.suppressed ? L('pr.head.sup', { n: T.suppressed }) : '', T.schemaTables ? L('pr.schema', { n: T.schemaTables }) : ''].filter(Boolean).join(' · ');
+  $('prSchema').textContent = [C0.powerbi || C0.ssis || C0.ssrs ? L('pr.consumers', { p: C0.powerbi || 0, s: C0.ssis || 0, r: C0.ssrs || 0 }) : '', T.dbtModels ? L('pr.dbt', { n: T.dbtModels }) : '', T.dbtTests ? L('pr.dbtTests', { n: T.dbtTests }) : '', T.pbixCompressed ? L('pr.pbixN', { n: T.pbixCompressed }) : '', T.described ? L('pr.gloss', { n: T.described }) : '', tr0 ? L('pr.trend', { d: dt, a: tr0.high, b: T.high, c: tr0.mid, e: T.mid }) : '', L('pr.head.issues', { u: T.issues, ms: P.ms }), T.suppressed ? L('pr.head.sup', { n: T.suppressed }) : '', T.schemaTables ? L('pr.schema', { n: T.schemaTables }) : ''].filter(Boolean).join(' · ');
   setProjMode(true);
   const tabs = [['files', L('pr.tab.files')], ['tables', L('pr.tab.tables')], ['metrics', L('pr.tab.metrics') + (T.metricsInconsistent ? ` <b>${T.metricsInconsistent}</b>` : '')], ['findings', L('pr.tab.findings') + (T.high + T.mid ? ` <b>${T.high + T.mid}</b>` : '')], ['report', L('pr.tab.report')]];
   $('prTabs').innerHTML = tabs.map(([k, label]) => `<button class="tab" type="button" role="tab" id="prtab-${k}" aria-controls="prPanel" aria-selected="${S.prTab === k}" tabindex="${S.prTab === k ? 0 : -1}" data-prtab="${k}">${label}</button>`).join('');
@@ -356,7 +357,7 @@ function prFilesPanel() {
   h += '</div>';
   h += `<div class="tblwrap"><table class="prt"><thead><tr><th>${esc(L('pr.col.file'))}</th><th class="num">${esc(L('pr.col.score'))}</th><th class="num">${esc(L('pr.col.high'))}</th><th class="num">${esc(L('pr.col.mid'))}</th><th class="num">${esc(L('pr.col.info'))}</th><th class="num">${esc(L('pr.col.issues'))}</th><th>${esc(L('pr.col.writes'))}</th></tr></thead><tbody>`;
   for (const { f, i } of rows) {
-    const sc = f.error ? `<span class="muted">${esc(f.error === 'tooLarge' ? L('pr.skipped') : L('pr.err'))}</span>` : f.score == null ? `<span class="muted">${esc(L('pr.noScore'))}</span>` : `<span class="score ${scoreCls(f.score)}">${f.score}</span>`;
+    const sc = f.error ? `<span class="muted"${f.error === 'pbixCompressed' ? ` title="${esc(L('pr.pbixHelp'))}"` : ''}>${esc(f.error === 'tooLarge' ? L('pr.skipped') : f.error === 'pbixCompressed' ? L('pr.pbix') : f.error === 'noSqlSource' ? L('pr.noSql') : L('pr.err'))}</span>` : f.score == null ? `<span class="muted">${esc(L('pr.noScore'))}</span>` : `<span class="score ${scoreCls(f.score)}">${f.score}</span>`;
     h += `<tr><td>${dirOf(f.name) && !S.prFolder ? `<span class="dir">${esc(dirOf(f.name))}/</span>` : ''}<button type="button" class="link fname" data-propen="${i}" ${f.error ? 'disabled' : ''}>${esc(baseOf(f.name))}</button>${originChip(f)}</td><td class="num">${sc}</td><td class="num${f.high ? ' high' : ''}">${f.high || 0}</td><td class="num${f.mid ? ' mid' : ''}">${f.mid || 0}</td><td class="num">${f.info || 0}</td><td class="num">${f.issues || 0}</td><td class="fs13">${(f.writes || []).slice(0, 4).map(w => `<button type="button" class="link" data-prtable="${esc(w.name)}">${esc(w.name)}</button>`).join(', ')}${(f.writes || []).length > 4 ? ` +${f.writes.length - 4}` : ''}</td></tr>`;
   }
   h += '</tbody></table></div>';
@@ -424,17 +425,17 @@ function prReportPanel() {
 }
 async function readFiles(list) {
   hideErr();
-  const files = [...list].filter(f => /\.(sql|tmdl|bim|dtsx|rdlc?)$/i.test(f.name));
+  const files = [...list].filter(f => PROJECT_EXT.test(f.name));
   if (!files.length) { showErr(L('err.noSqlFiles')); return; }
   if (files.length === 1 && /\.sql$/i.test(files[0].name)) { readFile(files[0]); return; }
   if (files.length > 2000) { showErr(L('err.tooManyFiles')); return; }
   const out = [];
   for (const f of files) {
-    const buf = await f.arrayBuffer();
-    let text; try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { text = new TextDecoder('windows-1254').decode(buf); }
-    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
-    out.push({ name: f.webkitRelativePath || f.name, sql: text });
+    // .pbix/.pbit içinden model, .yml/.md'den dbt açıklaması (readers.js); işe yaramayan dosya null döner
+    const r = await readProjectFile(f.webkitRelativePath || f.name, await f.arrayBuffer());
+    if (r) out.push(r);
   }
+  if (!out.length) { showErr(L('err.noSqlFiles')); return; }
   out.sort((a, b) => a.name.localeCompare(b.name));
   S.prFiles = out; S.prTab = 'files'; S.prFilter = ''; S.prFolder = ''; S.prShow = 50; S.prTable = null; S.fromProject = null; S.extraSchema = '';
   $('sql').value = ''; S.sample = false; $('sampleBadge').hidden = true; S.data = null;

@@ -11,6 +11,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { run, outputsOf, mainStatement, traceUp, traceDown, applyFixes } from '../web/js/core.js';
+import { readProjectFile, PROJECT_EXT, BINARY_EXT } from '../web/js/readers.js';
 import { t, findingText, ruleLabel } from '../web/js/i18n.js';
 import { runProject, impactOf, projectMarkdown, PROJECT_MAX_FILES } from '../web/js/project.js';
 import { diffQueries } from '../web/js/diff.js';
@@ -69,7 +70,7 @@ function findCol(res, i, name) {
   return o;
 }
 
-const server = new McpServer({ name: 'sorgu-haritasi', version: '0.5.0' }, {
+const server = new McpServer({ name: 'sorgu-haritasi', version: '0.5.1' }, {
   instructions: 'Sorgu Haritası bir SQL sorgusunu (ya da .sql betiğini) çalıştırmadan okur: hangi tabloların hangi join\'lerle bağlandığını, her çıktı sütununun hangi kaynak sütunlardan geldiğini ve satır kaybettirebilecek ya da çoğaltabilecek kalıpları kural tabanlı olarak bulur. Akış: önce sorgu_haritasi ile özet ve harita; "bu sütun nereden geliyor / neyi etkiliyor" sorularına sutun_kokeni ile hesaplanmış cevap ver, tahmin etme; risk sorularına riskleri_listele. Kurallar veriyi görmez: bulguları "olabilir" diliyle aktar ve satır numarasını ver. Kullanıcı isterse belge_kaydet ile Markdown belge yaz. Düzeltilmiş SQL istenirse duzeltilmis_sql (yalnız mekanik, anlamı koruyan yazımlar). Bir klasördeki SQL projesi için proje_tara; "bu tabloyu değiştirirsem ne etkilenir" için tablo_etkisi; "rapor neden farklı sayı veriyor / sorguda ne değişti" için surum_karsilastir.'
 });
 
@@ -187,12 +188,11 @@ async function readFolder(klasor, desen) {
       if (e.name.startsWith('.') || e.name === 'node_modules') continue;
       const full = path.join(d, e.name);
       if (e.isDirectory()) await walk(full);
-      else if (/\.(sql|tmdl|bim|dtsx|rdlc?)$/i.test(e.name) && (!re || re.test(path.relative(root, full)))) {
+      else if (PROJECT_EXT.test(e.name) && (!re || re.test(path.relative(root, full)))) {
         const real = await fs.realpath(full); if (!inside(real)) continue;
-        const s2 = await fs.stat(real); if (s2.size > MAX_BYTES * 5) { out.push({ name: path.relative(root, full), sql: '', skipped: true }); continue; }
-        const buf = await fs.readFile(real);
-        let s; try { s = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { s = new TextDecoder('windows-1254').decode(buf); }
-        out.push({ name: path.relative(root, full), sql: s.replace(/^﻿/, '') });
+        const s2 = await fs.stat(real); if (s2.size > (BINARY_EXT.test(e.name) ? 300_000_000 : MAX_BYTES * 5)) { out.push({ name: path.relative(root, full), sql: '', skipped: true }); continue; }
+        const r = await readProjectFile(path.relative(root, full), await fs.readFile(real));
+        if (r) out.push(r);
       }
     }
   }
@@ -215,7 +215,7 @@ async function project(a) {
 }
 server.registerTool('proje_tara', {
   title: 'SQL projesini tara',
-  description: 'Bir klasördeki bütün .sql dosyalarını (saklı yordamlar, görünümler, ETL betikleri) ve rapor katmanındaki gömülü SQL\'i (Power BI .tmdl/model.bim, SSIS .dtsx, SSRS .rdl) birlikte okur; dbt modellerinde Jinja çözülür ({{ ref() }}, {{ source() }}) ve dosya adı modelin tablosu sayılır. Tablo tanımları dosyalar arasında şema olarak paylaşılır. Dosya başına kalite puanı ve bulgular, en çok kullanılan tablolar (kim yazıyor, kim okuyor), dosyalar arası besleme ve en sık kural ihlalleri ve veritabanındaki açıklamalardan (MS_Description, COMMENT) iş sözlüğü döner. İstenirse Markdown rapor yeni bir dosyaya yazılır.',
+  description: 'Bir klasördeki bütün .sql dosyalarını (saklı yordamlar, görünümler, ETL betikleri) ve rapor katmanındaki gömülü SQL\'i (Power BI .tmdl/model.bim/.pbit/.pbix, SSIS .dtsx, SSRS .rdl) birlikte okur; dbt modellerinde Jinja ve schema.yml (açıklama, not_null/unique testleri) okunur, Jinja çözülür ({{ ref() }}, {{ source() }}) ve dosya adı modelin tablosu sayılır. Tablo tanımları dosyalar arasında şema olarak paylaşılır. Dosya başına kalite puanı ve bulgular, en çok kullanılan tablolar (kim yazıyor, kim okuyor), dosyalar arası besleme ve en sık kural ihlalleri ve veritabanındaki açıklamalardan (MS_Description, COMMENT) iş sözlüğü döner. İstenirse Markdown rapor yeni bir dosyaya yazılır.',
   inputSchema: { ...PROJ, rapor: z.string().optional().describe('İsteğe bağlı: raporun yazılacağı yeni .md dosyası (üzerine yazılmaz)') },
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
 }, async a => {
@@ -230,7 +230,8 @@ server.registerTool('proje_tara', {
   if (rc.length) out.push('', `### ${t(lang, 'pr.rules')}`, ...rc.map(([r, n]) => `- ${ruleLabel(r, lang)}: ${n}`));
   const fm = (p.metrics || []).filter(m => m.type === 'formula');
   if (fm.length) { out.push('', `### ${t(lang, 'pr.head.metrics', { n: fm.length })}`); for (const m of fm.slice(0, 15)) out.push(`- ${m.name}: ${m.variants.map(v => `\`${v.expr}\` (${v.uses.map(u => p.files[u.file].name + ':' + u.line).join(', ')})`).join(' ≠ ')}`); }
-  if (p.totals.dbtModels) out.push('', lang === 'tr' ? `dbt: ${p.totals.dbtModels} model ref sırasıyla okundu.` : `dbt: ${p.totals.dbtModels} models read in ref order.`);
+  if (p.totals.dbtModels) out.push('', lang === 'tr' ? `dbt: ${p.totals.dbtModels} model ref sırasıyla okundu; schema.yml'den ${p.totals.dbtTests || 0} test (not_null/unique) şemaya eklendi.` : `dbt: ${p.totals.dbtModels} models read in ref order; ${p.totals.dbtTests || 0} schema.yml tests (not_null/unique) added to the schema.`);
+  if (p.totals.pbixCompressed) out.push('', t(lang, 'pr.pbixN', { n: p.totals.pbixCompressed }));
   if ((p.glossary || []).length) out.push('', lang === 'tr' ? `İş sözlüğü: ${p.totals.described} sütun açıklaması (MS_Description / COMMENT). Ayrıntı Markdown raporda.` : `Glossary: ${p.totals.described} column descriptions (MS_Description / COMMENT). Details in the Markdown report.`);
   out.push('', t(lang, 'pr.feeds', { n: p.feeds.length }));
   if (a.rapor) {

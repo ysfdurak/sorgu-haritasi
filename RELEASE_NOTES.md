@@ -1,5 +1,35 @@
 # Sürüm notları
 
+## 0.5.1 · 2 Aralık 2026
+
+0.5.0'da "eksik" diye yazılan iki şey kapatıldı. Üçüncüsü bu ortamda kapatılamaz; nedeni aşağıda.
+
+**Power BI dosyasının kendisi okunuyor (`.pbit` ve `.pbix`).** İkisi de ZIP'tir. Kütüphane kullanılmadı: ZIP dizini elle okunuyor, sıkıştırılmış parça tarayıcının ve Node'un yerleşik `DecompressionStream` akışıyla açılıyor.
+- **`.pbit` (şablon) tam okunur.** İçindeki `DataModelSchema`, `model.bim` ile aynı JSON'dur (UTF-16). Power BI Desktop'ta **Dosya → Dışarı aktar → Power BI şablonu** ile alınır.
+- **`.pbix` kısmen okunur.** Çoğu dosyada `DataMashup` girdisinin içinde ikinci bir ZIP ve onun içinde Power Query sorguları (`Formulas/Section1.m`) bulunur; bunlar okunur. Yeni `.pbix` dosyalarında model yalnız Microsoft'un XPress9 sıkıştırmasıyla saklanıyor ve tarayıcıda açılamıyor. Bu durumda dosya listede "model açılamadı" diye görünür. Yanında .pbit ya da PBIP olarak kaydetme yolu yazar; dosya sessizce atlanmaz.
+- **Gerçek dosyalarla sınandı.** Microsoft'un powerbi-desktop-samples deposundan 7 dosya kullanıldı. Hiçbiri çökmedi.
+  - 2019 tarihli 3 `.pbix` ve 1 `.pbit`: sorguları okundu.
+  - 2020 sonrası 3 `.pbix`: model sıkıştırılmış, "açılamadı" notu çıktı.
+  - Bu örneklerin kaynakları Excel, OData ve gömülü tablo; listede "SQL kaynağı yok" diye görünürler.
+
+**dbt `schema.yml` ve `{% docs %}` okunuyor.**
+- Model, kaynak, seed ve snapshot açıklamaları iş sözlüğüne giriyor. `{{ doc('ad') }}` başvuruları `.md` dosyalarındaki docs bloklarından çözülüyor.
+- `not_null` ve `unique` testleri (ve `constraints`) şemaya `NOT NULL` ve tekil anahtar olarak ekleniyor. Bu iki kuralı keskinleştiriyor:
+  - Çift sayım: anahtar artık ad tahminiyle değil testle biliniyor, bu yüzden risk orta yerine yüksek oluyor.
+  - `COUNT(sütun)`: sütun NOT NULL ise uyarı susuyor. jaffle-shop'taki tek orta bulgu tam da buydu: `count(order_item_id)` ve o sütunun `not_null` testi var.
+- jaffle-shop sonucu: 23 test şemaya, 23 sütun açıklaması ve 18 tablo açıklaması sözlüğe girdi. `orders.order_total`'ın etki panelinde "The total amount of the order in USD including tax." yazıyor.
+- YAML için kütüphane yok. dbt dosyalarında kullanılan alt küme (girintili eşlem, `- ` listeleri, tırnak, `>`/`|` blokları, satır içi liste) okunuyor. dbt dışı `.yml` dosyaları (`dbt_project.yml`, CI dosyaları) ve docs bloğu olmayan `.md` dosyaları alınmıyor.
+
+**Ortak okuma kuralı.** Tarayıcı, MCP ve CI komutu dosyaları aynı `readers.js` ile okuyor. Önceden üç ayrı kopya vardı ve CLI `.rdlc` uzantısını kaçırıyordu.
+
+**Kapatılamayan: gerçek BigQuery ve Snowflake sunucusunda doğrulama.** Bunun için o hizmetlerde bir hesap ve bağlantı gerekir. Bu çalışma ortamı yalnız paket depolarına ve GitHub'a çıkabiliyor. Yerine yapılan sınamalar:
+- BigQuery için Google'ın bigquery-utils deposu ve 103 TPC-DS sorgusu
+- Snowflake için Snowflake'in kendi 194 quickstart dosyası
+
+Gerçek sunucuda doğrulama hesabı olan birinin yapacağı adımdır; DURUM'da açık kalıyor.
+
+**Aynı kontroller yeniden:** 395 gerçek dosya ve 103 TPC-DS değişmedi; Snowflake 68; 122 kontrol sorgusu geçerli. Başsız Chrome 390/1280 px'de dbt klasörü, `.pbit` ve `.pbix` birlikte açıldı: konsol hatası yok, taşma yok. Testler 55 → 60.
+
 ## 0.5.0 · 2 Aralık 2026
 
 0.4.0 bir sorgunun hatasını buluyordu. 0.5.0 iş zekâsı ekibinin sorularına da cevap veriyor: "bu sayı neden iki raporda farklı", "bu sütunu değiştirirsem hangi rapor bozulur", "sorguda ne değişti", "hatayı nasıl kanıtlarım". Dört aşamada yapıldı, her aşamadan sonra aynı ölçümler yeniden çalıştırıldı.

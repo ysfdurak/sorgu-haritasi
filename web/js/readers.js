@@ -1,0 +1,25 @@
+// Proje dosyası okuma: tarayıcı, MCP ve CLI aynı kuralı kullanır.
+// Metin dosyaları UTF-8 (olmazsa Windows-1254) çözülür; Power BI .pbix/.pbit içinden model JSON'u çıkarılır;
+// dbt belge dosyaları (.yml, .md) yalnız açıklama taşıyorsa alınır.
+import { unpackPowerBI } from './pbix.js';
+
+export const PROJECT_EXT = /\.(sql|tmdl|bim|dtsx|rdlc?|pbix|pbit|ya?ml|md)$/i;
+export const BINARY_EXT = /\.(pbix|pbit)$/i;
+
+function decode(buf) {
+  const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  let s; try { s = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { try { s = new TextDecoder('windows-1254').decode(b); } catch { s = new TextDecoder('latin1').decode(b); } }
+  return s.replace(/^﻿/, '');
+}
+
+// Dönüş: { name, sql } | { name, sql: '', note } | null (projeye alınmaz)
+export async function readProjectFile(name, buf) {
+  if (BINARY_EXT.test(name)) {
+    try { const r = await unpackPowerBI(name, buf); return r.text ? { name, sql: r.text } : { name, sql: '', note: r.note }; }
+    catch { return { name, sql: '', note: 'pbixCompressed' }; }
+  }
+  const s = decode(buf);
+  if (/\.ya?ml$/i.test(name)) return /^\s*(models|sources|seeds|snapshots)\s*:/m.test(s) && /description\s*:|data_tests\s*:|tests\s*:/.test(s) ? { name, sql: s } : null;
+  if (/\.md$/i.test(name)) return /\{%-?\s*docs\s/.test(s) ? { name, sql: s } : null;
+  return { name, sql: s };
+}

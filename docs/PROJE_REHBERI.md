@@ -10,7 +10,7 @@ Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod
 | Kimin için | Devraldığı raporun SQL'ini anlamaya çalışan analist ve BI geliştiricisi, sorgu inceleyen ekip lideri, Kesit SQL'de öğrenen kişi |
 | Canlı | https://sorgu-haritasi.ysfdurak.com |
 | Depo | https://github.com/ysfdurak/sorgu-haritasi |
-| Durum | 0.5.0 (2 Aralık 2026); 1. aşama projesi (sunucu, API, hesap yok) |
+| Durum | 0.5.1 (2 Aralık 2026); 1. aşama projesi (sunucu, API, hesap yok) |
 
 ## 2. Sorun ve kararlar
 
@@ -137,8 +137,8 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 - Proje taramasında tablo adları adla eşlenir; iki farklı veritabanında aynı adlı tablo (`dbo.Siparis`) tek tablo sayılır. Çapraz veritabanı adları (`Db.dbo.T`) ayrı tutulur.
 - Düzeltme önerisi yalnız anlamı koruyan mekanik yazımlarda verilir; `NOT IN` → `NOT EXISTS`, LEFT→INNER gibi niyet gerektirenlerde verilmez (yalnız açıklama).
 - Kesit SQL'deki çözümlere "Haritada aç" düğmesi **[sonra]**.
-- `.pbix` ikili dosyadır, okunmaz; Power BI Desktop'ta **Dosya → Farklı kaydet → Power BI proje dosyası (.pbip)** ile kaydedilince `.tmdl` dosyaları okunur.
-- dbt: `schema.yml` açıklamaları ve testleri, paket makrolarının (dbt_utils) gerçek SQL'i okunmaz. `{% for %}` döngüsü bir kez açılır. **[schema.yml sözlüğe alınabilir]**
+- ~~`.pbix` okunmaz~~ 0.5.1: `.pbit` tam, `.pbix`'te Power Query sorguları okunur. Yeni `.pbix` dosyalarında model yalnız XPress9 sıkıştırmasıyla saklanıyorsa okunmaz; dosya "model açılamadı" diye listelenir. XPress9'u tarayıcıda açmak için Microsoft'un sıkıştırma algoritmasını yeniden yazmak gerekir. Bu, bir dışa aktarma adımına göre çok pahalı.
+- dbt: ~~`schema.yml` okunmaz~~ 0.5.1'de okunuyor. Paket makrolarının (dbt_utils) gerçek SQL'i okunmaz. `{% for %}` döngüsü bir kez açılır.
 - Çift sayım kuralı şema anahtarı yoksa ad sezgisine dayanır (`siparis_id` gibi); bu yüzden o durumda orta risk verir.
 - Metrik tutarlılığı adla eşler; `ciro` ile `net_satis` aynı şeyi ölçse de bunu bilemez.
 
@@ -168,7 +168,11 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 
 **"SSIS paketinde nasıl gerçek bir hata buldun?"** Paketteki her SQL görevini adıyla birlikte ayrı bir parça olarak okudum. Bir adımın adında tablo adı geçiyor ama adım başka bir tabloya yazıyorsa (ve adındaki tablo projede varsa) bulgu veriyorum. Microsoft'un örneğinde "Truncate Purchase_Staging" adımı `Order_Staging`'i siliyordu; kopyala-yapıştır hatası. 66 adımda tek bulgu buydu, yani kural gürültü üretmiyor.
 
-**"CI'da eski projeye kalite kapısı nasıl konur?"** İlk gün kapı her şeyi düşürür, kimse kullanmaz. Bu yüzden bir **temel** dosyası var: bugünkü bulgular kaydedilir, sonraki çalıştırmada yalnız temelde olmayanlar kapıyı düşürür. Bulgu anahtarında satır numarası yok (dosya + kural + ifade metni), böylece dosyanın üstüne satır eklemek eski bulguyu "yeni" yapmıyor.
+**".pbix dosyasını nasıl okuyorsun?"** `.pbix` bir ZIP. Kütüphane kullanmadan ZIP'in sonundaki merkezi dizini okuyorum: her girdinin adı, sıkıştırma yöntemi ve konumu orada. Deflate ile sıkıştırılmış girdiyi tarayıcının kendi `DecompressionStream('deflate-raw')` akışıyla açıyorum. Şablonda (`.pbit`) model JSON olarak duruyor. `.pbix`'te model Microsoft'un XPress9 sıkıştırmasıyla duruyor ve onu açmıyorum. Ama Power Query sorguları ayrı bir `DataMashup` girdisinde, onun içindeki ikinci bir ZIP'te bulunuyor ve onları okuyorum. Açamadığım dosyayı sessizce atlamıyorum; listede nedeni ve çözüm yolu (.pbit olarak dışa aktar) yazıyor.
+
+**"dbt testleri neden kural motoruna giriyor?"** `unique` testi "bu sütun tekil" demenin dbt'deki yolu, yani bir birincil anahtar bildirimi. Çift sayım kuralı anahtarı bilince tahmin yerine kesin konuşuyor ve risk ortadan yükseğe çıkıyor. `not_null` testi olan bir sütunda `COUNT(sütun)` uyarısı anlamsız, o yüzden susuyor. Ekibin zaten yazdığı bilgiyi kullanmak yanlış alarmı azaltıyor.
+
+**"CI'da eski projeye kalite kapısı nasıl konur?" İlk gün kapı her şeyi düşürür, kimse kullanmaz. Bu yüzden bir **temel** dosyası var: bugünkü bulgular kaydedilir, sonraki çalıştırmada yalnız temelde olmayanlar kapıyı düşürür. Bulgu anahtarında satır numarası yok (dosya + kural + ifade metni), böylece dosyanın üstüne satır eklemek eski bulguyu "yeni" yapmıyor.
 
 **"Neden sunucu yok?"** Şirket sorgusu tablo adları ve iş kuralları taşır; dışarı çıkmaması gerekir. Okuma tamamen tarayıcıda, Web Worker'da yapılıyor. Aynı çekirdek MCP sunucusu olarak kullanıcının kendi bilgisayarında çalışıyor.
 
@@ -192,6 +196,16 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 **5 dakikalık demo:** Sayfayı aç (örnek yüklü) → özet cümlesini oku → kırmızı rozetli `hedefler`'e dokun, ayrıntıda LEFT JOIN koşulunu göster → Riskler'de ilk bulguyu oku, "satır 48"e tıklayıp SQL'de vurguyu göster → Sütun kökeni'nde `saatlik_verim`'i aç, COUNT(*) ve DATEDIFF zincirini göster → "Neyi etkiliyor?" ile `bitis_zamani`'nın üç çıktıyı ve WHERE'yi etkilediğini göster → Belge'den Markdown indir → "sorgu bu bilgisayardan çıkmadı" de.
 
 ## 11. Değişiklik günlüğü
+
+- **2 Aralık 2026 · 0.5.1:** Eksikler kapatıldı:
+  - `.pbit` tam, `.pbix`'te Power Query sorguları okunuyor (ZIP ve deflate kütüphanesiz).
+  - dbt `schema.yml` açıklamaları sözlüğe, `not_null`/`unique` testleri şemaya giriyor; `{% docs %}` blokları çözülüyor.
+  - Web, MCP ve CLI ortak dosya okuyucuyu kullanıyor.
+  - Testler 60.
+
+> 💡 **Bu sürümden ders:** "Okunamıyor" ile "okundu ama içinde aradığın yok" farklı şeylerdir; ikisi de kullanıcıya ayrı söylenmeli. Microsoft'un örnek .pbix dosyalarının hiçbirinde SQL kaynağı yoktu (Excel, OData). İlk denemede bunlar sessizce listeden düştü ve araç çalışmıyormuş gibi göründü. Şimdi iki ayrı not var: "model açılamadı" (çözüm: .pbit) ve "SQL kaynağı yok".
+>
+> 🧪 **Bir test daha:** Şirketteki bir raporu Power BI Desktop'ta **Dosya → Dışarı aktar → Power BI şablonu** ile .pbit olarak kaydet (veri içermez, yalnız model ve sorgular). SQL klasörünle birlikte tara. Rapor tablolarının "okuyan" listesinde görünüp görünmediğine bak.
 
 - **2 Aralık 2026 · 0.5.0:** Dört aşama (kullanıcı ve BI uzmanı incelemesinden):
   - **Kullanıcı düzeltmeleri:** riskli dosya başlığı, sayfalama ve süzgeçler, sonuca kayma, bulgu başına uygula/yoksay.
