@@ -9,3 +9,4 @@ ornekler/
 *.xlsx
 *.csv
 !tests/fixtures/*.csv
+*.vsix

@@ -1,0 +1,38 @@
+{
+  "name": "sorgu-haritasi",
+  "displayName": "Sorgu Haritası (Query Map)",
+  "description": "SQL yazarken anlam hatalarını (satır kaybı, çift sayım, NULL tuzakları) gösterir; sütun kökeni, belge ve proje taraması. Sorgu çalıştırmaz, ağa çıkmaz.",
+  "version": "0.6.0",
+  "publisher": "ysfdurak",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "repository": { "type": "git", "url": "https://github.com/ysfdurak/sorgu-haritasi" },
+  "homepage": "https://sorgu-haritasi.ysfdurak.com",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Linters", "Programming Languages", "Other"],
+  "keywords": ["sql", "lineage", "lint", "power bi", "dbt", "t-sql", "snowflake", "databricks"],
+  "main": "./dist/extension.cjs",
+  "activationEvents": ["onLanguage:sql", "workspaceContains:**/*.sql", "onCommand:sorguHaritasi.projeTara"],
+  "contributes": {
+    "commands": [
+      { "command": "sorguHaritasi.belge", "title": "Sorgu Haritası: Sorgu belgesi oluştur" },
+      { "command": "sorguHaritasi.koken", "title": "Sorgu Haritası: Sütun kökeni" },
+      { "command": "sorguHaritasi.projeTara", "title": "Sorgu Haritası: Çalışma alanını tara (SQL, dbt, Power BI)" }
+    ],
+    "configuration": {
+      "title": "Sorgu Haritası",
+      "properties": {
+        "sorguHaritasi.etkin": { "type": "boolean", "default": true, "description": "SQL dosyalarında bulguları göster." },
+        "sorguHaritasi.diyalekt": { "type": "string", "default": "auto", "enum": ["auto", "tsql", "postgres", "mysql", "oracle", "bigquery", "snowflake", "databricks", "sqlite"], "description": "SQL diyalekti (auto: kendiliğinden tahmin)." },
+        "sorguHaritasi.semaDosyasi": { "type": "string", "default": "", "description": "Çalışma alanına göre şema dosyası: CREATE TABLE betikleri ya da sitedeki 'Şema sorgusunu kopyala' sorgusunun çıktısı. Türe ve anahtara dayanan kurallar böylece kesinleşir." },
+        "sorguHaritasi.gecikmeMs": { "type": "number", "default": 500, "description": "Yazmayı bıraktıktan sonra denetim için bekleme (ms)." }
+      }
+    }
+  },
+  "scripts": {
+    "derle": "node build.mjs",
+    "paketle": "node build.mjs && vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  }
+}

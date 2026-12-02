@@ -321,7 +321,7 @@ function originChip(f) { return f && f.origin ? ` <span class="chip org ${f.orig
 function setProjMode(on) {
   document.body.classList.toggle('projmode', !!on);
   $('projBar').hidden = !on;
-  if (on && S.project) $('projBarText').textContent = L('pr.bar', { n: S.project.totals.files });
+  if (on && S.project) $('projBarText').textContent = L('pr.bar', { n: S.prFiles ? S.prFiles.length : S.project.totals.files });
 }
 function scoreCls(n) { return n >= 85 ? 'ok' : n >= 60 ? 'mid' : 'high'; }
 
@@ -330,12 +330,16 @@ function renderProject() {
   const P = S.project; if (!P) return;
   $('result').hidden = true; $('project').hidden = false; hideErr();
   const T = P.totals;
-  $('prTitle').textContent = L('pr.title', { f: T.files.toLocaleString(S.lang === 'tr' ? 'tr-TR' : 'en-GB'), s: T.statements.toLocaleString(S.lang === 'tr' ? 'tr-TR' : 'en-GB'), t: T.tables });
+  // Yalnız Power BI dosyası verildiyse SQL sayaçları (0 dosya) yerine model özeti gösterilir ve Power BI sekmesi açılır
+  const pbiOnly = (P.powerbi || []).length && !P.files.some(f => !f.error && !(f.origin && f.origin.kind === 'powerbi'));
+  if (pbiOnly && S.prTab === 'files' && !S.prTabChosen) S.prTab = 'powerbi';
+  if (pbiOnly) { const G = P.powerbi; $('prTitle').textContent = L('pr.titlePbi', { g: G.length, t: G.reduce((a, g) => a + g.tables.length, 0), m: T.pbiMeasures, v: T.pbiVisuals }); }
+  else $('prTitle').textContent = L('pr.title', { f: T.files.toLocaleString(S.lang === 'tr' ? 'tr-TR' : 'en-GB'), s: T.statements.toLocaleString(S.lang === 'tr' ? 'tr-TR' : 'en-GB'), t: T.tables });
   // Ortalama puan yüzlerce dosyada sorunları eritir (331 dosyada 9 yüksek risk varken 99/100); başlık riskli dosya sayısını söyler
-  $('prRisk').innerHTML = [T.filesHigh ? `<span class="pill high">${esc(L('pr.head.high', { n: T.filesHigh }))}</span>` : '', T.filesMid ? `<span class="pill mid">${esc(L('pr.head.mid', { n: T.filesMid }))}</span>` : '', `<span class="pill ok">${esc(L('pr.head.clean', { n: T.filesClean }))}</span>`, T.metricsInconsistent ? `<button type="button" class="pill mid linkpill" data-prtab="metrics">${esc(L('pr.head.metrics', { n: T.metricsInconsistent }))}</button>` : '', T.pbiHigh ? `<button type="button" class="pill high linkpill" data-prtab="powerbi">${esc(L('pr.head.pbi', { n: T.pbiHigh }))}</button>` : '', T.pbiUnusedMeasures ? `<button type="button" class="pill linkpill" data-prtab="powerbi">${esc(L('pr.head.pbiUnused', { n: T.pbiUnusedMeasures }))}</button>` : '', P.score != null ? `<span class="muted fs13" title="${esc(L('score.help'))}">${esc(L('pr.avg', { n: P.score }))}</span>` : ''].filter(Boolean).join(' ');
+  $('prRisk').innerHTML = [pbiOnly ? '' : null, T.filesHigh ? `<span class="pill high">${esc(L('pr.head.high', { n: T.filesHigh }))}</span>` : '', T.filesMid ? `<span class="pill mid">${esc(L('pr.head.mid', { n: T.filesMid }))}</span>` : '', pbiOnly ? '' : `<span class="pill ok">${esc(L('pr.head.clean', { n: T.filesClean }))}</span>`, T.metricsInconsistent ? `<button type="button" class="pill mid linkpill" data-prtab="metrics">${esc(L('pr.head.metrics', { n: T.metricsInconsistent }))}</button>` : '', T.pbiHigh ? `<button type="button" class="pill high linkpill" data-prtab="powerbi">${esc(L('pr.head.pbi', { n: T.pbiHigh }))}</button>` : '', T.pbiUnusedMeasures ? `<button type="button" class="pill linkpill" data-prtab="powerbi">${esc(L('pr.head.pbiUnused', { n: T.pbiUnusedMeasures }))}</button>` : '', P.score != null ? `<span class="muted fs13" title="${esc(L('score.help'))}">${esc(L('pr.avg', { n: P.score }))}</span>` : ''].filter(Boolean).join(' ');
   const tr0 = S.trend; const dt = tr0 ? new Date(tr0.at).toLocaleString(S.lang === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   const C0 = T.consumers || {};
-  $('prSchema').textContent = [C0.powerbi || C0.ssis || C0.ssrs ? L('pr.consumers', { p: C0.powerbi || 0, s: C0.ssis || 0, r: C0.ssrs || 0 }) : '', T.dbtModels ? L('pr.dbt', { n: T.dbtModels }) : '', T.dbtTests ? L('pr.dbtTests', { n: T.dbtTests }) : '', T.pbixCompressed ? L('pr.pbixN', { n: T.pbixCompressed }) : '', T.described ? L('pr.gloss', { n: T.described }) : '', tr0 ? L('pr.trend', { d: dt, a: tr0.high, b: T.high, c: tr0.mid, e: T.mid }) : '', L('pr.head.issues', { u: T.issues, ms: P.ms }), T.suppressed ? L('pr.head.sup', { n: T.suppressed }) : '', T.schemaTables ? L('pr.schema', { n: T.schemaTables }) : ''].filter(Boolean).join(' · ');
+  $('prSchema').textContent = [C0.powerbi || C0.ssis || C0.ssrs ? L('pr.consumers', { p: C0.powerbi || 0, s: C0.ssis || 0, r: C0.ssrs || 0 }) : '', T.dbtModels ? L('pr.dbt', { n: T.dbtModels }) : '', T.dbtTests ? L('pr.dbtTests', { n: T.dbtTests }) : '', T.pbixCompressed ? L('pr.pbixN', { n: T.pbixCompressed }) : '', T.described ? L('pr.gloss', { n: T.described }) : '', tr0 ? L('pr.trend', { d: dt, a: tr0.high, b: T.high, c: tr0.mid, e: T.mid }) : '', pbiOnly ? '' : L('pr.head.issues', { u: T.issues, ms: P.ms }), T.suppressed ? L('pr.head.sup', { n: T.suppressed }) : '', T.schemaTables ? L('pr.schema', { n: T.schemaTables }) : ''].filter(Boolean).join(' · ');
   setProjMode(true);
   const tabs = [['files', L('pr.tab.files')], ['tables', L('pr.tab.tables')], ['metrics', L('pr.tab.metrics') + (T.metricsInconsistent ? ` <b>${T.metricsInconsistent}</b>` : '')], ['findings', L('pr.tab.findings') + (T.high + T.mid ? ` <b>${T.high + T.mid}</b>` : '')], ...((P.powerbi || []).length ? [['powerbi', 'Power BI' + (T.pbiHigh ? ` <b>${T.pbiHigh}</b>` : '')]] : []), ['report', L('pr.tab.report')]];
   $('prTabs').innerHTML = tabs.map(([k, label]) => `<button class="tab" type="button" role="tab" id="prtab-${k}" aria-controls="prPanel" aria-selected="${S.prTab === k}" tabindex="${S.prTab === k ? 0 : -1}" data-prtab="${k}">${label}</button>`).join('');
@@ -400,14 +404,16 @@ function pbiImpactHtml(list) {
   if (!list || !list.length) return '';
   return list.map(x => `<div class="pbiimp"><h4>${esc(L('pbi.imp.title', { g: baseOf(x.group) }))}</h4>`
     + (x.measures.length ? `<p class="fs13 m0"><b>${esc(L('pbi.measures', { n: x.measures.length }))}:</b> ${x.measures.slice(0, 40).map(m => `<button type="button" class="chip" data-pbi="${esc(m)}">${esc(m)}</button>`).join(' ')}</p>` : '')
-    + (x.visuals.length ? `<p class="fs13"><b>${esc(L('pbi.visuals', { n: x.visuals.length }))}:</b> ${x.pages.map(p => `<span class="chip">${esc(p)}: ${x.visuals.filter(v => v.page === p).map(v => esc(v.title)).slice(0, 8).join(', ')}</span>`).join(' ')}</p>` : `<p class="muted fs13">${esc(L('pbi.noVisual'))}</p>`) + '</div>').join('');
+    + (x.visuals.length ? `<p class="fs13"><b>${esc(L('pbi.visuals', { n: x.visuals.length }))}:</b> ${x.pages.map(p => `<span class="chip">${esc(p)}: ${x.visuals.filter(v => v.page === p).map(v => esc(vtName(v))).slice(0, 8).join(', ')}</span>`).join(' ')}</p>` : `<p class="muted fs13">${esc(L('pbi.noVisual'))}</p>`) + '</div>').join('');
 }
+// Başlıksız görselde tür adı okunur biçimde (barChart → çubuk grafik)
+const vtName = v => { if (v.title && v.title !== v.type) return v.title; const k = 'vt.' + v.type; const r = L(k); return r && r !== k ? r : v.type; };
 function prPowerBIPanel() {
   const P = S.project; const gs = P.powerbi || [];
   let h = `<p class="muted m0">${esc(L('pbi.lead'))}</p>`;
   const q = (S.pbiFilter || '').toLowerCase();
   for (const g of gs) {
-    h += `<h3 class="fs135 mt12">${esc(baseOf(g.name))}</h3><p class="fs13 m0">${esc(L('pbi.sum', { t: g.tables.length, m: g.measures.length, v: g.visuals.length, r: g.relationships.length }))}${g.hasReport ? ' · ' + esc(L('pbi.unused', { m: g.unusedMeasures.length, c: g.unusedColumns.length })) : ` · <span class="muted">${esc(L(g.hasModel ? 'pbi.noReport' : 'pbi.noModel'))}</span>`}</p>`;
+    h += `<h3 class="fs135 mt12">${esc(g.name)}</h3><p class="fs13 m0">${esc(L('pbi.sum', { t: g.tables.length, m: g.measures.length, v: g.visuals.length, r: g.relationships.length }))}${g.hasReport ? ' · ' + esc(L('pbi.unused', { m: g.unusedMeasures.length, c: g.unusedColumns.length })) : ` · <span class="muted">${esc(L(g.hasModel ? 'pbi.noReport' : 'pbi.noModel'))}</span>`}</p>`;
     if (g.findings.length) {
       h += `<div class="risks">` + g.findings.slice(0, 100).map(x => { const ft = findingText(x, S.lang); return `<article class="risk ${x.sev}"><header><span class="sev ${x.sev}">${esc(L('sev.' + x.sev))}</span><h3>${esc(ft.title)}</h3></header><p>${esc(ft.why)}</p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p>${x.where.file ? `<p class="meta muted fs13">${esc(baseOf(x.where.file))}${x.where.line ? ' · ' + esc(L('risk.line', { n: x.where.line })) : ''}</p>` : ''}</article>`; }).join('') + '</div>';
     }
@@ -478,7 +484,7 @@ async function readFiles(list) {
   }
   if (!out.length) { showErr(L('err.noSqlFiles')); return; }
   out.sort((a, b) => a.name.localeCompare(b.name));
-  S.prFiles = out; S.prTab = 'files'; S.prFilter = ''; S.prFolder = ''; S.prShow = 50; S.prTable = null; S.fromProject = null; S.extraSchema = '';
+  S.prFiles = out; S.prTab = 'files'; S.prTabChosen = false; S.pbiItem = null; S.pbiFilter = ''; S.prFilter = ''; S.prFolder = ''; S.prShow = 50; S.prTable = null; S.fromProject = null; S.extraSchema = '';
   $('sql').value = ''; S.sample = false; $('sampleBadge').hidden = true; S.data = null;
   const id = ++S.req;
   $('status').textContent = L('pr.busy', { i: 0, n: out.length }); $('runBtn').disabled = true;
@@ -550,7 +556,7 @@ document.addEventListener('click', (ev) => {
   const pe = ev.target.closest('[data-pbi],[data-prtab],[data-propen],[data-prtable],[data-prdl],[data-copyfix],[data-applyfix],[data-undo],[data-applyone],[data-ignore],[data-prmore]');
   if (pe) {
     if (pe.dataset.pbi) { S.pbiItem = pe.dataset.pbi; S.prTab = 'powerbi'; renderProject(); return; }
-    if (pe.dataset.prtab) { S.prTab = pe.dataset.prtab; renderProject(); $('prtab-' + S.prTab).focus(); return; }
+    if (pe.dataset.prtab) { S.prTab = pe.dataset.prtab; S.prTabChosen = true; renderProject(); $('prtab-' + S.prTab).focus(); return; }
     if (pe.dataset.propen) { openProjectFile(+pe.dataset.propen, pe.dataset.prline ? +pe.dataset.prline : null); return; }
     if (pe.dataset.prmore) { S.prShow += 100; renderPrPanel(); return; }
     if (pe.dataset.prtable) { S.prTable = pe.dataset.prtable; S.prTab = 'tables'; renderProject(); return; }

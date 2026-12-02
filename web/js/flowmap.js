@@ -3,7 +3,10 @@
 // Kutulara dokununca: tablo → o tablonun haritası, dosya → dosyanın kendisi. Satır içi stil yok (CSP); renkler sınıflarla.
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const short = (s, n = 19) => { s = String(s); return s.length > n ? '…' + s.slice(-(n - 1)) : s; };
+// Kutuya sığmayan ad sondan kısaltılır (baş kısmı daha anlamlıdır); tam ad kutunun ipucunda (title)
+const short = (s, n = 18) => { s = String(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+const tbl = n => String(n).split('.').pop();
+const fileLabel = n => base(n).replace(/ › /, ' ').replace(/\.(sql|tmdl|dtsx|rdlc?|bim|pbit|pbix)$/i, '');
 const base = n => String(n).split(/[\\/]/).pop();
 
 export function flowLayers(proj, tableName, pbiPages = []) {
@@ -17,9 +20,9 @@ export function flowLayers(proj, tableName, pbiPages = []) {
   return {
     layers: [
       upstream.map(n => ({ kind: 'table', id: n, label: n })),
-      writers.map(i => ({ kind: 'file', id: i, label: base(files[i].name), origin: files[i].origin && files[i].origin.kind })),
+      writers.map(i => ({ kind: 'file', id: i, label: files[i].name, origin: files[i].origin && files[i].origin.kind })),
       [{ kind: 'table', id: t.name, label: t.name, focus: true }],
-      readers.map(i => ({ kind: 'file', id: i, label: base(files[i].name), origin: files[i].origin && files[i].origin.kind })),
+      readers.map(i => ({ kind: 'file', id: i, label: files[i].name, origin: files[i].origin && files[i].origin.kind })),
       [...downstream.map(n => ({ kind: 'table', id: n, label: n })), ...pbiPages.map(p => ({ kind: 'page', id: p, label: p }))]
     ],
     edges: [
@@ -50,7 +53,8 @@ export function flowSvg(proj, tableName, opts = {}) {
       const y = y0 + ri * (H + GY); pos.set(`${n.kind}:${n.id}`, { x, y });
       const cls = `fbox ${n.kind}${n.focus ? ' focus' : ''}${n.origin ? ' ' + n.origin : ''}`;
       const attr = n.kind === 'table' && !n.focus ? ` data-prtable="${esc(n.id)}" role="button" tabindex="0"` : n.kind === 'file' ? ` data-propen="${esc(n.id)}" role="button" tabindex="0"` : n.kind === 'page' ? ` data-prtab="powerbi" role="button" tabindex="0"` : '';
-      boxes.push(`<g class="${cls}"${attr}><title>${esc(n.label)}</title><rect x="${x}" y="${y}" width="${W}" height="${H}" rx="5"/><text x="${x + 8}" y="${y + H / 2 + 4}">${esc(short(n.label))}</text></g>`);
+      const shown = n.kind === 'table' ? (n.focus ? n.label : tbl(n.label)) : n.kind === 'file' ? fileLabel(n.label) : n.label;
+      boxes.push(`<g class="${cls}"${attr}><title>${esc(n.label)}</title><rect x="${x}" y="${y}" width="${W}" height="${H}" rx="5"/><text x="${x + 8}" y="${y + H / 2 + 5}">${esc(short(shown, n.focus ? 17 : 18))}</text></g>`);
     });
   });
   const heads = heads0.map((h, i) => h && cols[i].length ? `<text class="fhead" x="${PAD + i * (W + GX)}" y="${PAD + 10}">${esc(h)}</text>` : '').join('');

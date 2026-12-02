@@ -10,7 +10,7 @@ Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod
 | Kimin için | Devraldığı raporun SQL'ini anlamaya çalışan analist ve BI geliştiricisi, sorgu inceleyen ekip lideri, Kesit SQL'de öğrenen kişi |
 | Canlı | https://sorgu-haritasi.ysfdurak.com |
 | Depo | https://github.com/ysfdurak/sorgu-haritasi |
-| Durum | 0.5.1 (2 Aralık 2026); 1. aşama projesi (sunucu, API, hesap yok) |
+| Durum | 0.6.0 (2 Aralık 2026); 1. aşama projesi (sunucu, API, hesap yok) |
 
 ## 2. Sorun ve kararlar
 
@@ -75,6 +75,18 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 - **`describe.js` (0.5.0):** Ayrıştırıcıya dokunmadan, metin üzerinde çalışır. `sp_addextendedproperty` hem adlı (`@name = …`) hem sıralı parametreyle yazılabilir; sıralıda 1. parametre ad, 2. değer, 5-6. tablo, 7-8. sütundur. AdventureWorks köşeli parantezli ad kullandığı için (`[Person]`) ilk denemede 0 açıklama okundu; parametre deseni genişletildi, 528 okundu.
 - **`diff.js` (0.5.0):** İki sürümü metin olarak değil, okunmuş hâlleriyle karşılaştırır: tablolar, join türü ve koşulu, filtreler, gruplama, çıktı formülleri. Her farka bir etki türü verir (satır sayısı / değer / biçim). Boşluk ve büyük-küçük harf farkı bu yüzden "fark" sayılmaz.
 - **`xlsx.js` (0.5.0):** Excel dosyası aslında içinde XML dosyaları olan bir ZIP'tir. Sıkıştırmasız (store) ZIP ve CRC32 elle yazıldı; kütüphane yok, CSP'yi bozacak bir şey yok.
+- **`powerbi.js` (0.6.0):** Üç okuyucu ve bir çözümleyici.
+  - **TMDL:** Girintiye göre okunur: sekme düzeyi 0 `table`/`relationship`, 1 `measure`/`column`, 2 özellikler. ``` ile çevrili çok satırlı DAX ayrıca toplanır.
+  - **Rapor düzeni (eski ve PBIR):** Görsel tanımında bir alan iki biçimde geçebilir: `{Column|Measure: {Expression: {SourceRef: {Entity|Source}}, Property}}` ya da tarih hiyerarşisinde `PropertyVariationSource`. JSON özyinelemeyle gezilir. Önce bütün `From` dizilerinden takma ad → tablo eşlemesi çıkarılır, sonra alanlar bu eşlemeyle çözülür.
+  - **`analyzeGroup`:** DAX başvurularını model nesnelerine bağlar.
+  - **Kullanım hesabı:** Görsellerdeki ve filtrelerdeki alanlardan başlar, ölçü → ölçü → sütun zincirini yürür; ilişki ve sıralama sütunlarını da kullanılmış sayar.
+  - **`powerbiImpact`:** Ters yönde sabit nokta aramasıdır: etkilenen sütunlardan, bunları kullanan ölçülere ve görsellere.
+
+  > 💡 Neden sabit nokta? Ölçü başka ölçüyü kullanabilir (`Ortalama = [Ciro] / …`). Tek geçişte sıra yüzünden bazı ölçüler kaçar; küme büyümeyi bırakana kadar tekrar edilir (en çok 60 tur).
+- **`flowmap.js` (0.6.0):** Sabit beş katmanlı, kendi çizdiğimiz SVG (kaynak → yazan → tablo → okuyan → sonraki). Genel bir graf yerleşim kütüphanesi kullanmadık. "Bu tablo nereden gelip nereye gidiyor" sorusunun cevabı zaten katmanlı ve sabit yapı okunması en kolay olanı. Boş katman çizilmez; her katmanda en çok 10 kutu gösterilir, fazlası "+N".
+- **`config.js` (0.6.0):** `.sorgu-haritasi.json` okunur. Kural kapatma ve önem değiştirme bulgu üretildikten sonra uygulanır; kurallar ayardan habersizdir. Bu yüzden web, CLI, MCP ve VS Code'da aynı sonuç çıkar. Dosya desenlerindeki `**` ve `*` düzenli ifadeye çevrilir.
+- **`schemaquery.js` (0.6.0):** Diyalekt başına hazır şema sorgusu. Testte bu sorguların hepsi kendi okuyucumuzla okunur: aracın kendi önerdiği SQL'i okuyamaması utanç verici olurdu.
+- **`vscode/` (0.6.0):** `adapter.mjs` vscode API'sinden bağımsızdır (bulgu → tanılama, öneri, yoksay), bu yüzden düz Node testinde sınanır. `extension.mjs` yalnız bağlantı kodudur. esbuild çekirdekle birlikte tek CommonJS dosyası üretir; `vscode` modülü dışarıda kalır.
 - **`app.js`:** Tüm ekran metinleri `esc()` ile kaçışlanır; tablo ve sütun adları kullanıcıdan gelir. CSP satır içi `style` yasakladığı için köken zincirindeki girinti `d0…d8` sınıflarıyla verilir (bunu CSP'li yerel sunucuda yapılan test yakaladı).
 
 ## 5. Testler (örneklem)
@@ -104,6 +116,11 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 | 0.5.0: Snowflake quickstart, 194 dosya | Bildirim yalnız gerçekten okunamayan yerde | 496 → 68; kalanlar `<your db>` şablonları. Arada bulanık test sonsuz döngü yakaladı | ✓ |
 | 0.5.0: dbt jaffle-shop | 13 model, sütun zinciri | Okunamayan 0; `stg_orders.order_total → orders → customers.lifetime_spend` | ✓ |
 | 0.5.0: AdventureWorks açıklamaları | Hepsi okunur | İlk turda 0 (köşeli parametre) → 528 | ✓ |
+| 0.6.0: aynı Power BI raporu 4 biçimde (.pbit, PBIP-TMSL, PBIP-TMDL, PBIR) | Aynı model | 7 tablo, 1 ölçü, 7 ilişki dördünde de | ✓ |
+| 0.6.0: .pbix'ten yalnız Power Query okunduğunda | Yanlış alarm yok | İlk turda her görsel "olmayan alan" (sütunsuz model) → eksik modelde alan denetimi kapatıldı | ✓ |
+| 0.6.0: Databricks, 82 defter dosyası | Bildirim yalnız gerçekten okunamayan yerde | 156 → 5; ilk ölçümde `CREATE OR REFRESH` sessizce atlanıyordu (az bildirim = iyi sanılmasın) | ✓ |
+| 0.6.0: hazır şema sorguları | Kendi okuyucumuzla hatasız | 8/8 | ✓ |
+| 0.6.0: VS Code eklentisi | Etkinleşir, tanılama ve hızlı düzeltme | Sahte vscode API'siyle ✓; gerçek VS Code'da **[doğrulanacak]** | ◐ |
 | Gerçek bir iş sorgusunu (SSMS'ten kopyalanmış) Windows'ta yapıştırma | Okunur, harita mantıklı | **[doğrulanacak]** | — |
 | Canlı adres ve güvenlik başlıkları | — | **[yayından sonra]** | — |
 
@@ -116,6 +133,12 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 - **Tasarımcı:** Sonuç kutusuna giren beş kenar tek noktada birleşip join etiketleri üst üste biniyordu; kenarlar kutu yüksekliğine yayıldı, katman aralığı genişletildi.
 - **İlk gelen:** Sayfa örnek sorguyla dolu açılıyor, "Örnek sorgu" etiketi görünüyor; sorgu değişince etiket kalkıyor.
 - ~~**Açık kalan:** Telefonda özet cümlesi SQL kutusunun altında kalıyor.~~ 0.5.0: çalıştırınca özete kayıyor.
+
+**0.6.0 incelemesi.**
+- **İlk gelen (yalnız Power BI dosyası veren):** Başlık "0 dosya · 0 ifade" ve "0 dosya temiz" diyordu, Power BI sekmesi ise kenarda kalıyordu. Artık başlık model özetini veriyor ve Power BI sekmesi kendiliğinden açılıyor.
+- **BI uzmanı:** Başlığı olmayan görseller "donutChart", "map" diye görünüyordu. Artık "halka grafik", "harita" yazıyor.
+- **Telefon:** Etki panelindeki uzun dosya yolları ekranı yana taşırıyordu (eski bir sorundu, bu sürümde fark edildi). Yollar artık satır kırıyor; akış haritası kendi kutusunda yatay kayıyor.
+- **Tasarımcı:** Akış haritasında adlar baştan kesildiği için ("…isableInMemory.sql") okunmuyordu. Artık sondan kesiliyor; tabloların şema öneki atılıyor, tam ad kutunun ipucunda.
 
 **0.5.0 incelemesi (kullanıcı ve iş zekâsı uzmanı gözüyle).** Teşhis: araç tek bir sorgunun hatasını iyi buluyordu, ama BI ekibinin günlük soruları dosyalar ve katmanlar arasındaydı.
 - **Yönetici:** Proje başlığı "ortalama puan 99" diyordu, oysa 7 dosyada yüksek risk vardı. Ortalama kötü haberi saklıyordu. Başlık artık riskli dosya sayısını veriyor.
@@ -141,6 +164,8 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 - dbt: ~~`schema.yml` okunmaz~~ 0.5.1'de okunuyor. Paket makrolarının (dbt_utils) gerçek SQL'i okunmaz. `{% for %}` döngüsü bir kez açılır.
 - Çift sayım kuralı şema anahtarı yoksa ad sezgisine dayanır (`siparis_id` gibi); bu yüzden o durumda orta risk verir.
 - Metrik tutarlılığı adla eşler; `ciro` ile `net_satis` aynı şeyi ölçse de bunu bilemez.
+- Power BI: hesaplama grupları, alan parametreleri ve RLS okunmaz. Power Query adımında yeniden adlandırılan sütun (`Table.RenameColumns`) SQL sütununa bağlanamaz; bağ `sourceColumn` adıyla kurulur.
+- VS Code eklentisi gerçek bir VS Code penceresinde denenmedi; pazar yerine yayın için yayıncı hesabı gerekir **[kullanıcı]**.
 
 ## 8. Mülakat soruları
 
@@ -172,7 +197,13 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 
 **"dbt testleri neden kural motoruna giriyor?"** `unique` testi "bu sütun tekil" demenin dbt'deki yolu, yani bir birincil anahtar bildirimi. Çift sayım kuralı anahtarı bilince tahmin yerine kesin konuşuyor ve risk ortadan yükseğe çıkıyor. `not_null` testi olan bir sütunda `COUNT(sütun)` uyarısı anlamsız, o yüzden susuyor. Ekibin zaten yazdığı bilgiyi kullanmak yanlış alarmı azaltıyor.
 
-**"CI'da eski projeye kalite kapısı nasıl konur?" İlk gün kapı her şeyi düşürür, kimse kullanmaz. Bu yüzden bir **temel** dosyası var: bugünkü bulgular kaydedilir, sonraki çalıştırmada yalnız temelde olmayanlar kapıyı düşürür. Bulgu anahtarında satır numarası yok (dosya + kural + ifade metni), böylece dosyanın üstüne satır eklemek eski bulguyu "yeni" yapmıyor.
+**"Power BI'da bir ölçünün hangi görselde kullanıldığını nasıl buluyorsun?"** Rapor tanımı bir JSON; her görsel kullandığı alanları `Entity` (tablo) ve `Property` (ad) ikilisiyle yazar. Bazen tablo adı yerine sorgudaki bir takma ad (`Source: "s"`) geçer; önce `From` listelerinden takma ad eşlemesini çıkarıp sonra alanları çözüyorum. Ölçünün kullandığı alanları DAX'tan çıkarıyorum. Bunun için metinleri ve yorumları aynı uzunlukta boşlukla değiştiriyorum, `'Tablo'[Ad]` ve `[Ad]` desenlerini arıyorum. İkisini birleştirince "bu SQL sütunu → bu ölçü → şu sayfadaki şu grafik" zinciri çıkıyor.
+
+**"Neden kullanılmayan ölçüleri otomatik silmiyorsun?"** Aynı anlam modeli başka raporlarca da kullanılıyor olabilir ve elimde yalnız verilen raporlar var. Yanlış silme, görmediğim bir raporu bozar. Ben listeyi ve Excel'i veriyorum; karar ve silme işlemi kullanıcıda.
+
+**"Ekip ayar dosyasını kurallara nasıl uyguladın?"** Kurallar ayardan habersiz çalışıyor; ayar, bulgular üretildikten sonra tek bir yerde uygulanıyor (kapat ya da önem değiştir). Böylece web, CLI, MCP ve VS Code aynı sonucu veriyor, kural yazarken ayarı düşünmek gerekmiyor.
+
+**"CI'da eski projeye kalite kapısı nasıl konur?"** İlk gün kapı her şeyi düşürür, kimse kullanmaz. Bu yüzden bir **temel** dosyası var: bugünkü bulgular kaydedilir, sonraki çalıştırmada yalnız temelde olmayanlar kapıyı düşürür. Bulgu anahtarında satır numarası yok (dosya + kural + ifade metni), böylece dosyanın üstüne satır eklemek eski bulguyu "yeni" yapmıyor.
 
 **"Neden sunucu yok?"** Şirket sorgusu tablo adları ve iş kuralları taşır; dışarı çıkmaması gerekir. Okuma tamamen tarayıcıda, Web Worker'da yapılıyor. Aynı çekirdek MCP sunucusu olarak kullanıcının kendi bilgisayarında çalışıyor.
 
@@ -196,6 +227,23 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 **5 dakikalık demo:** Sayfayı aç (örnek yüklü) → özet cümlesini oku → kırmızı rozetli `hedefler`'e dokun, ayrıntıda LEFT JOIN koşulunu göster → Riskler'de ilk bulguyu oku, "satır 48"e tıklayıp SQL'de vurguyu göster → Sütun kökeni'nde `saatlik_verim`'i aç, COUNT(*) ve DATEDIFF zincirini göster → "Neyi etkiliyor?" ile `bitis_zamani`'nın üç çıktıyı ve WHERE'yi etkilediğini göster → Belge'den Markdown indir → "sorgu bu bilgisayardan çıkmadı" de.
 
 ## 11. Değişiklik günlüğü
+
+- **2 Aralık 2026 · 0.6.0:** Rakiplerin sunucusuz özellikleri eklendi:
+  - Power BI anlam katmanı (ölçü/görsel soyu, kullanılmayanlar, 7 model kuralı)
+  - akış haritası
+  - ekip kural ayarı ve `noqa` uyumu
+  - hazır şema sorgusu
+  - Databricks
+  - PR etkisi
+  - açıklama mirası
+  - VS Code eklentisi
+  - MCP'de 10 araç
+
+  Gereksiz bulunanlar gerekçeleriyle sürüm notlarında. 77 test.
+
+> 💡 **Bu sürümden ders:** "Az bildirim" her zaman iyi haber değildir. Databricks dosyalarında bildirim sayısı bir ara birden 5'e indi ve iyi göründü. Oysa nedeni, `CREATE OR REFRESH STREAMING TABLE` ifadelerinin hiç okunmadan atlanmasıydı: okunmayan ifade bildirim de üretmez. Ölçerken iki sayıya birlikte bak: bildirim sayısı ve okunan ifade/tablo sayısı. Biri düşerken öbürü de düşüyorsa iyileşme değil kör nokta vardır.
+>
+> 🧪 **Bir test daha:** VS Code'u aç, `.vsix` dosyasını kur, bir rapor sorgusu yaz ve `WHERE x = NULL` ekle. Satırın kırmızı altı çizilmeli; Ctrl+. ile "Öneriyi uygula" `IS NULL` yapmalı.
 
 - **2 Aralık 2026 · 0.5.1:** Eksikler kapatıldı:
   - `.pbit` tam, `.pbix`'te Power Query sorguları okunuyor (ZIP ve deflate kütüphanesiz).
