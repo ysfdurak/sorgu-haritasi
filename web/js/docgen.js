@@ -80,6 +80,7 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
     for (const f of fs) {
       const ft = findingText(f, lang);
       L.push(`- **${t(lang, 'sev.' + f.sev)}** · ${t(lang, 'risk.line', { n: f.line })} · ${text(ft.title)}  `, `  ${text(ft.why)}  `, `  _${t(lang, 'risk.fix')}:_ ${text(ft.fix)}`);
+      if (f.params && f.params.fix) L.push('', '  ```sql', '  -- ' + t(lang, 'fix.title'), ...String(f.params.fix.to).split('\n').map(x => '  ' + x), '  ```');
     }
     L.push('');
   }

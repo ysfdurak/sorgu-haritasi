@@ -42,8 +42,19 @@ SQL metni ──► lexer.js ──► belirteçler (tür, değer, satır)
               rules.js ──► bulgular (önem, satır, düğüm, parametreler)
                   │
       core.js: run() ─┬─► worker.js → app.js (harita SVG, köken, riskler, SQL, belge)
-                      └─► mcp/server.mjs (4 araç)
+                      └─► mcp/server.mjs (7 araç)
+
+0.4.0 — proje taraması (project.js) ve puan (score.js):
+
+ klasör / çok dosya ──► 1) her dosyadan CREATE TABLE'lar ──► ortak şema (tür, NOT NULL, anahtar)
+                        2) her dosya: run(dosya, ortak şema) ──► okunan / yazılan kalıcı tablolar,
+                                                                   tanımlanan nesneler, EXEC çağrıları
+                        3) tablo dizini: tablo → [yazan dosyalar] [okuyan dosyalar]
+                        4) besleme: A yazar, B okur ⇒ A → B ; B, A'daki yordamı çağırır ⇒ B → A
+                        5) impactOf(tablo): okuyanlar (1. halka) → onların yazdıkları → okuyanları (2. halka) …
 ```
+
+> 💡 **Neden şema önce toplanıyor?** WideWorldImporters'ta tablo tanımları `Tables/` klasöründe, yordamlar `Stored Procedures/` klasöründe. Dosyalar tek tek okunduğunda bir yordam `DeliveryAddressLine2`'nin boş olabileceğini bilemez; bu yüzden "NULL birleştirme" bulgusu yalnız bilgi düzeyinde kalır. Proje taramasında önce bütün tanımlar toplanır, sonra her dosya bu şemayla okunur: aynı bulgu orta riske çıkar, NOT NULL olan sütunlardaki yanlış notlar kendiliğinden kalkar (AdventureWorks'te 6 not).
 
 Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu … WHERE hd.saatlik_hedef > 0`
 
@@ -68,6 +79,9 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 | 43 sorgu, 6 diyalekt: kaynak tablolar ve çıktı sütunları | Elle yazılmış beklentiyle birebir | İlk turda 41/43; `GROUP_CONCAT … ORDER BY` ve `o.*` düzeltildi, 43/43 | ✓ |
 | 30 sütun için köken | Beklenen kaynak listesi | Tutuyor | ✓ |
 | 23 kural, bulmalı/bulmamalı (44 örnek) | Her biri doğru | Doğru | ✓ |
+| 0.4.0: 12 yeni kural, 395 gerçek dosya + 103 TPC-DS'te bulgu örnekleri tek tek | Yanlış alarm düşük | İlk turda 3 sorun: sabite bölme (`/365`), gruplu `COUNT(*)` paydası, `COUNT(x)/COUNT(*)` oranı; ayarlandı | ✓ |
+| 0.4.0: 18 düzeltme önerisi uygulanıp yeniden okundu | Sorgu bozulmaz, bulgu kalkar | 18/18 | ✓ |
+| 0.4.0: WideWorldImporters proje taraması (336 dosya) | < 5 sn, gerçekçi bulgular | 2,2 sn; ilk turda 22 kartezyen + 15 WHERE'siz DML yanlış alarmı → düzeltildi, yüksek bulgu 40 → 9 | ✓ |
 | 43 gerçekçi sorguda yanlış alarm | Yok | İlk turda 4 (LATERAL, UNNEST, DISTINCT ON, gün sütununda BETWEEN); düzeltildi | ✓ |
 | 1000 bozulmuş sorgu (kesik, silinmiş, araya parantez/tırnak) | Çökme yok | Yok | ✓ |
 | 2.000 satırlık betik | < 1 sn | ~120 ms | ✓ |
@@ -96,6 +110,9 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 - `INSERT … EXEC yordam`: yordamın içi bilinmez; sütun listesi yazıldıysa hedef sütunları yordama bağlanır.
 - Dinamik pivot (`IN (ANY)`, `IN (SELECT …)`) çıktı sütunları bilinmez; bildirilir.
 - ~~PIVOT çıktı sütunları, `$$` gövdeleri, Oracle sözde sütunları~~ 0.3.0'da kapatıldı.
+- Kalite puanı bilinçli olarak basit: bir "yüksek" bulgu 20 puan götürür. Ekipler kendi ağırlıklarını isteyebilir **[ayar eklenebilir]**.
+- Proje taramasında tablo adları adla eşlenir; iki farklı veritabanında aynı adlı tablo (`dbo.Siparis`) tek tablo sayılır. Çapraz veritabanı adları (`Db.dbo.T`) ayrı tutulur.
+- Düzeltme önerisi yalnız anlamı koruyan mekanik yazımlarda verilir; `NOT IN` → `NOT EXISTS`, LEFT→INNER gibi niyet gerektirenlerde verilmez (yalnız açıklama).
 - Kesit SQL'deki çözümlere "Haritada aç" düğmesi **[sonra]**.
 - Depo, Cloudflare bağlantısı, site proje sayfası, Rota kaydı, haftalık güvenlik taramasına ekleme **[depo açılınca]**.
 
@@ -114,6 +131,10 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 **"Okuyucunun gerçek dünyada çalıştığını nasıl gösterdin?"** Üç katmanda: önce elle yazılmış 43 sorgu, sonra 103 TPC-DS kıyaslama sorgusu, en son Microsoft'un WideWorldImporters SSDT projesi dahil 395 açık kaynak iş SQL dosyası. Gerçek dosyalarda ~925 "okunamadı" bildirimi çıktı; her birini kök nedenine göre grupladım. En büyük grup bir yanlış varsayımdı: bir UPDATE'in değiştirdiği iki sütunu tablonun tüm sütunları saymışım, bir sonraki ifadenin WHERE'i "çözülemedi" çıkıyordu (120+ bildirim). Bir başkası SSDT dosyalarının başındaki görünmez BOM karakteriydi. Kalan 63 bildirimin hepsi gerçekten okunamayan yerler; biri kaynaktaki gerçek bir yazım hatası (`FROM FROM`).
 
 **"Dinamik SQL'i nasıl okuyorsun, neden hepsini değil?"** Metin sabitse (`EXEC('…')` ya da önce sabitle doldurulan değişken) metni ayrı bir ayrıştırıcıyla okuyup konumları dış metne kaydırıyorum. Metin bir değişkenle birleştiriliyorsa (`' + @tablo`) çalışma anında ne olacağı bilinemez; tahmin etmek yerine "dinamik SQL" bildiriyorum. İç metin hatalı okunursa da yarım sonuç göstermiyorum, bildirime dönüyorum: yanlış harita, eksik haritadan kötüdür.
+
+**"Düzeltme önerisinin sorguyu bozmadığından nasıl eminsin?"** Önerileri yalnız mekanik ve anlamı koruyan yazımlarla sınırladım (paydaya `NULLIF`, `= NULL` → `IS NULL`, `YEAR(x) = 2026` → tarih aralığı). Metni ağaçtan üretmiyorum; kullanıcının kendi yazdığı parçaları konumlarından kesip yeniden diziyorum, yani biçim ve takma adlar korunuyor. Her önerinin testi aynı: öneriyi uygula, sorguyu yeniden oku; okuma hatası olmamalı ve aynı bulgu kalkmalı. 18 önerinin 18'i geçiyor. Niyet tahmini gerektiren durumlarda (LEFT JOIN'i INNER'a çeviren koşul bilinçli mi?) öneri vermiyorum.
+
+**"Proje taramasında 'bu tablo değişirse ne etkilenir' nasıl hesaplanıyor?"** Her dosyanın okuduğu ve yazdığı kalıcı tabloları çıkarıp bir dizin kuruyorum. Etki, tablodan başlayan genişlik öncelikli bir arama: tabloyu okuyan dosyalar birinci halka; o dosyaların yazdığı tabloları okuyanlar ikinci halka… Her tablo ve dosya bir kez ziyaret edildiği için döngüler sorun olmuyor. Geçici tablolar (`#t`) dışarıda tutuluyor, çünkü dosyanın içinde kalıyorlar.
 
 **"Neden sunucu yok?"** Şirket sorgusu tablo adları ve iş kuralları taşır; dışarı çıkmaması gerekir. Okuma tamamen tarayıcıda, Web Worker'da yapılıyor. Aynı çekirdek MCP sunucusu olarak kullanıcının kendi bilgisayarında çalışıyor.
 
@@ -137,6 +158,12 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 **5 dakikalık demo:** Sayfayı aç (örnek yüklü) → özet cümlesini oku → kırmızı rozetli `hedefler`'e dokun, ayrıntıda LEFT JOIN koşulunu göster → Riskler'de ilk bulguyu oku, "satır 48"e tıklayıp SQL'de vurguyu göster → Sütun kökeni'nde `saatlik_verim`'i aç, COUNT(*) ve DATEDIFF zincirini göster → "Neyi etkiliyor?" ile `bitis_zamani`'nın üç çıktıyı ve WHERE'yi etkilediğini göster → Belge'den Markdown indir → "sorgu bu bilgisayardan çıkmadı" de.
 
 ## 11. Değişiklik günlüğü
+
+- **2 Aralık 2026 · 0.4.0:** 12 yeni kural (toplam 36), şemadan tür/NOT NULL/anahtar, 18 düzeltme önerisi ve "uygula/geri al", kalite puanı, proje taraması (dosyalar, tablo etkisi, bulgular, rapor), MCP'ye 3 araç. 33 test.
+
+> 💡 **Bu sürümden ders:** Bir kuralı yazmak kolay; asıl iş yanlış alarmı ölçmek. "Sıfıra bölme" ilk hâlinde örnek sorgudaki `hata_sayisi / toplanan_satir`'ı da işaretledi. Oysa `toplanan_satir` bir CTE'de gruplanmış `COUNT(*)`ti ve bir grup en az bir satır içerir, yani sıfır olamaz. Kural artık paydanın kökenini izliyor; köken analizi kuralı da akıllandırdı.
+>
+> 🧪 **Bir test daha:** Kendi işindeki rapor klasörünü (yalnız `.sql` dosyaları, kişisel veri olmadan) "Klasör tara" ile aç; en çok yazılan 3 tablonun "değişirse" listesini iş bilgine göre kontrol et. Eksik bağ varsa (örneğin SSIS paketindeki SQL), not al.
 
 - **2 Aralık 2026 · 0.3.0:** Sabit dinamik SQL, `$$` gövdesi, imleç/PL döngüleri, PIVOT/UNPIVOT kökeni, INSERT ALL, OUTPUT INTO, INSERT…EXEC, CTE içinde DML, MySQL UPDATE JOIN, BigQuery betik yapıları; MERGE "kaynakta olmayanı sil" risk kuralı. 65 yapılık kullanım taraması ve 395 gerçek dosyayla sınama; kısmi şema varsayımı (art arda UPDATE) ve BOM düzeltildi. 26 test.
 - **2 Aralık 2026 · 0.2.0:** MERGE okunuyor; şemasız çok tabloda ad öneki tahmini. 103 TPC-DS sorgusu.

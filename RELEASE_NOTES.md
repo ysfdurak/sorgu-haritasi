@@ -1,5 +1,30 @@
 # Sürüm notları
 
+## 0.4.0 · 2 Aralık 2026
+
+Sorgu Haritası okumanın ötesine geçti: hatayı bulmakla kalmıyor, düzeltilmiş yazımı öneriyor ve tek dosya yerine bütün bir SQL projesini birlikte okuyor.
+
+**12 yeni kural (toplam 36).** Raporlarda en sık sessiz hata üreten kalıplar:
+- Şemasız (9): sıfıra bölme (`SUM(a)/SUM(b)`), tamsayı bölmesi (`SUM(iade)/COUNT(*)` → hep 0), NULL ile metin birleştirme (`ad + ' ' + ikinci_ad`), `LAST_VALUE … ORDER BY` çerçevesiz, AND/OR önceliği (`a = 1 OR a = 2 AND b = 3`), `COUNT(sütun)` boşları saymaz, `GROUP BY` varken `DISTINCT`, `ORDER BY 2`, koşulda/gruplamada `FORMAT()`.
+- Şema türüyle (3): tamsayı sütunun `AVG`'si (T-SQL/SQLite), gizli tür dönüşümü (metin sütunu = sayı, varchar = `N'…'`, farklı türde iki sütun), `ROW_NUMBER` sırasının tekil olmaması (anahtar ORDER BY'da yok).
+- Şema artık sütun türünü, `NOT NULL` ve birincil/tekil anahtarları da okur (`CREATE TABLE` ya da `INFORMATION_SCHEMA.COLUMNS` + `DATA_TYPE`, `IS_NULLABLE`). Şema verilince belirsiz bilgi notları kesinleşir: NOT NULL sütunda NULL birleştirme notu susar, boş olabilen sütunda orta riske çıkar.
+- Yanlış alarm ölçümü: 395 gerçek dosya ve 103 TPC-DS sorgusunda her yeni kuralın örnekleri tek tek incelendi. Sabite bölme (`DATEDIFF(...)/365`) bilgi düzeyine, gruplu `COUNT(*)` paydası (kökeni izlenerek, CTE üzerinden bile) sıfır sayılmayacak biçimde ayarlandı. WideWorldImporters'ta `DeliveryAddressLine1 + N', ' + DeliveryAddressLine2` gerçek bir hata olarak yakalandı.
+
+**Düzeltme önerisi.** 18 durumda bulgunun yanında önce/sonra SQL: `NULLIF` ile payda koruması, `1.0 *`, `ISNULL/COALESCE`, `IS NULL`, `YEAR(x) = 2026` → tarih aralığı, `BETWEEN` → `< ertesi gün`, `LAST_VALUE` çerçevesi, AND/OR parantezi, `ORDER BY 2` → sütun adı, `AVG(CAST(… AS decimal))`, tırnaklı sabit, `N` önekinin kaldırılması, `ROW_NUMBER`'a anahtar. "Önerileri SQL'e uygula" hepsini tek seferde uygular, geri alınabilir. Test: her öneri uygulanınca sorgu hatasız okunur ve aynı bulgu kalkar.
+
+**Kalite puanı.** İfade ve dosya başına 0–100: 100 − 20·yüksek − 7·orta − 2·bilgi; dosyada okunamayan her parça −2 (en çok −20).
+
+**Proje taraması.** "Klasör tara" ya da birden çok `.sql` seçmek/bırakmak: dosyalar birlikte okunur, tablo tanımları bütün dosyalara şema olarak verilir. Sekmeler: Dosyalar (puana göre), Tablolar ve etki (kim yazıyor, kim okuyor, değişirse dolaylı olarak ne etkilenir), Bulgular (kurala göre sayı, yüksek riskli bulgulardan dosyaya ve satıra geçiş), Rapor (Markdown). Bir dosyaya dokununca tek sorgu görünümünde proje şemasıyla açılır; "Proje taramasına dön" ile geri dönülür. WideWorldImporters (336 dosya, 58.610 satır, 5.397 ifade) ~2 saniye.
+
+**Proje taramasının ortaya çıkardığı eski yanlış alarmlar:**
+- `UPDATE dbo.T … FROM dbo.T t JOIN …` hedef adı FROM'daki takma adlı tabloyla aynı sayılmıyor, kartezyen çarpım deniyordu.
+- `UPDATE … FROM OPENJSON(@json)` (yalnız parametre alan tablo fonksiyonu) kartezyen sayılıyordu.
+- Geçici tablo/tablo değişkeni üzerinde WHERE'siz UPDATE/DELETE yüksek risk sayılıyordu; artık bilgi. WideWorldImporters'ta yüksek riskli bulgu 40 → 9.
+
+**MCP:** `duzeltilmis_sql`, `proje_tara` (isteğe bağlı Markdown rapor), `tablo_etkisi`; `riskleri_listele` öneriyi ve puanı da yazar.
+
+**Testler:** 33 (önceden 27): 12 kuralın bulmalı/bulmamalı örnekleri, `turler.test.mjs` (şema türü), `duzeltme.test.mjs` (18 öneri uygulanır, bulgu kalkar), gerçek MCP çağrısıyla proje taraması ve dolaylı etki.
+
 ## 0.3.1 · 2 Aralık 2026
 
 SQL bağlantısı olmadan uçtan uca deneme: Microsoft Learn'deki iki `sp_executesql` örneği ve depo işine uygun yazılmış bir günlük sevkiyat raporu yordamı (`tests/ornek-depo-rapor-yordami.sql`: dinamik SQL, INSERT…EXEC, geçici tablolar, MERGE, OUTPUT INTO).

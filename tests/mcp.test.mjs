@@ -21,7 +21,7 @@ test('MCP: harita, köken (iki yön), riskler, belge; korumalar', async () => {
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '../mcp/server.mjs'), dir] }));
   const call = async (name, args) => { const r = await client.callTool({ name, arguments: args }); return { text: r.content[0].text, err: !!r.isError }; };
   try {
-    assert.deepEqual((await client.listTools()).tools.map(x => x.name).sort(), ['belge_kaydet', 'riskleri_listele', 'sorgu_haritasi', 'sutun_kokeni']);
+    assert.deepEqual((await client.listTools()).tools.map(x => x.name).sort(), ['belge_kaydet', 'duzeltilmis_sql', 'proje_tara', 'riskleri_listele', 'sorgu_haritasi', 'sutun_kokeni', 'tablo_etkisi']);
     const m = await call('sorgu_haritasi', { dosya: f });
     assert.match(m.text, /Bu sorgu 6 tablodan 4 CTE üzerinden 8 sütun üretiyor/);
     assert.match(m.text, /hedefler \[LEFT JOIN: hd\.depo_kodu = tp\.depo_kodu/);
@@ -42,5 +42,35 @@ test('MCP: harita, köken (iki yön), riskler, belge; korumalar', async () => {
     assert.ok(out.err);
     const bad = await call('sorgu_haritasi', { dosya: path.join(dir, 'x.exe') });
     assert.ok(bad.err && /\.sql/.test(bad.text));
+  } finally { await client.close(); }
+});
+
+// 0.4.0: düzeltilmiş SQL, proje taraması, tablo etkisi (gerçek MCP çağrısıyla)
+test('MCP: duzeltilmis_sql, proje_tara, tablo_etkisi; rapor üzerine yazılmaz, klasör dışı reddedilir', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'sorgu-proje-'));
+  const { mkdir } = await import('node:fs/promises');
+  await mkdir(path.join(dir, 'tablolar')); await mkdir(path.join(dir, 'yordamlar'));
+  await writeFile(path.join(dir, 'tablolar', 'siparis.sql'), 'CREATE TABLE satis.Siparis (SiparisId int NOT NULL PRIMARY KEY, MusteriId int NOT NULL, Tutar decimal(12,2) NULL, Adet int NOT NULL);');
+  await writeFile(path.join(dir, 'yordamlar', 'yukle.sql'), "CREATE PROCEDURE etl.usp_Yukle AS INSERT INTO satis.Siparis (SiparisId, MusteriId, Tutar, Adet) SELECT Id, MusteriId, Tutar, Adet FROM stg.Siparis;");
+  await writeFile(path.join(dir, 'yordamlar', 'ozet.sql'), "CREATE PROCEDURE rapor.usp_Ozet AS INSERT INTO rapor.MusteriOzet (MusteriId, OrtAdet) SELECT MusteriId, AVG(Adet) FROM satis.Siparis GROUP BY MusteriId;");
+  await writeFile(path.join(dir, 'yordamlar', 'pano.sql'), "SELECT m.MusteriId, m.OrtAdet FROM rapor.MusteriOzet m ORDER BY 2 DESC; EXEC rapor.usp_Ozet;");
+  const client = new Client({ name: 'test', version: '1.0.0' });
+  await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '../mcp/server.mjs'), dir] }));
+  const call = async (name, args) => { const r = await client.callTool({ name, arguments: args }); return { text: r.content[0].text, err: !!r.isError }; };
+  try {
+    const fx = await call('duzeltilmis_sql', { sql: "SELECT ad + ' ' + soyad AS tam, SUM(t) / SUM(a) AS b FROM m WHERE tel = NULL GROUP BY ad, soyad" });
+    assert.match(fx.text, /3 öneri uygulandı/); assert.match(fx.text, /NULLIF\(SUM\(a\), 0\)/); assert.match(fx.text, /tel IS NULL/);
+    const pr = await call('proje_tara', { klasor: dir });
+    assert.match(pr.text, /4 dosya/); assert.match(pr.text, /1 tablo tanımı şema olarak/);
+    assert.match(pr.text, /Tamsayı ortalaması: 1/, 'tablo tanımı başka dosyada olsa da AVG(int) bulunur');
+    const im = await call('tablo_etkisi', { klasor: dir, tablo: '[satis].[Siparis]' });
+    assert.match(im.text, /yukle\.sql.*INSERT/); assert.match(im.text, /Doğrudan okuyan dosyalar \(1\)[\s\S]*ozet\.sql/);
+    assert.match(im.text, /Dolaylı etki \(1\)[\s\S]*pano\.sql · 2\. halka · rapor\.musteriozet üzerinden/);
+    const rapor = path.join(dir, 'rapor.md');
+    assert.match((await call('proje_tara', { klasor: dir, rapor })).text, /Rapor kaydedildi/);
+    assert.match(await readFile(rapor, 'utf8'), /## Tablolar: kim yazıyor, kim okuyor/);
+    const again = await call('proje_tara', { klasor: dir, rapor });
+    assert.ok(again.err || /üzerine yazılmaz/.test(again.text));
+    assert.ok((await call('proje_tara', { klasor: os.tmpdir() })).err, 'izinli klasör dışı reddedilir');
   } finally { await client.close(); }
 });

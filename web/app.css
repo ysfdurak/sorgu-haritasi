@@ -208,3 +208,37 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; display: flex; fl
   .input { padding: 12px }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important } }
+
+/* 0.4.0: kalite puanı, düzeltme önerisi, proje taraması */
+.score { display: inline-block; border-radius: 3px; padding: 1px 8px; font-size: 13px; font-weight: 600; margin-right: 8px; border: 1px solid currentColor; vertical-align: 1px }
+.score.ok { color: var(--ok) } .score.mid { color: var(--mid) } .score.high { color: var(--high) }
+.fixsql { border: 1px solid var(--line); border-radius: 4px; margin-top: 8px; overflow: hidden }
+.fixhead { display: flex; justify-content: space-between; align-items: center; padding: 4px 8px; background: var(--sunken); font-size: 13px }
+.fixsql pre { margin: 0; padding: 6px 10px 6px 26px; font-family: var(--f-mono); font-size: 13px; white-space: pre-wrap; word-break: break-word; position: relative }
+.fixsql pre::before { position: absolute; left: 9px; font-weight: 700 }
+.fixsql .was { background: color-mix(in srgb, var(--high) 9%, var(--surface)); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--high) 55%, transparent) }
+.fixsql .was::before { content: "−"; color: var(--high) }
+.fixsql .now { background: color-mix(in srgb, var(--ok) 10%, var(--surface)) }
+.fixsql .now::before { content: "+"; color: var(--ok) }
+.btn.sm { padding: 3px 9px; font-size: 12.5px }
+.fixmsg { margin: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--ok); font-weight: 500 }
+#prRisk .high { color: var(--high) } #prRisk .mid { color: var(--mid) } #prRisk .ok { color: var(--ok) }
+.filter input { width: min(100%, 380px); padding: 7px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--ink); font: inherit; font-size: 14px }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0) }
+.tblwrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); margin-top: 10px }
+table.prt { border-collapse: collapse; width: 100%; font-size: 14px }
+.prt th, .prt td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top }
+.prt th { background: var(--sunken); font-weight: 600; font-size: 13px; position: sticky; top: 0 }
+.prt td.num, .prt th.num { text-align: right; white-space: nowrap }
+.prt td.high { color: var(--high); font-weight: 600 } .prt td.mid { color: var(--mid); font-weight: 600 }
+.prt td:first-child .link { text-align: left; word-break: break-all }
+.prgrid { display: grid; grid-template-columns: minmax(240px, 1fr) 2fr; gap: 18px; margin-top: 4px }
+.tlist { list-style: none; padding: 0; margin: 10px 0 0; max-height: 560px; overflow: auto; border: 1px solid var(--line); border-radius: 5px; background: var(--surface) }
+.tlist li { padding: 5px 10px; border-bottom: 1px solid var(--line) }
+.tlist .link.on { font-weight: 700; text-decoration: underline }
+.imp { background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 4px 16px 12px }
+.imp h3 { font-size: 17px } .imp h4 { margin: 14px 0 4px; font-size: 14px } .imp ul { margin: 0; padding-left: 18px } .imp li { margin: 3px 0 }
+.chip { font-size: 11.5px; border: 1px solid var(--line); border-radius: 10px; padding: 0 7px; color: var(--muted) }
+ul.rc { list-style: none; padding: 0; margin: 0; columns: 2 280px; column-gap: 24px }
+ul.rc li { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--line); padding: 4px 0; break-inside: avoid }
+@media (max-width: 640px) { .prgrid { grid-template-columns: 1fr } .prt th:nth-child(5), .prt td:nth-child(5), .prt th:nth-child(7), .prt td:nth-child(7) { display: none } }

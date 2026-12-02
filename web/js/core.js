@@ -1,6 +1,7 @@
 // Sorgu Haritası çekirdeği: web arayüzü, Web Worker ve MCP sunucusu bu tek girişi kullanır.
 import { analyze, traceUp, traceDown, outputsOf } from './analyze.js';
 import { runRules } from './rules.js';
+import { stmtScore } from './score.js';
 export { traceUp, traceDown, outputsOf };
 
 export const MAPPABLE = new Set(['select', 'select_into', 'insert', 'view', 'ctas', 'update', 'delete', 'merge']);
@@ -27,6 +28,7 @@ export function stmtStats(res, i) {
     cols: out ? out.order.length : 0, target: st.target || (out && out.kind !== 'result' ? out.name : null),
     high: f.filter(x => x.sev === 'high').length, mid: f.filter(x => x.sev === 'mid').length, info: f.filter(x => x.sev === 'info').length,
     nodes: ids.length, ...(st.actions ? { actions: st.actions } : {})
+  , score: stmtScore({ high: f.filter(x => x.sev === 'high').length, mid: f.filter(x => x.sev === 'mid').length, info: f.filter(x => x.sev === 'info').length })
   };
 }
 
@@ -54,4 +56,25 @@ export function hydrate(o) {
   const nodes = new Map(o.nodes.map(n => [n.id, { ...n, order: n.cols }]));
   const cols = new Map(o.cols.map(c => [c.key, c]));
   return { ...o, nodes, cols };
+}
+
+// 0.4.0: düzeltme önerilerini SQL metnine uygular. Her öneri kendi satırından itibaren aranır; sondan başa uygulanır
+// ki önceki konumlar kaymasın. Çakışan ya da metinde bulunamayan öneri atlanır (kullanıcıya sayısı söylenir).
+export function applyFixes(sql, findings) {
+  const starts = [0]; for (let i = 0; i < sql.length; i++) if (sql.charCodeAt(i) === 10) starts.push(i + 1);
+  const cands = [];
+  for (const f of findings) {
+    const fx = f.params && f.params.fix; if (!fx) continue;
+    const from = starts[Math.max(0, (f.line || 1) - 1)] || 0;
+    const at = sql.indexOf(fx.from, from);
+    if (at < 0) continue;
+    cands.push({ at, end: at + fx.from.length, to: fx.to, rule: f.rule, line: f.line });
+  }
+  cands.sort((a, b) => b.at - a.at);
+  let out = sql, lastStart = Infinity; const applied = [], skipped = [];
+  for (const c of cands) {
+    if (c.end > lastStart) { skipped.push(c); continue; } // çakışma
+    out = out.slice(0, c.at) + c.to + out.slice(c.end); lastStart = c.at; applied.push(c);
+  }
+  return { sql: out, applied: applied.length, skipped: skipped.length + findings.filter(f => f.params && f.params.fix).length - cands.length };
 }
