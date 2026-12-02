@@ -27,6 +27,8 @@ Tabloda yalnız testlerde sınanan yapılar yazılıdır: `tests/corpus.mjs` (43
 
 **Databricks (0.6.0, 2 Aralık 2026):** databricks/delta-live-tables-notebooks ve databricks-demos/dbdemos-notebooks depolarındaki 82 `.sql` defter dosyası. Bildirim 156 → 5. Kalan 5'i YAML ile tanımlanan metric view sütunlarıdır. Diyalekt tahmini 82 dosyanın 62'sinde Databricks, kalanlar düz SQL.
 
+**Measure Sieve ile ortak yapı (0.7.0):** `.pbix` içindeki sıkıştırılmış model (XPress9 + ABF + metadata SQLite) ve "kullanılıyor mu" kararı Measure Sieve'in kodundan gelir (`web/js/ortak/`, kaynağı ve SHA-256 parmak izi `KAYNAK.json`'da). Kopya elle değişirse test, Measure Sieve'den ayrışırsa "Ortak okuyucu" CI işi kırmızı yanar. Sınama: aynı 12 dosyada (PBIP-TMSL, PBIP-TMDL, PBIR, 2 .pbit, 7 Microsoft .pbix) iki aracın kullanılmayan ölçü ve sütun listeleri birebir aynı. Karar artık şunları da "kullanılıyor" sayar: hiyerarşi düzeyiyle görsele konan alan, tablo anahtarı ve tarih tablosu sütunu, tablo adı yazılmadan başvurulan sütun, biçim dizesi ve KPI ifadeleri. "Zincir": yalnız kullanılmayan başka ölçülerin kullandığı ölçü.
+
 **Power BI anlam katmanı (0.6.0):**
 - **Okunan biçimler:** TMDL (`table`, `measure`, `column`, hesaplanmış sütun, ``` ile çok satırlı DAX, `sourceColumn`, `isHidden`, `sortByColumn`, `relationship` içinde `fromColumn`/`toColumn`/`crossFilteringBehavior`/çokluk), model.bim / .pbit `DataModelSchema`, eski rapor düzeni (`Report/Layout`, PBIP `report.json`: sayfa, görsel, görsel ve sayfa filtreleri, takma adlı alanlar), PBIR (`pages/*/page.json`, `visuals/*/visual.json`; .pbix içindeki PBIR de).
 - **DAX başvuruları:** `'Tablo'[Ad]`, `Tablo[Ad]`, `[Ad]`. Metin ve yorum içi sayılmaz. VAR değişkenleri ve ADDCOLUMNS gibi sanal sütunlar "olmayan alan" sayılmaz.

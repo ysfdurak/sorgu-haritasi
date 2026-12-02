@@ -17,7 +17,7 @@ Uzun bir SQL sorgusunu ya da `.sql` betiğini çalıştırmadan okur ve üç şe
 - **Ekip ayarı:** `.sorgu-haritasi.json` ile kural kapatma, önem değiştirme ve dosya yok sayma (web, CLI, MCP, VS Code ortak). SQLFluff'ın `-- noqa` yorumu da tanınır.
 - **Hazır şema sorgusu:** 8 diyalekt için tek sorgu (tür, boş olabilirlik, birincil anahtar, açıklama). Kendi veritabanınızda çalıştırıp sonucu yapıştırırsınız; bağlantı gerekmez.
 - **VS Code eklentisi:** yazarken bulgu, hızlı düzeltme, yoksay, belge, köken ve çalışma alanı taraması ([vscode/README.md](vscode/README.md)).
-- **Rapor katmanı:** Power BI (`.tmdl`, `model.bim`, `.pbit`; `.pbix` içindeki Power Query sorguları ve rapor düzeni), SSIS (`.dtsx`) ve SSRS (`.rdl`) içindeki SQL de okunur; "bu tablo değişirse hangi Power BI tablosu ya da SSIS adımı etkilenir" sorusu bu dosyaları kapsar.
+- **Rapor katmanı:** Power BI (`.tmdl`, `model.bim`, `.pbit`, `.pbix` içindeki sıkıştırılmış model dahil; kullanılmayan ölçü ve sütun kararı kardeş araç [Measure Sieve](https://measure-sieve.ysfdurak.com/)'in motoruyla), SSIS (`.dtsx`) ve SSRS (`.rdl`) içindeki SQL de okunur; "bu tablo değişirse hangi Power BI tablosu ya da SSIS adımı etkilenir" sorusu bu dosyaları kapsar.
 - **Sürüm karşılaştırma:** eski ve yeni sorgu arasındaki anlamsal fark ve etkisi (satır sayısı mı, değer mi, yalnız biçim mi değişir).
 - **Excel ve CI:** tek sorgu ve proje raporu `.xlsx`; `node mcp/cli.mjs klasör --esik yuksek` komutu CI'da kalite kapısı olarak çalışır; `--degisen` ile PR'daki değişikliğin aşağı akış etkisini (okuyan dosyalar, Power BI sayfaları) PR yorumu olarak yazar ([MCP.md](docs/MCP.md#ci-kalite-kapisi)).
 - **Hataya dayanıklı:** tanımadığı bir parçayı (PIVOT, prosedür kodu, dinamik SQL) atlar, "okunamayan parçalar" listesine yazar, kalanı gösterir. Prosedür gövdesindeki sorgular tek tek okunur; `#gecici` tablolar ifadeler arasında bağlanır.
@@ -42,7 +42,9 @@ web/                 Tarayıcı sürümü (Cloudflare'de sorgu-haritasi.ysfdurak
   js/jinja.js        dbt Jinja ön işleme (satırlar korunur)
   js/describe.js     MS_Description / COMMENT açıklamaları
   js/dbtyml.js       dbt schema.yml ve {% docs %} (küçük YAML okuyucu)
-  js/pbix.js         .pbit / .pbix (ZIP) içinden model ve Power Query
+  js/pbix.js         .pbit / .pbix (ZIP) içinden model ve Power Query; sıkıştırılmış .pbix modeli ortak okuyucuyla
+  js/pbiusage.js     Power BI "kullanılıyor mu" kararı (Measure Sieve motoru; Power BI dosyası varsa yüklenir)
+  js/ortak/          Measure Sieve'den kopya: core.js, pbix.js, xpress9.js + KAYNAK.json (elle değiştirilmez)
   js/readers.js      Web, MCP ve CLI'nin ortak dosya okuma kuralı
   js/powerbi.js      Power BI modeli, DAX başvuruları, rapor görselleri, kullanılmayanlar, model kuralları
   js/flowmap.js      Proje akış haritası (SVG)

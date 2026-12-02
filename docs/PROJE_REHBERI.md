@@ -155,6 +155,24 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 - **Alan gerçeği:** Raporu besleyen SQL'in yarısı `.sql` dosyasında değil, Power BI modelinde, SSIS paketinde ya da dbt'de duruyor. Bu katmanlar okunmadan "değişirse ne etkilenir" cevabı eksik kalıyordu.
 - **Ders:** Bu bulguları teknik test değil, işi bilen bakış buldu. Testler "doğru çalışıyor" diyordu; eksik olan, doğru soruya cevap vermekti.
 
+### Ortak yapı: Measure Sieve ile tek kaynak (0.7.0)
+
+İki ürün ayrı kaldı ama Power BI tarafını aynı kod çalıştırıyor:
+
+```
+measure-sieve (tek kaynak)                         sorgu-haritasi
+web/js/core.js   okuma + analyze() ─┐              web/js/ortak/core.js   ← kopya
+web/js/pbix.js   .pbix modeli       ├─ eşitle ──►  web/js/ortak/pbix.js   ← kopya
+web/js/xpress9.js sıkıştırma çözücü ┘              web/js/ortak/xpress9.js ← kopya
+                                                   web/js/ortak/KAYNAK.json (commit + SHA-256)
+```
+
+- **Neden kopya, paket değil?** İki proje de derleme adımı olmayan statik sitelerdir. npm paketi bir derleyici ve sürüm yayını gerektirirdi. Kopya + parmak izi aynı güvenceyi daha az parçayla veriyor: kopya elle değişirse test (`ORT-01`), Measure Sieve'de değişiklik olursa "Ortak okuyucu" CI işi kırmızı yanar.
+- **Değişiklik nerede yapılır?** Her zaman Measure Sieve'de. Sonra burada `node tools/ortak-esitle.mjs ../measure-sieve`.
+- **Neden geç yükleme?** Ortak modül ≈390 KB. Yalnız SQL kullanan kişi bunu indirmesin diye `job.js` Power BI dosyası görünce `ortakYukle()` çağırır; Node tarafı (MCP, CLI, testler) baştan yükler.
+- **Neden eşzamanlı çekirdek?** `runProject` eşzamanlıdır (worker, MCP, CLI, VS Code aynı işlevi çağırır). Measure Sieve'in PBIR okuyucusu dosya okuduğu için eşzamansızdı; Measure Sieve'e metin alan `readPbirTexts` eklendi.
+- **Ders:** Aynı işi yapan iki araç birbirinin bağımsız referansıdır. Karşılaştırma Sorgu Haritası'nda 2, Measure Sieve'de 2 hata buldu. Farkı görünce kimin haklı olduğuna dosyaya bakarak karar verildi, sonra tek kaynağa geçildi.
+
 ## 7. Bilinen sınırlar ve sonraki adımlar
 
 - Prosedürel akış (IF/WHILE dalları) çizilmez; içindeki her sorgu ayrı ifade olarak okunur.
@@ -234,6 +252,7 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 
 ## 11. Değişiklik günlüğü
 
+- **2 Aralık 2026 · 0.7.0:** Measure Sieve ile ortak yapı. Power BI okuyucu ve "kullanılmıyor" kararı tek kaynaktan (Measure Sieve), kopya `web/js/ortak/` + `KAYNAK.json`; .pbix modeli okunuyor; "Measure Sieve'de temizle" bağlantısı; tek .pbix/.pbit "Dosya aç" hatası düzeltildi.
 - **2 Aralık 2026 · 0.6.2:** Measure Sieve ile karşılaştırma: alt klasördeki PBIR sayfası okunuyor. Ders: aynı işi yapan iki araç birbirinin bağımsız referansıdır; farkı bulunca hangisinin haklı olduğu dosyaya bakılarak belirlenir.
 - **2 Aralık 2026 · 0.6.1 (denetim):** tarayıcıda kural ayarı worker'a iletilmiyordu (düzeltildi), Türkçe İ katlaması (`fold.js`), BigQuery/Snowflake/Databricks `FOR … DO` döngüsü, `.pbix` sıkıştırma bombası sınırı, axe (main bölgesi, akış haritası rolü), klasör düğmesi açıklaması, ekip ayarı notu. Kayıt `docs/DENETIM.md`.
 - **2 Aralık 2026 · 0.6.0:** Rakiplerin sunucusuz özellikleri eklendi:

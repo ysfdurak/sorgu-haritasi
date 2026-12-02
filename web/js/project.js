@@ -14,6 +14,7 @@ import { extractEmbedded, EMBED_EXT } from './embedded.js';
 import { dbtJinja, JINJA_RE, dbtModelName, isSelectBody } from './jinja.js';
 import { descriptions } from './describe.js';
 import { parseConfig, applyConfig, isIgnored, CONFIG_NAME } from './config.js';
+import { msUsage } from './pbiusage.js';
 import { dbtDocs } from './dbtyml.js';
 import { parseTmdl, parseBimModel, parseLegacyLayout, parsePbir, analyzeGroup, powerbiImpact, groupOf, isReportJson } from './powerbi.js';
 export { EMBED_EXT };
@@ -124,9 +125,17 @@ export function runProject(files, opts = {}) {
   const dbtMeta = dbtDocs(ymlTexts, mdTexts);
   const notes = files.filter(f => f.note).map(f => ({ name: f.name, error: f.note, lines: 0, origin: { kind: 'powerbi', file: f.name, part: '' } }));
   // 0.6.0: Power BI anlam katmanı kaynakları (model + rapor düzeni) SQL taramasından önce ayrılır
-  const pbiSrc = { models: [], layouts: [], pbir: [] };
+  const pbiSrc = { models: [], layouts: [], pbir: [], raw: new Map() };
+  // 0.7.0: ham kaynaklar Measure Sieve motoru için de toplanır (pbiusage.js)
+  const RAW = g => { if (!pbiSrc.raw.has(g)) pbiSrc.raw.set(g, { ms: [], bim: [], tmdl: [], layouts: [], pbir: [], partial: false }); return pbiSrc.raw.get(g); };
+  const slash = n => String(n).replace(/\\/g, '/');
   for (const f of files) {
     const g = groupOf(f.name);
+    if (/\.tmdl$/i.test(f.name)) RAW(g).tmdl.push({ path: slash(f.name), text: f.sql });
+    else if (/\.(bim|pbit|pbix)$/i.test(f.name) && f.sql) { if (f.msModel) RAW(g).ms.push(f.msModel); else RAW(g).bim.push(f.sql); if (f.partial) RAW(g).partial = true; }
+    if (f.layout) RAW(g).layouts.push(f.layout);
+    for (const e of f.pbir || []) RAW(g).pbir.push({ path: slash(f.name + '/' + e.name), text: e.sql });
+    if (isReportJson(f.name)) { if (/sections/.test(f.sql.slice(0, 4000))) RAW(g).layouts.push(f.sql); else RAW(g).pbir.push({ path: slash(f.name), text: f.sql }); }
     if (/\.tmdl$/i.test(f.name)) { const m = parseTmdl(f.sql, f.name); if (m.tables.length || m.relationships.length) pbiSrc.models.push({ g, m }); }
     else if (/\.(bim|pbit|pbix)$/i.test(f.name) && f.sql) { const m = parseBimModel(f.sql, f.name); if (m) { if (f.partial) m.partial = true; pbiSrc.models.push({ g, m }); } }
     if (f.layout) { const l = parseLegacyLayout(f.layout, f.name); if (l) pbiSrc.layouts.push({ g, l }); }
@@ -322,13 +331,13 @@ export function runProject(files, opts = {}) {
   for (const t of tables.values()) { const d = gl.get(base(t.name)); if (d) t.description = d.text; }
 
   // 0.6.0: Power BI grupları — model, ölçüler, görseller; SQL sütunlarına bağlanır
-  const groups = new Map(); const G = n => { if (!groups.has(n)) groups.set(n, { name: n, models: [], layouts: [], pbirFiles: [], sqlCols: new Map() }); return groups.get(n); };
+  const groups = new Map(); const G = n => { if (!groups.has(n)) groups.set(n, { name: n, models: [], layouts: [], pbirFiles: [], sqlCols: new Map(), raw: pbiSrc.raw.get(n) || { ms: [], bim: [], tmdl: [], layouts: [], pbir: [], partial: false } }); return groups.get(n); };
   for (const x of pbiSrc.models) G(x.g).models.push(x.m);
   for (const x of pbiSrc.layouts) G(x.g).layouts.push(x.l);
   for (const x of pbiSrc.pbir) G(x.g).pbirFiles.push(x.f);
   // Rapor (X.Report) modelsiz kaldıysa ve tek model varsa ona bağlanır
   const withModel = [...groups.values()].filter(g => g.models.length);
-  for (const g of [...groups.values()]) if (!g.models.length && withModel.length === 1 && g !== withModel[0]) { withModel[0].layouts.push(...g.layouts); withModel[0].pbirFiles.push(...g.pbirFiles); groups.delete(g.name); }
+  for (const g of [...groups.values()]) if (!g.models.length && withModel.length === 1 && g !== withModel[0]) { withModel[0].layouts.push(...g.layouts); withModel[0].pbirFiles.push(...g.pbirFiles); withModel[0].raw.layouts.push(...g.raw.layouts); withModel[0].raw.pbir.push(...g.raw.pbir); groups.delete(g.name); }
   for (const f of out) if (f.pbiCols && f.origin) {
     const g = groups.get(groupOf(f.origin.file)) || (groups.size === 1 ? [...groups.values()][0] : null); if (!g) continue;
     const m = new Map(); for (const [c, srcs] of Object.entries(f.pbiCols.cols)) m.set(c, srcs.map(CC));
@@ -340,6 +349,15 @@ export function runProject(files, opts = {}) {
     if (g.pbirFiles.length) g.layouts.push(parsePbir(g.pbirFiles));
     if (!g.models.length && !g.layouts.some(l => l.visuals.length)) continue;
     const r = analyzeGroup({ name: g.name, models: g.models, layouts: g.layouts, sqlCols: { get: t => g.sqlCols.get(t) } });
+    // Kullanılmayan ölçü ve sütun kararı Measure Sieve'den (tek kaynak); dosya/satır bilgisi Sorgu Haritası'nın okumasından eklenir
+    let mu = null; try { mu = r.hasReport ? msUsage(g.raw, g.name) : null; } catch { mu = null; }
+    if (mu) {
+      const KEY = (t, n) => low(t) + '|' + low(n);
+      const ms = new Map(r.measures.map(m => [KEY(m.table, m.name), m])), cs = new Map(r.columns.map(c => [KEY(c.table, c.name), c]));
+      r.unusedMeasures = mu.measures.map(m => { const x = ms.get(KEY(m.table, m.name)) || {}; return { table: m.table, name: m.name, status: m.status, reason: m.reason, file: x.file, line: x.line }; });
+      r.unusedColumns = mu.columns.map(c => { const x = cs.get(KEY(c.table, c.name)) || {}; return { table: c.table, name: c.name, hidden: c.hidden, calculated: c.calculated, status: c.status, reason: c.reason, file: x.file, line: x.line }; });
+      r.usageEngine = 'measure-sieve';
+    }
     r.findings = applyConfig(r.findings, cfg).kept;
     for (const x of r.findings) { sev[x.sev] = (sev[x.sev] || 0) + 1; ruleCounts[x.rule] = (ruleCounts[x.rule] || 0) + 1; }
     powerbi.push(r);

@@ -1,5 +1,15 @@
 # Sürüm notları
 
+## 0.7.0 · 2 Aralık 2026 · Measure Sieve ile ortak yapı
+
+İki araç ayrı kalıyor, Power BI tarafı ortak oldu. Tek kaynak Measure Sieve: Sorgu Haritası onun okuyucusunu ve "kullanılıyor mu" kararını kopya olarak taşıyor (`web/js/ortak/`, `tools/ortak-esitle.mjs`, `KAYNAK.json`).
+
+- **.pbix modeli okunuyor.** Önceden yalnız rapor görselleri okunuyor, model için .pbit ya da PBIP isteniyordu. Store Sales örneğinde artık 7 tablo, 32 ölçü, 5 ilişki görünüyor ve SQL kaynağına bağlanıyor.
+- **Kullanılmayan ölçü ve sütun kararı Measure Sieve'den.** Sorgu Haritası'nın kendi hesabı şunları kaçırıyordu: hiyerarşi düzeyiyle görsele konan alan, tablo anahtarı ve tablo adı yazılmadan başvurulan sütun. Store Sales'te 9 sütun yanlışlıkla "kullanılmıyor" görünüyordu. 12 gerçek dosyada iki aracın listeleri birebir aynı.
+- **"Measure Sieve'de temizle" bağlantısı.** Liste yerinde kalıyor; silmek ve rakamları doğrulamak için kardeş araca bağlantı var. Ölçüler "zincir" etiketiyle ayrılıyor. Measure Sieve de Kaynaklar sekmesinden Sorgu Haritası'na bağlanıyor.
+- **Hafif ilk açılış.** Ortak modül (≈390 KB) yalnız Power BI dosyası verilince yükleniyor.
+- **Kullanıcı gözüyle:** "Dosya aç" ve sürükle-bırak tek bir .pbix/.pbit/.tmdl dosyasına "yalnız .sql ve .txt okunur" hatası veriyordu; artık klasör taraması gibi okunuyor. İlk ekranın açıklaması Power BI'ı da anlatıyor.
+
 ## 0.6.2 · 2 Aralık 2026
 
 - **PBIR'de alt klasördeki sayfalar.** Power BI bazı sayfaları `pages/<sayfa>/<alt sayfa>/visuals/` altına koyuyor (Microsoft'un Adventure Works örneğinde 12 görselin 4'ü). Bu görseller okunmuyordu; kullandıkları 5 sütun yanlışlıkla "kullanılmıyor" görünüyordu. Measure Sieve ile aynı dosyalarda yapılan karşılaştırmada bulundu (`tests/denetim.test.mjs` DEN-09). Şimdi iki araç PBIP, PBIR ve .pbit biçimlerinde aynı kullanılmayan ölçü ve sütun listesini veriyor.

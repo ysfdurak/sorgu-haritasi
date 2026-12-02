@@ -15,6 +15,8 @@
 // Çıkış kodu: 0 geçti, 1 kapıya takıldı, 2 kullanım hatası.
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
+import { ortakYukle } from '../web/js/pbiusage.js';
+await ortakYukle();
 import { runProject, projectMarkdown , changeImpact, changeImpactMarkdown } from '../web/js/project.js';
 import { parseConfig } from '../web/js/config.js';
 import { readProjectFile, PROJECT_EXT, BINARY_EXT } from '../web/js/readers.js';

@@ -5,6 +5,7 @@ import { SQL_LANGS, toDiagnostics, ignoreEdit, applyOne, analyze, lineageMarkdow
 import { docMarkdown } from '../../web/js/docgen.js';
 import { serialize, hydrate } from '../../web/js/core.js';
 import { runProject, projectMarkdown } from '../../web/js/project.js';
+import { ortakYukle } from '../../web/js/pbiusage.js';
 import { readProjectFile, PROJECT_EXT } from '../../web/js/readers.js';
 import { parseConfig, CONFIG_NAME } from '../../web/js/config.js';
 import { ruleLabel } from '../../web/js/i18n.js';
@@ -100,6 +101,7 @@ export function activate(context) {
         for (const u of uris) { if (!PROJECT_EXT.test(u.path) && !u.path.endsWith(CONFIG_NAME)) continue; const r = await readProjectFile(vscode.workspace.asRelativePath(u), await vscode.workspace.fs.readFile(u)); if (r) files.push(r); }
         const ws = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0];
         let config = null; if (ws) { try { config = new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(ws.uri, CONFIG_NAME))); } catch { config = null; } }
+        await ortakYukle();
         const p = runProject(files, { dialect: vscode.workspace.getConfiguration('sorguHaritasi').get('diyalekt', 'auto'), config });
         await openMarkdown(projectMarkdown(p, lang(), r => ruleLabel(r, lang())));
       });

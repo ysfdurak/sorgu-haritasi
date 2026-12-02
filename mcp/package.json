@@ -1,6 +1,6 @@
 {
   "name": "sorgu-haritasi-mcp",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "description": "Sorgu Haritası MCP sunucusu: SQL sorgusunun haritası, sütun kökeni ve riskleri (stdio, yerel; sorgu çalıştırmaz, veritabanına bağlanmaz)",
@@ -13,7 +13,7 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test ../tests/*.test.mjs",
+    "test": "node --import ../tests/_ortak.mjs --test ../tests/*.test.mjs",
     "web": "node ../tools/serve.mjs 8080",
     "tara": "node cli.mjs"
   },

@@ -41,13 +41,13 @@ async function inflateRaw(data, limit = MAX_ENTRY) {
   return out;
 }
 
-export async function zipRead(b, entry) {
+export async function zipRead(b, entry, limit = MAX_ENTRY) {
   const p = entry.off; if (u32(b, p) !== 0x04034b50) return null;
   const start = p + 30 + u16(b, p + 26) + u16(b, p + 28);
-  if (entry.size > MAX_ENTRY || entry.csize > MAX_ENTRY) throw tooLarge();
+  if (entry.size > limit || entry.csize > limit) throw tooLarge();
   const data = b.subarray(start, start + entry.csize);
   if (entry.method === 0) return data;
-  if (entry.method === 8) return inflateRaw(data);
+  if (entry.method === 8) return inflateRaw(data, limit);
   return null; // XPress9 vb.
 }
 
@@ -72,11 +72,34 @@ export function sectionToBim(m) {
   return { model: { tables } };
 }
 
-// Ana giriş. bytes: Uint8Array. Dönüş: { text } (model.bim JSON metni) ya da { note }
-export async function unpackPowerBI(name, bytes) {
-  try { return await unpack(name, bytes); } catch (e) { if (e && e.code === 'tooLarge') return { note: 'tooLarge' }; throw e; }
+// 0.7.0: .pbix'in sıkıştırılmış modeli (DataModel, XPress9) Measure Sieve'in okuyucusuyla okunur (web/js/ortak/, elle değiştirilmez).
+// DataModel içinde veri de durduğu için sınırı daha yüksek (Measure Sieve ile aynı, 1 GB); çoğunlukla sıkıştırmasız saklanır.
+export const MAX_DATAMODEL = 1024 * 1024 * 1024;
+const ortakOkuyucu = async raw => (await import('./ortak/pbix.js')).modelFromPbix(raw);
+
+// Measure Sieve model biçimi → Sorgu Haritası'nın okuduğu model.bim (TMSL) biçimi
+export function msModelToBim(m) {
+  const tables = (m.tables || []).map(t => {
+    const partitions = (t.queries || []).map(q => ({ name: q.name, mode: q.mode, source: { type: 'm', expression: q.expr } }));
+    if (t.calculated && t.expr) partitions.push({ name: t.name, source: { type: 'calculated', expression: t.expr.trim() } });
+    return {
+      name: t.name, isHidden: !!t.hidden, description: t.description || undefined,
+      columns: (t.columns || []).map(c => ({ name: c.name, type: c.calculated ? 'calculated' : undefined, expression: c.calculated ? c.expr : undefined, sourceColumn: c.calculated ? undefined : (c.source || c.name), isHidden: !!c.hidden, sortByColumn: c.sortBy || undefined, description: c.description || undefined })),
+      // Biçim dizesi, ayrıntı satırları ve KPI ifadeleri de ölçüye başvurabilir: kullanım hesabına katılsın diye ifadeye eklenir
+      measures: (t.measures || []).map(x => ({ name: x.name, expression: x.extras ? `${x.expr}\n/* biçim ve KPI ifadeleri */\n${x.extras}` : x.expr, isHidden: !!x.hidden, displayFolder: x.folder || undefined, description: x.description || undefined })),
+      partitions
+    };
+  });
+  const relationships = (m.relationships || []).map((r, i) => ({ name: 'r' + (i + 1), fromTable: r.fromTable, fromColumn: r.fromColumn, toTable: r.toTable, toColumn: r.toColumn, crossFilteringBehavior: r.crossFilter === 'both' ? 'bothDirections' : 'oneDirection', fromCardinality: r.fromCard, toCardinality: r.toCard, isActive: r.active !== false }));
+  return { model: { tables, relationships, expressions: (m.expressions || []).map(e => ({ name: e.name, kind: 'm', expression: e.expr })) } };
 }
-async function unpack(name, bytes) {
+
+// Ana giriş. bytes: Uint8Array. Dönüş: { text } (model.bim JSON metni) ya da { note }
+// opts.modelReader: testte XPress9 okuyucusu yerine geçer (gerçek sıkıştırıcı olmadan CI'da sınamak için)
+export async function unpackPowerBI(name, bytes, opts = {}) {
+  try { return await unpack(name, bytes, opts); } catch (e) { if (e && e.code === 'tooLarge') return { note: 'tooLarge' }; throw e; }
+}
+async function unpack(name, bytes, opts) {
   const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const ents = zipEntries(b); if (!ents) return { note: 'notZip' };
   const get = n => ents.find(e => e.name.toLowerCase() === n.toLowerCase());
@@ -89,6 +112,13 @@ async function unpack(name, bytes) {
   if (pbir.length) layout = layout || null;
   const dms = get('DataModelSchema');
   if (dms) { const raw = await zipRead(b, dms); if (raw) return { text: decodeText(raw), layout, pbir }; }
+  const dm = get('DataModel');
+  if (dm) {
+    try {
+      const raw = await zipRead(b, dm, MAX_DATAMODEL);
+      if (raw && raw.length) { const m = await (opts.modelReader || ortakOkuyucu)(raw); if (m && m.tables && m.tables.length) return { text: JSON.stringify(msModelToBim(m)), layout, pbir, full: true, msModel: m }; }
+    } catch (e) { if (e && e.code === 'tooLarge') throw e; /* korumalı/bozuk: Power Query parçasına düş */ }
+  }
   const mash = get('DataMashup');
   if (mash) {
     const raw = await zipRead(b, mash);
