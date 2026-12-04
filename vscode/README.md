@@ -26,3 +26,9 @@ code --install-extension sorgu-haritasi-0.6.0.vsix
 Shows semantic SQL problems while you type (rows lost by a LEFT JOIN, `NOT IN` with NULLs, `= NULL`, one-to-many joins that double-count totals, division by zero, missing GROUP BY and 30+ more rules), with quick fixes, an ignore comment, lineage and document commands and a workspace scan for SQL, dbt and Power BI. Same core as the web app and the MCP server; nothing is executed and nothing leaves your computer.
 
 Licence: PolyForm Shield 1.0.0 (see LICENSE.md). Free for personal, school and in-company use.
+
+## Dil / Language
+
+Bulgular ve raporlar varsayılan olarak VS Code arayüz diliyle gelir. Arayüz İngilizce olsa bile Türkçe istersen: **Ayarlar (Ctrl+,) → "Sorgu Haritası: Dil" → tr**. Ayar değişince açık dosyalar hemen yeniden denetlenir.
+
+Findings follow the VS Code display language by default. Set **Settings → "Sorgu Haritası: Dil"** to `en` or `tr` to override it.

@@ -29,6 +29,7 @@
     "configuration": {
       "title": "Sorgu Haritası",
       "properties": {
+        "sorguHaritasi.dil": { "type": "string", "default": "auto", "enum": ["auto", "tr", "en"], "enumDescriptions": ["VS Code arayüz diliyle aynı", "Türkçe", "English"], "description": "Bulguların ve raporların dili / Language of findings and reports." },
         "sorguHaritasi.etkin": { "type": "boolean", "default": true, "description": "SQL dosyalarında bulguları göster." },
         "sorguHaritasi.diyalekt": { "type": "string", "default": "auto", "enum": ["auto", "tsql", "postgres", "mysql", "oracle", "bigquery", "snowflake", "databricks", "sqlite"], "description": "SQL diyalekti (auto: kendiliğinden tahmin)." },
         "sorguHaritasi.semaDosyasi": { "type": "string", "default": "", "description": "Çalışma alanına göre şema dosyası: CREATE TABLE betikleri ya da sitedeki 'Şema sorgusunu kopyala' sorgusunun çıktısı. Türe ve anahtara dayanan kurallar böylece kesinleşir." },

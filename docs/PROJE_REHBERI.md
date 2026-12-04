@@ -333,3 +333,9 @@ Biçim: **Durum → Ne yaptım → Sonuç → Ne öğrendim.** Kodu Claude yazd�
 > 🧪 **Bir test daha:** Kendi SSMS'inden, `EXEC sp_executesql` kullanan bir rapor yordamını yapıştır; dinamik metin sabitse içteki SELECT listede "dinamik SQL metninden" etiketiyle görünmeli.
 
 - **27 Kasım 2026 · 0.1.0:** Lexer, hataya dayanıklı ayrıştırıcı, ad çözümleme ve köken, 23 kural, harita (SVG + liste), köken (iki yön), riskler, SQL görünümü, belge, TR/EN, Worker, MCP (4 araç), testler; kullanıcı gözüyle ilk düzeltmeler.
+
+### Eklentinin dili neden ayrı bir ayar? (4 Aralık 2026, Windows denemesi)
+
+Eklenti dilini `vscode.env.language` değerinden alıyordu. Windows denemesinde VS Code İngilizce kurulduğu için bulgular İngilizce geldi. Kurumda bu sık görülür: geliştirici arayüzü İngilizce kullanır ama ekibin raporu Türkçe olmalıdır. Bu yüzden `sorguHaritasi.dil` (`auto` / `tr` / `en`) eklendi; `auto` eski davranışı korur. Ayar değişince `onDidChangeConfiguration` ile açık dosyalar yeniden denetlenir, kullanıcı yeniden başlatmak zorunda kalmaz. Test: `tests/vscode.test.mjs` sahte VS Code API'siyle dili değiştirip mesajın "Öneri:"den "Suggestion:"a döndüğünü doğrular.
+
+**Mülakat sorusu:** "Eklentin hangi dilde konuşuyor, nasıl karar veriyor?" — Varsayılan arayüz dili; kullanıcı ayarı ondan önce gelir; ayar canlı uygulanır.

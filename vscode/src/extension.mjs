@@ -10,7 +10,8 @@ import { readProjectFile, PROJECT_EXT } from '../../web/js/readers.js';
 import { parseConfig, CONFIG_NAME } from '../../web/js/config.js';
 import { ruleLabel } from '../../web/js/i18n.js';
 
-const lang = () => (vscode.env.language || 'tr').toLowerCase().startsWith('tr') ? 'tr' : 'en';
+// Dil: ayar 'auto' ise VS Code arayüz dili; 'tr' ya da 'en' seçilirse arayüz İngilizce olsa bile o dil.
+const lang = () => { const d = vscode.workspace.getConfiguration('sorguHaritasi').get('dil', 'auto'); if (d === 'tr' || d === 'en') return d; return (vscode.env.language || 'tr').toLowerCase().startsWith('tr') ? 'tr' : 'en'; };
 const T = (tr, en) => lang() === 'tr' ? tr : en;
 const SEV = () => ({ high: vscode.DiagnosticSeverity.Error, mid: vscode.DiagnosticSeverity.Warning, info: vscode.DiagnosticSeverity.Information });
 
@@ -107,6 +108,8 @@ export function activate(context) {
       });
     })
   );
+  // Ayar değişince (dil, diyalekt, şema) açık dosyalar yeniden denetlenir; yeni dil hemen görünür.
+  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('sorguHaritasi')) for (const d of vscode.workspace.textDocuments) lint(d); }));
   for (const d of vscode.workspace.textDocuments) lint(d);
 }
 export function deactivate() { for (const t of timers.values()) clearTimeout(t); }
