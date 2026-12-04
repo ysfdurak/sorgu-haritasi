@@ -26,7 +26,7 @@ test('Uyarlayıcı: bulgu → satır/sütun aralığı, önem, mesaj; öneri ve 
 });
 
 test('Paketlenmiş eklenti: etkinleşir, açık SQL belgesine tanılama yazar, hızlı düzeltme önerir', { skip: !existsSync(DIST) && 'önce: cd vscode && npm install && node build.mjs' }, async () => {
-  const set = new Map(); const cmds = new Map(); let provider = null;
+  const set = new Map(); const cmds = new Map(); let provider = null; const ayar = { dil: 'auto' }; let ayarDegisti = null;
   class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
   class Diagnostic { constructor(r, m, s) { this.range = r; this.message = m; this.severity = s; } }
   class CodeAction { constructor(t, k) { this.title = t; this.kind = k; } }
@@ -38,7 +38,7 @@ test('Paketlenmiş eklenti: etkinleşir, açık SQL belgesine tanılama yazar, h
     Range, Diagnostic, CodeAction, WorkspaceEdit, Position: class { constructor(l, c) { this.line = l; this.character = c; } }, Uri: { joinPath: (...a) => a.join('/'), file: p => p },
     languages: { createDiagnosticCollection: () => ({ set: (u, d) => set.set(u.toString(), d), delete: () => {}, dispose() {} }), registerCodeActionsProvider: (s, p) => { provider = p; return { dispose() {} }; } },
     window: { createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }), activeTextEditor: { document: doc }, onDidChangeActiveTextEditor: () => ({ dispose() {} }), showInformationMessage() {} },
-    workspace: { textDocuments: [doc], getConfiguration: () => ({ get: (k, d) => d }), getWorkspaceFolder: () => null, onDidOpenTextDocument: () => ({ dispose() {} }), onDidChangeTextDocument: () => ({ dispose() {} }), onDidSaveTextDocument: () => ({ dispose() {} }), onDidCloseTextDocument: () => ({ dispose() {} }), fs: {} },
+    workspace: { textDocuments: [doc], getConfiguration: () => ({ get: (k, d) => (k in ayar ? ayar[k] : d) }), onDidChangeConfiguration: f => { ayarDegisti = f; return { dispose() {} }; }, getWorkspaceFolder: () => null, onDidOpenTextDocument: () => ({ dispose() {} }), onDidChangeTextDocument: () => ({ dispose() {} }), onDidSaveTextDocument: () => ({ dispose() {} }), onDidCloseTextDocument: () => ({ dispose() {} }), fs: {} },
     commands: { registerCommand: (n, f) => { cmds.set(n, f); return { dispose() {} }; } }
   };
   const orig = Module._load; Module._load = function (req, ...rest) { return req === 'vscode' ? vscode : orig.call(this, req, ...rest); };
@@ -53,6 +53,11 @@ test('Paketlenmiş eklenti: etkinleşir, açık SQL belgesine tanılama yazar, h
     assert.ok(acts.some(a => /Öneriyi uygula/.test(a.title) && a.edit.ops[0][1].includes('tel IS NULL')));
     assert.ok(acts.some(a => /yoksay/.test(a.title) && a.edit.ops[0][2].includes('-- sorgu-haritasi: yoksay eqNull')));
     assert.deepEqual([...cmds.keys()].sort(), ['sorguHaritasi.belge', 'sorguHaritasi.koken', 'sorguHaritasi.kontrolKopyala', 'sorguHaritasi.projeTara']);
+    assert.match(eq.message, /Öneri:/, 'arayüz Türkçe: bulgu Türkçe');
+    // Dil ayarı: arayüz Türkçe olsa bile 'en' seçilince bulgu İngilizceye döner, ayar değişince yeniden denetlenir
+    ayar.dil = 'en'; ayarDegisti({ affectsConfiguration: s => s === 'sorguHaritasi' });
+    await new Promise(r => setTimeout(r, 50));
+    assert.match(set.get('file:///a.sql').find(d => d.code === 'eqNull').message, /Suggestion:/, 'dil ayarı uygulanır');
     ext.deactivate();
   } finally { Module._load = orig; }
 });
