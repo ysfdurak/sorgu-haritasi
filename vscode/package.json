@@ -11,6 +11,14 @@
   "categories": ["Linters", "Programming Languages", "Other"],
   "keywords": ["sql", "lineage", "lint", "power bi", "dbt", "t-sql", "snowflake", "databricks"],
   "main": "./dist/extension.cjs",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "restrictedConfigurations": ["sorguHaritasi.semaDosyasi"],
+      "description": "Sorgu Haritası sorgu çalıştırmaz ve ağa çıkmaz; güvenilmeyen klasörde de denetim yapar. Yalnız şema dosyası ayarı klasör ayarlarından okunmaz."
+    },
+    "virtualWorkspaces": true
+  },
   "activationEvents": ["onLanguage:sql", "workspaceContains:**/*.sql", "onCommand:sorguHaritasi.projeTara"],
   "contributes": {
     "commands": [
