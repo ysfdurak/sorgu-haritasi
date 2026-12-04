@@ -2,7 +2,7 @@
   "name": "sorgu-haritasi",
   "displayName": "Sorgu Haritası (Query Map)",
   "description": "SQL yazarken anlam hatalarını (satır kaybı, çift sayım, NULL tuzakları) gösterir; sütun kökeni, belge ve proje taraması. Sorgu çalıştırmaz, ağa çıkmaz.",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "publisher": "ysfdurak",
   "license": "SEE LICENSE IN LICENSE.md",
   "repository": { "type": "git", "url": "https://github.com/ysfdurak/sorgu-haritasi" },

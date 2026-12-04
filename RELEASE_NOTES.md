@@ -1,5 +1,13 @@
 # Sürüm notları
 
+## 0.7.1 · 4 Aralık 2026 · Windows denemesinden çıkanlar
+
+Gerçek bir Windows bilgisayarda .vsix kurulup örnek sorguyla denendi; üç sorun bulundu ve düzeltildi.
+
+- **Sürüm paketi derlemeden paketliyordu.** `vsce package` eklentinin derlenmiş dosyası (`dist/extension.cjs`) olmadan çalışıyor ve iş akışı düşüyordu. `vscode:prepublish` betiği eklendi; paketlemeden önce derleme kendiliğinden yapılıyor.
+- **Güvenilmeyen klasörde eklenti kapalı kalıyordu.** VS Code kısıtlı modda yeteneğini bildirmeyen eklentileri kapatır. Sorgu Haritası sorgu çalıştırmadığı ve ağa çıkmadığı için artık kısıtlı modda da çalışıyor. Güvenlik için şema dosyası yolu orada klasörün kendi ayarından okunmuyor.
+- **Dil ayarı.** Bulgular VS Code arayüz diliyle geliyordu; arayüz İngilizce olunca Türkçe görmenin yolu yoktu. `sorguHaritasi.dil` (`auto` / `tr` / `en`) eklendi; değişince açık dosyalar hemen yeniden denetleniyor.
+
 ## 0.7.0 · 2 Aralık 2026 · Measure Sieve ile ortak yapı
 
 İki araç ayrı kalıyor, Power BI tarafı ortak oldu. Tek kaynak Measure Sieve: Sorgu Haritası onun okuyucusunu ve "kullanılıyor mu" kararını kopya olarak taşıyor (`web/js/ortak/`, `tools/ortak-esitle.mjs`, `KAYNAK.json`).
