@@ -29,6 +29,7 @@
     }
   },
   "scripts": {
+    "vscode:prepublish": "node build.mjs",
     "derle": "node build.mjs",
     "paketle": "node build.mjs && vsce package --no-dependencies"
   },
