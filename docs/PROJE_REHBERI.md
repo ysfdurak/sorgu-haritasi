@@ -189,7 +189,9 @@ web/js/xpress9.js sıkıştırma çözücü ┘              web/js/ortak/xpress
 - Çift sayım kuralı şema anahtarı yoksa ad sezgisine dayanır (`siparis_id` gibi); bu yüzden o durumda orta risk verir.
 - Metrik tutarlılığı adla eşler; `ciro` ile `net_satis` aynı şeyi ölçse de bunu bilemez.
 - Power BI: hesaplama grupları, alan parametreleri ve RLS okunmaz. Power Query adımında yeniden adlandırılan sütun (`Table.RenameColumns`) SQL sütununa bağlanamaz; bağ `sourceColumn` adıyla kurulur.
-- VS Code eklentisi gerçek bir VS Code penceresinde denenmedi; pazar yerine yayın için yayıncı hesabı gerekir **[kullanıcı]**.
+- ~~VS Code eklentisi gerçek pencerede denenmedi~~ 4 ve 7 Aralık'ta Windows'ta denendi (0.7.1 ve 0.7.2). Pazar yerine yayın için yayıncı hesabı gerekir **[kullanıcı]**.
+- Güvenilmeyen (kısıtlı mod) klasörde VS Code, Türkçe harfleri ve `·` işaretini raporda kutu içinde gösterir (`editor.unicodeHighlight` varsayılanı). Hata değil; klasöre güvenince kalkar.
+- Eklenti komutları yalnız komut paletinden (Ctrl+Shift+P) açılıyor; menü ve kısayol yok **[eklenebilir]**.
 
 ## 8. Mülakat soruları
 
@@ -278,6 +280,12 @@ Biçim: **Durum → Ne yaptım → Sonuç → Ne öğrendim.** Kodu Claude yazd�
 **5 dakikalık demo:** Sayfayı aç (örnek yüklü) → özet cümlesini oku → kırmızı rozetli `hedefler`'e dokun, ayrıntıda LEFT JOIN koşulunu göster → Riskler'de ilk bulguyu oku, "satır 48"e tıklayıp SQL'de vurguyu göster → Sütun kökeni'nde `saatlik_verim`'i aç, COUNT(*) ve DATEDIFF zincirini göster → "Neyi etkiliyor?" ile `bitis_zamani`'nın üç çıktıyı ve WHERE'yi etkilediğini göster → Belge'den Markdown indir → "sorgu bu bilgisayardan çıkmadı" de.
 
 ## 11. Değişiklik günlüğü
+
+- **7 Aralık 2026 · 0.7.2:** Store Sales'te 13 yanlış "yüksek" bulgu: ölçüde tablo adsız sütun (`AVERAGE([SellingAreaSize])`) ölçünün kendi tablosunda aranmıyordu. Artık aranıyor; yerine bilgi düzeyinde "tablo adını yazın" önerisi (`pbiUnqualifiedCol`, 8. model kuralı). Aynı gün rapor özeti düzeltildi: "10 dosya temiz" yazarken 16 orta bulgu vardı; dosya tablosu yalnız SQL'i sayıyor, Power BI bulguları artık ayrıca söyleniyor. Windows'ta VS Code taraması ile CLI aynı sayıları verdi (0 yüksek, 16 orta, 26 bilgi). 91 test.
+
+> 💡 **Bu sürümden ders:** Bir kuralın "yüksek" bulgusu, aynı raporun başka bir bölümüyle çelişiyordu: soy ağacı tablosu `Store[SellingAreaSize]` sütununu gösterirken kural "modelde yok" diyordu. Gerçek bir dosyada yeni yüksek bulgu çıkınca önce birini elle modelle (TMDL) karşılaştır. Kural motorunun "çözemedim" ile "yok" arasındaki farkı bilmesi gerekir.
+>
+> 🧪 **Bir test daha:** Bir ölçüyü tablo adsız sütunla yazıp başka tabloya taşı; Sorgu Haritası o zaman yüksek hata vermeli, Power BI de ölçüyü bozuk göstermeli.
 
 - **2 Aralık 2026 · 0.7.0:** Measure Sieve ile ortak yapı. Power BI okuyucu ve "kullanılmıyor" kararı tek kaynaktan (Measure Sieve), kopya `web/js/ortak/` + `KAYNAK.json`; .pbix modeli okunuyor; "Measure Sieve'de temizle" bağlantısı; tek .pbix/.pbit "Dosya aç" hatası düzeltildi.
 - **2 Aralık 2026 · 0.6.2:** Measure Sieve ile karşılaştırma: alt klasördeki PBIR sayfası okunuyor. Ders: aynı işi yapan iki araç birbirinin bağımsız referansıdır; farkı bulunca hangisinin haklı olduğu dosyaya bakılarak belirlenir.
