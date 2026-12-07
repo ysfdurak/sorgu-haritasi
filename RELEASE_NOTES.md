@@ -1,5 +1,9 @@
 # Sürüm notları
 
+## 0.7.3 · 7 Aralık 2026 · Rapor özeti
+
+- **Proje raporunun özeti Power BI bulgularını ayrıca söylüyor.** Store Sales taramasında özet "10 dosya temiz" derken aynı raporda 16 orta bulgu vardı: dosya tablosu yalnız SQL dosyalarını sayıyor, bulgular Power BI modelindendi. Özet artık "Power BI modelinde N bulgu (Y yüksek); dosya tablosu yalnız SQL'i sayar" diyor. Power BI dosyası varsa başlık "SQL ve Power BI proje taraması".
+
 ## 0.7.2 · 7 Aralık 2026 · Store Sales'te yanlış alarm
 
 Windows'ta 0.7.1 denendi: kısıtlı modda (güvenilmeyen klasör) bulgular geliyor, `sorguHaritasi.dil` klasör ayarından `en` ve `tr` iki yönde çalışıyor. Aynı gün Microsoft'un Store Sales örneği (.pbix ve PBIP) tarandığında bir hata bulundu.
