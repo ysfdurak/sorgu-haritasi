@@ -412,11 +412,13 @@ export function projectMarkdown(proj, lang = 'tr', label = (k, p) => k) {
   const tr = lang === 'tr';
   const L = [];
   const T = proj.totals;
-  L.push(tr ? '# SQL proje taraması' : '# SQL project scan', '');
+  const pbiN = (proj.powerbi || []).reduce((n, g) => n + g.findings.length, 0);
+  const pbiH = (proj.powerbi || []).reduce((n, g) => n + g.findings.filter(x => x.sev === 'high').length, 0);
+  L.push((proj.powerbi || []).length ? (tr ? '# SQL ve Power BI proje taraması' : '# SQL and Power BI project scan') : (tr ? '# SQL proje taraması' : '# SQL project scan'), '');
   L.push(tr ? `${T.files} dosya · ${T.lines.toLocaleString('tr-TR')} satır · ${T.statements} ifade (${T.mapped} haritalandı) · ${T.tables} kalıcı tablo · diyalekt: ${proj.dialect}`
     : `${T.files} files · ${T.lines.toLocaleString('en-GB')} lines · ${T.statements} statements (${T.mapped} mapped) · ${T.tables} persistent tables · dialect: ${proj.dialect}`, '');
-  L.push(tr ? `**${T.filesHigh} dosyada yüksek, ${T.filesMid} dosyada orta risk; ${T.filesClean} dosya temiz.** Bulgular: ${T.high} yüksek, ${T.mid} orta, ${T.info} bilgi · okunamayan parça: ${T.issues} · ortalama dosya puanı: ${proj.score ?? '—'}/100`
-    : `**${T.filesHigh} files with high, ${T.filesMid} with medium risk; ${T.filesClean} clean.** Findings: ${T.high} high, ${T.mid} medium, ${T.info} info · unreadable parts: ${T.issues} · average file score: ${proj.score ?? '—'}/100`, '');
+  L.push(tr ? `**${T.filesHigh} dosyada yüksek, ${T.filesMid} dosyada orta risk; ${T.filesClean} dosya temiz.**${pbiN ? ` Power BI modelinde ${pbiN} bulgu (${pbiH} yüksek); dosya tablosu yalnız SQL'i sayar.` : ''} Bulgular: ${T.high} yüksek, ${T.mid} orta, ${T.info} bilgi · okunamayan parça: ${T.issues} · ortalama dosya puanı: ${proj.score ?? '—'}/100`
+    : `**${T.filesHigh} files with high, ${T.filesMid} with medium risk; ${T.filesClean} clean.**${pbiN ? ` Power BI model: ${pbiN} findings (${pbiH} high); the file table counts SQL only.` : ''} Findings: ${T.high} high, ${T.mid} medium, ${T.info} info · unreadable parts: ${T.issues} · average file score: ${proj.score ?? '—'}/100`, '');
   if (T.pbixCompressed) L.push(tr ? `> ${T.pbixCompressed} .pbix dosyasının modeli Power BI'ın kendi sıkıştırmasıyla saklanıyor, okunamadı. Power BI Desktop'ta Dosya → Dışarı aktar → Power BI şablonu (.pbit) ya da .pbip olarak kaydedip onu verin.` : `> The model of ${T.pbixCompressed} .pbix files uses Power BI's own compression and was not read. Export a .pbit template or save as .pbip in Power BI Desktop.`, '');
   if (T.dbtModels) L.push(tr ? `dbt: ${T.dbtModels} model; schema.yml'den ${T.dbtTests || 0} test (not_null, unique) şemaya eklendi.` : `dbt: ${T.dbtModels} models; ${T.dbtTests || 0} schema.yml tests (not_null, unique) added to the schema.`, '');
   L.push(tr ? '## Dosyalar (puana göre, en düşük önce)' : '## Files (by score, lowest first)', '');
