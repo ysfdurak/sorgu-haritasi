@@ -2,7 +2,7 @@
 // kullanılmayan alanlar, SQL sütunundan görsele etki ve akış haritası
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTmdl, parseBimModel, daxRefs, parseLegacyLayout, parsePbir } from '../web/js/powerbi.js';
+import { parseTmdl, parseBimModel, daxRefs, parseLegacyLayout, parsePbir, analyzeGroup } from '../web/js/powerbi.js';
 import { runProject, columnImpact, impactOf, powerbiItemImpact, projectMarkdown } from '../web/js/project.js';
 import { flowLayers, flowSvg } from '../web/js/flowmap.js';
 import { projectXlsx } from '../web/js/xlsx.js';
@@ -126,4 +126,17 @@ test('Akış haritası: kaynak → yazan → tablo → okuyan → Power BI sayfa
   const svg = flowSvg(p, 'dbo.siparis', { pages: ['<img src=x onerror=1>'] });
   assert.match(svg, /data-prtable="stg\.siparis"/); assert.match(svg, /data-propen="\d+"/);
   assert.doesNotMatch(svg, /<img/);
+});
+
+test('0.7.2: ölçüde tablo adsız sütun kendi tablosunda çözülür (Store Sales yanlış alarmı)', () => {
+  // Microsoft'un Store Sales örneği: Store tablosundaki ölçü AVERAGE([SellingAreaSize]) ile kendi sütununu kullanır.
+  const m = parseBimModel(JSON.stringify({ model: { tables: [
+    { name: 'Store', columns: [{ name: 'SellingAreaSize', sourceColumn: 'SellingAreaSize' }], measures: [{ name: 'Average Selling Area Size', expression: 'AVERAGE([SellingAreaSize])' }, { name: 'Bozuk', expression: 'SUM([Yok])' }] },
+    { name: 'Sales', columns: [{ name: 'Tutar', sourceColumn: 'Tutar' }], measures: [{ name: 'Baska', expression: 'SUM([SellingAreaSize])' }] }] } }), 'm.bim');
+  const g = analyzeGroup({ name: 'S', models: [m], layouts: [], sqlCols: new Map() });
+  const f = g.findings.map(x => `${x.rule}:${x.where.measure}`).sort();
+  assert.ok(!f.includes('pbiBrokenRef:Average Selling Area Size'), 'kendi tablosundaki sütun hata değil');
+  assert.ok(f.includes('pbiUnqualifiedCol:Average Selling Area Size'), 'tablo adı önerisi (bilgi)');
+  assert.ok(f.includes('pbiBrokenRef:Bozuk'), 'gerçekten olmayan alan yine yüksek');
+  assert.ok(f.includes('pbiBrokenRef:Baska'), 'başka tablonun sütunu tablo adsız yazılırsa yine hata');
 });

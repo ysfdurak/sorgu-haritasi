@@ -1,5 +1,12 @@
 # Sürüm notları
 
+## 0.7.2 · 7 Aralık 2026 · Store Sales'te yanlış alarm
+
+Windows'ta 0.7.1 denendi: kısıtlı modda (güvenilmeyen klasör) bulgular geliyor, `sorguHaritasi.dil` klasör ayarından `en` ve `tr` iki yönde çalışıyor. Aynı gün Microsoft'un Store Sales örneği (.pbix ve PBIP) tarandığında bir hata bulundu.
+
+- **"Modelde olmayan alana başvuru" yanlış alarmı.** Ölçülerde tablo adı yazılmadan kullanılan sütun (`AVERAGE([SellingAreaSize])`) ölçünün kendi tablosunda aranmıyordu. Power BI bu yazımı ölçünün tablosunda çözer ve ölçü çalışır. Store Sales'te 13 "yüksek" bulgu yanlıştı. Şimdi sütun kendi tablosunda bulunursa hata yerine **bilgi** düzeyinde yeni bir öneri çıkıyor: "Ölçüde tablo adı yazılmamış sütun" (`pbiUnqualifiedCol`). Başka tablonun sütunu tablo adsız yazılırsa yine yüksek hata.
+- Power BI model kuralı sayısı 7'den 8'e çıktı.
+
 ## 0.7.1 · 4 Aralık 2026 · Windows denemesinden çıkanlar
 
 Gerçek bir Windows bilgisayarda .vsix kurulup örnek sorguyla denendi; üç sorun bulundu ve düzeltildi.

@@ -191,10 +191,14 @@ export function analyzeGroup(group) {
   const tableNames = new Set([...tables.values()].map(T => low(T.name)));
   for (const T of tables.values()) {
     for (const m of T.measures) {
-      m.refs = resolveRefs(m.expr, null);
+      // Ölçüde tablo adı yazılmamış sütun ([Sütun]) ölçünün kendi tablosunda aranır: Power BI böyle çözer
+      // (ör. Store tablosundaki AVERAGE([SellingAreaSize])). Bulunursa hata değil, "tablo adını yaz" önerisi.
+      m.refs = resolveRefs(m.expr, T.name);
       const s = daxStrip(m.expr || '');
       for (const r of m.refs) if (r.kind === 'missing') add('pbiBrokenRef', 'high', { table: T.name, measure: m.name, file: m.file, line: m.line }, { ref: `${r.table}[${r.name}]` });
       for (const r of m.refs) if (r.kind === 'local' && !/\bVAR\b/i.test(s) && !/\b(ADDCOLUMNS|SELECTCOLUMNS|SUMMARIZE|SUMMARIZECOLUMNS|GROUPBY|TOPN|ROW|DATATABLE|GENERATESERIES)\s*\(/i.test(s)) add('pbiBrokenRef', 'high', { table: T.name, measure: m.name, file: m.file, line: m.line }, { ref: `[${r.name}]` });
+      const yerel = [...new Set(m.refs.filter(r => r.kind === 'column' && r.unqualified).map(r => r.name))];
+      if (yerel.length) add('pbiUnqualifiedCol', 'info', { table: T.name, measure: m.name, file: m.file, line: m.line }, { t: T.name, c: yerel.join(', ') });
       if (/[^\/*]\/(?![\/*])\s*(?!\d+(\.\d+)?\b)/.test(' ' + s)) add('pbiDivide', 'mid', { table: T.name, measure: m.name, file: m.file, line: m.line }, {});
       if (/\b(IFERROR|ISERROR)\s*\(/i.test(s)) add('pbiIferror', 'info', { table: T.name, measure: m.name, file: m.file, line: m.line }, {});
       const ft = /\bFILTER\s*\(\s*('(?:[^']|'')+'|[A-Za-z_][\w]*)\s*,/i.exec(s); if (ft && tableNames.has(low(unq(ft[1])))) add('pbiFilterTable', 'info', { table: T.name, measure: m.name, file: m.file, line: m.line }, { t: unq(ft[1]) });
