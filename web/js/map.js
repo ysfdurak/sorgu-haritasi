@@ -115,16 +115,22 @@ export function mapSvg(L, opts) {
     const bad = opts.badge ? opts.badge(n) : null;
     const isSel = n.id === selected;
     const dim = selected && !sel.has(n.id);
-    const role = standalone ? '' : ` role="button" tabindex="0" data-node="${esc(n.id)}" aria-label="${esc(lab.aria || lab.name)}"`;
+    // Rozet sayısı görünen metne girer; ekran okuyucu adı da onu içermeli (axe label-content-name-mismatch, Aralık 2026)
+    // Ekran okuyucu adı görünen metni aynen içermeli (axe label-content-name-mismatch, Aralık 2026): kısaltılmış ad ve alt
+    // satır görünen biçimiyle, ardından gerekiyorsa tam ad ve rozet. İki satır tek <text> içinde, arada saydam ", " ile.
+    const gAd = clip(lab.name, 24), gAlt = clip(lab.sub, 30);
+    const rozet = bad && (bad.high || bad.mid) ? ` · ${bad.high || bad.mid} risk` : '';
+    const aria = `${gAd}, ${gAlt}${gAd !== lab.name ? ` (${lab.name})` : ''}${rozet}`;
+    const role = standalone ? '' : ` role="button" tabindex="0" data-node="${esc(n.id)}" aria-label="${esc(aria)}"`;
     s += `<g class="node k-${n.kind}${isSel ? ' sel' : ''}${dim ? ' dim' : ''}"${role}>`;
     s += `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="${n.kind === 'table' ? 3 : 7}"/>`;
-    s += `<text class="nm" x="${b.x + 12}" y="${b.y + 21}">${esc(clip(lab.name, 24))}</text>`;
-    s += `<text class="sb" x="${b.x + 12}" y="${b.y + 39}">${esc(clip(lab.sub, 30))}</text>`;
+    s += `<text x="${b.x + 12}" y="${b.y + 21}"><tspan class="nm">${esc(gAd)}</tspan><tspan fill-opacity="0">, </tspan><tspan class="sb" x="${b.x + 12}" y="${b.y + 39}">${esc(gAlt)}</tspan></text>`;
+    s += '</g>';
+    // Rozet düğme grubunun dışında: sayısı ekran okuyucu adında ("· 1 risk") zaten geçiyor
     if (bad && (bad.high || bad.mid)) {
       const v = bad.high || bad.mid, cls = bad.high ? 'high' : 'mid';
-      s += `<g class="bdg ${cls}"><circle cx="${b.x + b.w - 4}" cy="${b.y + 4}" r="10"/><text x="${b.x + b.w - 4}" y="${b.y + 8}" text-anchor="middle">${v}</text></g>`;
+      s += `<g class="bdg ${cls}${dim ? ' dim' : ''}" aria-hidden="true"><circle cx="${b.x + b.w - 4}" cy="${b.y + 4}" r="10"/><text x="${b.x + b.w - 4}" y="${b.y + 8}" text-anchor="middle">${v}</text></g>`;
     }
-    s += '</g>';
   }
   const defs = `<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" class="arrhead"/></marker></defs>`;
   const style = standalone ? `<style>${MAP_CSS_STANDALONE}</style>` : '';
