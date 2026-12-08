@@ -113,7 +113,7 @@ textarea { width: 100%; min-height: 230px; resize: vertical; border: 1px solid v
 .qmap .k-result rect, .qmap .k-target rect, .qmap .k-view rect { fill: var(--ink); stroke: var(--ink) }
 .qmap .k-result .nm, .qmap .k-target .nm, .qmap .k-view .nm { fill: var(--bg) }
 .qmap .k-result .sb, .qmap .k-target .sb, .qmap .k-view .sb { fill: var(--bg); opacity: .8 }
-.qmap .bdg circle { fill: var(--high) } .qmap .bdg.mid circle { fill: var(--mid) }
+.qmap .bdg { pointer-events: none } .qmap .bdg circle { fill: var(--high) } .qmap .bdg.mid circle { fill: var(--mid) }
 .qmap .bdg text { fill: #fff; font-size: 11px; font-weight: 700 }
 @media (prefers-color-scheme: dark) { .qmap .node rect { stroke: #4C6773 } .qmap .bdg text { fill: #0E1A20 } }
 
@@ -297,3 +297,7 @@ ul.mvar { margin: 6px 0 0; padding-left: 18px } ul.mvar li { margin: 4px 0 } ul.
 .rulelist select { font: inherit; padding: .1rem .2rem; }
 .sqpre { max-height: 220px; overflow: auto; font-size: 12px; background: var(--sunken); padding: .5rem; border-radius: 4px; white-space: pre; }
 .btn.small { padding: .25rem .6rem; font-size: 13px; }
+
+/* Ortak arayüz: başlık bağlantıları telefonda rahat dokunulsun (ysfdurak.com docs/ORTAK_ARAYUZ.md; ajan telefon personası 32 px altını bulgu sayar) */
+.bar a, .bar button { display: inline-flex; align-items: center; min-height: 32px }
+@media (pointer: coarse) { .bar a, .bar button { min-height: 44px } }

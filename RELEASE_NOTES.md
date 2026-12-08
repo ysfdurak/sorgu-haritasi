@@ -1,5 +1,10 @@
 # Sürüm notları
 
+## 0.7.4 · 8 Aralık 2026 (erişilebilirlik)
+
+- **Harita düğümleri.** Ekran okuyucu adı görünen metni aynen içeriyor (kısaltılmış ad, alt satır, gerekiyorsa tam ad ve "· 1 risk"). Rozet düğme grubunun dışında, tıklamayı engellemez (axe: label-content-name-mismatch, 4 düğüm).
+- **Dokunma alanı.** Başlık bağlantıları telefonda 44 px.
+
 ## 0.7.3 · 7 Aralık 2026 · Rapor özeti
 
 - **Proje raporunun özeti Power BI bulgularını ayrıca söylüyor.** Store Sales taramasında özet "10 dosya temiz" derken aynı raporda 16 orta bulgu vardı: dosya tablosu yalnız SQL dosyalarını sayıyor, bulgular Power BI modelindendi. Özet artık "Power BI modelinde N bulgu (Y yüksek); dosya tablosu yalnız SQL'i sayar" diyor. Power BI dosyası varsa başlık "SQL ve Power BI proje taraması".
