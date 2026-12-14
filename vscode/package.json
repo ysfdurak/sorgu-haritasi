@@ -4,7 +4,7 @@
   "description": "SQL yazarken anlam hatalarını (satır kaybı, çift sayım, NULL tuzakları) gösterir; sütun kökeni, belge ve proje taraması. Sorgu çalıştırmaz, ağa çıkmaz.",
   "version": "0.7.4",
   "publisher": "ysfdurak",
-  "license": "SEE LICENSE IN LICENSE.md",
+  "license": "Apache-2.0",
   "repository": { "type": "git", "url": "https://github.com/ysfdurak/sorgu-haritasi" },
   "homepage": "https://sorgu-haritasi.ysfdurak.com",
   "engines": { "vscode": "^1.85.0" },

@@ -1,0 +1,9 @@
+Sorgu Haritası (Query Map)
+Copyright 2026 Yusuf Durak (https://ysfdurak.com)
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+Versions up to and including 0.7.4 were released under PolyForm Shield 1.0.0.
+
+Third-party components:
+- Fonts (Bricolage Grotesque, IBM Plex) in web/fonts/ are under the SIL Open Font License 1.1.
+- web/js/ortak/ is shared code from Measure Sieve (same author, Apache-2.0).

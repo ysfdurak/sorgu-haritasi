@@ -75,4 +75,4 @@ Kural ayarlarını web arayüzünde yapıp "Ayar dosyasını indir" ile `.sorgu-
 
 ## Kullanıyorsanız haber verin
 
-Lisans: [PolyForm Shield 1.0.0](../LICENSE.md). Şirket içi kullanım ücretsizdir ve izin gerekmez. Kurumunuzda kullanıyorsanız iletisim@ysfdurak.com adresine yazarsanız sevinirim: kurulumda yardımcı olabilir, ihtiyaçlarınızı birlikte değerlendirebiliriz.
+Lisans: [Apache-2.0](../LICENSE), açık kaynak. Şirket içi kullanım ücretsizdir ve izin gerekmez. Kurumunuzda kullanıyorsanız iletisim@ysfdurak.com adresine yazarsanız sevinirim: kurulumda yardımcı olabilir, ihtiyaçlarınızı birlikte değerlendirebiliriz.
