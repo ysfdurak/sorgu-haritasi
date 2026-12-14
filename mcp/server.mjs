@@ -7,8 +7,8 @@
 import os from 'node:os';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { McpServer } from '@modelcontextprotocol/server';
+import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import { run, outputsOf, mainStatement, traceUp, traceDown, applyFixes } from '../web/js/core.js';
 import { readProjectFile, PROJECT_EXT, BINARY_EXT } from '../web/js/readers.js';
@@ -80,7 +80,7 @@ const server = new McpServer({ name: 'sorgu-haritasi', version: '0.7.4' }, {
 server.registerTool('sorgu_haritasi', {
   title: 'Sorgunun haritası',
   description: 'SQL sorgusunu okur: tek cümlelik özet, betikteki ifadeler, harita (kaynak tablolar, CTE ve alt sorgular, join türleri ve koşulları), çıktı sütunları ve kaynakları, risk sayıları. Sorgu çalıştırılmaz.',
-  inputSchema: { ...SRC, ifade: z.number().int().min(1).optional().describe('Betikte kaçıncı ifade (1\'den); boşsa en büyük ifade') },
+  inputSchema: z.object({ ...SRC, ifade: z.number().int().min(1).optional().describe('Betikte kaçıncı ifade (1\'den); boşsa en büyük ifade') }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
   const lang = a.dil || 'tr'; const { res, name } = await analyzeArgs(a); const i = pickStmt(res, a.ifade);
@@ -108,7 +108,7 @@ server.registerTool('sorgu_haritasi', {
 server.registerTool('sutun_kokeni', {
   title: 'Sütun kökeni',
   description: 'yon=yukari: bir çıktı sütununun hangi tablo sütunlarından, hangi ara adımlar ve ifadelerle geldiğini adım adım verir. yon=asagi: bir kaynak sütunun (tablo.sütun) hangi çıktıları değer olarak etkilediğini ve hangi koşullarda (WHERE, JOIN, GROUP BY) kullanıldığını verir.',
-  inputSchema: { ...SRC, sutun: z.string().describe('yukari: çıktı sütunu adı; asagi: kaynak sütun "tablo.sütun" (ör. dbo.siparis.tutar)'), yon: z.enum(['yukari', 'asagi']).optional().describe('varsayılan yukari'), ifade: z.number().int().min(1).optional() },
+  inputSchema: z.object({ ...SRC, sutun: z.string().describe('yukari: çıktı sütunu adı; asagi: kaynak sütun "tablo.sütun" (ör. dbo.siparis.tutar)'), yon: z.enum(['yukari', 'asagi']).optional().describe('varsayılan yukari'), ifade: z.number().int().min(1).optional() }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
   const lang = a.dil || 'tr'; const { res } = await analyzeArgs(a); const i = pickStmt(res, a.ifade);
@@ -138,7 +138,7 @@ server.registerTool('sutun_kokeni', {
 server.registerTool('riskleri_listele', {
   title: 'Riskleri listele',
   description: 'Kural tabanlı riskler: koşulu eksik join (kartezyen), WHERE yüzünden INNER\'a dönen LEFT JOIN, NULL dönen NOT IN, = NULL, GROUP BY eksiği, kullanılmayan join/CTE, NOLOCK, YEAR() gibi indeks kullanamayan filtre, tarih BETWEEN gün sonu, sırasız TOP/LIMIT, SELECT *, WHERE\'siz UPDATE/DELETE vb. Her bulgu: önem, satır, neden, öneri.',
-  inputSchema: { ...SRC, ifade: z.number().int().min(1).optional().describe('Boşsa tüm ifadeler'), en_az: z.enum(['high', 'mid', 'info']).optional().describe('En düşük önem; varsayılan info (hepsi)') },
+  inputSchema: z.object({ ...SRC, ifade: z.number().int().min(1).optional().describe('Boşsa tüm ifadeler'), en_az: z.enum(['high', 'mid', 'info']).optional().describe('En düşük önem; varsayılan info (hepsi)') }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
   const lang = a.dil || 'tr'; const { res } = await analyzeArgs(a);
@@ -154,7 +154,7 @@ server.registerTool('riskleri_listele', {
 server.registerTool('belge_kaydet', {
   title: 'Sorgu belgesini kaydet',
   description: 'Özet, kaynak tablolar, ara adımlar, çıktı sütunlarının kökeni ve risklerden oluşan Markdown belgeyi yeni bir .md dosyasına yazar. Var olan dosyanın üzerine yazmaz; yalnız izinli klasöre yazar.',
-  inputSchema: { ...SRC, hedef: z.string().describe('Yazılacak yeni .md dosyasının yolu') },
+  inputSchema: z.object({ ...SRC, hedef: z.string().describe('Yazılacak yeni .md dosyasının yolu') }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 }, async a => {
   if (!/\.md$/i.test(a.hedef)) return text('Yalnız .md dosyasına yazılır / only .md files.');
@@ -167,7 +167,7 @@ server.registerTool('belge_kaydet', {
 server.registerTool('duzeltilmis_sql', {
   title: 'Düzeltme önerilerini uygula',
   description: 'Kuralların mekanik düzeltme önerilerini (NULLIF ile sıfıra bölme koruması, 1.0 * ile tamsayı bölmesi, ISNULL ile NULL birleştirme, = NULL → IS NULL, YEAR(x) = 2026 → aralık, LAST_VALUE çerçevesi, AND/OR parantezi, ORDER BY 2 → ad…) sorguya uygular ve yeni SQL metnini döndürür. Dosyaya yazmaz. Önce/sonra bulgu sayısını ve kalite puanını verir.',
-  inputSchema: { ...SRC, ifade: z.number().int().min(1).optional().describe('Boşsa bütün ifadeler') },
+  inputSchema: z.object({ ...SRC, ifade: z.number().int().min(1).optional().describe('Boşsa bütün ifadeler') }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
   const lang = a.dil || 'tr'; const { res, sql } = await analyzeArgs(a);
@@ -221,7 +221,7 @@ async function project(a) {
 server.registerTool('proje_tara', {
   title: 'SQL projesini tara',
   description: 'Bir klasördeki bütün .sql dosyalarını (saklı yordamlar, görünümler, ETL betikleri) ve rapor katmanındaki gömülü SQL\'i (Power BI .tmdl/model.bim/.pbit/.pbix, SSIS .dtsx, SSRS .rdl) birlikte okur; dbt modellerinde Jinja ve schema.yml (açıklama, not_null/unique testleri) okunur, Jinja çözülür ({{ ref() }}, {{ source() }}) ve dosya adı modelin tablosu sayılır. Tablo tanımları dosyalar arasında şema olarak paylaşılır. Dosya başına kalite puanı ve bulgular, en çok kullanılan tablolar (kim yazıyor, kim okuyor), dosyalar arası besleme ve en sık kural ihlalleri ve veritabanındaki açıklamalardan (MS_Description, COMMENT) iş sözlüğü döner. İstenirse Markdown rapor yeni bir dosyaya yazılır.',
-  inputSchema: { ...PROJ, rapor: z.string().optional().describe('İsteğe bağlı: raporun yazılacağı yeni .md dosyası (üzerine yazılmaz)'), degisen: z.array(z.string()).max(500).optional().describe('İsteğe bağlı: değişen dosyalar (klasöre göre yol). Her birinin aşağı akış etkisi (okuyan dosyalar, Power BI sayfaları) eklenir; PR incelemesi için.') },
+  inputSchema: z.object({ ...PROJ, rapor: z.string().optional().describe('İsteğe bağlı: raporun yazılacağı yeni .md dosyası (üzerine yazılmaz)'), degisen: z.array(z.string()).max(500).optional().describe('İsteğe bağlı: değişen dosyalar (klasöre göre yol). Her birinin aşağı akış etkisi (okuyan dosyalar, Power BI sayfaları) eklenir; PR incelemesi için.') }),
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
 }, async a => {
   const lang = a.dil || 'tr'; const p = await project(a); const T = p.totals;
@@ -250,7 +250,7 @@ server.registerTool('proje_tara', {
 server.registerTool('tablo_etkisi', {
   title: 'Tablo değişirse ne etkilenir',
   description: 'tablo "şema.tablo" ise tablo düzeyinde, "şema.tablo.sütun" ise sütun düzeyinde (o sütundan türeyen sütunlar dahil) çalışır. Proje klasöründe bir tabloya hangi dosyaların yazdığını (INSERT/UPDATE/MERGE…), hangilerinin okuduğunu ve o dosyaların yazdığı tablolar üzerinden dolaylı olarak hangi dosyaların etkilendiğini (halka halka) satır numaralarıyla verir. "Bu sütunu/tabloyu değiştirirsem hangi raporlar bozulur?" sorusu için.',
-  inputSchema: { ...PROJ, tablo: z.string().describe('Tablo adı, ör. sales.orders ya da [Sales].[Orders]') },
+  inputSchema: z.object({ ...PROJ, tablo: z.string().describe('Tablo adı, ör. sales.orders ya da [Sales].[Orders]') }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
   const lang = a.dil || 'tr'; const p = await project(a); const im = impactOf(p, a.tablo);
@@ -269,7 +269,7 @@ server.registerTool('tablo_etkisi', {
 server.registerTool('sema_sorgusu', {
   title: 'Hazır şema sorgusu',
   description: 'Kullanıcının kendi veritabanında çalıştıracağı, yalnız okuyan hazır sorgu: tablo, sütun, tür, boş olabilirlik, birincil anahtar ve açıklama (MS_Description / COMMENT). Sonuç başlıklarıyla kopyalanıp sema parametresine verilince SELECT * çözülür, tür ve anahtar kuralları kesinleşir. Bu sunucu veritabanına bağlanmaz; sorguyu kullanıcı çalıştırır.',
-  inputSchema: { diyalekt: z.enum(['tsql', 'postgres', 'mysql', 'oracle', 'bigquery', 'snowflake', 'databricks', 'sqlite']).optional().describe('varsayılan tsql'), dil: SRC.dil },
+  inputSchema: z.object({ diyalekt: z.enum(['tsql', 'postgres', 'mysql', 'oracle', 'bigquery', 'snowflake', 'databricks', 'sqlite']).optional().describe('varsayılan tsql'), dil: SRC.dil }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
   const d = a.diyalekt || 'tsql'; const tr = (a.dil || 'tr') === 'tr';
@@ -279,7 +279,7 @@ server.registerTool('sema_sorgusu', {
 server.registerTool('powerbi_etkisi', {
   title: 'Power BI ölçü ve görsel etkisi',
   description: 'Proje klasöründeki Power BI modelini (PBIP .tmdl, model.bim, .pbit; .pbix rapor düzeni) okur. oge boşsa özet: tablolar, ölçüler, görseller, kullanılmayan ölçü/sütunlar ve model bulguları (olmayan alana başvuru, görselde olmayan alan, "/" ile bölme, çift yönlü / çoka-çok ilişki). oge "Tablo[Ölçü]" ya da "Tablo[Sütun]" ise: DAX ifadesi, kullandığı alanlar, veritabanındaki SQL kaynağı ve onu kullanan ölçüler, sayfalar ve görseller. "Bu ölçüyü değiştirirsem hangi rapor sayfası etkilenir?" sorusu için.',
-  inputSchema: { ...PROJ, oge: z.string().optional().describe("Ör. Satis[Ciro] ya da 'Sales Order'[Amount]") },
+  inputSchema: z.object({ ...PROJ, oge: z.string().optional().describe("Ör. Satis[Ciro] ya da 'Sales Order'[Amount]") }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
   const lang = a.dil || 'tr'; const p = await project(a); const tr = lang === 'tr';
@@ -308,7 +308,7 @@ server.registerTool('powerbi_etkisi', {
 server.registerTool('surum_karsilastir', {
   title: 'İki sürümü karşılaştır',
   description: 'Bir sorgunun eski ve yeni sürümü arasındaki anlam farkı: okunan tablolar, join türü ve koşulu, WHERE/HAVING filtreleri, gruplama, DISTINCT, çıktı sütunlarının formülü ve kökeni, yeni ve giderilen bulgular. Satır sayısını etkileyebilecek değişiklikler ayrıca belirtilir. "Rapor neden farklı sayı veriyor?" sorusu için.',
-  inputSchema: { eski_sql: z.string().max(MAX_BYTES).optional(), eski_dosya: z.string().optional().describe('Eski sürüm dosyası'), sql: SRC.sql, dosya: SRC.dosya, diyalekt: SRC.diyalekt, sema: SRC.sema, dil: SRC.dil },
+  inputSchema: z.object({ eski_sql: z.string().max(MAX_BYTES).optional(), eski_dosya: z.string().optional().describe('Eski sürüm dosyası'), sql: SRC.sql, dosya: SRC.dosya, diyalekt: SRC.diyalekt, sema: SRC.sema, dil: SRC.dil }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
   const lang = a.dil || 'tr';
