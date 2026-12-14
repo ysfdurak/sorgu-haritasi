@@ -45,7 +45,7 @@ jobs:
           C="$RUNNER_TEMP/cikti"; mkdir -p "$C"
           (cd vscode && npm ci && npx --yes @vscode/vsce@3 package --no-dependencies -o "$C/sorgu-haritasi-$S.vsix")
           W="$RUNNER_TEMP/web/sorgu-haritasi-$S-web"; mkdir -p "$W"
-          cp -r web/. "$W/" && cp LICENSE.md docs/KURULUM.md "$W/"
+          cp -r web/. "$W/" && cp LICENSE NOTICE docs/KURULUM.md "$W/"
           (cd "$RUNNER_TEMP/web" && zip -qr "$C/sorgu-haritasi-$S-web.zip" "sorgu-haritasi-$S-web")
           git archive --format=zip --prefix="sorgu-haritasi-$S/" -o "$C/sorgu-haritasi-$S-kaynak.zip" HEAD
           for z in "$C"/*.zip "$C"/*.vsix; do b=$(stat -c %s "$z"); [ "$b" -lt 20971520 ] || { echo "$z çok büyük ($b bayt)"; unzip -l "$z" | sort -nr | head; exit 1; }; done

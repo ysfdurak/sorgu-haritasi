@@ -89,7 +89,7 @@ test('DEN-05 İddia = kanıt: README, site kartı ve DURUM\'daki sayılar koddan
   const server = R('mcp/server.mjs'); assert.equal((server.match(/server\.registerTool\('/g) || []).length, 10, 'MCP 10 araç');
   assert.match(R('DURUM.md'), /MCP 10 araç/);
   // Tek kaynak: eklenti lisansı depo lisansının birebir kopyası, sürümler eşit
-  assert.equal(R('vscode/LICENSE.md'), R('LICENSE.md'));
+  assert.equal(R('vscode/LICENSE'), R('LICENSE')); assert.equal(R('vscode/NOTICE'), R('NOTICE'));
   assert.equal(JSON.parse(R('vscode/package.json')).version, JSON.parse(R('mcp/package.json')).version);
 });
 
