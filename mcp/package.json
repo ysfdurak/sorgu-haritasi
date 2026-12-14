@@ -17,8 +17,11 @@
     "web": "node ../tools/serve.mjs 8080",
     "tara": "node cli.mjs"
   },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.5.0"
+  },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/server": "2.5.0",
     "zod": "4.6.7"
   }
 }
