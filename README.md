@@ -1,4 +1,24 @@
-# Sorgu Haritası
+# Sorgu Haritası · Query Map
+
+**Read any SQL query without running it.** See how tables join, where every output column comes from, and which patterns silently drop or double-count rows. Runs in your browser: no database connection, no server.
+
+[![Live demo](https://img.shields.io/badge/live%20demo-try%20it-0f766e)](https://sorgu-haritasi.ysfdurak.com/?lang=en)
+[![VS Code extension](https://img.shields.io/badge/VS%20Code-extension-007acc)](vscode/README.md)
+[![MCP server](https://img.shields.io/badge/MCP-server-6b46c1)](docs/MCP.md)
+[![Tests](https://github.com/ysfdurak/sorgu-haritasi/actions/workflows/test.yml/badge.svg)](https://github.com/ysfdurak/sorgu-haritasi/actions/workflows/test.yml)
+[![License](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-555)](LICENSE.md)
+
+![Query Map: join map of a query with CTEs, flow map and Power BI impact](docs/media/demo.gif)
+
+| Column lineage | Risks with a reason and a fix |
+|---|---|
+| ![Column lineage](docs/media/lineage.webp) | ![Risk findings](docs/media/risks.webp) |
+
+**8 dialects** (T-SQL, PostgreSQL, MySQL, Oracle, BigQuery, Snowflake, Databricks, SQLite) · **38 SQL rules + 8 Power BI model rules** · dbt · Power BI, SSIS, SSRS · project scan · CI quality gate · VS Code · MCP
+
+**→ [Full description in English](#english)** · Türkçe açıklama aşağıda.
+
+---
 
 Uzun bir SQL sorgusunu ya da `.sql` betiğini çalıştırmadan okur ve üç şeyi gösterir: tabloların, CTE'lerin ve alt sorguların hangi join'lerle bağlandığını (harita), her çıktı sütununun hangi kaynak sütunlardan geldiğini (sütun kökeni) ve satırları sessizce kaybettirebilecek ya da çoğaltabilecek kalıpları (riskler).
 
@@ -12,7 +32,7 @@ Uzun bir SQL sorgusunu ya da `.sql` betiğini çalıştırmadan okur ve üç şe
 - **Düzeltme önerisi:** mekanik olarak güvenli 18 durumda önce/sonra SQL (`SUM(a)/SUM(b)` → `SUM(a)/NULLIF(SUM(b), 0)`); "Önerileri SQL'e uygula" ile tek seferde, geri alınabilir. Her önerinin uygulandığında sorguyu bozmadığı ve bulguyu kaldırdığı test edilir.
 - **Kalite puanı:** ifade ve dosya başına açıklanabilir 0–100 puan (100 − 20·yüksek − 7·orta − 2·bilgi).
 - **Proje taraması (klasör):** bir klasördeki yüzlerce `.sql` dosyası birlikte okunur; tablo tanımları dosyalar arasında paylaşılır. Dosya puanları, tablo → yazan/okuyan dizini, dosyalar arası besleme ve "bu tablo değişirse hangi dosyalar etkilenir" (dolaylı etki dahil). Sütun düzeyinde etki (o sütundan türeyen sütunlar dahil), aynı adlı metriğin dosyalar arasında farklı formülle hesaplanması ve iş sözlüğü (veritabanındaki `MS_Description` / `COMMENT` açıklamaları). Microsoft WideWorldImporters'ın 336 dosyası ~2-3 saniyede.
-- **Power BI anlam katmanı:** model (ölçüler/DAX, ilişkiler) ve rapor görselleri okunur. Zincir SQL sütunundan Power BI sütununa, ölçüye ve sayfadaki görsele kadar izlenir. Kullanılmayan ölçü ve sütunlar listelenir; kırık başvuru, görselde olmayan alan, `/` ile bölme, çift yönlü ve çoka-çok ilişki için 7 model kuralı var.
+- **Power BI anlam katmanı:** model (ölçüler/DAX, ilişkiler) ve rapor görselleri okunur. Zincir SQL sütunundan Power BI sütununa, ölçüye ve sayfadaki görsele kadar izlenir. Kullanılmayan ölçü ve sütunlar listelenir; kırık başvuru, görselde olmayan alan, `/` ile bölme, çift yönlü ve çoka-çok ilişki için 8 model kuralı var.
 - **Akış haritası:** seçilen tablonun kaynak tabloları, yazan ve okuyan dosyaları, sonraki tabloları ve Power BI sayfaları tek grafikte.
 - **Ekip ayarı:** `.sorgu-haritasi.json` ile kural kapatma, önem değiştirme ve dosya yok sayma (web, CLI, MCP, VS Code ortak). SQLFluff'ın `-- noqa` yorumu da tanınır.
 - **Hazır şema sorgusu:** 8 diyalekt için tek sorgu (tür, boş olabilirlik, birincil anahtar, açıklama). Kendi veritabanınızda çalıştırıp sonucu yapıştırırsınız; bağlantı gerekmez.
