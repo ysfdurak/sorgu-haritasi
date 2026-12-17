@@ -307,3 +307,7 @@ ul.mvar { margin: 6px 0 0; padding-left: 18px } ul.mvar li { margin: 4px 0 } ul.
 /* Ortak arayüz: başlık bağlantıları telefonda rahat dokunulsun (ysfdurak.com docs/ORTAK_ARAYUZ.md; ajan telefon personası 32 px altını bulgu sayar) */
 .bar a, .bar button { display: inline-flex; align-items: center; min-height: 32px }
 @media (pointer: coarse) { .bar a, .bar button { min-height: 44px } }
+
+/* Açılışta sonuç gelene kadar yeri ayrılır: alt bilgi önce ekranda görünüp sonuç çizilince aşağı itiliyordu (CLS 0,21-0,26).
+   app.js ilk sonuçta ya da hatada sınıfı kaldırır; kutu temizlenince boşluk kalmaz. */
+main.acilis { min-height: 100vh }
