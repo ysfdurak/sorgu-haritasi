@@ -49,6 +49,9 @@ function fillDialects() {
   sel.value = cur;
 }
 
+// Önerilerin birlikte sınanacağı ayar: ekrandaki çözümlemeyle aynı diyalekt ve şema
+const fixOpts = () => ({ dialect: S.data.dialect, schema: [$('schema').value, S.extraSchema].filter(Boolean).join('\n') });
+
 // --- çözümleme ---
 let worker = null;
 try { worker = new Worker('js/worker.js', { type: 'module' }); worker.onmessage = onResult; worker.onerror = () => { worker = null; }; } catch { worker = null; }
@@ -115,7 +118,8 @@ function render() {
   const rs = $('riskSum');
   if (st && st.mappable) {
     const cls = st.high ? 'high' : st.mid ? 'mid' : 'ok';
-    const sc = st.score != null ? st.score : null;
+    // Çift sayım şemasız denetlenemediyse tam puan yazılmaz; yanındaki cümle nedenini söyler
+    const sc = st.score != null && !(st.fanUnknown && st.score === 100) ? st.score : null;
     rs.innerHTML = (sc != null ? `<span class="score ${scoreCls(sc)}" title="${esc(L('score.help'))}">${esc(L('score.label', { n: sc }))}</span> ` : '') + `<button class="link risklink ${cls}" type="button" data-tab="risks">${esc(riskText(d, S.stmt, S.lang))}</button>` + (S.sample ? ` <span class="muted fs13">${esc(L('risk.sampleNote'))}</span>` : '');
   } else rs.innerHTML = '';
   const any = d.stats.some(s => s.mappable);
@@ -580,7 +584,7 @@ document.addEventListener('click', (ev) => {
     if (pe.dataset.copyfix != null) { navigator.clipboard && navigator.clipboard.writeText(pe.dataset.copyfix).then(() => { pe.textContent = L('fix.copied'); }, () => {}); return; }
     if (pe.dataset.applyfix && S.data) {
       const list = S.riskAll ? S.data.findings : S.data.findings.filter(f => f.stmt === S.stmt);
-      const r = applyFixes(S.sqlText, list);
+      const r = applyFixes(S.sqlText, list, fixOpts());
       if (!r.applied) return;
       S.undo = S.sqlText; $('sql').value = r.sql;
       S.fixMsg = L('fix.applied', { n: r.applied, s: r.skipped ? L('fix.skipped', { n: r.skipped }) : '' }); S.keepTab = 'risks';
@@ -588,7 +592,7 @@ document.addEventListener('click', (ev) => {
     }
     if (pe.dataset.applyone != null && S.data) {
       const f = S.data.findings[+pe.dataset.applyone]; if (!f) return;
-      const r = applyFixes(S.sqlText, [f]); if (!r.applied) return;
+      const r = applyFixes(S.sqlText, [f], fixOpts()); if (!r.applied) return;
       S.undo = S.sqlText; $('sql').value = r.sql; S.fixMsg = L('fix.applied', { n: 1, s: '' }); S.keepTab = 'risks'; analyzeNow(); return;
     }
     if (pe.dataset.ignore != null && S.data) {

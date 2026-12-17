@@ -24,7 +24,7 @@ export function ignoreEdit(text, line0, rule) {
 }
 
 // Tek önerinin uygulanmış metni. Çekirdek yalnız sonucu değiştirmeyen öneriyi uygular; ötekinde null döner
-export function applyOne(text, finding) { const r = applyFixes(text, [finding]); return r.applied ? r.sql : null; }
+export function applyOne(text, finding, opts = null) { const r = applyFixes(text, [finding], opts); return r.applied ? r.sql : null; }
 
 export function analyze(text, opts = {}) {
   const res = run(text, { dialect: opts.dialect && opts.dialect !== 'auto' ? opts.dialect : undefined, schema: opts.schema || '', config: opts.config || null });

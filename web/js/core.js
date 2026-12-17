@@ -13,9 +13,10 @@ export const MAPPABLE = new Set(['select', 'select_into', 'insert', 'view', 'cta
 export function run(sql, opts = {}) {
   const t0 = Date.now();
   // dbt / Jinja şablonu: aynı uzunlukta SQL'e çevrilir (satırlar korunur); düzeltme önerisi kaynakla örtüşmeyeceği için kapatılır
-  let jinja = null;
+  let jinja = null; const raw = sql;
   if (opts.jinja !== false && JINJA_RE.test(sql)) { jinja = dbtJinja(sql, opts.model); sql = jinja.sql; }
   const res = analyze(sql, opts);
+  res.raw = raw;
   if (jinja) res.jinja = { refs: jinja.refs, sources: jinja.sources };
   else if (opts.dbt) res.jinja = { refs: [], sources: [] }; // proje modunda önceden çözülmüş dbt modeli
   // 0.5.0: sütun/tablo açıklamaları (MS_Description, COMMENT) — iş sözlüğü
@@ -45,7 +46,7 @@ export function stmtStats(res, i) {
     cols: out ? out.order.length : 0, target: st.target || (out && out.kind !== 'result' ? out.name : null),
     high: f.filter(x => x.sev === 'high').length, mid: f.filter(x => x.sev === 'mid').length, info: f.filter(x => x.sev === 'info').length,
     nodes: ids.length, ...(st.actions ? { actions: st.actions } : {})
-  , score: stmtScore({ high: f.filter(x => x.sev === 'high').length, mid: f.filter(x => x.sev === 'mid').length, info: f.filter(x => x.sev === 'info').length })
+  , ...(res.uncheckedFan && res.uncheckedFan.has(i) ? { fanUnknown: true } : {}), score: stmtScore({ high: f.filter(x => x.sev === 'high').length, mid: f.filter(x => x.sev === 'mid').length, info: f.filter(x => x.sev === 'info').length })
   };
 }
 
@@ -78,7 +79,9 @@ export function hydrate(o) {
 // 0.8.0: yalnız sonucu değiştirmediği bilinen öneriler (fix.safe) uygulanır. Öneri, kuralın verdiği konumda birebir
 // duruyorsa yazılır; sondan başa gidilir ki önceki konumlar kaymasın. Çakışan ya da yeri tutmayan öneri atlanır.
 export const safeFix = f => !!(f.params && f.params.fix && f.params.fix.safe);
-export function applyFixes(sql, findings) {
+// opts (dialect, schema): verilirse öneriler birlikte uygulanmış hâliyle sınanır. Tek tek doğru iki öneri birlikte sorguyu
+// bozabilir (SELECT'teki ifade değişir, ORDER BY eski hâliyle kalır); o zaman sınavı geçenler tek tek biriktirilir.
+export function applyFixes(sql, findings, opts = null) {
   const cands = [], miss = [];
   for (const f of findings) {
     if (!safeFix(f)) continue;
@@ -86,14 +89,30 @@ export function applyFixes(sql, findings) {
     for (const at of fx.at || []) (sql.slice(at, at + fx.from.length) === fx.from ? cands : miss).push({ at, end: at + fx.from.length, to: fx.to, rule: f.rule, line: f.line });
   }
   cands.sort((a, b) => b.at - a.at || a.end - b.end);
-  let out = sql, lastStart = Infinity, applied = 0, skipped = miss.length;
-  for (const c of cands) {
-    if (c.end > lastStart) { skipped++; continue; } // çakışma: yeniden çözümlenince tek başına önerilir
-    out = out.slice(0, c.at) + c.to + out.slice(c.end); lastStart = c.at; applied++;
+  const write = (list) => {
+    let out = sql, lastStart = Infinity; const done = [];
+    for (const c of list) { if (c.end > lastStart) continue; out = out.slice(0, c.at) + c.to + out.slice(c.end); lastStart = c.at; done.push(c); } // çakışan atlanır
+    return { out, done };
+  };
+  let r = write(cands);
+  if (opts && r.done.length) {
+    const before = shape(sql, opts), ok = x => same(before, shape(x, opts));
+    if (!ok(r.out)) {
+      let keep = [];
+      if (r.done.length <= 60) for (const c of r.done) { const t = write([...keep, c].sort((a, b) => b.at - a.at)); if (ok(t.out)) keep = t.done; }
+      r = write(keep);
+    }
   }
   const manual = findings.filter(f => f.params && f.params.fix && !f.params.fix.safe).length;
-  return { sql: out, applied, skipped, manual };
+  return { sql: r.out, applied: r.done.length, skipped: miss.length + cands.length - r.done.length, manual };
 }
+// Önerinin bozmaması gerekenler: ifade sayısı, çıktı adları, okunamayan parça; yeni bulgu çıkmamalı
+function shape(sql, opts) {
+  const r = run(sql, opts), rules = new Map();
+  for (const f of r.findings) { const k = f.stmt + '|' + f.rule; rules.set(k, (rules.get(k) || 0) + 1); }
+  return { rules, issues: r.issues.length, outs: r.stats.map(s => s.kind + outputsOf(r, s.index).map(o => o.name).join()).join('|') };
+}
+const same = (a, b) => a.outs === b.outs && b.issues <= a.issues && [...b.rules].every(([k, n]) => n <= (a.rules.get(k) || 0));
 
 // 0.5.0: satır içi yoksayma. Ekip bilinçli bir kalıbı (ör. raporlama kopyasında NOLOCK) her taramada görmek istemez.
 //   -- sorgu-haritasi: yoksay nolock, countColumn      → o satırdaki ve bir alt satırdaki bulgular

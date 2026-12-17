@@ -172,7 +172,7 @@ server.registerTool('duzeltilmis_sql', {
 }, async a => {
   const lang = a.dil || 'tr'; const { res, sql } = await analyzeArgs(a);
   const list = res.findings.filter(f => a.ifade == null || f.stmt === a.ifade - 1);
-  const r = applyFixes(sql, list);
+  const r = applyFixes(sql, list, { dialect: res.dialect, schema: a.sema || '' });
   // Sonucu değiştirebilen öneriler uygulanmaz, listelenir: kararı kullanıcı verir
   const elle = list.filter(f => f.params.fix && !f.params.fix.safe).map(f => `- ${t(lang, 'risk.line', { n: f.line })} · ${ruleLabel(f.rule, lang)}: \`${f.params.fix.from}\` → \`${f.params.fix.to}\``);
   const elleMetin = elle.length ? ['', t(lang, 'fix.manual', { n: elle.length }), ...elle] : [];

@@ -60,7 +60,7 @@ class Actions {
     for (const diag of ctx.diagnostics.filter(d => d.source === 'Sorgu Haritası')) {
       const d = st.ds.find(x => x.line === diag.range.start.line && x.rule === diag.code); if (!d) continue;
       if (d.fix) {
-        const fixed = applyOne(doc.getText(), d.finding);
+        const fixed = applyOne(doc.getText(), d.finding, { dialect: st.res.dialect });
         if (fixed != null) { const a = new vscode.CodeAction(T(`Öneriyi uygula: ${d.fix.to}`, `Apply suggestion: ${d.fix.to}`).slice(0, 120), vscode.CodeActionKind.QuickFix); a.diagnostics = [diag]; a.isPreferred = true; a.edit = new vscode.WorkspaceEdit(); a.edit.replace(doc.uri, new vscode.Range(0, 0, doc.lineCount, 0), fixed); out.push(a); }
         // Sonucu değiştirebilen öneri kendiliğinden yazılmaz; metni panoya kopyalanır, kararı yazan verir
         else if (!d.fix.safe) { const a = new vscode.CodeAction(T(`Önerilen yazımı kopyala (sonucu değiştirebilir): ${d.fix.to}`, `Copy the suggested rewrite (may change the result): ${d.fix.to}`).slice(0, 140), vscode.CodeActionKind.QuickFix); a.diagnostics = [diag]; a.command = { command: 'sorguHaritasi.kontrolKopyala', title: '', arguments: [d.fix.to, true] }; out.push(a); }
