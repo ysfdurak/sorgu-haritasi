@@ -57,7 +57,7 @@ from o join c on c.id = o.customer_id
   const r = run(src, { dialect: 'postgres' });
   assert.deepEqual(parseIssues(r), []);
   assert.ok(r.jinja, 'Jinja işaretli');
-  assert.ok(r.findings.every(f => !f.fix), 'Jinja dosyasında mekanik düzeltme önerilmez');
+  assert.ok(r.findings.every(f => !f.params.fix), 'Jinja dosyasında mekanik düzeltme önerilmez');
 });
 
 test('dbt projesi: model = dosya adı, ref sırası, sütun etkisi modeller boyunca, dbt deyimi SELECT * bulgu değil', () => {

@@ -3,6 +3,7 @@
 // kütüphane gerektirmez ve her Excel/LibreOffice/Google E-Tablolar sürümü açar.
 // Hücre metni XML kaçışlıdır; "=" ile başlayan metin formül olarak yorumlanmasın diye satır içi metin (inlineStr) yazılır.
 
+import { checkSql } from './i18n.js';
 const enc = new TextEncoder();
 const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_TABLE[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
@@ -62,7 +63,7 @@ export function projectXlsx(proj, lang = 'tr', ruleLabel = r => r, findingTitle 
   for (const f of [...F].sort((a, b) => (a.score ?? 101) - (b.score ?? 101))) dosyalar.push([f.name, f.score ?? (f.error ? (tr ? 'okunamadı' : 'not read') : ''), f.high || 0, f.mid || 0, f.info || 0, f.issues || 0, f.statements || 0, f.lines || 0, (f.writes || []).map(w => w.name).join(', '), (f.reads || []).map(w => w.name).join(', ')]);
   const sevTr = { high: tr ? 'yüksek' : 'high', mid: tr ? 'orta' : 'medium', info: tr ? 'bilgi' : 'info' };
   const bulgular = [[tr ? 'Dosya' : 'File', tr ? 'Satır' : 'Line', tr ? 'Önem' : 'Severity', tr ? 'Kural' : 'Rule', tr ? 'Başlık' : 'Title', tr ? 'Önerilen yazım' : 'Suggested rewrite', tr ? 'Kontrol sorgusu' : 'Check query']];
-  F.forEach(f => (f.findings || []).forEach(x => bulgular.push([f.name, x.line, sevTr[x.sev], ruleLabel(x.rule), findingTitle(x), x.params && x.params.fix ? x.params.fix.to : '', x.params && x.params.check ? x.params.check : ''])));
+  F.forEach(f => (f.findings || []).forEach(x => bulgular.push([f.name, x.line, sevTr[x.sev], ruleLabel(x.rule), findingTitle(x), x.params && x.params.fix ? x.params.fix.to : '', x.params && x.params.check ? checkSql(x.params.check, lang) : ''])));
   const tablolar = [[tr ? 'Tablo' : 'Table', tr ? 'Yazan dosya sayısı' : 'Writer files', tr ? 'Okuyan dosya sayısı' : 'Reader files', tr ? 'Yazan dosyalar' : 'Written by', tr ? 'Okuyan dosyalar' : 'Read by']];
   const fl = list => [...new Set(list.map(x => x.file))];
   for (const t of proj.tables) tablolar.push([t.name, fl(t.writers).length, fl(t.readers).length, fl(t.writers).map(i => F[i].name).join(', '), fl(t.readers).map(i => F[i].name).join(', ')]);

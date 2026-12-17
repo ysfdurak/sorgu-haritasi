@@ -1,7 +1,7 @@
 // VS Code eklentisinin vscode API'sinden bağımsız kısmı: çekirdek sonucunu tanılamaya, hızlı düzeltmeye
 // ve yoksay yorumuna çevirir. vscode nesnesi parametre olarak gelir; testte sahte nesneyle sınanır.
 import { run, applyFixes, outputsOf, traceUp } from '../../web/js/core.js';
-import { findingText, ruleLabel } from '../../web/js/i18n.js';
+import { findingText, ruleLabel, checkSql } from '../../web/js/i18n.js';
 import { fileScore } from '../../web/js/score.js';
 
 export const SQL_LANGS = ['sql', 'tsql', 'mssql', 'postgres', 'pgsql', 'plsql', 'oraclesql', 'mysql', 'bigquery', 'snowflake-sql', 'databricks', 'sparksql', 'jinja-sql'];
@@ -13,7 +13,7 @@ export function toDiagnostics(text, res, lang = 'tr') {
     const ft = findingText(f, lang);
     const line = Math.max(0, Math.min(lines.length - 1, (f.line || 1) - 1));
     const raw = lines[line] || ''; const startCol = raw.length - raw.trimStart().length;
-    return { line, startCol, endCol: Math.max(startCol + 1, raw.trimEnd().length), sev: f.sev, rule: f.rule, message: `${ft.title}\n${ft.why}\n${lang === 'tr' ? 'Öneri' : 'Suggestion'}: ${ft.fix}`, short: ft.title, fix: f.params && f.params.fix ? f.params.fix : null, check: f.params && f.params.check ? f.params.check : null, finding: f };
+    return { line, startCol, endCol: Math.max(startCol + 1, raw.trimEnd().length), sev: f.sev, rule: f.rule, message: `${ft.title}\n${ft.why}\n${lang === 'tr' ? 'Öneri' : 'Suggestion'}: ${ft.fix}`, short: ft.title, fix: f.params && f.params.fix ? f.params.fix : null, check: f.params && f.params.check ? checkSql(f.params.check, lang) : null, finding: f };
   });
 }
 
@@ -23,7 +23,7 @@ export function ignoreEdit(text, line0, rule) {
   return { line: line0, insert: `${indent}-- sorgu-haritasi: yoksay ${rule}\n` };
 }
 
-// Tek önerinin uygulanmış metni (çekirdeğin applyFixes'i: anlamı koruyan, sondan başa)
+// Tek önerinin uygulanmış metni. Çekirdek yalnız sonucu değiştirmeyen öneriyi uygular; ötekinde null döner
 export function applyOne(text, finding) { const r = applyFixes(text, [finding]); return r.applied ? r.sql : null; }
 
 export function analyze(text, opts = {}) {

@@ -21,7 +21,7 @@ export function run(sql, opts = {}) {
   // 0.5.0: sütun/tablo açıklamaları (MS_Description, COMMENT) — iş sözlüğü
   res.descriptions = Object.fromEntries(descriptions((opts.schema || '') + '\n' + sql));
   const all = runRules(res);
-  if (jinja || opts.noFix) for (const f of all) delete f.fix;
+  if (jinja || opts.noFix) for (const f of all) delete f.params.fix;
   const sup = suppressions(sql);
   res.findings = all.filter(f => !isSuppressed(f, sup));
   // 0.6.0: ekip kural ayarı (.sorgu-haritasi.json ya da web'deki Kural ayarları): kapalı kural düşer, önem değişir
@@ -60,7 +60,7 @@ export function mainStatement(res) {
 export function serialize(res) {
   const nodes = [...res.nodes.values()].map(n => ({ id: n.id, stmt: n.stmt, kind: n.kind, name: n.name, line: n.line, s: n.s, end: n.end, op: n.op, subRole: n.subRole, where: n.where, recursive: n.recursive, fromStmt: n.fromStmt, temp: n.temp, schemaKnown: !!n.schema, unknownStar: n.unknownStars.length > 0, cols: n.order }));
   const cols = [...res.cols.values()].map(c => ({ key: c.key, node: c.node, name: c.name, kind: c.kind, expr: c.expr || '', deps: c.deps.map(d => ({ key: d.key, inferred: !!d.inferred, ambiguous: !!d.ambiguous, outer: !!d.outer })), inferred: !!c.inferred, missing: !!c.missing, union: c.union || null, line: c.line || null }));
-  const statements = res.statements.map(s => ({ index: s.index, kind: s.kind, line: s.line, s: s.s, end: s.end, keyword: s.keyword, target: s.target, result: s.result, nodes: s.nodes }));
+  const statements = res.statements.map(s => ({ index: s.index, kind: s.kind, line: s.line, s: s.s, end: s.end, keyword: s.keyword, target: s.target, result: s.result, nodes: s.nodes, ...(s.objects ? { objects: s.objects } : {}) }));
   return {
     dialect: res.dialect, detected: res.detected, ms: res.ms, statements, stats: res.stats, nodes, cols,
     edges: res.edges, condUses: res.condUses, findings: res.findings, suppressed: res.suppressed || [],
@@ -75,25 +75,24 @@ export function hydrate(o) {
   return { ...o, nodes, cols };
 }
 
-// 0.4.0: düzeltme önerilerini SQL metnine uygular. Her öneri kendi satırından itibaren aranır; sondan başa uygulanır
-// ki önceki konumlar kaymasın. Çakışan ya da metinde bulunamayan öneri atlanır (kullanıcıya sayısı söylenir).
+// 0.8.0: yalnız sonucu değiştirmediği bilinen öneriler (fix.safe) uygulanır. Öneri, kuralın verdiği konumda birebir
+// duruyorsa yazılır; sondan başa gidilir ki önceki konumlar kaymasın. Çakışan ya da yeri tutmayan öneri atlanır.
+export const safeFix = f => !!(f.params && f.params.fix && f.params.fix.safe);
 export function applyFixes(sql, findings) {
-  const starts = [0]; for (let i = 0; i < sql.length; i++) if (sql.charCodeAt(i) === 10) starts.push(i + 1);
-  const cands = [];
+  const cands = [], miss = [];
   for (const f of findings) {
-    const fx = f.params && f.params.fix; if (!fx) continue;
-    const from = starts[Math.max(0, (f.line || 1) - 1)] || 0;
-    const at = sql.indexOf(fx.from, from);
-    if (at < 0) continue;
-    cands.push({ at, end: at + fx.from.length, to: fx.to, rule: f.rule, line: f.line });
+    if (!safeFix(f)) continue;
+    const fx = f.params.fix;
+    for (const at of fx.at || []) (sql.slice(at, at + fx.from.length) === fx.from ? cands : miss).push({ at, end: at + fx.from.length, to: fx.to, rule: f.rule, line: f.line });
   }
-  cands.sort((a, b) => b.at - a.at);
-  let out = sql, lastStart = Infinity; const applied = [], skipped = [];
+  cands.sort((a, b) => b.at - a.at || a.end - b.end);
+  let out = sql, lastStart = Infinity, applied = 0, skipped = miss.length;
   for (const c of cands) {
-    if (c.end > lastStart) { skipped.push(c); continue; } // çakışma
-    out = out.slice(0, c.at) + c.to + out.slice(c.end); lastStart = c.at; applied.push(c);
+    if (c.end > lastStart) { skipped++; continue; } // çakışma: yeniden çözümlenince tek başına önerilir
+    out = out.slice(0, c.at) + c.to + out.slice(c.end); lastStart = c.at; applied++;
   }
-  return { sql: out, applied: applied.length, skipped: skipped.length + findings.filter(f => f.params && f.params.fix).length - cands.length };
+  const manual = findings.filter(f => f.params && f.params.fix && !f.params.fix.safe).length;
+  return { sql: out, applied, skipped, manual };
 }
 
 // 0.5.0: satır içi yoksayma. Ekip bilinçli bir kalıbı (ör. raporlama kopyasında NOLOCK) her taramada görmek istemez.

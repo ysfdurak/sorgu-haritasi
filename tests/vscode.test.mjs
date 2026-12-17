@@ -17,7 +17,8 @@ test('Uyarlayıcı: bulgu → satır/sütun aralığı, önem, mesaj; öneri ve 
   const eq = ds.find(d => d.rule === 'eqNull');
   assert.equal(eq.line, 2); assert.equal(eq.sev, 'high'); assert.match(eq.message, /NULL/); assert.ok(eq.fix);
   assert.ok(score < 100);
-  const fixed = applyOne(SQL, eq.finding); assert.match(fixed, /tel IS NULL/);
+  assert.equal(applyOne(SQL, eq.finding), null, '= NULL → IS NULL sonucu değiştirir: kendiliğinden yazılmaz');
+  assert.match(applyOne(SQL, ds.find(d => d.rule === 'divZero').finding), /SUM\(t\) \/ NULLIF\(SUM\(a\), 0\)/);
   assert.deepEqual(ignoreEdit('  a\n    WHERE x = NULL', 1, 'eqNull'), { line: 1, insert: '    -- sorgu-haritasi: yoksay eqNull\n' });
   const after = analyze(SQL.replace('WHERE tel = NULL', '-- sorgu-haritasi: yoksay eqNull\nWHERE tel = NULL'), { dialect: 'tsql' }).res;
   assert.ok(!after.findings.some(f => f.rule === 'eqNull'));
@@ -50,7 +51,8 @@ test('Paketlenmiş eklenti: etkinleşir, açık SQL belgesine tanılama yazar, h
     assert.ok(ds && ds.length >= 3, 'tanılama yazıldı');
     const eq = ds.find(d => d.code === 'eqNull'); assert.equal(eq.severity, 0); assert.equal(eq.range.start.line, 2);
     const acts = provider.provideCodeActions(doc, eq.range, { diagnostics: [eq] });
-    assert.ok(acts.some(a => /Öneriyi uygula/.test(a.title) && a.edit.ops[0][1].includes('tel IS NULL')));
+    assert.ok(!acts.some(a => /Öneriyi uygula/.test(a.title))); assert.ok(acts.some(a => /sonucu değiştirebilir/.test(a.title) && a.command.arguments[0] === 'tel IS NULL'));
+    const dz = ds.find(d => d.code === 'divZero'); assert.ok(provider.provideCodeActions(doc, dz.range, { diagnostics: [dz] }).some(a => /Öneriyi uygula/.test(a.title) && a.edit.ops[0][1].includes('NULLIF(SUM(a), 0)')));
     assert.ok(acts.some(a => /yoksay/.test(a.title) && a.edit.ops[0][2].includes('-- sorgu-haritasi: yoksay eqNull')));
     assert.deepEqual([...cmds.keys()].sort(), ['sorguHaritasi.belge', 'sorguHaritasi.koken', 'sorguHaritasi.kontrolKopyala', 'sorguHaritasi.projeTara']);
     assert.match(eq.message, /Öneri:/, 'arayüz Türkçe: bulgu Türkçe');

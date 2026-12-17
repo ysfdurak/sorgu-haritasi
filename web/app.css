@@ -41,12 +41,18 @@ code, pre { font-family: var(--f-mono); font-size: 13px }
 .top { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 28px; align-items: start }
 .brand h1 { font-size: clamp(34px, 5vw, 50px); font-weight: 700; line-height: 1.02; letter-spacing: -.02em }
 .brand p { margin: 12px 0 0; color: var(--muted); max-width: 46ch }
-.input { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 14px; display: grid; gap: 10px; min-width: 0; transition: border-color .15s }
+.input { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; transition: border-color .15s }
 .input.over { border-color: var(--accent); border-style: dashed }
 .inhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
 .lab { font-weight: 600 }
+.notebar { margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--sunken); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.notebar[hidden] { display: none }
+.notebar.warn { border-color: var(--mid); color: var(--mid); font-weight: 500 }
+.stale #panel, .stale #summary, .stale #riskSum { opacity: .6 }
+.fixsql > p { margin: 0; padding: 5px 9px }
 .badge.sample { border: 1px solid var(--mid); color: var(--mid); border-radius: 3px; padding: 1px 7px; font-size: 12.5px; font-weight: 500 }
-.dialect { display: flex; gap: 8px; align-items: center; font-size: 14px }
+.dialect { display: flex; gap: 8px; align-items: center; font-size: 14px; min-width: 0 }
+.dialect select { min-width: 0 }
 select { border: 1px solid var(--line); background: var(--surface); border-radius: 4px; padding: 6px 8px; max-width: 100% }
 textarea { width: 100%; min-height: 230px; resize: vertical; border: 1px solid var(--line); background: var(--code); border-radius: 4px; padding: 10px 12px; font: 13px/1.55 var(--f-mono); tab-size: 4 }
 .schema summary { cursor: pointer; font-weight: 500; font-size: 14px }

@@ -59,7 +59,9 @@ test('MCP: duzeltilmis_sql, proje_tara, tablo_etkisi; rapor üzerine yazılmaz, 
   const call = async (name, args) => { const r = await client.callTool({ name, arguments: args }); return { text: r.content[0].text, err: !!r.isError }; };
   try {
     const fx = await call('duzeltilmis_sql', { sql: "SELECT ad + ' ' + soyad AS tam, SUM(t) / SUM(a) AS b FROM m WHERE tel = NULL GROUP BY ad, soyad" });
-    assert.match(fx.text, /3 öneri uygulandı/); assert.match(fx.text, /NULLIF\(SUM\(a\), 0\)/); assert.match(fx.text, /tel IS NULL/);
+    assert.match(fx.text, /1 öneri uygulandı/); assert.match(fx.text, /NULLIF\(SUM\(a\), 0\)/);
+    // Sonucu değiştiren öneriler SQL'e yazılmaz, altında listelenir
+    const [sqlMetni, elle] = fx.text.split('```sql')[1].split('```'); assert.match(sqlMetni, /tel = NULL/); assert.match(elle, /Sonucu değiştirebilen 2 öneri uygulanmaz/); assert.match(elle, /`tel = NULL` → `tel IS NULL`/);
     const pr = await call('proje_tara', { klasor: dir });
     assert.match(pr.text, /4 dosya/); assert.match(pr.text, /1 tablo tanımı şema olarak/);
     assert.match(pr.text, /Tamsayı ortalaması: 1/, 'tablo tanımı başka dosyada olsa da AVG(int) bulunur');
