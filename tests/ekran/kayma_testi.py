@@ -34,7 +34,7 @@ with sync_playwright() as p:
     b = t.new_context()
     s = b.new_page()
     bekleyen = []
-    s.route("**/js/app.js", bekleyen.append)  # betik bekletilir
+    s.route("**/js/app.js", lambda r: bekleyen.append(r))  # betik bekletilir
     s.goto(adres, wait_until="commit")
     s.fill("#sql", "SELECT 1 AS benim")
     while not bekleyen:
