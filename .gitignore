@@ -10,3 +10,4 @@ ornekler/
 *.csv
 !tests/fixtures/*.csv
 *.vsix
+__pycache__/

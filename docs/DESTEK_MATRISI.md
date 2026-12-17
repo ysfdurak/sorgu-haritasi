@@ -44,6 +44,7 @@ Tabloda yalnız testlerde sınanan yapılar yazılıdır: `tests/corpus.mjs` (43
 Ortak:
 - **Ad öneki tahmini (0.2.0):** Şema yokken tablo adı yazılmamış sütun, adı bir tablonun baş harfleriyle başlıyorsa (`ss_item_sk` → `store_sales`, `d_year` → `date_dim`) yalnız o tabloya *tahmini* bağlanır. Önek birden çok tabloya uyuyor ya da hiçbirine uymuyorsa eski davranış: tüm adaylar. Yanlış tahmin riski için risk notu ve Sütun kökeni "tahmini" der; kesin sonuç için şemayı yapıştır.
 - **Tanımsız takma ad** (`SELECT x.a FROM t`): "Hangi tabloya ait olduğu bulunamayan ad" olarak bildirilir. 1 Aralık 2026'ya kadar BigQuery dışındaki diyalektlerde yapı alanı sanılıp sessiz kalıyordu; düzeltildi.
+- **Çift sayım, şemasız:** join sütununun adından anlaşılmıyorsa (`e.kod = t.kod`) bulgu verilmez, özet "denetlenemedi" der ve tam puan yazılmaz. Adlarda çoğul eki (-s, -es, -ies, -ler, -lar) soyulur.
 - **Haritalanmayan ama bildirilen:** `TRUNCATE TABLE` ve `DROP TABLE` (geçici tablolar hariç) atlananlar kutusunda yazar, proje taramasında yazma sayılır (0.8.0).
 - **Sürüm farkı:** adların büyük/küçük harfi fark sayılmaz (PostgreSQL, Oracle ve Snowflake'te tırnaklı adlar hariç); metin sabitlerinde harf farkı fark sayılır.
 - **Belirsiz sütun** (tablo adı yazılmamış, iki tabloda da olabilir): tahmin edilmez, iki aday birden gösterilir.
