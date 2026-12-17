@@ -30,5 +30,19 @@ with sync_playwright() as p:
         print(f"{en} px {dil}: CLS {toplam:.3f}" + (f" SINIR AŞILDI: {max(k, key=lambda x: x['v'])['n']}" if kotu else ""))
         assert not s.evaluate("document.querySelector('#main').classList.contains('acilis')"), "açılış boşluğu kaldırılmadı"
         b.close()
+    # Betikler inmeden kutuya yazan kullanıcının sorgusu örnekle ezilmez
+    b = t.new_context()
+    s = b.new_page()
+    bekleyen = []
+    s.route("**/js/app.js", lambda r: bekleyen.append(r))  # betik bekletilir
+    s.goto(adres, wait_until="commit")
+    s.fill("#sql", "SELECT 1 AS benim")
+    while not bekleyen:
+        s.wait_for_timeout(50)
+    bekleyen[0].continue_()
+    s.wait_for_selector("#tabs button", timeout=60_000)
+    assert s.input_value("#sql") == "SELECT 1 AS benim", "erken yazılan sorgu örnekle ezildi"
+    assert s.locator("#sampleBadge").is_hidden(), "erken yazılan sorgu örnek sayıldı"
+    b.close()
     t.close()
 sys.exit(1 if hata else 0)
