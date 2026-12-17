@@ -27,8 +27,4 @@ jobs:
       - run: |
           node tools/serve.mjs 8080 > sunucu.log 2>&1 &
           for i in $(seq 1 30); do curl -fs http://localhost:8080/ > /dev/null && break; sleep 1; done
-          # Dosya bölümü: bu uygulama dosyayı sunucuya göndermez, ortak araç yalnız gönderileni saydığı için bulgusuz koşuda da
-          # "hiçbir hareket yapılamadı" deyip 2 ile çıkar; bu yüzden sonuç satırlarından karar verilir.
-          python3 tests/ekran/hoyrat.py --adres http://localhost:8080/ --ayar tests/ekran/ekran.json --yalniz ${{ matrix.bolum }} --tohum $(date +%Y%m%d) --adet 120 | tee hoyrat.log || true
-          grep -q '^ÖZET' hoyrat.log
-          ! grep '^BULGU' hoyrat.log
+          python3 tests/ekran/hoyrat.py --adres http://localhost:8080/ --ayar tests/ekran/ekran.json --yalniz ${{ matrix.bolum }} --tohum $(date +%Y%m%d) --adet 120

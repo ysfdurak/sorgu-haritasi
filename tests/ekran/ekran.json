@@ -435,7 +435,8 @@
    {
     "ad": "sql dosyası",
     "sec": "#fileBtn",
-    "kabul": "sql,txt,pbix"
+    "kabul": "sql",
+    "bekle": 2500
    }
   ]
  },
