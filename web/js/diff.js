@@ -9,6 +9,9 @@ import { conjuncts } from './rules.js';
 import { snippet } from './analyze.js';
 import { tokenize } from './lexer.js';
 
+// Adların harf karşılaştırması: ı/i ayrımı korunur (tutari ile tutarı ayrı sütun olabilir)
+const nameLow = s => String(s).toLowerCase().replace(/\u0307/g, '');
+
 const low = s => String(s || '').toLowerCase().replace(TR_FOLD, trFold);
 
 // --- belirteç düzeyi ---
@@ -23,9 +26,9 @@ function noise(T, i) {
 function canonTok(t, sql, d) {
   const raw = sql.slice(t.s, t.e);
   if (t.t === 'str' || t.t === 'num') return raw; // sabitler harfi harfine
-  if (t.t === 'qid') { const plain = d === 'postgres' ? t.v === t.v.toLowerCase() : d === 'oracle' || d === 'snowflake' ? t.v === t.v.toUpperCase() : true; return plain ? low(t.v) : `"${t.v}"`; }
+  if (t.t === 'qid') { if (t.bq && d === 'bigquery') return raw; /* BigQuery tablo adı harf duyarlıdır */ const plain = d === 'postgres' ? t.v === t.v.toLowerCase() : d === 'oracle' || d === 'snowflake' ? t.v === t.v.toUpperCase() : true; return plain ? nameLow(t.v) : `"${t.v}"`; }
   if (t.t === 'op') return t.v === '!=' ? '<>' : t.v;
-  return low(raw);
+  return nameLow(raw);
 }
 // İfadenin takma adları: ad → okunabilir karşılık (tablo adı). Aynı tablo iki kez geçerse sırası eklenir.
 function aliasMap(res, i) {
@@ -49,7 +52,10 @@ function canonStmt(res, T, i) {
   const role = k => { const t = toks[k]; if (t.t !== 'word' && t.t !== 'qid') return 0; if (!labels.has(low(t.v))) return 0; if (defs.has(t.s)) return 1; const p = toks[k - 1], n = toks[k + 1]; if (p && p.t === 'op' && p.v === '.') return 0; return n && n.t === 'op' && n.v === '.' ? 1 : 2; };
   const roles = toks.map((t, k) => role(k)), bare = new Set(toks.filter((t, k) => roles[k] === 2).map(t => low(t.v)));
   const order = new Map();
+  // FOR JSON / FOR XML: takma ad ve sütun adının harfi çıktıdaki anahtara dönüşür; hiçbir ad farkı yok sayılmaz
+  const exact = toks.some((t, k) => t.u === 'FOR' && toks[k + 1] && ['JSON', 'XML'].includes(toks[k + 1].u));
   return toks.map((t, k) => {
+    if (exact) return { c: res.sql.slice(t.s, t.e), s: t.s, e: t.e };
     let c = canonTok(t, res.sql, res.dialect);
     if (roles[k] === 1 && !bare.has(low(t.v))) { const a = low(t.v); if (!order.has(a)) order.set(a, order.size + 1); c = '§' + order.get(a); }
     return { c, s: t.s, e: t.e };
@@ -232,6 +238,9 @@ export function diffQueries(oldSql, newSql, opts = {}) {
   const restOf = (r, T, side) => { const sp = pairs.map(p => p[side]).filter(x => x != null).map(x => r.statements[x]); return T.filter((t, k) => !noise(T, k) && !sp.some(s => t.s >= s.s && t.e <= s.end)).map(t => ({ c: canonTok(t, r.sql, r.dialect), s: t.s, e: t.e })); };
   const xa = restOf(A, TA, 0), xb = restOf(B, TB, 1), extra = [];
   if (xa.length !== xb.length || xa.some((t, k) => t.c !== xb[k].c)) { const H = hunks(xa, xb); extra.push({ kind: 'unsure', impact: 'unsure', text: '', from: textOf(A.sql, H.del), to: textOf(B.sql, H.ins), ...(H.ins[0] ? { line: lineAt(B.sql, H.ins[0].s) } : {}) }); }
+  // Haritanın görmediği metin: Jinja parçaları ve atlanan {% else %} dalı, MySQL'in çalışan yorumları (/*!80000 … */)
+  const ha = hidden(A), hb = hidden(B);
+  if (ha.length || hb.length) { const H = hunks(ha, hb), f = H.del.filter(t => t.h), g = H.ins.filter(t => t.h); if (f.length || g.length) extra.push({ kind: 'unsure', impact: 'unsure', text: '', from: textOf(A.raw, f), to: textOf(B.raw, g), ...(g[0] ? { line: lineAt(B.raw, g[0].s) } : {}) }); }
   const both = pairs.filter(p => p[0] != null && p[1] != null).sort((x, y) => x[0] - y[0]);
   if (both.some((p, k) => k && p[1] < both[k - 1][1])) extra.push({ kind: 'stmtOrder', impact: 'unsure', text: '' });
   if (extra.length) out.statements.push({ a: null, b: null, label: '', script: true, changes: extra });
@@ -243,3 +252,15 @@ export function diffQueries(oldSql, newSql, opts = {}) {
 // Join'in sağ tarafı: "JOIN tablo ad ON koşul" bölümü (soldaki tablolar hariç)
 const tail = j => { const r = j.node.right[0] && j.node.right[0].srcItem; return { s: r && r.s != null ? r.s : j.node.s, end: j.node.end }; };
 const lineAt = (sql, pos) => sql.slice(0, pos).split('\n').length;
+// Özgün metnin parçaları; h: çözümlemede başka metne çevrilmiş ya da hiç okunmamış bölüm. Düz ref/source tablo adına çevrildiği için sayılmaz.
+function hidden(res) {
+  const raw = res.raw; if (!res.jinja && !(res.dialect === 'mysql' && raw.includes('/*!'))) return [];
+  const out = [];
+  for (const m of raw.matchAll(/\{#[\s\S]*?#\}|\/\*(?!!)[\s\S]*?\*\/|--[^\n]*|\/\*![\s\S]*?\*\/|\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}|'(?:[^']|'')*'|[\p{L}\p{N}_]+|\S/gu)) {
+    const t = m[0], s = m.index, e = s + t.length; if (/^(\{#|--|\/\*[^!])/.test(t)) continue;
+    const tag = /^(\{\{|\{%|\/\*!)/.test(t), c = tag ? t.replace(/^(\{[{%])-?\s*|\s*-?([%}]\})$/g, '$1$2').replace(/\s+/g, ' ') : t[0] === "'" ? t : nameLow(t);
+    const plainRef = /^\{\{(ref\(\s*['"][^'"]+['"]\s*\)|source\(\s*['"][^'"]+['"]\s*,\s*['"][^'"]+['"]\s*\))\}\}$/.test(c);
+    out.push({ c, s, e, h: plainRef ? false : tag || res.sql.slice(s, e) !== t });
+  }
+  return out;
+}
