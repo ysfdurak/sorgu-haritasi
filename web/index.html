@@ -28,7 +28,7 @@
   <header class="top">
     <div class="brand">
       <h1>Sorgu Haritası</h1>
-      <p data-i18n="brand.lead"></p>
+      <p data-i18n="brand.lead">SQL'den Power BI raporuna: bir sorguyu yapıştır ya da klasörü tara; tabloların nasıl bağlandığını, sütunların nereden geldiğini, satır kaybettiren kalıpları ve bir değişikliğin hangi dosyayı, ölçüyü ve rapor görselini etkileyeceğini gör. Dosyalar bu cihazdan çıkmaz, veritabanına bağlanılmaz.</p>
     </div>
     <div class="input" id="drop">
       <div class="inhead">
@@ -72,12 +72,12 @@
         <button class="btn" type="button" id="projNewBtn" data-i18n="pr.new">Başka klasör tara</button>
         <button class="btn ghost" type="button" id="projSingleBtn" data-i18n="pr.single">Tek sorgu yaz</button>
       </div>
-      <p class="muted fs125 m0" data-i18n="in.privacy"></p>
+      <p class="muted fs125 m0" data-i18n="in.privacy">Sorgu ve şema yalnız bu sayfanın belleğinde tutulur; sayfa kapanınca silinir.</p>
       <input type="file" id="fileInput" accept=".sql,.txt,.tmdl,.bim,.dtsx,.rdl,.rdlc,.pbix,.pbit,.yml,.yaml,.md,text/plain" multiple hidden>
       <input type="file" id="folderInput" webkitdirectory directory multiple hidden>
     </div>
   </header>
-  <main id="main">
+  <main id="main" class="acilis">
 
   <section class="result" id="project" aria-live="polite" hidden>
     <h2 id="prTitle"></h2>
@@ -109,7 +109,7 @@
   </main>
 
   <footer>
-    <span data-i18n="foot.about"></span>
+    <span data-i18n="foot.about">Kural tabanlıdır; yapay zekâ ve sunucu kullanmaz.</span>
     <span>Sorgu Haritası · Yusuf Durak · <a href="https://github.com/ysfdurak/sorgu-haritasi/blob/main/LICENSE">Apache-2.0</a></span>
     <a href="https://ysfdurak.com">ysfdurak.com</a>
   </footer>

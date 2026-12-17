@@ -33,3 +33,4 @@ jobs:
           node tools/serve.mjs 8080 > sunucu.log 2>&1 &
           for i in $(seq 1 30); do curl -fs http://localhost:8080/ > /dev/null && break; sleep 1; done
           python3 tests/ekran/ekran_testleri.py --adres http://localhost:8080/ --ayar tests/ekran/ekran.json
+          python3 tests/ekran/kayma_testi.py http://localhost:8080/   # açılışta düzen kayması (yavaş ağ, telefon)
