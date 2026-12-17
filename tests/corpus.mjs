@@ -67,7 +67,7 @@ export const CORPUS = [
   { d: 'oracle', sql: `SELECT d.depo_adi, LISTAGG(p.ad, ', ') WITHIN GROUP (ORDER BY p.ad) AS personel FROM depo d JOIN personel p ON p.depo_id = d.id GROUP BY d.depo_adi`,
     tables: ['depo', 'personel'], cols: ['depo_adi', 'personel'], lin: { personel: ['personel.ad'] } },
   { d: 'oracle', sql: `SELECT a.hesap_no, a.bakiye FROM hesap a MINUS SELECT b.hesap_no, b.bakiye FROM hesap_yedek b`,
-    tables: ['hesap', 'hesap_yedek'], cols: ['hesap_no', 'bakiye'], lin: { bakiye: ['hesap.bakiye', 'hesap_yedek.bakiye'] } },
+    tables: ['hesap', 'hesap_yedek'], cols: ['hesap_no', 'bakiye'], lin: { bakiye: ['hesap.bakiye'] } },
   // --- BigQuery ---
   { d: 'bigquery', sql: "SELECT DATE_TRUNC(DATE(o.created_at), MONTH) AS ay, SAFE_DIVIDE(SUM(o.revenue), COUNT(DISTINCT o.user_id)) AS arpu FROM `proj.ecom.orders` o WHERE o.created_at >= TIMESTAMP('2026-01-01') GROUP BY ay",
     tables: ['proj.ecom.orders'], cols: ['ay', 'arpu'], lin: { arpu: ['proj.ecom.orders.revenue', 'proj.ecom.orders.user_id'] } },

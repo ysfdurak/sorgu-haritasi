@@ -103,6 +103,9 @@ function readsWrites(res) {
     if (n.kind === 'target' && WRITE_OPS.has(n.op)) put(writes, n.name, n.line, n.op);
     if (n.kind === 'view') put(writes, n.name, n.line, 'VIEW');
   }
+  for (const st of res.statements) for (const o of st.objects || []) if (!isTemp(normName(o))) {
+    put(writes, o, st.line, st.keyword);
+  }
   // UPDATE/DELETE/MERGE hedefi aynı zamanda okunur; tablo düğümü olarak da göründüğü için okuma listesinde kalır
   return { reads, writes };
 }

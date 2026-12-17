@@ -10,6 +10,8 @@ import { detectDialect } from './lexer.js';
 export const AGG = new Set('SUM COUNT AVG MIN MAX COUNT_BIG STDEV STDEVP VAR VARP STRING_AGG GROUP_CONCAT LISTAGG ARRAY_AGG MEDIAN PERCENTILE_CONT PERCENTILE_DISC ANY_VALUE BOOL_AND BOOL_OR EVERY APPROX_COUNT_DISTINCT CHECKSUM_AGG GROUPING GROUPING_ID STDDEV STDDEV_POP STDDEV_SAMP VARIANCE VAR_POP VAR_SAMP JSON_AGG JSONB_AGG JSON_ARRAYAGG JSON_OBJECTAGG BIT_AND BIT_OR XMLAGG MODE COUNTIF LOGICAL_AND LOGICAL_OR APPROX_QUANTILES CORR COVAR_POP COVAR_SAMP REGR_SLOPE'.split(' '));
 
 const low = s => String(s || '').toLowerCase().replace(TR_FOLD, trFold);
+// Şema kaydı gerçekten bu nesnenin mi? satis.Urun ile web.Urun yalnız son adıyla eşleşir ama ayrı nesnelerdir
+const sameObject = (a, b) => a === b || a.endsWith('.' + b) || b.endsWith('.' + a);
 const KINDS_WITH_COLS = new Set(['cte', 'derived', 'result', 'target', 'view', 'values']);
 
 export function snippet(sql, e, max = 160) {
@@ -57,7 +59,7 @@ export function analyze(sql, opts = {}) {
   return {
     dialect, detected: det, sql, colType: hasTypes ? colType : null, colNullable: hasTypes ? colNullable : null, colKeysOf,
     statements: A.stmts, nodes: A.nodes, cols: A.cols, edges: A.edges, blocks: A.blocks,
-    condUses: A.condUses, unusedCtes: A.unusedCtes, unionDistinct: A.unionDistinct, setOrders: A.setOrders, ambiguous: A.ambiguous, issues: [...parsed.issues, ...A.issues], schema: schema.summary(), parsed
+    condUses: A.condUses, unusedCtes: A.unusedCtes, unionDistinct: A.unionDistinct, setOrders: A.setOrders, setOps: A.setOps, ambiguous: A.ambiguous, issues: [...parsed.issues, ...A.issues], schema: schema.summary(), parsed
   };
 }
 
@@ -110,7 +112,7 @@ class Schema {
       if (ki >= 0 && /^(yes|y|evet|true|1|pk|pri)$/i.test(f[ki] || '')) (by.get(k).key = by.get(k).key || []).push(col);
     }
     // is_key sütunları birlikte tablonun (birleşik olabilecek) birincil anahtarıdır
-    for (const { parts, cols, meta, key } of by.values()) this.add(parts, cols, 'schema', meta, key ? [{ cols: key.map(low), orig: key }] : undefined);
+    for (const { parts, cols, meta, key } of by.values()) this.add(parts, cols, 'schema', meta, key ? [{ cols: key, pk: true }] : undefined);
   }
   summary() { return { tables: this.count, list: [...this.full.values()].map(e => ({ name: e.name, columns: e.columns.length, from: e.from })) }; }
 }
@@ -143,7 +145,7 @@ class Analyzer {
     if (ex) { ex.uses++; return ex; }
     const sch = this.schema.lookup(parts);
     const prod = this.produced.get(key) || (parts.length > 1 ? null : null);
-    const n = this.node(stmt, 'table', name, at, { schema: sch ? sch.columns : null, producedBy: prod || null, uses: 1, schemaTypes: sch ? sch.types : null, schemaKeys: sch ? sch.keys : null });
+    const n = this.node(stmt, 'table', name, at, { schema: sch ? sch.columns : null, producedBy: prod || null, uses: 1, schemaTypes: sch ? sch.types : null, schemaKeys: sch ? sch.keys : null, inUserSchema: !!(sch && sch.from === 'schema' && !prod && sameObject(low(sch.name), key)) });
     if (prod) {
       const pn = this.nodes.get(prod);
       n.temp = /^#/.test(name); n.fromStmt = pn.stmt;
@@ -198,7 +200,7 @@ class Analyzer {
 
   // --- ifade ---
   statement(st) {
-    const info = { index: st.index, kind: st.kind, line: st.line, s: st.s, end: st.end, keyword: st.keyword, target: st.target ? st.target.name : null, ...(st.actions ? { actions: st.actions } : {}), ...(st.deleteBySource ? { deleteBySource: true, sourceFiltered: st.sourceFiltered } : {}), ...(st.dynamic ? { dynamic: true } : {}), ...(st.cursor ? { cursor: true } : {}), nodes: [], tables: new Map(), result: null };
+    const info = { index: st.index, kind: st.kind, line: st.line, s: st.s, end: st.end, keyword: st.keyword, target: st.target ? st.target.name : null, ...(st.actions ? { actions: st.actions } : {}), ...(st.deleteBySource ? { deleteBySource: true, sourceFiltered: st.sourceFiltered } : {}), ...(st.dynamic ? { dynamic: true } : {}), ...(st.cursor ? { cursor: true } : {}), ...(st.objects ? { objects: st.objects } : {}), nodes: [], tables: new Map(), result: null };
     this.cur = info; this.stmts.push(info);
     const env = { ctes: new Map(), parent: null };
     if (st.withCtes) this.ctes(st.withCtes, env, st.index);
@@ -284,11 +286,17 @@ class Analyzer {
     if (body.type === 'set') {
       const left = this.setExpr(body.left, env, consumer, outerScope, role, names, null, 1);
       const before = (this._tmp && this._tmp.real === consumer ? this._tmp : consumer).order.slice();
+      const filterOp = body.op !== 'UNION' ? body.op : null;
+      const prevOp = this.branchOp; this.branchOp = filterOp || prevOp;
       const rightSpecs = this.specsOnly(() => this.setExpr(body.right, env, consumer, outerScope, role, null, null, 2), consumer, body);
+      this.branchOp = prevOp;
+      this.setOps.push({ stmt: this.cur.index, node: consumer.id, op: body.op, all: body.all, at: body.opAt, line: body.line, widths: this.widths(body, before.length, rightSpecs) });
       // sağ dalın sütunları konum olarak sol dalın sütunlarına eklenir
       rightSpecs.forEach((sp, i) => {
         const key = before[i]; if (!key) return; const col = this.cols.get(key);
-        col.deps.push(...sp.deps); if (col.kind !== sp.kind) col.kind = 'calc'; col.union = body.op + (body.all ? ' ALL' : '');
+        // Çıkan değer yalnız birinci koldan gelir; ikinci kol hangi satırların kalacağını belirler
+        if (filterOp) { for (const d of sp.deps) this.condUses.push({ key: d.key, node: consumer.id, role: filterOp, line: body.line, stmt: this.cur.index }); col.union = body.op + (body.all ? ' ALL' : ''); return; }
+        col.deps.push(...sp.deps); if (col.kind !== sp.kind) col.kind = 'calc'; (col.branchExprs = col.branchExprs || []).push(sp.expr || ''); col.union = body.op + (body.all ? ' ALL' : '');
       });
       if (q) this.orderAndLimit(q, null, consumer, role);
       if (body.op === 'UNION' && !body.all) this.unionDistinct.push({ node: consumer.id, line: body.line, stmt: this.cur.index });
@@ -296,7 +304,20 @@ class Analyzer {
     }
     if (body.type === 'values') {
       const width = body.rows[0] ? body.rows[0].length : 0;
-      for (let i = 0; i < width; i++) this.writeSpec(consumer, { name: names && names[i] || `column${i + 1}`, kind: 'const', deps: [], expr: '' });
+      // LATERAL / APPLY (VALUES (…, s.tutar), (…, s.kdv)): her satırın i. değeri i. sütunun kaynağıdır
+      const inner = outerScope || { sources: [], parent: null, outAliases: new Map(), block: null, env };
+      for (let i = 0; i < width; i++) {
+        const deps = [], parts = [];
+        for (const row of body.rows) {
+          const e = row[i]; if (!e) continue;
+          if (outerScope) this.refs(e, inner, 'SELECT', consumer, deps);
+          else walk(e, x => { if (subqueries(x).length) { this.refs(x, inner, 'SELECT', consumer, deps); return false; } }); // INSERT … VALUES ((SELECT …))
+          const tx = this.snip(e, 60); if (tx && !parts.includes(tx)) parts.push(tx);
+        }
+        const uniq = [...new Map(deps.map(d => [d.key, d])).values()];
+        const only = body.rows.length === 1 && body.rows[0][i];
+        this.writeSpec(consumer, { name: names && names[i] || `column${i + 1}`, kind: !uniq.length ? 'const' : only ? classify(only) : 'calc', deps: uniq, expr: uniq.length ? parts.join(', ').slice(0, 240) : '' });
+      }
       return [];
     }
     if (body.type === 'select') {
@@ -305,6 +326,12 @@ class Analyzer {
       return scope;
     }
     return [];
+  }
+  get setOps() { return this._sop || (this._sop = []); }
+  // Küme işleminin iki kolundaki sütun sayısı; yıldız varsa bilinmez (null)
+  widths(body, l, right) {
+    const star = b => !b ? true : b.type === 'set' ? star(b.left) || star(b.right) : b.type === 'query' ? star(b.body) : b.type === 'values' ? false : !b.items || !b.items.length || b.items.some(it => it.star || it.assignVar);
+    return body.byName || star(body.left) || star(body.right) ? null : [l, right.length];
   }
   get ambiguous() { return this._amb || (this._amb = []); }
   get unionDistinct() { return this._ud || (this._ud = []); }
@@ -330,7 +357,7 @@ class Analyzer {
     const block = scope && scope.block;
     if (block) { block.orderBy = q.orderBy; block.limit = q.limit; }
     if (q.orderBy && q.orderBy.length && scope) for (const o of q.orderBy) this.refs(o.e, scope, 'ORDER BY', consumer);
-    if (!block && (q.orderBy.length || q.limit)) this.setOrders.push({ node: consumer.id, orderBy: q.orderBy, limit: q.limit, role });
+    if (!block && (q.orderBy.length || q.limit)) this.setOrders.push({ node: consumer.id, orderBy: q.orderBy, limit: q.limit, role, set: !!(q.body && q.body.type === 'set') });
   }
   get setOrders() { return this._so || (this._so = []); }
 
@@ -340,7 +367,7 @@ class Analyzer {
     const scope = { sources: [], parent: outerScope, outAliases: new Map(), block: null, env };
     const block = { id: `b${this.blocks.length}`, stmt: this.cur.index, sel, scope, consumer: consumerReal.id, role, branch, joins: [], fromGroups: [], line: sel.line, s: sel.s, end: sel.end, orderBy: [], limit: null, hasAgg: false };
     scope.block = block; this.blocks.push(block);
-    const label0 = branch ? `${branch}. dal` : null;
+    const label0 = branch ? (branch === 2 && this.branchOp ? `${branch}. dal · ${this.branchOp}` : `${branch}. dal`) : null;
     for (const item of sel.from) {
       const group = this.from(item, scope, env, consumerReal, 'FROM', label0, block);
       block.fromGroups.push(group);
@@ -371,6 +398,7 @@ class Analyzer {
     });
     for (const sp of specs) this.writeSpec(consumer, sp);
     if (sel.where) this.refs(sel.where, scope, 'WHERE', consumerReal);
+    if (this.d === 'oracle' && sel.where) this.plusJoins(sel.where, block, consumerReal);
     if (sel.hier) for (const h of sel.hier) this.refs(h, scope, 'CONNECT BY', consumerReal);
     for (const g of sel.groupBy) this.refs(g, scope, 'GROUP BY', consumerReal);
     if (sel.distinctOn) for (const g of sel.distinctOn) this.refs(g, scope, 'DISTINCT ON', consumerReal);
@@ -378,6 +406,18 @@ class Analyzer {
     if (sel.qualify) this.refs(sel.qualify, scope, 'QUALIFY', consumerReal);
     if (sel.groupBy.length) block.hasAgg = true;
     return scope;
+  }
+  // Oracle (+): işaretli sütunun tablosu dış join'in boş kalabilen tarafıdır. Koşullar bloğa ayrı yazılır, kenara LEFT JOIN etiketi konur.
+  plusJoins(where, block, consumer) {
+    const conj = e => e && e.k === 'bin' && e.op === 'AND' ? [...conj(e.l), ...conj(e.r)] : [e];
+    const by = new Map();
+    for (const c of conj(where)) {
+      const plus = new Set(), other = new Set();
+      walk(c, x => { if (x.k === 'col' && x.ref && x.ref.src && !x.ref.outer) (x.outerPlus ? plus : other).add(x.ref.src); });
+      for (const s of plus) { if (!by.has(s)) by.set(s, { conds: [], left: new Set() }); const g = by.get(s); g.conds.push(c); other.forEach(o => o !== s && g.left.add(o)); }
+    }
+    block.plusJoins = [...by].map(([s, g]) => ({ kind: 'LEFT', plus: true, conds: g.conds, left: [...g.left], right: [s], line: g.conds[0].line }));
+    for (const j of block.plusJoins) this.edge(j.right[0].node.id, consumer.id, j.right[0].kind, 'LEFT JOIN (+)', j.conds.map(c => this.snip(c, 200)).join(' AND '), j.right[0]);
   }
   expandStar(it, scope) {
     const q = it.star.q;
@@ -540,7 +580,11 @@ class Analyzer {
     const visit = (x, inCond) => {
       if (!x) return;
       if (x.k === 'col') {
-        const r = this.resolve(x.parts, scope, role);
+        let r = this.resolve(x.parts, scope, role);
+        if (x.pos && r.unresolved && x.parts.length === 1) { // $2: tek kaynağın ikinci sütunu
+          const s0 = scope.sources.length === 1 ? scope.sources[0] : null;
+          if (!s0) return; r = this.refTo(s0, s0.known && s0.colList[x.pos - 1] || x.parts[0], false, false);
+        }
         x.ref = r;
         if ((r.ambiguous || r.guessed) && !r.outer) this.ambiguous.push({ guessed: !!r.guessed, stmt: this.cur.index, block: scope.block ? scope.block.id : null, node: consumer.id, name: x.parts.join('.'), line: x.line, candidates: r.srcs.map(s => s.alias || s.name) });
         if (r.keys) {
