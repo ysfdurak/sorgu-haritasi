@@ -2,7 +2,7 @@
 // Metinlerin hepsi kullanıcının sorgusundan gelir; Markdown içinde HTML olarak çalışmasın diye
 // < ve | kaçışlanır, kod parçaları ters tırnak sayısı ayarlanarak yazılır.
 import { TR_FOLD, trFold } from './fold.js';
-import { t, findingText } from './i18n.js';
+import { t, findingText, checkSql } from './i18n.js';
 import { traceUp, outputsOf, MAPPABLE } from './core.js';
 
 const cell = s => String(s ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/</g, '&lt;').replace(/\r?\n/g, ' ');
@@ -17,12 +17,20 @@ export function summaryText(data, i, lang) {
   let via = '';
   if (s.ctes) via = t(lang, 'sum.via', { ctes: s.ctes, subs: s.subs ? t(lang, 'sum.subs', { n: s.subs }) : '' });
   else if (s.subs) via = t(lang, 'sum.subsOnly', { n: s.subs });
-  let out = t(lang, 'sum.one', { tables: s.tables, via, cols: s.cols });
+  // SELECT * şemasız açılamaz: "1 sütun üretiyor" demek yanlış olurdu
+  const st = data.statements[i], on = st && st.result && data.nodes.get(st.result);
+  const star = on && on.order.some(k => data.cols.get(k).name === '*');
+  let out = star ? t(lang, 'sum.star', { tables: s.tables, via }) : t(lang, 'sum.one', { tables: s.tables, via, cols: s.cols });
   if (s.target) out += ' ' + t(lang, 'sum.target', { target: s.target });
   return out;
 }
 export function riskText(data, i, lang) {
   const s = i == null ? data.findings.reduce((a, f) => (a[f.sev]++, a), { high: 0, mid: 0, info: 0 }) : data.stats[i];
+  const unk = i == null ? data.stats.some(x => x.fanUnknown) : s.fanUnknown;
+  if (unk) return (!s.high && !s.mid && !s.info ? t(lang, 'sum.risk0Other') : riskLine(s, lang)) + ' ' + t(lang, 'sum.fanUnknown');
+  return riskLine(s, lang);
+}
+function riskLine(s, lang) {
   if (!s.high && !s.mid) return s.info ? t(lang, 'sum.riskInfo', { info: s.info }) : t(lang, 'sum.risk0');
   // sıfır olan önem düzeyi yazılmaz: "1 orta riskli bulgu var."
   const parts = [s.high ? t(lang, 'sum.rHigh', { n: s.high }) : null, s.mid ? t(lang, 'sum.rMid', { n: s.mid }) : null].filter(Boolean);
@@ -87,8 +95,8 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
       L.push(`- **${t(lang, 'sev.' + f.sev)}** · ${t(lang, 'risk.line', { n: f.line })} · ${text(ft.title)}  `, `  ${text(ft.why)}  `, `  _${t(lang, 'risk.fix')}:_ ${text(ft.fix)}`);
       // SQL kod bloğu: "<etiket" dizileri "< etiket" yapılır; SQL'de anlam aynıdır, Markdown görüntüleyicide etiket oluşmaz
       const safeSql = x => String(x).replace(/<(?=[A-Za-z\/!?])/g, '< ').replace(/```/g, "'''");
-      if (f.params && f.params.fix) L.push('', '  ```sql', '  -- ' + t(lang, 'fix.title'), ...safeSql(f.params.fix.to).split('\n').map(x => '  ' + x), '  ```');
-      if (f.params && f.params.check) L.push('', '  ```sql', '  -- ' + t(lang, 'chk.title'), ...safeSql(f.params.check).split('\n').map(x => '  ' + x), '  ```');
+      if (f.params && f.params.fix) L.push('', '  ```sql', '  -- ' + t(lang, 'fix.title') + (f.params.fix.safe ? '' : ' (' + t(lang, 'fix.mayChange') + ')'), ...safeSql(f.params.fix.to).split('\n').map(x => '  ' + x), '  ```');
+      if (f.params && f.params.check) L.push('', '  ```sql', '  -- ' + t(lang, 'chk.title'), ...safeSql(checkSql(f.params.check, lang)).split('\n').map(x => '  ' + x), '  ```');
     }
     L.push('');
   }
@@ -104,7 +112,9 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
 // Okunamayan parçalar: aynı türü tek satırda topla, en çok 40 kayıt
 export function issueList(data, lang) {
   const out = []; const seen = new Set();
-  for (const s of data.statements) if (s.kind === 'other' && s.keyword && !['SET', 'DECLARE', 'USE', 'GO', 'PRINT', 'BEGIN', 'END', 'COMMIT', 'ROLLBACK', 'DROP', 'TRUNCATE', 'RETURN', 'OPEN', 'CLOSE', 'FETCH', 'DEALLOCATE', 'THROW', 'RAISERROR', 'BREAK', 'CONTINUE', 'WAITFOR', 'EXIT', 'NULL', 'RAISE'].includes(s.keyword) && !String(s.keyword).startsWith('CREATE ')) out.push({ line: s.line, code: 'skipped', label: t(lang, 'is.skipped', { x: s.keyword }), text: '' });
+  // Tabloyu boşaltan ya da silen ifade sessizce atlanmaz (geçici tablolar ve tablo dışı DROP hariç)
+  for (const s of data.statements) if (s.objects) for (const o of s.objects) if (!/^#/.test(o)) out.push({ line: s.line, code: 'dropped', label: t(lang, 'is.dropped', { x: `${s.keyword} ${o}` }), text: '' });
+  for (const s of data.statements) if (s.kind === 'other' && s.keyword && !s.objects && s.keyword !== 'DROP' && !['SET', 'DECLARE', 'USE', 'GO', 'PRINT', 'BEGIN', 'END', 'COMMIT', 'ROLLBACK', 'RETURN', 'OPEN', 'CLOSE', 'FETCH', 'DEALLOCATE', 'THROW', 'RAISERROR', 'BREAK', 'CONTINUE', 'WAITFOR', 'EXIT', 'NULL', 'RAISE'].includes(s.keyword) && !String(s.keyword).startsWith('CREATE ')) out.push({ line: s.line, code: 'skipped', label: t(lang, 'is.skipped', { x: s.keyword }), text: '' });
   for (const i of data.issues) {
     if (i.code === 'unresolved' || i.code === 'expected' && !i.text) continue;
     const k = i.code + '|' + i.line; if (seen.has(k)) continue; seen.add(k);

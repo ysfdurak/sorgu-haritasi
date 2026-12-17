@@ -1,5 +1,5 @@
 // 0.4.0: düzeltme önerileri. Her öneri sorguya uygulanınca (1) sorgu yine hatasız okunur, (2) aynı bulgu o satırda kalkar.
-// Öneriler yalnız anlamı bozmayan mekanik yeniden yazımlardır; bu test bunun güvencesidir.
+// Hangi önerinin sonucu değiştirmeden uygulanabileceğini tests/sonuc.test.mjs SQLite'ta çalıştırarak sınar.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { run } from '../web/js/core.js';

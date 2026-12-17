@@ -61,7 +61,7 @@ const clip = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n
 
 // Kenar etiketi: FROM gösterilmez; join türü ve alt sorgu rolü kısaltılır
 export function edgeChip(e) {
-  const l = (e.labels || []).map(x => x.replace(/^\d\. dal · /, '')).filter(x => x !== 'FROM' && x !== 'UPDATE' && x !== 'DELETE');
+  const l = (e.labels || []).map(x => x.replace(/^\d\. dal · /, '').replace(/^(EXCEPT|MINUS|INTERSECT) · (FROM)$/, '$1')).filter(x => x !== 'FROM' && x !== 'UPDATE' && x !== 'DELETE');
   if (!l.length) return '';
   const v = l[0].replace(' JOIN', '').replace('WHERE · ', '').replace('SELECT · ', '').replace('JOIN · ', '');
   return clip(l.length > 1 ? v + ' +' : v, 16);

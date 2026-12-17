@@ -1,5 +1,19 @@
 # Sürüm notları
 
+## 0.8.0 · 17 Aralık 2026 · Emin olmadığında söyler
+
+Kodu görmeyen bir inceleme 100'e yakın sorguyu çalıştırdı ve aracın yanlış güven verdiği yerleri buldu. İlke: "fark yok", "güvenli" ve 100/100 yalnız kanıtlanınca yazılır.
+
+- **Sürüm karşılaştırma.** CTE içindeki formül, TOP/LIMIT, sıralama yönü, UNION ↔ EXCEPT, UNION'ın ikinci kolu ve metin sabitindeki harf farkı görülüyor. Sınıflanamayan fark da eski ve yeni metniyle yazılıyor. Yalnız takma ad değişirse fark sayılmıyor.
+- **Öneriler.** Tek düğme yalnız sonucu değiştirmeyen önerileri uyguluyor. `= NULL` → `IS NULL`, `COUNT(x)` → `COUNT(*)`, NULL ile birleştirme, AND/OR parantezi gibi sonucu değiştirebilenler gösteriliyor, uygulanmıyor (web, MCP, VS Code). GROUP BY'da aynen geçen ifadeye yarım öneri verilmiyor. Jinja şablonlarında öneri artık gerçekten kapalı.
+- **LEFT JOIN → INNER.** Sonraki INNER JOIN, `NOT (…)`, `COALESCE(…) = 'X'` ve dıştaki sorgunun süzgeci de yakalanıyor. FULL JOIN'de sonuç doğru söyleniyor (LEFT ya da RIGHT). `CONCAT` gibi NULL'u yutan işlevlerde yanlış alarm yok.
+- **Çift sayım.** Aynı tabloya bağlı iki detay (müşteri ← sipariş, müşteri ← ödeme) ve CTE'den gelen detay bulunuyor. `SUM(CASE … THEN 1 ELSE 0 END)` sayım olduğu için sayılmıyor.
+- **Köken.** `CROSS APPLY (VALUES …)`, `LATERAL (VALUES …)`, `UNNEST(ARRAY[…])`, isimli pencere (`OVER w`) ve Snowflake `d.$1` çözülüyor. EXCEPT/MINUS'un ikinci kolu değer kaynağı sayılmıyor.
+- **İkinci bakış.** Düzeltmeleri kırmaya çalışan ayrı bir denetimden sonra: isteğe bağlı parametre (`@d IS NULL OR k.durum = @d`) ve MySQL `ISNULL(x)` yanlış alarm vermiyor; güvenli öneriler birlikte uygulanmış hâliyle sınanıyor ve testte PostgreSQL'de çalıştırılıyor; dbt/Jinja parçalarındaki değişiklik de fark sayılıyor; çift sayım çoğul tablo adlarında, `USING`, ara adım, `COUNT(kimlik)` ve `CROSS JOIN`'de bulunuyor. Şema olmadan anlaşılamayan join'de tam puan yerine "çift sayım denetlenemedi" yazıyor. LEFT → INNER kuralı `EXISTS` ve `HAVING`'i de görüyor.
+- **Yeni kurallar.** Şemada olmayan sütun (alt sorguda dıştaki tabloya kayan ad dahil) ve tutmayan INSERT/UNION sütun sayısı. SQL kuralı sayısı 38'den 40'a çıktı.
+- **Kural düzeltmeleri.** `NOT IN (1, NULL)`; NOT NULL sütunda `NOT IN` susuyor; şemada DATE olan sütunda gün sonu uyarısı yok; PostgreSQL'de birincil anahtara göre gruplama geçerli; Oracle `(+)`, `ROWNUM … ORDER BY` ve `= ''`; UNION'a uygulanan LIMIT; tek satırlık toplamada LIMIT uyarısı yok.
+- **Ekran.** SQL değişince eski sonuç işaretleniyor ve belgesi indirilemiyor; örnek açılınca, kutu temizlenince ya da dosya seçilince yazdığın sorgu geri getirilebiliyor; sayfadan çıkarken tarayıcı soruyor. TRUNCATE ve DROP TABLE atlananlar kutusunda. `SELECT *` için sütun sayısı uydurulmuyor. Telefonda ayrıntılar açılınca ekran taşmıyor. İngilizcede tekil/çoğul ve kontrol sorgusu adları düzeldi.
+
 ## 0.7.4 · 8 Aralık 2026 (erişilebilirlik)
 
 - **Harita düğümleri.** Ekran okuyucu adı görünen metni aynen içeriyor (kısaltılmış ad, alt satır, gerekiyorsa tam ad ve "· 1 risk"). Rozet düğme grubunun dışında, tıklamayı engellemez (axe: label-content-name-mismatch, 4 düğüm).

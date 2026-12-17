@@ -66,6 +66,7 @@
         <button class="btn ghost" type="button" id="clearBtn" data-i18n="in.clear">Temizle</button>
         <span class="status muted" id="status" role="status"></span>
       </div>
+      <p class="notebar" id="lostBar" role="status" hidden><span data-i18n="in.lost"></span> <button class="btn" type="button" id="restoreBtn" data-i18n="in.restore">Geri getir</button></p>
       <div class="projbar" id="projBar" hidden>
         <span id="projBarText"></span>
         <button class="btn" type="button" id="projNewBtn" data-i18n="pr.new">Başka klasör tara</button>
@@ -92,9 +93,10 @@
       <label><span data-i18n="st.label">İfade</span> <select id="stmt"></select></label>
       <span class="muted fs135" id="scriptSum"></span>
     </div>
+    <p class="notebar warn" id="staleBar" role="status" hidden data-i18n="in.stale"></p>
     <h2 id="summary"></h2>
     <p class="risksum" id="riskSum"></p>
-    <div class="err" id="err" hidden></div>
+    <div class="err" id="err" role="alert" hidden></div>
     <div class="tabs" role="tablist" id="tabs"></div>
     <div class="panel" id="panel"></div>
     <details class="issues" id="issues" hidden>

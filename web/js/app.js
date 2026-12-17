@@ -1,8 +1,8 @@
 // Sorgu Haritası arayüzü. Durum tek bir nesnede (S) tutulur; her değişiklikten sonra ilgili parça
 // yeniden çizilir. Çözümleme Web Worker'da yapılır; sonuç hydrate() ile Map'li yapıya döner.
 // Ekrana yazılan her metin esc() ile kaçışlanır: tablo ve sütun adları kullanıcının sorgusundan gelir.
-import { t, findingText, DICT, ruleLabel, RULE_LABELS } from './i18n.js';
-import { hydrate, traceUp, traceDown, outputsOf, mainStatement, applyFixes } from './core.js';
+import { t, findingText, DICT, ruleLabel, RULE_LABELS, checkSql, diffText, diffSummary, diffHasText, DIFF_GROUPS } from './i18n.js';
+import { hydrate, traceUp, traceDown, outputsOf, mainStatement, applyFixes, safeFix } from './core.js';
 import { impactOf, projectMarkdown, powerbiItemImpact } from './project.js';
 import { flowSvg } from './flowmap.js';
 import { schemaQuery } from './schemaquery.js';
@@ -49,16 +49,19 @@ function fillDialects() {
   sel.value = cur;
 }
 
+// Önerilerin birlikte sınanacağı ayar: ekrandaki çözümlemeyle aynı diyalekt ve şema
+const fixOpts = () => ({ dialect: S.data.dialect, schema: [$('schema').value, S.extraSchema].filter(Boolean).join('\n') });
+
 // --- çözümleme ---
 let worker = null;
 try { worker = new Worker('js/worker.js', { type: 'module' }); worker.onmessage = onResult; worker.onerror = () => { worker = null; }; } catch { worker = null; }
 async function analyzeNow() {
   const sql = $('sql').value;
   hideErr();
-  if (!sql.trim()) { showErr(L('err.empty')); return; }
+  if (!sql.trim()) { markStale(); showErr(L('err.empty')); return; }
   if (sql.length > MAX_CHARS) { showErr(L('err.tooLarge')); return; }
   const id = ++S.req;
-  S.sqlText = sql; S.lineStarts = null;
+  S.sqlText = sql; S.oldText = $('oldSql').value; S.lineStarts = null;
   $('status').textContent = L('busy'); $('runBtn').disabled = true;
   const msg = { id, sql, dialect: $('dialect').value, schema: [$('schema').value, S.extraSchema].filter(Boolean).join('\n'), config: uiConfig() };
   if (worker) worker.postMessage(msg);
@@ -95,8 +98,8 @@ function onResult(ev) {
   if ((S.userRun || S.fromProject) && narrow()) $('summary').scrollIntoView({ block: 'start', behavior: 'smooth' });
   S.userRun = false;
 }
-function showErr(msg) { const e = $('err'); e.textContent = msg; e.hidden = false; $('result').hidden = false; }
-function hideErr() { $('err').hidden = true; }
+function showErr(msg) { const e = $('err'); e.textContent = msg; e.hidden = false; $('result').hidden = false; $('sql').setAttribute('aria-invalid', 'true'); $('sql').setAttribute('aria-describedby', 'err'); }
+function hideErr() { $('err').hidden = true; $('sql').removeAttribute('aria-invalid'); $('sql').removeAttribute('aria-describedby'); }
 
 // --- çizim ---
 function render() {
@@ -115,7 +118,8 @@ function render() {
   const rs = $('riskSum');
   if (st && st.mappable) {
     const cls = st.high ? 'high' : st.mid ? 'mid' : 'ok';
-    const sc = st.score != null ? st.score : null;
+    // Çift sayım şemasız denetlenemediyse tam puan yazılmaz; yanındaki cümle nedenini söyler
+    const sc = st.score != null && !(st.fanUnknown && st.score === 100) ? st.score : null;
     rs.innerHTML = (sc != null ? `<span class="score ${scoreCls(sc)}" title="${esc(L('score.help'))}">${esc(L('score.label', { n: sc }))}</span> ` : '') + `<button class="link risklink ${cls}" type="button" data-tab="risks">${esc(riskText(d, S.stmt, S.lang))}</button>` + (S.sample ? ` <span class="muted fs13">${esc(L('risk.sampleNote'))}</span>` : '');
   } else rs.innerHTML = '';
   const any = d.stats.some(s => s.mappable);
@@ -126,7 +130,7 @@ function renderTabs() {
   const d = S.data; const st = d.stats[S.stmt];
   const n = st ? st.high + st.mid + st.info : 0;
   const tabs = [['map', L('tab.map')], ['lineage', L('tab.lineage')], ['risks', L('tab.risks') + (n ? ` <b>${n}</b>` : '')], ['sql', L('tab.sql')], ['doc', L('tab.doc')]];
-  if (S.diff) { const T = S.diff.totals; tabs.splice(0, 0, ['diff', L('tab.diff') + (T.rows + T.values ? ` <b>${T.rows + T.values}</b>` : '')]); }
+  if (S.diff) { const T = S.diff.totals; tabs.splice(0, 0, ['diff', L('tab.diff') + (T.rows + T.values + T.unsure + T.order ? ` <b>${T.rows + T.values + T.unsure + T.order}</b>` : '')]); }
   $('tabs').innerHTML = tabs.map(([k, label]) => `<button class="tab" type="button" role="tab" id="tab-${k}" aria-controls="panel" aria-selected="${S.tab === k}" tabindex="${S.tab === k ? 0 : -1}" data-tab="${k}">${label}</button>`).join('');
   $('panel').setAttribute('role', 'tabpanel'); $('panel').setAttribute('aria-labelledby', 'tab-' + S.tab);
 }
@@ -136,6 +140,18 @@ function renderPanel() {
   if (S.tab === 'diff' && S.diff) { p.innerHTML = diffPanel(); return; }
   p.innerHTML = S.tab === 'map' ? mapPanel() : S.tab === 'lineage' ? linPanel() : S.tab === 'risks' ? riskPanel() : S.tab === 'sql' ? sqlPanel() : docPanel();
   if (S.tab === 'sql') scrollHi();
+  markStale();
+}
+// SQL (ya da önceki sürüm kutusu) değişti ama yeniden çözümlenmedi: ekrandaki harita, puan ve belge eski sorguya aittir
+function markStale() {
+  const st = !!S.data && !$('result').hidden && ($('sql').value !== S.sqlText || $('oldSql').value !== (S.oldText || ''));
+  $('staleBar').hidden = !st; $('result').classList.toggle('stale', st);
+  for (const b of document.querySelectorAll('#panel [data-dl]')) b.disabled = st;
+}
+// Kutudaki kullanıcı metni başka bir metinle değişmeden önce saklanır; "Geri getir" ile döner
+function keepText() {
+  const v = $('sql').value; if (!v.trim() || S.sample) return;
+  S.lost = { sql: v, schema: $('schema').value, dialect: $('dialect').value }; $('lostBar').hidden = false;
 }
 
 // Harita
@@ -198,7 +214,8 @@ function detailPanel() {
     ${cols.length ? `<h4>${esc(L('det.cols'))}</h4>${isTable && !n.schemaKnown ? `<p class="muted fs125 m0">${esc(L('det.colsUnknown'))}</p>` : ''}<ul class="clist">${cols.slice(0, 80).map(c => `<li><button type="button" class="link" data-col="${esc(c.key)}" data-cmode="${isTable ? 'down' : 'up'}">${esc(colLabel(c))}</button> <span class="kind">${esc(L('lin.kind.' + c.kind))}</span></li>`).join('')}</ul>` : ''}
   </aside>`;
 }
-const colLabel = c => c.name === '*' ? `* (${L('lin.rows')})` : c.name;
+// '*' sonuç sütunuysa SELECT * (bütün sütunlar), kaynak tablodaysa satır sayımıdır (COUNT(*))
+const colLabel = c => c.name === '*' ? `* (${L(c.kind === 'star' || (S.data && S.data.cols.get(c.key) || {}).kind === 'star' ? 'lin.allCols' : 'lin.rows')})` : c.name;
 
 // Sütun kökeni
 function linPanel() {
@@ -263,8 +280,9 @@ function riskPanel() {
   const sup = (d.suppressed || []).filter(x => S.riskAll || d.statements.some(st => st.index === S.stmt && x.line >= st.line && x.line <= lineOf(st.end || 0)));
   if (sup.length) h += `<p class="muted fs13 m0">${esc(L('risk.suppressed', { n: sup.length }))}</p>`;
   if (!list.length) return h + `<p class="muted">${esc(L('risk.none'))}</p>`;
-  const nfix = list.filter(f => f.params && f.params.fix).length;
+  const nfix = list.filter(safeFix).length, nman = list.filter(f => f.params && f.params.fix).length - nfix;
   if (nfix) h += `<div class="btns"><button type="button" class="btn" data-applyfix="1">${esc(L('fix.applyAll', { n: nfix }))}</button><span class="muted fs13">${esc(L('fix.note'))}</span></div>`;
+  if (nman) h += `<p class="muted fs13 m0" id="fixManual">${esc(L('fix.manual', { n: nman }))}</p>`;
   h += '<div class="risks">';
   for (const f of list) {
     const ft = findingText(f, S.lang);
@@ -272,30 +290,25 @@ function riskPanel() {
     const fi = d.findings.indexOf(f);
     h += `<article class="risk ${f.sev}"><header><span class="sev ${f.sev}">${esc(L('sev.' + f.sev))}</span>${sevNote(f)}<h3>${esc(ft.title)}</h3></header>
       <p class="meta muted fs13">${S.riskAll ? esc(L('risk.stmt', { n: f.stmt + 1 })) + ' · ' : ''}<button type="button" class="link" data-goline="${f.line}" data-gostmt="${f.stmt}">${esc(L('risk.line', { n: f.line }))}</button>${f.node && d.nodes.get(f.node) ? ` · <button type="button" class="link" data-shownode="${esc(f.node)}" data-gostmt="${f.stmt}">${esc(L('tab.map'))}: ${esc(nodeName(d.nodes.get(f.node)))}</button>` : ''}</p>
-      <p>${esc(ft.why)}</p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p>${fx ? `<div class="fixsql"><div class="fixhead"><b>${esc(L('fix.title'))}</b><button type="button" class="btn ghost sm" data-copyfix="${esc(fx.to)}">${esc(L('fix.copy'))}</button></div><pre class="was" aria-label="önce">${esc(fx.from)}</pre><pre class="now" aria-label="sonra">${esc(fx.to)}</pre></div>` : ''}
-      ${f.params && f.params.check ? `<details class="chk"><summary>${esc(L('chk.title'))}</summary><p class="muted fs13">${esc(L('chk.hint'))}</p><pre>${esc(f.params.check)}</pre><button type="button" class="btn ghost sm" data-copyfix="${esc(f.params.check)}">${esc(L('fix.copy'))}</button></details>` : ''}
-      <div class="ract">${fx ? `<button type="button" class="btn sm" data-applyone="${fi}">${esc(L('fix.one'))}</button>` : ''}<button type="button" class="btn ghost sm" data-ignore="${fi}" title="${esc(L('risk.ignoreTitle', { r: f.rule }))}">${esc(L('risk.ignore'))}</button></div></article>`;
+      <p>${esc(ft.why)}</p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p>${fx ? `<div class="fixsql"><div class="fixhead"><b>${esc(L('fix.title'))}</b><button type="button" class="btn ghost sm" data-copyfix="${esc(fx.to)}">${esc(L('fix.copy'))}</button></div><pre class="was" aria-label="${esc(L('fix.was'))}">${esc(fx.from)}</pre><pre class="now" aria-label="${esc(L('fix.now'))}">${esc(fx.to)}</pre>${fx.safe ? '' : `<p class="muted fs13 m0">${esc(L('fix.changes'))}</p>`}</div>` : ''}
+      ${f.params && f.params.check ? `<details class="chk"><summary>${esc(L('chk.title'))}</summary><p class="muted fs13">${esc(L('chk.hint'))}</p><pre>${esc(checkSql(f.params.check, S.lang))}</pre><button type="button" class="btn ghost sm" data-copyfix="${esc(checkSql(f.params.check, S.lang))}">${esc(L('fix.copy'))}</button></details>` : ''}
+      <div class="ract">${fx && fx.safe ? `<button type="button" class="btn sm" data-applyone="${fi}">${esc(L('fix.one'))}</button>` : ''}<button type="button" class="btn ghost sm" data-ignore="${fi}" title="${esc(L('risk.ignoreTitle', { r: f.rule }))}">${esc(L('risk.ignore'))}</button></div></article>`;
   }
   return h + '</div>';
 }
 
 function diffPanel() {
-  const D = S.diff, T = D.totals;
-  let h = `<p class="lead2">${esc(D.same ? L('df.same') : L('df.sum', { r: T.rows, v: T.values, n: T.newFindings, s: T.resolved }))}</p>`;
-  const label = c => {
-    const scope = c.scope ? ' · ' + L('df.scope', { s: c.scope }) : '';
-    const t = c.kind === 'findingNew' || c.kind === 'findingResolved' ? findingText(c.finding, S.lang).title : c.kind === 'stmtAdded' || c.kind === 'stmtRemoved' ? `${L('st.kind.' + c.statKind)}${c.target ? ' ' + c.target : ''}` : c.text;
-    return L('df.k.' + c.kind, { t, a: c.from, b: c.kind === 'distinct' ? L(c.to ? 'df.on' : 'df.off') : c.to, r: c.role || 'WHERE' }) + scope;
-  };
+  const D = S.diff;
+  let h = `<p class="lead2">${esc(diffSummary(D, S.lang))}</p>`;
   for (const st of D.statements) {
     if (!st.changes.length) continue;
-    if (D.statements.length > 1) h += `<h3 class="fs135">${esc(st.label)}</h3>`;
-    for (const imp of ['rows', 'values', 'other']) {
+    if (D.statements.length > 1) h += `<h3 class="fs135">${esc(st.script ? L('df.script') : st.label)}</h3>`;
+    for (const imp of DIFF_GROUPS) {
       const cs = st.changes.filter(c => c.impact === imp); if (!cs.length) continue;
       h += `<h4 class="dfh ${imp}">${esc(L('df.' + imp))} (${cs.length})</h4><ul class="dfl">`;
       for (const c of cs) {
-        h += `<li class="${c.kind}">${c.line ? `<button type="button" class="link" data-goline="${c.line}">${esc(L('risk.line', { n: c.line }))}</button> · ` : ''}${esc(label(c))}`;
-        if (c.kind === 'joinCond' || c.kind === 'colExpr' || c.kind === 'groupBy' || c.kind === 'colSource') h += `<div class="fixsql"><pre class="was">${esc(c.from || '—')}</pre><pre class="now">${esc(c.to || '—')}</pre></div>`;
+        h += `<li class="${c.kind}">${c.line ? `<button type="button" class="link" data-goline="${c.line}">${esc(L('risk.line', { n: c.line }))}</button> · ` : ''}${esc(diffText(c, S.lang))}`;
+        if (diffHasText(c)) h += `<div class="fixsql"><pre class="was">${esc(c.from || '—')}</pre><pre class="now">${esc(c.to || '—')}</pre></div>`;
         else if (c.kind === 'joinAdded' && c.cond) h += ` <code>ON ${esc(c.cond)}</code>`;
         if (L('df.why.' + c.kind) !== 'df.why.' + c.kind) h += `<p class="muted fs13 m0">${esc(L('df.why.' + c.kind))}</p>`;
         h += '</li>';
@@ -533,7 +546,7 @@ function queryXlsx() {
   const d = S.data, tr = S.lang === 'tr';
   const sev = { high: tr ? 'yüksek' : 'high', mid: tr ? 'orta' : 'medium', info: tr ? 'bilgi' : 'info' };
   const b = [[tr ? 'İfade' : 'Statement', tr ? 'Satır' : 'Line', tr ? 'Önem' : 'Severity', tr ? 'Başlık' : 'Title', tr ? 'Neden' : 'Why', tr ? 'Öneri' : 'Suggestion', tr ? 'Önerilen yazım' : 'Suggested rewrite', tr ? 'Kontrol sorgusu' : 'Check query']];
-  for (const f of d.findings) { const ft = findingText(f, S.lang); b.push([f.stmt + 1, f.line, sev[f.sev], ft.title, ft.why, ft.fix, f.params.fix ? f.params.fix.to : '', f.params.check || '']); }
+  for (const f of d.findings) { const ft = findingText(f, S.lang); b.push([f.stmt + 1, f.line, sev[f.sev], ft.title, ft.why, ft.fix, f.params.fix ? f.params.fix.to : '', f.params.check ? checkSql(f.params.check, S.lang) : '']); }
   const k = [[tr ? 'İfade' : 'Statement', tr ? 'Çıktı sütunu' : 'Output column', tr ? 'Tür' : 'Kind', tr ? 'İfade metni' : 'Expression', tr ? 'Kaynak sütunlar' : 'Source columns']];
   const t = [[tr ? 'İfade' : 'Statement', tr ? 'Tablo' : 'Table', tr ? 'Satır' : 'Line']];
   for (const st of d.stats.filter(x => x.mappable)) {
@@ -571,7 +584,7 @@ document.addEventListener('click', (ev) => {
     if (pe.dataset.copyfix != null) { navigator.clipboard && navigator.clipboard.writeText(pe.dataset.copyfix).then(() => { pe.textContent = L('fix.copied'); }, () => {}); return; }
     if (pe.dataset.applyfix && S.data) {
       const list = S.riskAll ? S.data.findings : S.data.findings.filter(f => f.stmt === S.stmt);
-      const r = applyFixes(S.sqlText, list);
+      const r = applyFixes(S.sqlText, list, fixOpts());
       if (!r.applied) return;
       S.undo = S.sqlText; $('sql').value = r.sql;
       S.fixMsg = L('fix.applied', { n: r.applied, s: r.skipped ? L('fix.skipped', { n: r.skipped }) : '' }); S.keepTab = 'risks';
@@ -579,7 +592,7 @@ document.addEventListener('click', (ev) => {
     }
     if (pe.dataset.applyone != null && S.data) {
       const f = S.data.findings[+pe.dataset.applyone]; if (!f) return;
-      const r = applyFixes(S.sqlText, [f]); if (!r.applied) return;
+      const r = applyFixes(S.sqlText, [f], fixOpts()); if (!r.applied) return;
       S.undo = S.sqlText; $('sql').value = r.sql; S.fixMsg = L('fix.applied', { n: 1, s: '' }); S.keepTab = 'risks'; analyzeNow(); return;
     }
     if (pe.dataset.ignore != null && S.data) {
@@ -626,9 +639,17 @@ document.addEventListener('change', (ev) => {
 });
 $('runBtn').addEventListener('click', () => { S.userRun = true; analyzeNow(); });
 $('sql').addEventListener('keydown', ev => { if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') { ev.preventDefault(); S.userRun = true; analyzeNow(); } });
-$('sql').addEventListener('input', () => { if (S.sample) { S.sample = false; $('sampleBadge').hidden = true; } });
-$('sampleBtn').addEventListener('click', () => loadSample());
-$('clearBtn').addEventListener('click', () => { $('sql').value = ''; S.sample = false; $('sampleBadge').hidden = true; S.data = null; S.project = null; S.prFiles = null; S.fromProject = null; S.extraSchema = ''; S.undo = null; S.fixMsg = ''; $('result').hidden = true; $('project').hidden = true; $('status').textContent = ''; $('sql').focus(); });
+$('sql').addEventListener('input', () => { markStale(); if (S.sample) { S.sample = false; $('sampleBadge').hidden = true; } });
+$('oldSql').addEventListener('input', markStale);
+// Yazılan sorgu hiçbir yere kaydedilmez (gizlilik notu); sayfa yenilenirken ya da kapanırken tarayıcı sorar
+window.addEventListener('beforeunload', ev => { if (!S.sample && $('sql').value.trim()) ev.preventDefault(); });
+$('sampleBtn').addEventListener('click', () => { keepText(); loadSample(); });
+$('restoreBtn').addEventListener('click', () => {
+  const o = S.lost; if (!o) return; S.lost = null; $('lostBar').hidden = true;
+  $('sql').value = o.sql; $('schema').value = o.schema; $('dialect').value = o.dialect; S.sample = false; $('sampleBadge').hidden = true; S.undo = null; S.fixMsg = ''; S.fromProject = null; S.extraSchema = '';
+  analyzeNow(); $('sql').focus();
+});
+$('clearBtn').addEventListener('click', () => { keepText(); $('sql').value = ''; S.sample = false; $('sampleBadge').hidden = true; S.data = null; S.project = null; S.prFiles = null; S.fromProject = null; S.extraSchema = ''; S.undo = null; S.fixMsg = ''; $('result').hidden = true; $('project').hidden = true; $('status').textContent = ''; $('sql').focus(); });
 $('dialect').addEventListener('change', () => { if (S.data) analyzeNow(); });
 $('schema').addEventListener('change', () => { if (S.data) analyzeNow(); });
 $('fileBtn').addEventListener('click', () => $('fileInput').click());
@@ -657,6 +678,7 @@ async function readFile(f) {
     let text;
     try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { text = new TextDecoder('windows-1254').decode(buf); }
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    keepText();
     $('sql').value = text; S.sample = false; $('sampleBadge').hidden = true; S.fromProject = null; S.extraSchema = ''; S.undo = null; S.fixMsg = ''; analyzeNow();
   } catch { showErr(L('err.file')); }
 }

@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { run, outputsOf, mainStatement, traceUp, traceDown, applyFixes } from '../web/js/core.js';
 import { readProjectFile, PROJECT_EXT, BINARY_EXT } from '../web/js/readers.js';
 import { SCHEMA_QUERIES } from '../web/js/schemaquery.js';
-import { t, findingText, ruleLabel } from '../web/js/i18n.js';
+import { t, findingText, ruleLabel, checkSql, diffText, diffSummary, diffHasText, DIFF_GROUPS } from '../web/js/i18n.js';
 import { ortakYukle } from '../web/js/pbiusage.js';
 await ortakYukle(); // Power BI kullanım kararı Measure Sieve motorundan (web/js/ortak)
 import { runProject, impactOf, powerbiItemImpact, projectMarkdown, PROJECT_MAX_FILES , changeImpact, changeImpactMarkdown } from '../web/js/project.js';
@@ -73,7 +73,7 @@ function findCol(res, i, name) {
   return o;
 }
 
-const server = new McpServer({ name: 'sorgu-haritasi', version: '0.7.4' }, {
+const server = new McpServer({ name: 'sorgu-haritasi', version: '0.8.0' }, {
   instructions: 'Sorgu Haritası bir SQL sorgusunu (ya da .sql betiğini) çalıştırmadan okur: hangi tabloların hangi join\'lerle bağlandığını, her çıktı sütununun hangi kaynak sütunlardan geldiğini ve satır kaybettirebilecek ya da çoğaltabilecek kalıpları kural tabanlı olarak bulur. Akış: önce sorgu_haritasi ile özet ve harita; "bu sütun nereden geliyor / neyi etkiliyor" sorularına sutun_kokeni ile hesaplanmış cevap ver, tahmin etme; risk sorularına riskleri_listele. Kurallar veriyi görmez: bulguları "olabilir" diliyle aktar ve satır numarasını ver. Kullanıcı isterse belge_kaydet ile Markdown belge yaz. Düzeltilmiş SQL istenirse duzeltilmis_sql (yalnız mekanik, anlamı koruyan yazımlar). Bir klasördeki SQL projesi için proje_tara; "bu tabloyu değiştirirsem ne etkilenir" için tablo_etkisi; Power BI ölçüsü/görseli için powerbi_etkisi; "rapor neden farklı sayı veriyor / sorguda ne değişti" için surum_karsilastir.'
 });
 
@@ -146,7 +146,7 @@ server.registerTool('riskleri_listele', {
   const list = res.findings.filter(f => (a.ifade == null || f.stmt === a.ifade - 1) && { high: 0, mid: 1, info: 2 }[f.sev] <= lim);
   if (!list.length) return text(t(lang, 'risk.none'));
   const out = [riskText(res, a.ifade == null ? null : a.ifade - 1, lang), ''];
-  for (const f of list) { const ft = findingText(f, lang); out.push(`- **${t(lang, 'sev.' + f.sev)}** · ${res.statements.length > 1 ? t(lang, 'risk.stmt', { n: f.stmt + 1 }) + ' · ' : ''}${t(lang, 'risk.line', { n: f.line })} · ${ft.title}`, `  ${ft.why}`, `  ${t(lang, 'risk.fix')}: ${ft.fix}`); if (f.params.fix) out.push(`  ${t(lang, 'fix.title')}: \`${f.params.fix.from}\` → \`${f.params.fix.to}\``); if (f.params.check) out.push(`  ${t(lang, 'chk.title')}: \`${f.params.check.replace(/\n/g, ' ')}\``); }
+  for (const f of list) { const ft = findingText(f, lang); out.push(`- **${t(lang, 'sev.' + f.sev)}** · ${res.statements.length > 1 ? t(lang, 'risk.stmt', { n: f.stmt + 1 }) + ' · ' : ''}${t(lang, 'risk.line', { n: f.line })} · ${ft.title}`, `  ${ft.why}`, `  ${t(lang, 'risk.fix')}: ${ft.fix}`); if (f.params.fix) out.push(`  ${t(lang, 'fix.title')}: \`${f.params.fix.from}\` → \`${f.params.fix.to}\`${f.params.fix.safe ? '' : ' · ' + t(lang, 'fix.changes')}`); if (f.params.check) out.push(`  ${t(lang, 'chk.title')}: \`${checkSql(f.params.check, lang).replace(/\n/g, ' ')}\``); }
   const sc = res.stats.filter(s => s.mappable); if (sc.length) out.push('', t(lang, 'score.label', { n: Math.round(sc.reduce((x, s) => x + s.score, 0) / sc.length) }) + ' · ' + t(lang, 'score.help'));
   return text(out.join('\n'));
 });
@@ -166,19 +166,22 @@ server.registerTool('belge_kaydet', {
 // --- 0.4.0: düzeltilmiş SQL ve proje taraması ---
 server.registerTool('duzeltilmis_sql', {
   title: 'Düzeltme önerilerini uygula',
-  description: 'Kuralların mekanik düzeltme önerilerini (NULLIF ile sıfıra bölme koruması, 1.0 * ile tamsayı bölmesi, ISNULL ile NULL birleştirme, = NULL → IS NULL, YEAR(x) = 2026 → aralık, LAST_VALUE çerçevesi, AND/OR parantezi, ORDER BY 2 → ad…) sorguya uygular ve yeni SQL metnini döndürür. Dosyaya yazmaz. Önce/sonra bulgu sayısını ve kalite puanını verir.',
+  description: 'Yalnız sonucu değiştirmeyen düzeltme önerilerini sorguya uygular ve yeni SQL metnini döndürür: NULLIF ile sıfıra bölme koruması, ORDER BY 2 → ad, şemada türü tarih olan sütunda YEAR(x) = 2026 → aralık. Sonucu değiştirebilen öneriler (= NULL → IS NULL, COUNT(x) → COUNT(*), ISNULL ile birleştirme, AND/OR parantezi, BETWEEN gün sonu…) uygulanmaz, ayrıca listelenir. Dosyaya yazmaz. Önce/sonra bulgu sayısını ve kalite puanını verir.',
   inputSchema: z.object({ ...SRC, ifade: z.number().int().min(1).optional().describe('Boşsa bütün ifadeler') }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
   const lang = a.dil || 'tr'; const { res, sql } = await analyzeArgs(a);
   const list = res.findings.filter(f => a.ifade == null || f.stmt === a.ifade - 1);
-  const r = applyFixes(sql, list);
-  if (!r.applied) return text(lang === 'tr' ? 'Uygulanabilir düzeltme önerisi yok.' : 'No applicable suggestion.');
+  const r = applyFixes(sql, list, { dialect: res.dialect, schema: a.sema || '' });
+  // Sonucu değiştirebilen öneriler uygulanmaz, listelenir: kararı kullanıcı verir
+  const elle = list.filter(f => f.params.fix && !f.params.fix.safe).map(f => `- ${t(lang, 'risk.line', { n: f.line })} · ${ruleLabel(f.rule, lang)}: \`${f.params.fix.from}\` → \`${f.params.fix.to}\``);
+  const elleMetin = elle.length ? ['', t(lang, 'fix.manual', { n: elle.length }), ...elle] : [];
+  if (!r.applied) return text([lang === 'tr' ? 'Sonucu değiştirmeden uygulanabilecek öneri yok.' : 'No suggestion can be applied without changing the result.', ...elleMetin].join('\n'));
   const after = run(r.sql, { dialect: res.dialect, schema: a.sema || '' });
   const sc = x => { const m = x.stats.filter(s => s.mappable); return m.length ? Math.round(m.reduce((q, s) => q + s.score, 0) / m.length) : null; };
   return text([t(lang, 'fix.applied', { n: r.applied, s: r.skipped ? t(lang, 'fix.skipped', { n: r.skipped }) : '' }).replace(/ Harita.*$| The map.*$/, ''),
     `${lang === 'tr' ? 'Bulgu' : 'Findings'}: ${res.findings.length} → ${after.findings.length} · ${t(lang, 'score.label', { n: `${sc(res)} → ${sc(after)}` })}`,
-    t(lang, 'fix.note'), '', '```sql', r.sql, '```'].join('\n'));
+    t(lang, 'fix.note'), '', '```sql', r.sql, '```', ...elleMetin].join('\n'));
 });
 
 async function readFolder(klasor, desen) {
@@ -307,7 +310,7 @@ server.registerTool('powerbi_etkisi', {
 
 server.registerTool('surum_karsilastir', {
   title: 'İki sürümü karşılaştır',
-  description: 'Bir sorgunun eski ve yeni sürümü arasındaki anlam farkı: okunan tablolar, join türü ve koşulu, WHERE/HAVING filtreleri, gruplama, DISTINCT, çıktı sütunlarının formülü ve kökeni, yeni ve giderilen bulgular. Satır sayısını etkileyebilecek değişiklikler ayrıca belirtilir. "Rapor neden farklı sayı veriyor?" sorusu için.',
+  description: 'Bir sorgunun eski ve yeni sürümü arasındaki anlam farkı: okunan tablolar, join türü ve koşulu, WHERE/HAVING filtreleri, gruplama, DISTINCT, TOP/LIMIT, sıralama, küme işlemleri, her adımdaki sütunların formülü, yeni ve giderilen bulgular. Sınıflanamayan fark da eski ve yeni metniyle yazılır. Satır sayısını etkileyebilecek değişiklikler ayrıca belirtilir. "Rapor neden farklı sayı veriyor?" sorusu için.',
   inputSchema: z.object({ eski_sql: z.string().max(MAX_BYTES).optional(), eski_dosya: z.string().optional().describe('Eski sürüm dosyası'), sql: SRC.sql, dosya: SRC.dosya, diyalekt: SRC.diyalekt, sema: SRC.sema, dil: SRC.dil }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
@@ -317,18 +320,14 @@ server.registerTool('surum_karsilastir', {
   const newSql = a.sql || (a.dosya ? await readText(a.dosya) : null);
   if (!newSql) throw new Error('sql ya da dosya verilmeli / give the new version.');
   const D = diffQueries(oldSql, newSql, { dialect: a.diyalekt || 'auto', schema: a.sema || '' });
-  const T = D.totals;
-  const out = [D.same ? t(lang, 'df.same') : t(lang, 'df.sum', { r: T.rows, v: T.values, n: T.newFindings, s: T.resolved })];
+  const out = [diffSummary(D, lang)];
   for (const st of D.statements) {
     if (!st.changes.length) continue;
-    if (D.statements.length > 1) out.push('', `## ${st.label}`);
-    for (const imp of ['rows', 'values', 'other']) {
+    if (D.statements.length > 1) out.push('', `## ${st.script ? t(lang, 'df.script') : st.label}`);
+    for (const imp of DIFF_GROUPS) {
       const cs = st.changes.filter(c => c.impact === imp); if (!cs.length) continue;
       out.push('', `### ${t(lang, 'df.' + imp)}`);
-      for (const c of cs) {
-        const tt = c.kind === 'findingNew' || c.kind === 'findingResolved' ? findingText(c.finding, lang).title : c.text;
-        out.push(`- ${c.line ? t(lang, 'risk.line', { n: c.line }) + ' · ' : ''}${t(lang, 'df.k.' + c.kind, { t: tt, a: c.from, b: c.kind === 'distinct' ? t(lang, c.to ? 'df.on' : 'df.off') : c.to, r: c.role || 'WHERE' })}${c.scope ? ' · ' + t(lang, 'df.scope', { s: c.scope }) : ''}${c.from !== undefined && c.kind !== 'joinKind' && c.kind !== 'distinct' ? `\n  \`${c.from || '—'}\` → \`${c.to || '—'}\`` : ''}${c.cond ? `\n  ON \`${c.cond}\`` : ''}`);
-      }
+      for (const c of cs) out.push(`- ${c.line ? t(lang, 'risk.line', { n: c.line }) + ' · ' : ''}${diffText(c, lang)}${diffHasText(c) ? `\n  \`${c.from || '—'}\` → \`${c.to || '—'}\`` : ''}${c.cond ? `\n  ON \`${c.cond}\`` : ''}`);
     }
   }
   return text(out.join('\n'));
