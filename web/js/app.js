@@ -696,7 +696,8 @@ function loadSample() {
 }
 
 applyStatic();
-loadSample();
+// Örnek sorgu HTML'de hazır durur (ilk ekran betikleri beklemesin); betik gelene kadar kullanıcı kutuya yazdıysa üstüne yazılmaz.
+if ($('sql').value === $('sql').defaultValue) loadSample(); else analyzeNow();
 export { S, DICT };
 
 // Akış haritasındaki kutular klavyeyle de açılır (Enter / boşluk)
