@@ -26,6 +26,11 @@ export function summaryText(data, i, lang) {
 }
 export function riskText(data, i, lang) {
   const s = i == null ? data.findings.reduce((a, f) => (a[f.sev]++, a), { high: 0, mid: 0, info: 0 }) : data.stats[i];
+  const unk = i == null ? data.stats.some(x => x.fanUnknown) : s.fanUnknown;
+  if (unk) return (!s.high && !s.mid && !s.info ? t(lang, 'sum.risk0Other') : riskLine(s, lang)) + ' ' + t(lang, 'sum.fanUnknown');
+  return riskLine(s, lang);
+}
+function riskLine(s, lang) {
   if (!s.high && !s.mid) return s.info ? t(lang, 'sum.riskInfo', { info: s.info }) : t(lang, 'sum.risk0');
   // sıfır olan önem düzeyi yazılmaz: "1 orta riskli bulgu var."
   const parts = [s.high ? t(lang, 'sum.rHigh', { n: s.high }) : null, s.mid ? t(lang, 'sum.rMid', { n: s.mid }) : null].filter(Boolean);

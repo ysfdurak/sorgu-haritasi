@@ -8,7 +8,7 @@ const low = s => String(s || '').toLowerCase().replace(TR_FOLD, trFold);
 const last = n => low(n).split('.').pop().replace(/[\[\]"`]/g, '').replace(/^(tbl_?|t_)/, '');
 
 // Ara adımın (CTE, alt sorgu) tek SELECT'i; UNION, TOP, LATERAL ya da satır numarası süzgeci varsa bilinmez (null)
-function bodyOf(res, s) {
+export function bodyOf(res, s) {
   if (s.kind === 'table' || (s.srcItem && s.srcItem.lateral)) return null;
   const bs = res.blocks.filter(b => b.consumer === s.node.id);
   return bs.length === 1 && bs[0].sel && !(res.setOps || []).some(o => o.node === s.node.id) ? bs[0] : null;
@@ -44,11 +44,16 @@ const tableName = (res, s) => { if (s.kind === 'table') return last(s.name); con
 function detailByName(res, xs, xcol, ys) {
   const rb = tableName(res, xs), lb = tableName(res, ys); if (!rb || !lb) return false;
   const rn = low(xcol.parts[xcol.parts.length - 1]);
-  return lb !== rb && rn.includes(lb) && rn !== 'id' && rn !== rb + 'id' && rn !== rb + '_id';
+  return lb !== rb && rn !== 'id' && !ownId(rb, rn) && stems(lb).some(x => rn.includes(x));
 }
+// Tablo adının tekil biçimleri: orders → order, categories → category, siparisler → siparis; dim_/stg_ öneki atılır
+const stems = n => { const b = n.replace(/^(dim|fact|fct|stg|src|int|raw)_/, ''); return [...new Set([b, b.replace(/ies$/, 'y'), b.replace(/es$/, ''), b.replace(/s$/, ''), b.replace(/l[ae]r[iı]?$/, '')])].filter(x => x.length >= 3 || x === n); };
+const ownId = (table, col) => stems(table).some(x => ['id', '_id', 'key', '_key', '_sk', 'no', '_no', 'kodu', '_kodu', '_kod'].some(e => col === x + e));
+// Şema yokken X'in bu sütunla tek satır verdiği adından anlaşılıyor mu? (musteri.id, customers.customer_id)
+const keyByName = (res, xs, xcol) => { const b = tableName(res, xs); const rn = low(xcol.parts[xcol.parts.length - 1]); return !!b && (rn === 'id' || ownId(b, rn)); };
 
 // eqs: [[sütun, sütun]] eşitlikler · consts: sabite bağlanmış sütunlar · start: toplanan sütunların kaynakları
-// Döner: satırları çoğaltan kaynaklar [{ src, rcol, from, sure }]
+// Döner: satırları çoğaltan kaynaklar [{ src, rcol, from, sure }]; out.unknown: şemasız ve addan anlaşılmayan adım var
 export function multipliers(res, start, eqs, consts, exprOf) {
   const seen = new Set(start), out = [];
   const fixed = s => consts.filter(c => c.ref.src === s);
@@ -58,7 +63,7 @@ export function multipliers(res, start, eqs, consts, exprOf) {
     const u = uniqueBy(res, s, [...ls.map(l => l[0]), ...fixed(s)], exprOf);
     if (u) return { many: !u.one, sure: u.sure, rcol: ls[0][0], from: ls[0][1].ref.src };
     const hit = ls.find(([x, y]) => detailByName(res, s, x, y.ref.src));
-    return { many: !!hit, sure: false, rcol: (hit || ls[0])[0], from: (hit || ls[0])[1].ref.src };
+    return { many: !!hit, unknown: !hit && !ls.some(([x]) => keyByName(res, s, x)), sure: false, rcol: (hit || ls[0])[0], from: (hit || ls[0])[1].ref.src };
   };
   const nodes = new Set(eqs.flatMap(([a, b]) => [a.ref.src, b.ref.src]));
   for (let guard = 0; guard < 200; guard++) {
@@ -67,7 +72,7 @@ export function multipliers(res, start, eqs, consts, exprOf) {
     // Önce tek satırla bağlananlar: bileşik anahtarın parçaları farklı kaynaklardan gelebilir
     const pick = rest.find(x => !x[1].many) || rest[0];
     seen.add(pick[0]);
-    if (pick[1].many) out.push({ src: pick[0], ...pick[1] });
+    if (pick[1].many) out.push({ src: pick[0], ...pick[1] }); else if (pick[1].unknown) out.unknown = true;
   }
   return out;
 }

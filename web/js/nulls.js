@@ -2,7 +2,7 @@
 // Dış join'in eşleşmeyen satırında N kaynaklarının bütün sütunları NULL'dur. Koşul bu satırda hiçbir zaman DOĞRU
 // olamıyorsa satır elenir; dış join fiilen iç join olur. Sabitle hesaplanabilen yazımlar (COALESCE(k.durum,'YOK')='X',
 // NOT (k.durum='X')) tahmin edilmez, hesaplanır. Emin olunamayan her ifade "her şey olabilir" sayılır: bulgu üretmez.
-import { AGG } from './analyze.js';
+import { AGG, classify } from './analyze.js';
 
 // Değer: { nul: NULL olabilir, any: bilinmeyen dolu değer olabilir, lits: olabilecek sabitler }
 const NUL = { nul: true, any: false, lits: [] };
@@ -12,7 +12,7 @@ const join = (...vs) => ({ nul: vs.some(v => v.nul), any: vs.some(v => v.any), l
 const onlyNull = v => v.nul && !v.any && !v.lits.length;
 
 // NULL bağımsız değişkenle NULL dönmeyen (ya da dönüp dönmediği diyalekte göre değişen) işlevler
-const LOOSE = new Set('CONCAT CONCAT_WS DECODE GREATEST LEAST ISNUMERIC ISDATE ISJSON CHOOSE GROUPING GROUPING_ID JSON_OBJECT JSON_ARRAY JSON_BUILD_OBJECT JSONB_BUILD_OBJECT TO_JSON OBJECT_CONSTRUCT ARRAY_CONSTRUCT STRUCT ROW FORMAT QUOTENAME NVL2 IS_NULL_VALUE EQUAL_NULL LNNVL SYS_CONNECT_BY_PATH HASH CHECKSUM BINARY_CHECKSUM MD5 TYPEOF PG_TYPEOF NUM_NULLS NUM_NONNULLS'.split(' '));
+const LOOSE = new Set('CONCAT CONCAT_WS DECODE GREATEST LEAST ISNUMERIC ISDATE ISJSON CHOOSE GROUPING GROUPING_ID JSON_OBJECT JSON_ARRAY JSON_BUILD_OBJECT JSONB_BUILD_OBJECT TO_JSON TO_JSONB TO_JSON_STRING ROW_TO_JSON JSON_QUOTE OBJECT_CONSTRUCT ARRAY_CONSTRUCT STRUCT ROW FORMAT QUOTENAME NVL2 IS_NULL_VALUE EQUAL_NULL LNNVL SYS_CONNECT_BY_PATH HASH CHECKSUM BINARY_CHECKSUM MD5 TYPEOF PG_TYPEOF NUM_NULLS NUM_NONNULLS'.split(' '));
 const FIRST = new Set(['COALESCE', 'ISNULL', 'NVL', 'IFNULL', 'VALUE']);
 const IFS = new Set(['IIF', 'IFF', 'IF']);
 
@@ -43,13 +43,13 @@ function cmp3(op, a, b) {
 const COMP = new Set(['=', '<>', '!=', '<', '>', '<=', '>=']);
 
 // col(x) → değer: sütunun NULL satırdaki değeri (N'deyse NUL, değilse ANY; alt sorgudan geliyorsa içine bakılır)
-export function makeEval(col, dialect) {
+export function makeEval(col, dialect, groups = false) {
   const val = (e) => {
     if (!e) return ANY;
     switch (e.k) {
       case 'col': return col(e);
       case 'lit': if (e.lt === 'null') return NUL; if (e.lt === 'num' && e.v !== undefined && !isNaN(+e.v)) return lit(+e.v); if (e.lt === 'str') return dialect === 'oracle' && e.v === '' ? NUL : lit(String(e.v)); return { nul: false, any: true, lits: [] };
-      case 'param': return { nul: false, any: true, lits: [] };
+      case 'param': return ANY; // isteğe bağlı süzgeç: @d IS NULL OR k.durum = @d
       case 'cast': { const v = val(e.e); return onlyNull(v) ? NUL : { nul: true, any: true, lits: [] }; }
       case 'un': { if (e.op === 'NOT') return ANY; const v = val(e.e); if (onlyNull(v)) return NUL; return e.op === '-' && !v.any && !v.nul && v.lits.every(isNum) ? { ...v, lits: v.lits.map(x => -x) } : ANY; }
       case 'row': return (e.items || []).some(x => onlyNull(val(x))) ? NUL : ANY;
@@ -74,7 +74,12 @@ export function makeEval(col, dialect) {
     outs.push(e.else ? val(e.else) : NUL);
     return join(...outs);
   };
+  // COUNT'un boş grubu 0, öteki toplamaların boş grubu NULL'dur (yalnız HAVING çözümünde: groups)
   const fnVal = (e) => {
+    if (groups && !e.over && AGG.has(e.u)) {
+      const x = e.args && e.args[0]; if (!x || x.k === 'star' || !onlyNull(val(x))) return ANY;
+      return e.u === 'COUNT' || e.u === 'COUNT_BIG' ? lit(0) : /^(SUM|AVG|MIN|MAX)$/.test(e.u) ? NUL : ANY;
+    }
     if (e.over || AGG.has(e.u)) return ANY;
     const a = e.args || [];
     if (FIRST.has(e.u) && a.length >= 2) {
@@ -82,6 +87,8 @@ export function makeEval(col, dialect) {
       for (const x of a) { const v = val(x); outs.push({ ...v, nul: false }); if (!v.nul) return join(...outs); }
       return { ...join(...outs), nul: true };
     }
+    // Tek argümanlı ISNULL (MySQL, Databricks) sorudur: "boş mu?"
+    if ((e.u === 'ISNULL' || e.u === 'ISNOTNULL') && a.length === 1) { const v = val(a[0]), evet = e.u === 'ISNULL' ? 1 : 0; return { nul: false, any: false, lits: [...(v.nul ? [evet] : []), ...(v.any || v.lits.length ? [1 - evet] : [])] }; }
     if (IFS.has(e.u) && a.length >= 2) { const t = truth(a[0]); const o = []; if (t.has('T')) o.push(val(a[1])); if (t.has('F') || t.has('U')) o.push(a[2] ? val(a[2]) : NUL); return join(...o); }
     if (e.u === 'NVL2' && a.length === 3) { const v = val(a[0]); const o = []; if (v.any || v.lits.length) o.push(val(a[1])); if (v.nul) o.push(val(a[2])); return join(...o); }
     if (e.u === 'ZEROIFNULL' && a.length === 1) { const v = val(a[0]); return onlyNull(v) ? lit(0) : { nul: false, any: true, lits: [0] }; }
@@ -108,20 +115,28 @@ export function makeEval(col, dialect) {
       case 'un': return e.op === 'NOT' || e.op === '!' ? not3(truth(e.e)) : all3();
       case 'is': {
         const v = val(e.e); const o = new Set();
-        if (e.what === 'NULL' || e.what === 'UNKNOWN') { if (v.nul) o.add('T'); if (v.any || v.lits.length) o.add('F'); }
+        if (e.what === 'TRUE' || e.what === 'FALSE' || e.what === 'UNKNOWN') { // (k.n = 1) IS TRUE
+          for (const x of truth(e.e)) o.add(x === (e.what === 'UNKNOWN' ? 'U' : e.what[0]) ? 'T' : 'F');
+          return e.not ? not3(o) : o;
+        }
+        if (e.what === 'NULL') { if (v.nul) o.add('T'); if (v.any || v.lits.length) o.add('F'); }
         else if (onlyNull(v)) o.add('F'); else return all3();
         return e.not ? not3(o) : o;
       }
       case 'in': {
         const v = val(e.e);
-        if (e.query) return onlyNull(v) ? new Set(['U', 'F']) : all3();
+        if (e.query) return onlyNull(v) ? new Set(['U']) : all3(); // NULL [NOT] IN (dolu liste): bilinmeyen
         let o = new Set(['F']); for (const x of e.list || []) o = or3(o, cmp3('=', v, val(x)));
         return e.not ? not3(o) : o;
       }
       case 'between': { const v = val(e.e); const o = and3(cmp3('>=', v, val(e.lo)), cmp3('<=', v, val(e.hi))); return e.not ? not3(o) : o; }
       case 'col': { const v = val(e); return onlyNull(v) ? new Set(['U']) : all3(); }
       case 'lit': if (e.lt === 'bool') return new Set([e.v === 'TRUE' ? 'T' : 'F']); if (e.lt === 'null') return new Set(['U']); return all3();
-      case 'fn': case 'cast': case 'case': { const v = val(e); return onlyNull(v) ? new Set(['U']) : all3(); }
+      case 'fn': case 'cast': case 'case': { const v = val(e); if (onlyNull(v)) return new Set(['U']); if (v.any || !v.lits.every(isNum)) return all3(); const o = new Set(v.lits.map(x => x ? 'T' : 'F')); if (v.nul) o.add('U'); return o; }
+      case 'exists': { // EXISTS (… WHERE b.id = k.bolge_id): iç koşul doğru olamıyorsa satır gelmez
+        const b = e.query && e.query.body; if (!b || b.type !== 'select' || !b.where || (b.items || []).some(it => classify(it.expr) === 'agg') || b.having) return new Set(['T', 'F']);
+        return truth(b.where).has('T') ? new Set(['T', 'F']) : new Set(['F']);
+      }
       default: return all3();
     }
   };
@@ -139,7 +154,7 @@ export function rejectsNulls(cond, N, opts = {}) {
     if (inner) { const e = inner(x); if (e === NUL) { touches = true; return NUL; } if (e) return ev.val(e); }
     return ANY;
   };
-  const ev = makeEval(col, opts.dialect);
+  const ev = makeEval(col, opts.dialect, opts.groups);
   const t = ev.truth(cond);
   return touches && !t.has('T');
 }

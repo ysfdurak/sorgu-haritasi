@@ -6,7 +6,7 @@ import { TR_FOLD, trFold } from './fold.js';
 import { walk, classify, AGG, snippet } from './analyze.js';
 import { children } from './parser.js';
 import { rejectsNulls, NUL } from './nulls.js';
-import { multipliers } from './fanout.js';
+import { multipliers, bodyOf } from './fanout.js';
 
 export const SEV_ORDER = { high: 0, mid: 1, info: 2 };
 const COMP = new Set(['=', '<>', '!=', '<', '>', '<=', '>=']);
@@ -88,6 +88,7 @@ export function runRules(res) {
   const chk = (params, q) => (q && q.length < 2000 ? { ...params, check: q } : params);
   const fromText = (sel) => { if (!sel || !sel.from || !sel.from.length) return null; const a = sel.from[0], z = sel.from[sel.from.length - 1]; return a.s != null && z.end != null ? sql.slice(a.s, z.end) : null; };
   const srcRef = s => s && s.kind === 'table' ? (s.alias && s.alias !== String(s.name).split('.').pop() ? `${s.name} ${s.alias}` : s.name) : null;
+  const onText = e => e.k === 'bin' && e.op === 'OR' && !e.paren ? `(${src(e)})` : src(e);
   const nextDay = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); if (!m) return null; const x = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + 1)); return x.toISOString().slice(0, 10); };
 
   // İfadenin yapısal anahtarı: takma ad ve boşluk farkını eler, metin sabitlerine dokunmaz (GROUP BY eşleştirmesi)
@@ -116,6 +117,7 @@ export function runRules(res) {
     if (all.some(j => (/^(LEFT|FULL|OUTER APPLY)$/.test(j.kind) && j.right.includes(s)) || (/^(RIGHT|FULL)$/.test(j.kind) && j.left.includes(s)))) return false;
     return !!res.colNullable && res.colNullable(c) === false;
   };
+  const unchecked = new Set(); // çift sayımı şemasız denetlenemeyen ifadeler
   const outerLoss = new Map(); // blok → [bulgu]
   for (const b of res.blocks) if (b.sel || b.dml) { const l = outerJoinLoss(res, b, dialect); if (l.length) outerLoss.set(b, l); }
 
@@ -179,8 +181,8 @@ export function runRules(res) {
       const { j, cond: c, hit } = h;
       const lt = j.left.length === 1 ? srcRef(j.left[0]) : null, rt = hit.length === 1 && j.right.length === 1 ? srcRef(hit[0]) : null;
       const direct = !h.via && !j.plus && h.effect === 'INNER';
-      add('leftToInner', 'high', { ...at, line: c.line || j.line, node: hit[0].node.id }, chk({ join: j.plus ? 'LEFT JOIN (+)' : j.kind === 'OUTER APPLY' ? 'OUTER APPLY' : `${j.kind} JOIN`, table: hit.map(name).join(', '), cond: snip(c), isNotNull: c.k === 'is' && c.what === 'NULL', ...(h.effect !== 'INNER' ? { effect: h.effect } : {}), ...(h.via ? { via: h.via } : {}), ...(h.scope ? { scope: h.scope } : {}), ...(j.plus ? { plus: true } : {}) },
-        direct && lt && rt && j.on && j.kind === 'LEFT' ? `SELECT COUNT(*) AS kaybolan_satir\nFROM ${lt}\nWHERE NOT EXISTS (SELECT 1 FROM ${rt} WHERE ${src(j.on)} AND ${src(c)})` : null));
+      add('leftToInner', h.via === 'having' ? 'mid' : 'high', { ...at, line: c.line || j.line, node: hit[0].node.id }, chk({ join: j.plus ? 'LEFT JOIN (+)' : j.kind === 'OUTER APPLY' ? 'OUTER APPLY' : `${j.kind} JOIN`, table: hit.map(name).join(', '), cond: snip(c), isNotNull: c.k === 'is' && c.what === 'NULL' && !h.via, ...(c.k === 'bin' && c.op === 'OR' && !c.paren ? { on: `(${snip(c)})` } : {}), ...(h.effect !== 'INNER' ? { effect: h.effect } : {}), ...(h.via ? { via: h.via } : {}), ...(h.scope ? { scope: h.scope } : {}), ...(j.plus ? { plus: true } : {}) },
+        direct && lt && rt && j.on && j.kind === 'LEFT' ? `SELECT COUNT(*) AS kaybolan_satir\nFROM ${lt}\nWHERE NOT EXISTS (SELECT 1 FROM ${rt} WHERE ${onText(j.on)} AND ${onText(c)})` : null));
     }
     // 2b. Oracle (+): tablo başına tek bulgu (iki sütunlu join iki kez puan düşürmez)
     for (const j of b.plusJoins || []) {
@@ -228,8 +230,16 @@ export function runRules(res) {
         if (e.k === 'col') { if (e.ref && e.ref.keys && !e.ref.outer && !dependent(e)) missing.push(e.parts.join('.')); return; }
         for (const c of children(e)) look(c);
       };
-      for (const it of sel.items) if (it.expr && !it.assignVar && !it.star) look(it.expr);
+      for (const it of sel.items) if (it.expr && !it.assignVar && !it.star) { look(it.expr); keys.add(exprKey(it.expr)); }
+      // Aynı kural ORDER BY için de geçerlidir: seçilen ifade değişip ORDER BY eski hâliyle kalırsa sorgu çalışmaz
+      for (const o of b.orderBy || []) if (!isIntLit(o.e)) look(o.e);
       if (missing.length) add('groupByMissing', 'high', at, { cols: [...new Set(missing)].join(', '), lenient: dialect === 'mysql' || dialect === 'sqlite', ...(dialect === 'postgres' ? { pg: true } : {}) });
+    }
+    // 5b. SELECT DISTINCT … ORDER BY ifade: ifade seçim listesinde aynen yoksa hata verir
+    if (sel && sel.distinct && !sel.groupBy.length && b.orderBy && b.orderBy.length && ['tsql', 'postgres', 'oracle', 'bigquery'].includes(dialect) && !sel.items.some(it => it.star)) {
+      const have = new Set(sel.items.filter(it => it.expr).map(it => exprKey(it.expr)));
+      const bad = sel.distinctOn ? [] : b.orderBy.filter(o => !isIntLit(o.e) && !(o.e.k === 'col' && o.e.ref && (o.e.ref.alias || sel.items.some(it => it.alias && o.e.parts.length === 1 && it.alias.toLowerCase() === o.e.parts[0].toLowerCase()))) && colsOf(o.e).length && !have.has(exprKey(o.e)) && !(o.e.k !== 'col' && colsOf(o.e).every(c => c.ref && c.ref.alias)));
+      if (bad.length) add('groupByMissing', 'high', at, { cols: [...new Set(bad.map(o => snip(o.e, 80)))].join(', '), distinct: true });
     }
     // 6. Join koşulunda OR ya da fonksiyon
     for (const j of b.joins) {
@@ -318,7 +328,8 @@ export function runRules(res) {
     }
     const grouped = !!(sel && sel.groupBy && sel.groupBy.length);
     // SELECT'teki ifade GROUP BY'da (ya da DISTINCT + ORDER BY'da) aynen geçiyorsa tek yeri değiştiren öneri sorguyu bozar: verilmez
-    const tied = sel ? [...flatGroup(sel.groupBy), ...(sel.distinct ? b.orderBy.map(o => o.e) : [])] : [];
+    const grouped0 = sel && (sel.groupBy.length || sel.items.some(it => it.expr && classify(it.expr) === 'agg'));
+    const tied = sel ? [...flatGroup(sel.groupBy), ...(sel.distinctOn || []), ...(sel.distinct || grouped0 ? b.orderBy.map(o => o.e) : [])] : [];
     const fixKept = (x, role) => {
       if (role === 'WHERE' || role === 'JOIN' || !tied.length) return false;
       const k = exprKey(x); let hit = false;
@@ -434,24 +445,25 @@ export function runRules(res) {
     }
     // 28. Çift sayım (fan-out): toplanan sütunun satırları başka bir kaynakla çoğalıyor. Şema varsa kesin: bağlanan sütunlar
     // kaynağın hiçbir anahtarını kapsamıyor. Şema yoksa ad kalıbı (siparis_detay.siparis_id = siparis.id). Bkz. fanout.js
-    if (sel && b.scope.sources.length > 1 && (sel.groupBy.length || sel.items.some(it => it.expr && classify(it.expr) === 'agg'))) {
+    if (sel && b.scope.sources.length && (sel.groupBy.length || sel.items.some(it => it.expr && classify(it.expr) === 'agg'))) {
       const sums = [];
-      for (const it of sel.items) if (it.expr) walk(it.expr, y => { if (y.k === 'fn' && (y.u === 'SUM' || y.u === 'AVG') && !y.distinct && !y.over && y.args[0]) sums.push(y); });
-      const plain = c => c.k === 'col' && c.ref && c.ref.src && !c.ref.srcs && !c.ref.outer;
-      const conds = [...b.joins.filter(j => ['INNER', 'LEFT', 'RIGHT', 'FULL'].includes(j.kind)).flatMap(j => conjuncts(j.on)), ...conjuncts(where)].filter(c => c.k === 'bin' && c.op === '=');
-      const eqs = conds.filter(c => plain(c.l) && plain(c.r) && c.l.ref.src !== c.r.ref.src).map(c => [c.l, c.r]);
-      const consts = [...conds.flatMap(c => [[c.l, c.r], [c.r, c.l]]).filter(([c, v]) => plain(c) && (v.k === 'lit' || v.k === 'param')).map(x => x[0]), ...flatGroup(sel.groupBy).filter(plain)];
+      for (const it of sel.items) if (it.expr) walk(it.expr, y => {
+        if (y.k !== 'fn' || y.distinct || y.over || !y.args[0]) return;
+        // COUNT(s.id): kimliği saymak kaydı saymaktır; çoğalan satırda fazla çıkar (DISTINCT yazılmalı)
+        if (y.u === 'SUM' || y.u === 'AVG' || (y.u === 'COUNT' && plainCol(y.args[0]) && isIdCol(y.args[0]))) sums.push(y);
+      });
       const groups = new Map();
-      for (const y of eqs.length ? sums : []) {
-        const cs = colsOf(y.args[0]); if (!cs.length || !cs.every(plain) || counts(y.args[0])) continue;
-        const start = [...new Set(cs.map(c => c.ref.src))];
-        const ms = multipliers(res, start, eqs, consts, (blk, e) => exprKey(e)); if (!ms.length) continue;
-        const k = ms.map(m => m.src.node.id + (m.src.alias || '')).join('|') + '>' + start.map(name).join(', ');
-        if (!groups.has(k)) groups.set(k, { ms, start, ys: [] }); groups.get(k).ys.push(y);
+      for (const y of sums) {
+        const ms = fanOf(res, b, [y.args[0]], flatGroup(sel.groupBy), exprKey);
+        if (ms.unknown && !ms.length) unchecked.add(b.stmt);
+        if (!ms.length) continue;
+        const k = ms.map(m => m.src.node.id + (m.src.alias || '')).join('|') + '>' + ms.start.map(name).join(', ');
+        if (!groups.has(k)) groups.set(k, { ms, ys: [] }); groups.get(k).ys.push(y);
       }
-      for (const { ms, start, ys } of groups.values()) {
-        const m0 = ms.find(m => m.sure) || ms[0], R = m0.src, sure = m0.sure, rcol = src(m0.rcol), j = b.joins.find(x => x.right.includes(R) || x.left.includes(R));
-        add('fanOut', sure ? 'high' : 'mid', { ...at, line: j ? j.line : b.line, node: R.node.id }, chk({ right: ms.map(m => name(m.src)).join(', '), left: start.map(name).join(', '), sums: ys.map(y => snip(y, 60)).join(', '), sure, ...(start.includes(m0.from) ? {} : { through: name(m0.from) }) }, srcRef(R) ? `SELECT ${rcol}, COUNT(*) AS eslesen_satir\nFROM ${srcRef(R)}\nGROUP BY ${rcol}\nHAVING COUNT(*) > 1` : null));
+      for (const { ms, ys } of groups.values()) {
+        const start = ms.start, m0 = ms.find(m => m.sure) || ms[0], R = m0.src, sure = m0.sure, j = b.joins.find(x => x.right.includes(R) || x.left.includes(R));
+        const rcol = !m0.rcol ? null : m0.rcol.s != null ? src(m0.rcol) : `${R.alias || R.name}.${m0.rcol.parts[0]}`, onlyCount = ys.every(y => y.u === 'COUNT');
+        add('fanOut', sure && !onlyCount ? 'high' : 'mid', { ...at, line: j ? j.line : b.line, node: R.node.id }, chk({ right: ms.map(m => name(m.src)).join(', '), left: start.map(name).join(', '), sums: ys.map(y => snip(y, 60)).join(', '), sure, ...(m0.cross ? { cross: true } : start.includes(m0.from) ? {} : { through: name(m0.from) }), ...(ms.step ? { step: ms.step } : {}), ...(onlyCount ? { count: true } : {}) }, srcRef(R) && rcol ? `SELECT ${rcol}, COUNT(*) AS eslesen_satir\nFROM ${srcRef(R)}\nGROUP BY ${rcol}\nHAVING COUNT(*) > 1` : null));
       }
     }
     // 29. Şemada olmayan sütun; alt sorguda yazım hatası yüzünden sessizce dıştaki tabloya bağlanan ad
@@ -514,6 +526,7 @@ export function runRules(res) {
   }
   out.sort((a, b) => SEV_ORDER[a.sev] - SEV_ORDER[b.sev] || a.stmt - b.stmt || a.line - b.line);
   out.forEach((f, i) => f.id = 'f' + i);
+  res.uncheckedFan = unchecked;
   return out;
 }
 
@@ -556,7 +569,9 @@ function outerJoinLoss(res, b, dialect) {
   const out = [], reported = new Set();
   const where = b.sel ? b.sel.where : b.dml ? b.dml.where : null;
   const joins = [...b.joins, ...(b.plusJoins || [])];
-  const isPlus = c => { let p = false; walk(c, x => { if (x.k === 'col' && x.outerPlus) p = true; }); return p; };
+  const cache = new Map(); // koşul → kaynakları (çok join × çok koşulda yeniden gezilmesin)
+  const info = c => { if (!cache.has(c)) { let plus = false, deep = false; walk(c, x => { if (x.k === 'col' && x.outerPlus) plus = true; if (x.k === 'exists') deep = true; }); cache.set(c, { plus, deep, srcs: srcsOf(c) }); } return cache.get(c); };
+  const whereC = conjuncts(where), onC = b.joins.map(j => conjuncts(j.on));
   joins.forEach((j, idx) => {
     const sides = j.kind === 'LEFT' || j.kind === 'OUTER APPLY' ? [[j.right, 'INNER']] : j.kind === 'RIGHT' ? [[j.left, 'INNER']] : j.kind === 'FULL' ? [[j.left, 'LEFT'], [j.right, 'RIGHT']] : [];
     const found = [];
@@ -564,18 +579,20 @@ function outerJoinLoss(res, b, dialect) {
       if (!side.length) continue;
       const N = new Set(side), hits = [];
       const test = (c, opts = {}, extra = {}) => {
-        if (isPlus(c) || !rejectsNulls(c, N, { dialect, ...opts })) return;
-        let hit = [...srcsOf(c)].filter(s => N.has(s)); if (!hit.length) hit = opts.through ? side.slice(0, 1) : [];
+        const inf = info(c); if (inf.plus || (!opts.through && !inf.deep && !side.some(s => inf.srcs.has(s)))) return;
+        if (!rejectsNulls(c, N, { dialect, ...opts })) return;
+        let hit = [...inf.srcs].filter(s => N.has(s)); if (!hit.length) hit = opts.through || inf.deep ? side.slice(0, 1) : [];
         hit = hit.filter(s => !reported.has(s)); if (!hit.length) return;
         if (effect === 'INNER') hit.forEach(s => reported.add(s));
         hits.push({ j, cond: c, hit, effect, ...extra });
       };
-      for (const c of conjuncts(where)) test(c);
-      if (!hits.length && !j.plus) for (const j2 of b.joins.slice(idx + 1)) {
+      for (const c of whereC) test(c);
+      if (!hits.length && !j.plus) for (let k = idx + 1; k < b.joins.length; k++) { const j2 = b.joins[k];
         const inLeft = side.every(s => j2.left.includes(s)), inRight = side.every(s => j2.right.includes(s));
-        if (j2.on && ((j2.kind === 'INNER' && (inLeft || inRight)) || (j2.kind === 'RIGHT' && inLeft))) for (const c of conjuncts(j2.on)) test(c, {}, { via: 'join' });
+        if (j2.on && ((j2.kind === 'INNER' && (inLeft || inRight)) || (j2.kind === 'RIGHT' && inLeft))) for (const c of onC[k]) test(c, {}, { via: 'join' });
       }
-      if (!hits.length && b.sel) outerScopes(res, b, N, (c, through, scope) => test(c, { through }, { via: 'outer', scope }));
+      if (!hits.length && effect === 'INNER' && b.sel && b.sel.having) for (const c of conjuncts(b.sel.having)) test(c, { groups: true }, { via: 'having' });
+      if (!hits.length && b.sel) outerScopes(res, b, N, (c, through, scope, only) => only ? rejectsNulls(c, N, { dialect, through }) : test(c, { through }, { via: 'outer', scope }));
       found.push(hits);
     }
     if (sides.length < 2) { for (const h of found) out.push(...(h || [])); return; }
@@ -603,8 +620,13 @@ function outerScopes(res, b, N, visit) {
     if (!node || !['cte', 'derived'].includes(node.kind) || node.recursive || !cur.sel || cur.limit || cur.sel.top) return;
     if (res.blocks.filter(x => x.consumer === node.id).length !== 1) return; // UNION kolu
     const users = res.blocks.filter(x => x.scope.sources.some(s => s.node.id === node.id));
-    if (users.length !== 1 || users[0].scope.sources.filter(s => s.node.id === node.id).length !== 1) return;
+    if (!users.length || users.some(u => u.scope.sources.filter(s => s.node.id === node.id).length !== 1)) return;
     inner.set(node.id, cur);
+    if (users.length > 1) { // birkaç yerde okunuyor: ancak her kullanımda süzülüyorsa boş satır hiçbir sonuçta kalmaz
+      const firsts = users.map(u => conjuncts(u.sel ? u.sel.where : u.dml ? u.dml.where : null).find(c => visit(c, through, '', true)));
+      if (firsts.every(Boolean)) visit(firsts[0], through, node.name || '');
+      return;
+    }
     const u = users[0], me = u.scope.sources.find(s => s.node.id === node.id), scope = me.alias || me.name || '';
     const w = u.sel ? u.sel.where : u.dml ? u.dml.where : null;
     for (const c of conjuncts(w)) visit(c, through, scope);
@@ -613,13 +635,45 @@ function outerScopes(res, b, N, visit) {
   }
 }
 
+const plainCol = c => c.k === 'col' && !!c.ref && !!c.ref.src && !c.ref.srcs && !c.ref.outer;
+const isIdCol = c => /^id$|_id$|[a-zçğıöşü]I[dD]$|^ID$/.test(c.parts[c.parts.length - 1]);
+// Verilen ifadelerin satırlarını blok içindeki öteki kaynaklar çoğaltıyor mu? Ara adımda (CTE, alt sorgu) çoğalıp dışarıda
+// toplanan sütun için adımın içine girilir; dıştaki gruplama sütunları içeride sabit sayılır.
+function fanOf(res, b, args, group, exprKey, hop = 0) {
+  const none = Object.assign([], { start: [] });
+  const cs = args.flatMap(a => colsOf(a)); if (!cs.length || !cs.every(plainCol) || args.some(counts)) return none;
+  const start = [...new Set(cs.map(c => c.ref.src))];
+  const conds = [...b.joins.filter(j => ['INNER', 'LEFT', 'RIGHT', 'FULL'].includes(j.kind)).flatMap(j => conjuncts(j.on)), ...(b.plusJoins || []).flatMap(j => j.conds), ...conjuncts(b.sel.where)].filter(c => c.k === 'bin' && c.op === '=');
+  const eqs = conds.filter(c => plainCol(c.l) && plainCol(c.r) && c.l.ref.src !== c.r.ref.src).map(c => [c.l, c.r]);
+  // USING (sütun): iki taraftaki aynı adlı sütunların eşitliğidir
+  const low = s => String(s).toLowerCase().replace(TR_FOLD, trFold);
+  for (const j of b.joins) for (const u of j.using || []) for (const R of j.right) for (const L of j.left) if (!L.known || L.colNames.has(low(u))) eqs.push([{ k: 'col', parts: [u], ref: { src: R } }, { k: 'col', parts: [u], ref: { src: L } }]);
+  const consts = [...conds.flatMap(c => [[c.l, c.r], [c.r, c.l]]).filter(([c, v]) => plainCol(c) && (v.k === 'lit' || v.k === 'param')).map(x => x[0]), ...group.filter(plainCol)];
+  const ms = eqs.length ? multipliers(res, start, eqs, consts, (blk, e) => exprKey(e)) : [];
+  // CROSS JOIN: karşı tarafın bütün satırlarıyla çarpılır (tek satırlık kaynak ve LATERAL hariç)
+  const linked = new Set(eqs.flatMap(([x, y]) => [x.ref.src, y.ref.src]));
+  for (const j of b.joins) if (j.kind === 'CROSS' && !j.right.some(s => s.srcItem && s.srcItem.lateral)) {
+    const other = start.every(s => j.left.includes(s)) ? j.right : start.every(s => j.right.includes(s)) ? j.left : [];
+    for (const s of other) if (['table', 'cte', 'derived'].includes(s.kind) && !linked.has(s) && !isSingleRow(res, s) && !ms.some(m => m.src === s)) ms.push({ src: s, sure: false, cross: true, from: start[0] });
+  }
+  ms.start = start;
+  if (ms.length || hop > 4 || start.length !== 1 || !['cte', 'derived'].includes(start[0].kind)) return ms;
+  const S = start[0], blk = bodyOf(res, S);
+  if (!blk || blk.limit || blk.sel.top || blk.sel.distinct || blk.sel.groupBy.length || blk.sel.qualify || blk.sel.items.some(it => it.star || !it.expr || it.expr.over || classify(it.expr) === 'agg')) return ms;
+  const inside = c => { const i = S.node.order.indexOf(c.ref.keys && c.ref.keys[0]); return i >= 0 && blk.sel.items[i] ? blk.sel.items[i].expr : null; };
+  const es = cs.map(inside); if (es.some(e => !e)) return ms;
+  const inn = fanOf(res, blk, es, group.filter(c => plainCol(c) && c.ref.src === S).map(inside).filter(e => e && plainCol(e)), exprKey, hop + 1);
+  if (inn.length) { if (!inn.step) inn.step = S.alias || S.name; return inn; }
+  if (inn.unknown) ms.unknown = true;
+  return ms;
+}
 // SUM(CASE WHEN … THEN 1 ELSE 0 END) tutar değil satır sayar: COUNT gibi, çift sayım kuralına girmez
 const counts = e => e.k === 'case' && [...e.whens.map(w => w.then), e.else].filter(Boolean).every(x => x.k === 'lit');
 function isSingleRow(res, src) {
   if (src.kind === 'values') { const it = src.srcItem; return !!(it && it.values && it.values.rows.length === 1); }
-  if (src.kind !== 'derived') return false;
+  if (src.kind !== 'derived' && src.kind !== 'cte') return false;
   const b = res.blocks.find(x => x.consumer === src.node.id);
-  return !!(b && b.sel && !b.sel.groupBy.length && b.sel.items.length && b.sel.items.every(it => it.expr && (classify(it.expr) === 'agg' || classify(it.expr) === 'const')));
+  return !!(b && b.sel && !(res.setOps || []).some(o => o.node === src.node.id) && !b.sel.groupBy.length && b.sel.items.length && b.sel.items.every(it => it.expr && (classify(it.expr) === 'agg' || classify(it.expr) === 'const')));
 }
 function subqueryExcludesNull(q) {
   const sel = q && q.body && q.body.type === 'select' ? q.body : null;
