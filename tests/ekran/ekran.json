@@ -1,0 +1,443 @@
+{
+ "diller": {
+  "tr": "?lang=tr",
+  "en": "?lang=en"
+ },
+ "dil_dugmesi": "#langSwitch",
+ "gorunum": [
+  1280,
+  900
+ ],
+ "bekle_ms": 1000,
+ "esit": [
+  {
+   "ad": "Örnek sorgunun sütun sayısı: özet = köken listesi",
+   "kaynaklar": [
+    {
+     "ad": "özet",
+     "desen": "(\\d+) sütun üretiyor"
+    },
+    {
+     "ad": "köken",
+     "adimlar": [
+      {
+       "js": "() => document.querySelector('#tab-lineage').click()"
+      },
+      {
+       "bekle": 300
+      }
+     ],
+     "js": "() => document.querySelectorAll('.olist li').length"
+    }
+   ]
+  },
+  {
+   "ad": "Bulgu sayısı: sekme rozeti = kart sayısı",
+   "kaynaklar": [
+    {
+     "ad": "rozet",
+     "js": "() => Number(document.querySelector('#tab-risks b').textContent)"
+    },
+    {
+     "ad": "kart",
+     "adimlar": [
+      {
+       "js": "() => document.querySelector('#tab-risks').click()"
+      },
+      {
+       "bekle": 300
+      }
+     ],
+     "js": "() => document.querySelectorAll('article.risk').length"
+    }
+   ]
+  },
+  {
+   "ad": "P8: LATERAL VALUES ile gelen sütunun kaynağı (2 sütun)",
+   "kaynaklar": [
+    {
+     "ad": "beklenen",
+     "js": "() => 2"
+    },
+    {
+     "ad": "ekran",
+     "adimlar": [
+      {
+       "js": "() => { const y = (i, v) => { const e = document.getElementById(i); e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); }; y('oldSql', \"\"); y('sql', \"SELECT x.v FROM siparis s CROSS APPLY (VALUES ('a', s.tutar), ('b', s.kdv)) x(k, v)\"); document.getElementById('dialect').value = \"tsql\"; document.getElementById('runBtn').click(); }"
+      },
+      {
+       "bekle": 700
+      },
+      {
+       "js": "() => document.querySelector('#tab-lineage').click()"
+      },
+      {
+       "bekle": 200
+      }
+     ],
+     "js": "() => document.querySelectorAll('.leaves .leaf').length"
+    }
+   ]
+  },
+  {
+   "ad": "P22: SELECT * için sütun sayısı uydurulmaz",
+   "kaynaklar": [
+    {
+     "ad": "beklenen",
+     "js": "() => 0"
+    },
+    {
+     "ad": "ekran",
+     "adimlar": [
+      {
+       "js": "() => { const y = (i, v) => { const e = document.getElementById(i); e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); }; y('oldSql', \"\"); y('sql', \"SELECT * FROM stg.f\"); document.getElementById('dialect').value = \"tsql\"; document.getElementById('runBtn').click(); }"
+      },
+      {
+       "bekle": 700
+      }
+     ],
+     "js": "() => /\\d+ sütun üretiyor/.test(document.getElementById('summary').innerText) ? 1 : 0"
+    }
+   ]
+  }
+ ],
+ "dil_yoksay": [
+  "\\d+ ms",
+  "\\* 1\\.0"
+ ],
+ "dil": [
+  {
+   "ad": "map",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tab-map').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  },
+  {
+   "ad": "lineage",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tab-lineage').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  },
+  {
+   "ad": "risks",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tab-risks').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  },
+  {
+   "ad": "doc",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tab-doc').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  },
+  {
+   "ad": "fark",
+   "adimlar": [
+    {
+     "js": "() => { const y = (i, v) => { const e = document.getElementById(i); e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); }; y('oldSql', \"SELECT TOP 10 a.x FROM a ORDER BY a.x\"); y('sql', \"SELECT TOP 5 a.x FROM a ORDER BY a.x\"); document.getElementById('dialect').value = \"tsql\"; document.getElementById('runBtn').click(); }"
+    },
+    {
+     "bekle": 700
+    },
+    {
+     "js": "() => document.querySelector('#tab-diff').click()"
+    },
+    {
+     "bekle": 200
+    }
+   ]
+  }
+ ],
+ "gecersiz": [
+  {
+   "ad": "Boş ya da sorgu olmayan metin",
+   "alan": "#sql",
+   "degerler": [
+    "",
+    "   ",
+    "merhaba"
+   ],
+   "gonder": "#runBtn"
+  }
+ ],
+ "taslak": [
+  {
+   "ad": "Yazılan sorgu",
+   "alan": "#sql",
+   "deger": "SELECT benim.sorgum FROM benim",
+   "olaylar": [
+    "yenile",
+    "dil",
+    "örnek",
+    "temizle"
+   ],
+   "olay_adimlari": {
+    "örnek": [
+     {
+      "js": "() => document.getElementById('sampleBtn').click()"
+     },
+     {
+      "bekle": 600
+     },
+     {
+      "js": "() => document.getElementById('restoreBtn')?.click()"
+     },
+     {
+      "bekle": 600
+     }
+    ],
+    "temizle": [
+     {
+      "js": "() => document.getElementById('clearBtn').click()"
+     },
+     {
+      "bekle": 600
+     },
+     {
+      "js": "() => document.getElementById('restoreBtn')?.click()"
+     },
+     {
+      "bekle": 600
+     }
+    ]
+   },
+   "adimlar": [
+    {
+     "js": "() => document.getElementById('clearBtn').click()"
+    }
+   ]
+  }
+ ],
+ "bos": [
+  {
+   "ad": "Boş kutuyla çalıştır",
+   "adimlar": [
+    {
+     "js": "() => document.getElementById('clearBtn').click()"
+    }
+   ],
+   "gonder": "#runBtn",
+   "degismez": "() => document.querySelectorAll('#panel [role=tab], .score').length",
+   "uyari": "Önce bir sorgu"
+  }
+ ],
+ "dosya": [
+  {
+   "ad": "Excel",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tab-doc').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ],
+   "indir": "[data-dl=xlsx]"
+  },
+  {
+   "ad": "Markdown",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tab-doc').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ],
+   "indir": "[data-dl=md]"
+  }
+ ],
+ "rastgele": [
+  {
+   "ad": "Yanlış güven vermez",
+   "tohum": 19,
+   "adet": 40,
+   "eylemler": [
+    {
+     "ad": "riskli sorgu",
+     "agirlik": 4,
+     "js": "async () => { const y = (i, v) => { const e = document.getElementById(i); e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); }; const bekle = ms => new Promise(r => setTimeout(r, ms)); const calis = async (sql, d, eski) => { y('oldSql', eski || ''); y('sql', sql); document.getElementById('dialect').value = d; document.getElementById('runBtn').click(); for (let i = 0; i < 40; i++) { await bekle(50); if (!document.getElementById('runBtn').disabled) break; } }; const L = [[\"SELECT m.id, SUM(s.tutar) AS ciro, SUM(o.tutar) AS odeme FROM musteri m LEFT JOIN siparis s ON s.musteri_id=m.id LEFT JOIN odeme o ON o.musteri_id=m.id GROUP BY m.id\", \"postgres\", \"Çift sayım\", \"Risk bulunmadı\"], [\"SELECT s.id, b.ad, k.durum FROM siparis s LEFT JOIN kargo k ON k.id=s.kargo_id JOIN bolge b ON b.id = k.bolge_id\", \"postgres\", \"fiilen INNER\", \"Risk bulunmadı\"], [\"SELECT s.id, k.durum FROM siparis s LEFT JOIN kargo k ON k.id=s.kargo_id WHERE NOT (k.durum='X')\", \"postgres\", \"fiilen INNER\", \"Risk bulunmadı\"], [\"SELECT s.id, k.durum FROM siparis s LEFT JOIN kargo k ON k.id=s.kargo_id WHERE COALESCE(k.durum,'YOK') = 'TESLIM'\", \"postgres\", \"fiilen INNER\", \"Risk bulunmadı\"], [\"SELECT x.id FROM (SELECT s.id, k.durum FROM siparis s LEFT JOIN kargo k ON k.id=s.kargo_id ) x WHERE x.durum='TESLIM'\", \"postgres\", \"fiilen INNER\", \"Risk bulunmadı\"], [\"SELECT COALESCE(a.id,b.id) id FROM a FULL JOIN b ON a.id=b.id WHERE a.yil=2026\", \"postgres\", \"fiilen LEFT\", \"fiilen INNER\"], [\"SELECT a.id FROM a WHERE a.k NOT IN (1,2,NULL)\", \"tsql\", \"NULL var\", \"Risk bulunmadı\"], [\"SELECT ISNULL(a.ad, '') + ' ' + ISNULL(a.soyad, '') AS tam, COUNT(*) n FROM a GROUP BY a.ad + ' ' + a.soyad\", \"tsql\", \"GROUP BY'da olmayan\", \"Risk bulunmadı\"], [\"SELECT e.ad, e.maas FROM emp e WHERE ROWNUM <= 5 ORDER BY e.maas DESC\", \"oracle\", \"ROWNUM sıralamadan önce\", \"Risk bulunmadı\"]]; const x = L[window.__r(L.length)]; await calis(x[0], x[1]); document.getElementById('tab-risks').click(); window.__d = {tur: 'risk', x}; return x[0].slice(0, 60); }"
+    },
+    {
+     "ad": "iki sürüm",
+     "agirlik": 3,
+     "js": "async () => { const y = (i, v) => { const e = document.getElementById(i); e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); }; const bekle = ms => new Promise(r => setTimeout(r, ms)); const calis = async (sql, d, eski) => { y('oldSql', eski || ''); y('sql', sql); document.getElementById('dialect').value = d; document.getElementById('runBtn').click(); for (let i = 0; i < 40; i++) { await bekle(50); if (!document.getElementById('runBtn').disabled) break; } }; const L = [[\"SELECT TOP 10 a.x FROM a ORDER BY a.x\", \"SELECT TOP 5 a.x FROM a ORDER BY a.x\"], [\"SELECT TOP 10 a.x FROM a ORDER BY a.x\", \"SELECT TOP 10 a.x FROM a ORDER BY a.x DESC\"], [\"WITH c AS (SELECT s.id, s.t FROM s) SELECT c.id, c.t FROM c\", \"WITH c AS (SELECT s.id, s.t*0.8 AS t FROM s) SELECT c.id, c.t FROM c\"], [\"SELECT a.x FROM a UNION ALL SELECT b.x FROM b\", \"SELECT a.x FROM a EXCEPT SELECT b.x FROM b\"], [\"SELECT a.x FROM a UNION ALL SELECT b.x FROM b\", \"SELECT a.x FROM a UNION ALL SELECT -b.x FROM b\"], [\"SELECT a.x FROM a WHERE a.d='A'\", \"SELECT a.x FROM a WHERE a.d='a'\"]]; const x = L[window.__r(L.length)]; await calis(x[1], 'tsql', x[0]); window.__d = {tur: 'fark'}; return x[1].slice(0, 60); }"
+    },
+    {
+     "ad": "öneriyi uygula",
+     "agirlik": 3,
+     "js": "async () => { const y = (i, v) => { const e = document.getElementById(i); e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); }; const bekle = ms => new Promise(r => setTimeout(r, ms)); const calis = async (sql, d, eski) => { y('oldSql', eski || ''); y('sql', sql); document.getElementById('dialect').value = d; document.getElementById('runBtn').click(); for (let i = 0; i < 40; i++) { await bekle(50); if (!document.getElementById('runBtn').disabled) break; } }; const L = [\"SELECT COUNT(a.telefon) n, COUNT(*) t, a.x / a.y AS o FROM a GROUP BY a.x, a.y\", \"SELECT a.x / a.y AS o FROM a WHERE a.k = 1 OR a.k = 2 AND a.b = 0\", \"SELECT a.ad + ' ' + a.soyad AS tam, 1 / a.y AS o, COUNT(*) n FROM a GROUP BY a.ad + ' ' + a.soyad, a.y\", \"SELECT a.x / a.y AS o FROM a WHERE a.tel = NULL\"]; const x = L[window.__r(L.length)]; await calis(x, 'tsql'); document.getElementById('tab-risks').click(); const b = document.querySelector('[data-applyfix]'); if (!b) throw new Error('güvenli öneri düğmesi yok'); b.click(); await bekle(500); window.__d = {tur: 'uygula', x}; return x.slice(0, 60); }"
+    },
+    {
+     "ad": "çalıştırmadan yaz",
+     "agirlik": 2,
+     "js": "async () => { const y = (i, v) => { const e = document.getElementById(i); e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); }; const bekle = ms => new Promise(r => setTimeout(r, ms)); const calis = async (sql, d, eski) => { y('oldSql', eski || ''); y('sql', sql); document.getElementById('dialect').value = d; document.getElementById('runBtn').click(); for (let i = 0; i < 40; i++) { await bekle(50); if (!document.getElementById('runBtn').disabled) break; } }; await calis('SELECT a.x FROM a', 'tsql'); y('sql', 'DELETE FROM dbo.Siparis' + window.__r(9)); window.__d = {tur: 'yaz'}; return 'DELETE'; }"
+    }
+   ],
+   "kurallar": [
+    {
+     "ad": "bilinen risk 100/100 görünmez",
+     "js": "() => { const d = window.__d; if (!d || d.tur !== 'risk') return true; const m = document.getElementById('result').innerText; return m.includes(d.x[2]) && !m.includes(d.x[3]) && !/puanı 100\\/100/.test(m) || `${d.x[0]}: \"${d.x[2]}\" beklenir, \"${d.x[3]}\" beklenmez`; }"
+    },
+    {
+     "ad": "farklı iki sürüme 'anlam farkı yok' denmez",
+     "js": "() => !window.__d || window.__d.tur !== 'fark' || !/anlam farkı yok/.test(document.getElementById('panel').innerText) || document.getElementById('sql').value"
+    },
+    {
+     "ad": "uygula düğmesi yalnız paydayı korur",
+     "js": "() => { const d = window.__d; if (!d || d.tur !== 'uygula') return true; const v = document.getElementById('sql').value; return v.replace(/NULLIF\\((a\\.y), 0\\)/g, '$1') === d.x && v !== d.x || d.x + ' → ' + v; }"
+    },
+    {
+     "ad": "SQL değişince eski sonuç işaretlenir",
+     "js": "() => !window.__d || window.__d.tur !== 'yaz' || /önceki sorguya ait/.test(document.getElementById('result').innerText) || 'uyarı yok'"
+    }
+   ]
+  }
+ ],
+ "duzen": [
+  {
+   "ad": "map",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tab-map').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  },
+  {
+   "ad": "lineage",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tab-lineage').click()"
+    },
+    {
+     "bekle": 300
+    }
+   ]
+  },
+  {
+   "ad": "risks",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tab-risks').click()"
+    },
+    {
+     "bekle": 300
+    },
+    {
+     "js": "() => { const w = document.createTreeWalker(document.body, 4); while (w.nextNode()) w.currentNode.nodeValue = w.currentNode.nodeValue.replace(/\\bNULL\\b/g, 'BOŞ'); }"
+    }
+   ]
+  },
+  {
+   "ad": "sql",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tab-sql').click()"
+    },
+    {
+     "bekle": 300
+    },
+    {
+     "js": "() => { const w = document.createTreeWalker(document.body, 4); while (w.nextNode()) w.currentNode.nodeValue = w.currentNode.nodeValue.replace(/\\bNULL\\b/g, 'BOŞ'); }"
+    }
+   ]
+  },
+  {
+   "ad": "doc",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#tab-doc').click()"
+    },
+    {
+     "bekle": 300
+    },
+    {
+     "js": "() => { const w = document.createTreeWalker(document.body, 4); while (w.nextNode()) w.currentNode.nodeValue = w.currentNode.nodeValue.replace(/\\bNULL\\b/g, 'BOŞ'); }"
+    }
+   ]
+  },
+  {
+   "ad": "fark",
+   "adimlar": [
+    {
+     "js": "() => { const y = (i, v) => { const e = document.getElementById(i); e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); }; y('oldSql', \"WITH c AS (SELECT s.id, s.t FROM s) SELECT c.id, c.t FROM c\"); y('sql', \"WITH c AS (SELECT s.id, s.t*0.8 AS t FROM s) SELECT c.id, c.t FROM c\"); document.getElementById('dialect').value = \"tsql\"; document.getElementById('runBtn').click(); }"
+    },
+    {
+     "bekle": 700
+    },
+    {
+     "js": "() => document.querySelector('#tab-diff').click()"
+    },
+    {
+     "bekle": 200
+    },
+    {
+     "js": "() => { const w = document.createTreeWalker(document.body, 4); while (w.nextNode()) w.currentNode.nodeValue = w.currentNode.nodeValue.replace(/\\bNULL\\b/g, 'BOŞ'); }"
+    }
+   ]
+  },
+  {
+   "ad": "sorgu değişti",
+   "adimlar": [
+    {
+     "js": "() => { const e = document.getElementById('sql'); e.value = 'SELECT 1'; e.dispatchEvent(new Event('input', {bubbles: true})); }"
+    }
+   ]
+  },
+  {
+   "ad": "boş",
+   "adimlar": [
+    {
+     "js": "() => document.querySelector('#clearBtn').click()"
+    }
+   ]
+  },
+  {
+   "ad": "şema, kural ve karşılaştırma açık",
+   "adimlar": [
+    {
+     "js": "() => document.querySelectorAll('header details').forEach(x => x.open = true)"
+    },
+    {
+     "bekle": 200
+    },
+    {
+     "js": "() => { const w = document.createTreeWalker(document.body, 4); while (w.nextNode()) w.currentNode.nodeValue = w.currentNode.nodeValue.replace(/\\bNULL\\b/g, 'BOŞ'); }"
+    }
+   ]
+  }
+ ],
+ "hoyrat": {
+  "dosya": [
+   {
+    "ad": "sql dosyası",
+    "sec": "#fileBtn",
+    "kabul": "sql,txt,pbix"
+   }
+  ]
+ },
+ "aciklama": "NULL bu uygulamada SQL terimidir; düzen denetimi onu ekranda kalmış boş değer sanmasın diye risk, belge ve fark ekranlarında ölçümden önce BOŞ yazılır."
+}
