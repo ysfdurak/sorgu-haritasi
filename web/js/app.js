@@ -442,6 +442,7 @@ function prPowerBIPanel() {
       h += pbiImpactHtml([{ group: g.name, columns: it.columns, measures: it.measures.filter(m => m !== it.ref), visuals: it.visuals, pages: it.pages }]);
     } else h += `<p class="muted">${esc(L('pbi.pick'))}</p>`;
     h += '</div></div>';
+    if ((g.unreadParts || []).length) h += `<p class="notebar warn mt12" role="alert">${esc(L('pbi.unread', { f: g.unreadParts.join(', ') }))}</p>`;
     if (g.hasReport && (g.unusedMeasures.length || g.unusedColumns.length)) {
       h += `<details class="mt12"><summary>${esc(L('pbi.unusedList', { m: g.unusedMeasures.length, c: g.unusedColumns.length }))}</summary><p class="muted fs13">${esc(L('pbi.unusedHelp'))}</p>`
         + `<p class="fs13"><a href="https://measure-sieve.ysfdurak.com/" target="_blank" rel="noopener">${esc(L('pbi.sieve'))} ↗</a><br><span class="muted">${esc(L('pbi.sieveHelp'))}</span></p><ul>`

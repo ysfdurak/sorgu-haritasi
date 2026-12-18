@@ -1,11 +1,11 @@
 {
   "kaynak": "github.com/ysfdurak/measure-sieve",
   "yol": "web/js",
-  "commit": "395b88740f865e5c468c8b83a4fff7509b7d4425",
+  "commit": "07526357f1447b22ded9e0ea17278061ffc47aa6",
   "not": "Bu klasör elle değiştirilmez; değişiklik Measure Sieve deposunda yapılır, sonra tools/ortak-esitle.mjs çalıştırılır.",
   "dosyalar": {
-    "core.js": "69011c7107a096cf4b9353ac884490d3339ce0e87d5c66b2197abfe895bf695f",
-    "pbix.js": "9aad07e5adca3683b0bfc46782f96eca796956127b9bc2c6f49999d7a13d3e93",
+    "core.js": "8e085d8250f10d8b68f42595b57049e3db7805840866cbf2513c5f47b7b45a7f",
+    "pbix.js": "6c583feb9b11c9571a70266d8120d0ebf792c05449598f1327a360c87e3ac0e2",
     "xpress9.js": "a4be690565f182d34c1a8687783166331db0ce5c03c5f371fd48999a393307f3"
   }
 }

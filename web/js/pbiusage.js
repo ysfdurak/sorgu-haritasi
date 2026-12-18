@@ -16,10 +16,11 @@ export function msUsage(raw, name) {
   else if (raw.tmdl.length) model = modelFromTmdl(raw.tmdl);
   if (!model || !model.tables || !model.tables.length) return null;
   const reports = [];
-  for (const t of raw.layouts) { try { const j = parseJson(t); if (j && j.sections) reports.push(readLegacyReport(j, name)); } catch { /* okunamayan düzen atlanır */ } }
+  // Okunamayan düzen atlanmaz: içinde kullanılan öğe bilinmediği için analiz hiçbir şeyi aday yapmaz (ortak motor `unread`)
+  raw.layouts.forEach((t, i) => { let j = null; try { j = parseJson(t); } catch { j = null; } if (j && j.sections) reports.push(readLegacyReport(j, name)); else reports.push({ name, refs: [], ext: [], pages: 0, visuals: 0, modelRef: null, pageOrder: [], unread: [raw.layouts.length > 1 ? `Report/Layout #${i + 1}` : 'Report/Layout'] }); });
   if (raw.pbir.length) reports.push(readPbirTexts(raw.pbir, name));
   if (!reports.length) return null;
   const res = analyze({ label: name, model, reports });
   const pick = kind => res.items.filter(n => n.kind === kind && CANDIDATE(n.status)).map(n => ({ table: n.table, name: n.name, status: n.status, reason: n.reason, hidden: !!n.hidden, calculated: !!n.calculated }));
-  return { measures: pick('measure'), columns: pick('column') };
+  return { measures: pick('measure'), columns: pick('column'), unread: [...new Set(reports.flatMap(r => r.unread || []))] };
 }
