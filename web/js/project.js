@@ -360,6 +360,7 @@ export function runProject(files, opts = {}) {
       r.unusedMeasures = mu.measures.map(m => { const x = ms.get(KEY(m.table, m.name)) || {}; return { table: m.table, name: m.name, status: m.status, reason: m.reason, file: x.file, line: x.line }; });
       r.unusedColumns = mu.columns.map(c => { const x = cs.get(KEY(c.table, c.name)) || {}; return { table: c.table, name: c.name, hidden: c.hidden, calculated: c.calculated, status: c.status, reason: c.reason, file: x.file, line: x.line }; });
       r.usageEngine = 'measure-sieve';
+      r.unreadParts = mu.unread || [];
     }
     r.findings = applyConfig(r.findings, cfg).kept;
     for (const x of r.findings) { sev[x.sev] = (sev[x.sev] || 0) + 1; ruleCounts[x.rule] = (ruleCounts[x.rule] || 0) + 1; }
@@ -449,6 +450,7 @@ export function projectMarkdown(proj, lang = 'tr', label = (k, p) => k) {
     for (const x of g.findings.slice(0, 200)) L.push(`- **${x.sev}** · ${md(label(x.rule))} · ${md(x.params.where || '')}${x.params.ref ? ' · `' + md(x.params.ref) + '`' : ''}`);
     const linked = g.columns.filter(c => c.sql.length);
     if (linked.length) { L.push('', tr ? '| Power BI sütunu | Veritabanındaki kaynağı |' : '| Power BI column | Source in the database |', '|---|---|'); for (const c of linked.slice(0, 300)) L.push(`| ${md(c.table)}[${md(c.name)}] | ${c.sql.map(s => '`' + md(s) + '`').join(', ')} |`); }
+    if ((g.unreadParts || []).length) L.push('', tr ? `**Raporun bir parçası okunamadı:** ${g.unreadParts.map(md).join(', ')}. Orada kullanılan alan bilinmediği için hiçbir şey "kullanılmıyor" sayılmadı; dosyayı Power BI Desktop'ta yeniden kaydedip tekrar verin.` : `**Part of the report could not be read:** ${g.unreadParts.map(md).join(', ')}. What it uses is unknown, so nothing was marked unused; save the file again in Power BI Desktop and reload it.`);
     if (g.unusedMeasures.length) L.push('', tr ? '**Kullanılmayan ölçüler:** ' : '**Unused measures:** ', g.unusedMeasures.map(u => `${md(u.table)}[${md(u.name)}]`).join(', '));
   }
   if ((proj.glossary || []).length) {

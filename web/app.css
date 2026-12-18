@@ -45,7 +45,7 @@ code, pre { font-family: var(--f-mono); font-size: 13px }
 .input.over { border-color: var(--accent); border-style: dashed }
 .inhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
 .lab { font-weight: 600 }
-.notebar { margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--sunken); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.notebar { margin: 0; overflow-wrap: anywhere; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--sunken); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
 .notebar[hidden] { display: none }
 .notebar.warn { border-color: var(--mid); color: var(--mid); font-weight: 500 }
 .stale #panel, .stale #summary, .stale #riskSum { opacity: .6 }
