@@ -32,7 +32,7 @@ npm test        # isteğe bağlı
 }
 ```
 
-İlk argümandan sonrakiler **izinli klasörlerdir**. Hiç vermezsen ev klasörün kullanılır.
+İlk argümandan sonrakiler **izinli klasörlerdir**. Hiç vermezsen dosya erişimi kapalıdır: dosya okuyan ve yazan araçlar "Dosya erişimi kapalı" hatası verir (19 Aralık 2026; önceden ev klasörünün tamamı izinliydi).
 
 ## Araçlar
 
