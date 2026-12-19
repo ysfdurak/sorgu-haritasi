@@ -1,5 +1,10 @@
 # Sürüm notları
 
+## Yayınlanmamış · 19 Aralık 2026 · Kullanıcı kararı
+
+- **Ortak motor yoksa "hesaplanamadı".** Power BI'da kullanılmayan ölçü ve sütun kararı Measure Sieve motorundan gelir. Motor yüklenemez (ağ, içerik engelleyici) ya da raporu çözemezse liste artık Sorgu Haritası'nın basit hesabından gösterilmiyor (KPI hedefi, bütün tablo, gizli sayfa, yer imi bilmez); ekran, Markdown raporu, Excel ("Kullanılıyor mu" sütunu), MCP ve komut satırı "hesaplanamadı" yazıyor. Motor yüklenemediğinde tarama önceden sessizce boş kalıyordu; artık geri kalan sonuçlarla açılıyor.
+- **English.** If the shared Measure Sieve engine cannot be loaded or cannot read the report, the unused list is no longer taken from the simple fallback; every output says it could not be computed, and the scan no longer stays blank.
+
 ## 0.8.0 · 17 Aralık 2026 · Emin olmadığında söyler
 
 Kodu görmeyen bir inceleme 100'e yakın sorguyu çalıştırdı ve aracın yanlış güven verdiği yerleri buldu. İlke: "fark yok", "güvenli" ve 100/100 yalnız kanıtlanınca yazılır.

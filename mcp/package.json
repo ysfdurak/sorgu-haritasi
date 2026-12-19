@@ -13,7 +13,7 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --import ../tests/_ortak.mjs --test ../tests/*.test.mjs",
+    "test": "node --import ../tests/_ortak.mjs --test ../tests/*.test.mjs && node --test ../tests/motor-yok.mjs",
     "web": "node ../tools/serve.mjs 8080",
     "tara": "node cli.mjs"
   },
