@@ -8,6 +8,8 @@
 [![Tests](https://github.com/ysfdurak/sorgu-haritasi/actions/workflows/test.yml/badge.svg)](https://github.com/ysfdurak/sorgu-haritasi/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
+[![Sorgu Haritası (Query Map) MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/ysfdurak/sorgu-haritasi/badges/card.svg)](https://glama.ai/mcp/servers/ysfdurak/sorgu-haritasi)
+
 ![Query Map: join map of a query with CTEs, flow map and Power BI impact](docs/media/demo.gif)
 
 | Column lineage | Risks with a reason and a fix |
