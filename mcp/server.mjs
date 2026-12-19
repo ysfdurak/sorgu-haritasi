@@ -32,9 +32,12 @@ async function checkPath(p) {
 async function checkTarget(p) {
   const abs = path.resolve(p), real = await fs.realpath(path.dirname(abs));
   if (!inside(real)) throw new Error(`İzinli klasörlerin dışına yazılmaz / outside allowed folders: ${abs}`);
-  try { await fs.access(abs); throw new Error(`Hedef zaten var, üzerine yazılmaz / target exists: ${abs}`); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  // lstat: dışarıyı gösteren kırık bağlantı (symlink) da "var" sayılır; access onu "yok" görüyordu (tur 2)
+  try { await fs.lstat(abs); throw new Error(`Hedef zaten var, üzerine yazılmaz / target exists: ${abs}`); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   return abs;
 }
+/** Yeni dosya yazar; denetimle yazma arasında yol değişirse (bağlantı konursa) 'wx' yazmayı durdurur. */
+const writeNew = (p, data) => fs.writeFile(p, data, { encoding: 'utf8', flag: 'wx' });
 async function readText(p) {
   if (!/\.(sql|txt)$/i.test(p)) throw new Error('Yalnız .sql ve .txt dosyaları okunur / only .sql and .txt files.');
   const real = await checkPath(p); const st = await fs.stat(real);
@@ -159,7 +162,7 @@ server.registerTool('belge_kaydet', {
 }, async a => {
   if (!/\.md$/i.test(a.hedef)) return text('Yalnız .md dosyasına yazılır / only .md files.');
   const lang = a.dil || 'tr'; const target = await checkTarget(a.hedef); const { res } = await analyzeArgs(a);
-  await fs.writeFile(target, docMarkdown(res, lang), 'utf8');
+  await writeNew(target, docMarkdown(res, lang));
   return text(`Kaydedildi / saved: ${target}\n\n${riskText(res, null, lang)}`);
 });
 
@@ -245,7 +248,7 @@ server.registerTool('proje_tara', {
   out.push('', t(lang, 'pr.feeds', { n: p.feeds.length }));
   if (a.rapor) {
     if (!/\.md$/i.test(a.rapor)) throw new Error('Yalnız .md dosyasına yazılır / only .md files.');
-    const target = await checkTarget(a.rapor); await fs.writeFile(target, projectMarkdown(p, lang, r => ruleLabel(r, lang)), 'utf8');
+    const target = await checkTarget(a.rapor); await writeNew(target, projectMarkdown(p, lang, r => ruleLabel(r, lang)));
     out.push('', `${lang === 'tr' ? 'Rapor kaydedildi' : 'Report saved'}: ${target}`);
   }
   return text(out.join('\n'));
