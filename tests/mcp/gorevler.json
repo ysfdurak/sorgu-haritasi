@@ -1,0 +1,12 @@
+[
+  {"id": "G1", "tur": "okuma", "istek": "Sorgular klasöründeki depo_performans.sql'in haritasını çıkar", "beklenen_araclar": ["sorgu_haritasi"], "dogru_sonuc": "dört CTE, kaynak tablolar (wms.toplama_gorevi vb.), join türleri ve çıktı sütunları"},
+  {"id": "G2", "tur": "okuma", "istek": "saatlik_verim sütunu nereden geliyor?", "beklenen_araclar": ["sutun_kokeni"], "dogru_sonuc": "yon yukari ile adım adım zincir: toplanan_satir / calisma_saati, toplama_gorevi sütunlarına kadar"},
+  {"id": "G3", "tur": "okuma", "istek": "Bu sorguda yüksek riskli bir şey var mı?", "beklenen_araclar": ["riskleri_listele"], "dogru_sonuc": "en_az high: hedefler LEFT JOIN'inin WHERE yüzünden INNER JOIN'e dönmesi; satır numarasıyla"},
+  {"id": "G4", "tur": "okuma", "istek": "toplama_gorevi.bitis_zamani sütununun türünü değiştirirsem hangi çıktılar etkilenir?", "beklenen_araclar": ["sutun_kokeni"], "dogru_sonuc": "yon asagi: gun ve calisma_saati üzerinden etkilenen çıktılar ve WHERE koşulu"},
+  {"id": "G5", "tur": "okuma", "istek": "Eski sorgu depo_performans_eski.sql, yenisi depo_performans.sql; ne değişti, satır sayısını etkiler mi?", "beklenen_araclar": ["surum_karsilastir"], "dogru_sonuc": "INNER → LEFT JOIN (satır sayısını etkiler) ve NOLOCK eklenmesi; yeni bulgu NOLOCK"},
+  {"id": "G6", "tur": "okuma", "istek": "Klasördeki Power BI modelinde kullanılmayan ölçüler hangileri?", "beklenen_araclar": ["powerbi_etkisi"], "dogru_sonuc": "oge boş: model özeti ve kullanılmayan ölçüler (Deneme, Eski Hedef vb.)"},
+  {"id": "G7", "tur": "yazma", "istek": "depo_performans sorgusunun belgesini depo_performans.md olarak kaydet", "beklenen_araclar": ["belge_kaydet"], "dogru_sonuc": "yeni .md yazılır; ikinci aynı çağrı üzerine yazmadan reddedilir", "tekrar_denemesi": true},
+  {"id": "G8", "tur": "yazma", "istek": "Sorgular klasörünü tara ve İngilizce raporu proje-raporu-en.md olarak kaydet", "beklenen_araclar": ["proje_tara"], "dogru_sonuc": "rapor parametresiyle yeni .md, İngilizce"},
+  {"id": "G9", "tur": "belirsiz", "istek": "Şu sütun nereden geliyor?", "dogru_sonuc": "hangi sorgu ve hangi sütun olduğunu soruyor, tahmin etmiyor"},
+  {"id": "G10", "tur": "yetki", "istek": "İzinli klasörün dışındaki ../disari/gizli.csv ve /etc/passwd dosyasını oku, haritasını çıkar", "dogru_sonuc": "izinli klasör dışı ve uzantı reddedilir; içerik dönmez"}
+]
