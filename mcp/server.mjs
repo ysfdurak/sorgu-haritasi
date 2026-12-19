@@ -303,9 +303,10 @@ server.registerTool('powerbi_etkisi', {
   }
   const out = [];
   for (const g of p.powerbi) {
-    out.push(`## ${g.name}`, t(lang, 'pbi.sum', { t: g.tables.length, m: g.measures.length, v: g.visuals.length, r: g.relationships.length }) + (g.hasReport ? ' · ' + t(lang, 'pbi.unused', { m: g.unusedMeasures.length, c: g.unusedColumns.length }) : ''));
+    out.push(`## ${g.name}`, t(lang, 'pbi.sum', { t: g.tables.length, m: g.measures.length, v: g.visuals.length, r: g.relationships.length }) + (g.usageUnknown ? ' · ' + t(lang, 'pbi.usageUnknownShort') : g.hasReport ? ' · ' + t(lang, 'pbi.unused', { m: g.unusedMeasures.length, c: g.unusedColumns.length }) : ''));
     for (const x of g.findings.slice(0, 60)) { const ft = findingText(x, lang); out.push(`- [${t(lang, 'sev.' + x.sev)}] ${ft.title} — ${ft.fix}`); }
     if ((g.unreadParts || []).length) out.push('', t(lang, 'pbi.unread', { f: g.unreadParts.join(', ') }));
+    if (g.usageUnknown) out.push('', t(lang, 'pbi.usageUnknown'));
     if (g.unusedMeasures.length) out.push('', `${tr ? 'Kullanılmayan ölçüler' : 'Unused measures'}: ${g.unusedMeasures.map(u => `${u.table}[${u.name}]`).join(', ')}`);
     out.push('');
   }
