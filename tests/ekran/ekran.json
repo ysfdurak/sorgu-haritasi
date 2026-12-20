@@ -440,5 +440,7 @@
    }
   ]
  },
- "aciklama": "NULL bu uygulamada SQL terimidir; düzen denetimi onu ekranda kalmış boş değer sanmasın diye risk, belge ve fark ekranlarında ölçümden önce BOŞ yazılır."
+ "aciklama": "NULL bu uygulamada SQL terimidir; düzen denetimi onu ekranda kalmış boş değer sanmasın diye risk, belge ve fark ekranlarında ölçümden önce BOŞ yazılır.",
+ "kayma": {"bekle": "#tabs button"},
+ "yok": {"iki_sekme": "Kaydedilen iş yok: dil, kural ayarı (tek belge) ve klasör eğilimi saklanır; eğilim her ölçümde depodan yeniden okunur, başka sekmenin kaydını silmez."}
 }
