@@ -23,10 +23,10 @@ export function tokenize(sql, dialect = 'tsql') {
     for (let k = lastPos; k < pos; k++) if (sql.charCodeAt(k) === 10) lastLine++;
     lastPos = pos; return lastLine;
   }
-  function readQuoted(q, close, start) {
+  function readQuoted(q, close, start, esc) {
     // Kapanış karakteri ikilenerek kaçışlanır ('' "" ]] ``). MySQL ve BigQuery'de ters bölü de kaçış.
     let j = start + 1, val = '';
-    const bs = dialect === 'mysql' || dialect === 'bigquery' || dialect === 'databricks';
+    const bs = esc || (dialect === 'snowflake' && q === "'") || dialect === 'mysql' || dialect === 'bigquery' || dialect === 'databricks';
     while (j < n) {
       const c = sql[j];
       if (bs && c === '\\' && q !== '`') { val += sql[j + 1] ?? ''; j += 2; continue; }
@@ -65,7 +65,7 @@ export function tokenize(sql, dialect = 'tsql') {
     // metinler: N'..', E'..', B'..', X'..', q'[..]' (Oracle), r'..' (BigQuery)
     if (c === "'" ) { const r = readQuoted("'", "'", i); push('str', r.val, s, r.end, r.closed ? undefined : { open: true }); i = r.end; continue; }
     if (/[NnEeBbXxRr]/.test(c) && sql[i + 1] === "'" && !WORD_CHAR.test(sql[i - 1] || ' ')) {
-      const r = readQuoted("'", "'", i + 1); push('str', r.val, s, r.end); i = r.end; continue;
+      const r = readQuoted("'", "'", i + 1, dialect === 'postgres' && (c === 'E' || c === 'e')); push('str', r.val, s, r.end); i = r.end; continue;
     }
     // MySQL karakter kümesi öneki: _utf8'metin', _utf8mb4'metin', _latin1'…'
     if (c === '_' && dialect === 'mysql' && !WORD_CHAR.test(sql[i - 1] || ' ')) {
@@ -104,6 +104,8 @@ export function tokenize(sql, dialect = 'tsql') {
       push('num', m[0], s, j); i = j; continue;
     }
     // parametreler ve değişkenler
+    // T-SQL sözde adları: $PARTITION.islev(sutun), MERGE'te $action, $IDENTITY
+    if (c === '$' && dialect === 'tsql') { const m = /^\$(PARTITION|ACTION|IDENTITY|ROWGUID)\b/i.exec(sql.slice(i, i + 12)); if (m) { push('word', m[0], s, i + m[0].length, { u: m[0].toUpperCase() }); i += m[0].length; continue; } }
     if (c === '@') {
       let j = i + 1; if (sql[j] === '@') j++;
       while (j < n && (WORD_CHAR.test(sql[j]) || sql[j] === '#' || (dialect === 'snowflake' && /[.\/~%-]/.test(sql[j]) && /[\w~%]/.test(sql[j + 1] || '')))) j++; // Snowflake aşaması: @RAW.BELGELER/yol

@@ -352,3 +352,11 @@ Biçim: **Durum → Ne yaptım → Sonuç → Ne öğrendim.** Kodu Claude yazd�
 Eklenti dilini `vscode.env.language` değerinden alıyordu. Windows denemesinde VS Code İngilizce kurulduğu için bulgular İngilizce geldi. Kurumda bu sık görülür: geliştirici arayüzü İngilizce kullanır ama ekibin raporu Türkçe olmalıdır. Bu yüzden `sorguHaritasi.dil` (`auto` / `tr` / `en`) eklendi; `auto` eski davranışı korur. Ayar değişince `onDidChangeConfiguration` ile açık dosyalar yeniden denetlenir, kullanıcı yeniden başlatmak zorunda kalmaz. Test: `tests/vscode.test.mjs` sahte VS Code API'siyle dili değiştirip mesajın "Öneri:"den "Suggestion:"a döndüğünü doğrular.
 
 **Mülakat sorusu:** "Eklentin hangi dilde konuşuyor, nasıl karar veriyor?" — Varsayılan arayüz dili; kullanıcı ayarı ondan önce gelir; ayar canlı uygulanır.
+
+### Sessiz kayıp: ayrıştırıcının en pahalı hatası (0.8.3, 22 Aralık 2026)
+
+"Tanımadığım parçayı atlar ve bildiririm" ilkesi vardı, ama ölçümümüz yalnız **bildirim sayısıydı**. Bildirim az olunca iyi sanıyorduk. 2.605 sorguda bulunan tabloları bağımsız bir ayrıştırıcıyla (sqlglot) yan yana koyunca 99 sorguda tablonun **bildirim de olmadan** düştüğü çıktı. Tipik neden: `FROM islem ASOF JOIN kotasyon` ifadesinde `ASOF` takma ad sanılıyor, ardından gelen bölüm yeni ifade gibi atlanıyordu.
+
+- **Karar:** Takma ad okurken "bu sözcüğün ardından ne geliyor" bakılıyor (`notAlias`); CREATE TABLE seçenekleri tek tek tanınmıyorsa `AS SELECT` aranıyor (`jumpToQuery`), yeni satırda başlayan ifade sınırı geçilmiyor.
+- **Alternatif:** sqlglot'u ürüne koymak. Python ister, tek hatada bütün sorguyu bırakır; ama **sınamada hakem** olarak çok değerli.
+- **Mülakat sorusu:** "Ayrıştırıcının kaçırdığını nasıl anlarsın?" Kendi uyarı sayım yetmez, çünkü fark etmediğimi bildiremem. Bağımsız ikinci bir okuyucuyla sonucu karşılaştırırım.
