@@ -1,5 +1,12 @@
 # Sürüm notları
 
+## 0.8.3 · 22 Aralık 2026
+
+- **Kaynak tablo artık sessizce düşmüyor.** Başka projelerin (sqlfluff, sqlglot) 2.600 sorgusu okundu ve bulunan tablolar bağımsız bir ayrıştırıcıyla karşılaştırıldı. 99 sorguda en az bir tablo, uyarı da verilmeden haritadan düşüyordu; hepsi incelendi, gerçek hatalar düzeltildi. Yeni okunanlar: BigQuery'de tırnaksız tireli proje adı (`sirket-veri.satis.siparis`), Snowflake `DYNAMIC TABLE`, `ASOF JOIN`, `DIRECTED JOIN`, `* ILIKE / RENAME`, `AT (…)`; Spark `INSERT … PARTITION / BY NAME / REPLACE WHERE`, `${katalog}.sema.tablo`; PostgreSQL `ONLY`, `ON COMMIT … AS`; MySQL `FORCE INDEX`, `MATCH … AGAINST`; Oracle `BULK COLLECT INTO`; T-SQL `$PARTITION`.
+- **Yapı (struct) alanının kökeni düzeldi.** BigQuery ve Databricks'te `t.adres.il` yazılınca köken "t sütunu" görünüyordu; artık `adres` sütunu.
+- **Uydurma sütunlar kalktı.** `DATE_PART(YEAR, tarih)` içindeki `YEAR` ve lambda parametresi (`x -> x + 1`) artık sütun sayılmıyor.
+- **English.** Source tables no longer disappear silently: 2,600 third-party queries were compared with an independent parser. New syntax is read in all eight dialects, struct-field lineage points to the right column, and date parts and lambda parameters are no longer reported as columns.
+
 ## 0.8.2 · 20 Aralık 2026
 
 - **MCP: her parametrenin açıklaması ve araçlar arası yönlendirme.** Açıklamasız kalan ortak parametreler açıklandı; her araç ne zaman, hangisinden önce ya da yerine kullanılacağını söylüyor. Yapay zekâ doğru aracı daha az denemeyle seçer.

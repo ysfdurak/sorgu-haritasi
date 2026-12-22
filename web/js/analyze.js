@@ -431,6 +431,10 @@ class Analyzer {
       if (!srcs.length) { this.issues.push({ code: 'unknownAlias', line: it.line, text: q.join('.') }); return []; }
     }
     const except = new Set((it.star.except || []).map(low));
+    // Snowflake: * ILIKE 'net_%' yalnız uyan sütunları alır; * RENAME (a AS b) çıktı adını değiştirir (köken aynı kalır)
+    const pat = it.star.ilike != null ? new RegExp('^' + it.star.ilike.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.') + '$', 'is') : null;
+    const has = except.has.bind(except); except.has = c => has(c) || (!!pat && !pat.test(c));
+    const ren = new Map((it.star.rename || []).map(([a, b]) => [low(a), b])), outName = c => ren.get(low(c)) || c;
     const out = [];
     for (const s of srcs) {
       s.used = true; s.starUsed = true;
@@ -439,12 +443,12 @@ class Analyzer {
         for (const k of s.node.order) {
           const c = this.cols.get(k);
           if (c.name === '*') out.push({ name: '*', kind: 'star', deps: [{ key: c.key, inferred: true }], star: true, sources: s.node.unknownStars.slice(), expr: `${s.alias || s.name}.*`, line: it.line });
-          else if (!except.has(low(c.name))) out.push({ name: c.name, kind: 'direct', deps: [{ key: c.key }], expr: `${s.alias || s.name}.${c.name}`, line: it.line, viaStar: true });
+          else if (!except.has(low(c.name))) out.push({ name: outName(c.name), kind: 'direct', deps: [{ key: c.key }], expr: `${s.alias || s.name}.${c.name}`, line: it.line, viaStar: true });
         }
         continue;
       }
       if (s.known) {
-        for (const c of s.colList) { if (except.has(low(c))) continue; const col = this.srcCol(s, c); out.push({ name: c, kind: 'direct', deps: [{ key: col.key }], expr: `${s.alias || s.name}.${c}`, line: it.line, viaStar: true }); }
+        for (const c of s.colList) { if (except.has(low(c))) continue; const col = this.srcCol(s, c); out.push({ name: outName(c), kind: 'direct', deps: [{ key: col.key }], expr: `${s.alias || s.name}.${c}`, line: it.line, viaStar: true }); }
       } else {
         const col = this.srcCol(s, '*');
         out.push({ name: '*', kind: 'star', deps: [{ key: col.key, inferred: true }], star: true, sources: [s], expr: `${s.alias || s.name}.*`, line: it.line });
@@ -643,6 +647,14 @@ class Analyzer {
         if (head.keys) return Object.assign(head, { field: parts.slice(2).join('.') });
       }
       if (parts.length >= 2 && (this.d === 'bigquery' || this.d === 'databricks')) { // Databricks/Spark: struct alanı da a.b.c
+        // takma.yapi.alan (t.adres.il, proje.veri.tablo.adres.il): önce baştaki kaynak aranır; yoksa "t" tablonun bir sütunu sanılıyordu
+        for (let k = parts.length - 2; k >= 1; k--) {
+          const pre = low(parts.slice(0, k).join('.')); let dp = 0;
+          for (let sc = scope; sc; sc = sc.parent, dp++) {
+            const src = sc.sources.find(s => (k === 1 && s.aliasL === pre) || (!s.alias && ((k === 1 && s.nameL === pre) || s.fullL === pre)));
+            if (src) return Object.assign(this.refTo(src, parts[k], dp > 0, false), { field: parts.slice(k + 1).join('.') });
+          }
+        }
         const head = this.resolve([parts[0]], scope, role);
         if (head.keys) return Object.assign(head, { field: parts.slice(1).join('.') });
       }
