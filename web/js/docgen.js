@@ -4,6 +4,7 @@
 import { TR_FOLD, trFold } from './fold.js';
 import { t, findingText, checkSql } from './i18n.js';
 import { traceUp, outputsOf, MAPPABLE } from './core.js';
+import { yerelGun } from './ortak-zaman.js';
 
 const cell = s => String(s ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/</g, '&lt;').replace(/\r?\n/g, ' ');
 const text = s => String(s ?? '').replace(/</g, '&lt;').replace(/\r?\n/g, ' ');
@@ -39,7 +40,7 @@ function riskLine(s, lang) {
 
 export function docMarkdown(data, lang = 'tr', opts = {}) {
   const L = [];
-  const date = opts.date || new Date().toISOString().slice(0, 10);
+  const date = opts.date || yerelGun();
   const mapped = data.stats.filter(s => s.mappable);
   const titleBit = mapped.length === 1 && mapped[0].target ? ` · ${mapped[0].target}` : '';
   L.push(`# ${t(lang, 'doc.title')}${text(titleBit)}`, '');

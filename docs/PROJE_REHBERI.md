@@ -285,6 +285,8 @@ Biçim: **Durum → Ne yaptım → Sonuç → Ne öğrendim.** Kodu Claude yazd�
 
 ## 11. Değişiklik günlüğü
 
+- **22 Aralık 2026 · ortak çatı:** Belge tarihi cihazın gününe göre (ortak tarih parçası): gece 00.00–03.00 arası bir önceki gün yazılıyordu.
+
 - **17 Aralık 2026 · 0.8.0:** Çok gözlü tarama. Araç emin olmadığı yerde güven vermiyor: sürüm farkı belirteç kanıtına, güvenli öneri SQLite sonucuna dayanıyor; dış join ve çift sayım kuralları join yolunun tamamına bakıyor. İki yeni kural: şemada olmayan sütun, tutmayan sütun sayısı.
 - **7 Aralık 2026 · 0.7.2:** Store Sales'te 13 yanlış "yüksek" bulgu: ölçüde tablo adsız sütun (`AVERAGE([SellingAreaSize])`) ölçünün kendi tablosunda aranmıyordu. Artık aranıyor; yerine bilgi düzeyinde "tablo adını yazın" önerisi (`pbiUnqualifiedCol`, 8. model kuralı). Aynı gün rapor özeti düzeltildi: "10 dosya temiz" yazarken 16 orta bulgu vardı; dosya tablosu yalnız SQL'i sayıyor, Power BI bulguları artık ayrıca söyleniyor. Windows'ta VS Code taraması ile CLI aynı sayıları verdi (0 yüksek, 16 orta, 26 bilgi). 91 test.
 
