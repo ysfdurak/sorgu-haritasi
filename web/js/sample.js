@@ -59,4 +59,14 @@ WHERE d.aktif = 1
   AND hd.saatlik_hedef > 0
 ORDER BY tp.gun, d.depo_adi;
 `;
-export function sampleSql(lang = 'tr') { return (HEAD[lang] || HEAD.tr) + '\n' + BODY.replace(/^\n/, ''); }
+// İngilizce sürümde nesne ve sütun adları da İngilizcedir: örneği okuyan biri sorgunun ne yaptığını anlayabilsin. Yapı ve tuzaklar aynı.
+const EN = {
+  toplama_gorevi: 'pick_task', toplama_hatasi: 'pick_error', toplanan_satir: 'picked_lines', toplanan_adet: 'picked_units', toplama: 'picks',
+  bitis_zamani: 'end_time', baslangic_zamani: 'start_time', kayit_zamani: 'logged_at', calisma_saati: 'work_hours', depo_kodu: 'warehouse_code',
+  depo_adi: 'warehouse_name', depo: 'warehouse', personel_vardiya: 'staff_shift', vardiya: 'shift', gunluk_sira: 'daily_rank', gun: 'day', adet: 'quantity',
+  durum: 'status', TAMAMLANDI: 'COMPLETED', hata_sayisi: 'error_count', hata_orani: 'error_rate', hatalar: 'errors', kalite: 'quality',
+  saatlik_hedef: 'hourly_target', saatlik_verim: 'lines_per_hour', verim_hedefi: 'output_target', hedefler: 'targets', gecen_yil: 'last_year',
+  ortalama_verim: 'average_output', rapor: 'report', verim_2025: 'output_2025', aktif: 'active'
+};
+const ENGLISH = BODY.replace(new RegExp(`\\b(${Object.keys(EN).join('|')})\\b`, 'g'), m => EN[m]);
+export function sampleSql(lang = 'tr') { return (HEAD[lang] || HEAD.tr) + '\n' + (lang === 'en' ? ENGLISH : BODY).replace(/^\n/, ''); }

@@ -1,4 +1,5 @@
 {
+ "turkce": {"izin": ["BOŞ"], "gerekce": "BOŞ, ekran testinin NULL yerine koyduğu yer tutucu"},
  "diller": {
   "tr": "?lang=tr",
   "en": "?lang=en"
