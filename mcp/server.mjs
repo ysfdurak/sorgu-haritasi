@@ -21,6 +21,10 @@ import { diffQueries } from '../web/js/diff.js';
 import { summaryText, riskText, docMarkdown, issueList } from '../web/js/docgen.js';
 import { DIALECTS } from '../web/js/lexer.js';
 
+// Katı girdi: tanınmayan alan sessizce atılmaz, geçerli alanlarla birlikte söylenir. Yanlış yazılan ayar yok sayılınca
+// araç başka bir işi yapıp başarılı görünüyordu (MCP turu, 24 Aralık 2026; ilk kez Teşvik'te görüldü, TSV-01).
+const kati = (sekil) => z.strictObject(sekil, { error: (i) => (i.code === 'unrecognized_keys' ? `Tanınmayan alan / unknown field: ${i.keys.join(', ')}. Geçerli alanlar / valid fields: ${Object.keys(sekil).join(', ') || '-'}` : undefined) });
+
 const MAX_BYTES = 2_000_000;
 const ROOTS = (process.argv.slice(2).filter(a => !a.startsWith('--')).length ? process.argv.slice(2).filter(a => !a.startsWith('--')) : []).map(r => path.resolve(r));
 const KLASORSUZ = 'Dosya erişimi kapalı: sunucu izinli klasör verilmeden başlatıldı. MCP ayarında komutun sonuna klasörü ekleyin (node mcp/server.mjs <klasör>). / File access is off: start the server with an allowed folder.';
@@ -85,7 +89,7 @@ const server = new McpServer({ name: 'sorgu-haritasi', version: '0.8.3' }, {
 server.registerTool('sorgu_haritasi', {
   title: 'Query map',
   description: 'Reads a SQL query without running it: one-sentence summary, the statements in the script, the map (source tables, CTEs and subqueries, join types and conditions), output columns and their sources, and risk counts. Read only. Start here for a single query; then use sutun_kokeni for a column question or riskleri_listele for findings.',
-  inputSchema: z.object({ ...SRC, ifade: z.number().int().min(1).optional().describe('Which statement in the script (from 1); the largest statement when empty') }),
+  inputSchema: kati({ ...SRC, ifade: z.number().int().min(1).optional().describe('Which statement in the script (from 1); the largest statement when empty') }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
   const lang = a.dil || 'tr'; const { res, name } = await analyzeArgs(a); const i = pickStmt(res, a.ifade);
@@ -113,7 +117,7 @@ server.registerTool('sorgu_haritasi', {
 server.registerTool('sutun_kokeni', {
   title: 'Column lineage',
   description: 'yon=yukari (upstream): shows step by step which table columns, intermediate steps and expressions an output column comes from. yon=asagi (downstream): shows which outputs a source column (table.column) feeds as a value and in which conditions (WHERE, JOIN, GROUP BY) it is used. Read only. Use it instead of guessing whenever the user asks where a column comes from or what a change affects inside one query; for effects across many files use tablo_etkisi.',
-  inputSchema: z.object({ ...SRC, sutun: z.string().describe('yukari: output column name; asagi: source column "table.column" (e.g. dbo.orders.amount)'), yon: z.enum(['yukari', 'asagi']).optional().describe('yukari (upstream, default) or asagi (downstream)'), ifade: z.number().int().min(1).optional().describe('Which statement in the script (from 1); the largest statement when empty') }),
+  inputSchema: kati({ ...SRC, sutun: z.string().describe('yukari: output column name; asagi: source column "table.column" (e.g. dbo.orders.amount)'), yon: z.enum(['yukari', 'asagi']).optional().describe('yukari (upstream, default) or asagi (downstream)'), ifade: z.number().int().min(1).optional().describe('Which statement in the script (from 1); the largest statement when empty') }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
   const lang = a.dil || 'tr'; const { res } = await analyzeArgs(a); const i = pickStmt(res, a.ifade);
@@ -143,7 +147,7 @@ server.registerTool('sutun_kokeni', {
 server.registerTool('riskleri_listele', {
   title: 'Riskleri listele',
   description: 'Rule-based risks: join with a missing condition (Cartesian), LEFT JOIN turned into INNER by WHERE, NOT IN returning nothing on NULL, = NULL, missing GROUP BY, unused join/CTE, NOLOCK, non-sargable filters such as YEAR(), date BETWEEN missing the end of day, TOP/LIMIT without ORDER BY, SELECT *, UPDATE/DELETE without WHERE and more. Each finding: severity, line, reason, suggestion. Read only; rules see the SQL, not the data, so report findings as possible issues with their line numbers. Use duzeltilmis_sql when the user wants the safe fixes applied.',
-  inputSchema: z.object({ ...SRC, ifade: z.number().int().min(1).optional().describe('All statements when empty'), en_az: z.enum(['high', 'mid', 'info']).optional().describe('Lowest severity; info (all) by default') }),
+  inputSchema: kati({ ...SRC, ifade: z.number().int().min(1).optional().describe('All statements when empty'), en_az: z.enum(['high', 'mid', 'info']).optional().describe('Lowest severity; info (all) by default') }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
   const lang = a.dil || 'tr'; const { res } = await analyzeArgs(a);
@@ -165,7 +169,7 @@ server.registerTool('riskleri_listele', {
 server.registerTool('belge_kaydet', {
   title: 'Sorgu belgesini kaydet',
   description: 'Writes a Markdown document (summary, source tables, intermediate steps, output column lineage and risks) to a new .md file. Never overwrites an existing file; writes only inside the allowed folder. Use it only when the user asks for a document; for answers in the chat use sorgu_haritasi and sutun_kokeni.',
-  inputSchema: z.object({ ...SRC, hedef: z.string().describe('Path of the new .md file to write') }),
+  inputSchema: kati({ ...SRC, hedef: z.string().describe('Path of the new .md file to write') }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 }, async a => {
   if (!/\.md$/i.test(a.hedef)) return text('Yalnız .md dosyasına yazılır / only .md files.');
@@ -178,7 +182,7 @@ server.registerTool('belge_kaydet', {
 server.registerTool('duzeltilmis_sql', {
   title: 'Apply fix suggestions',
   description: 'Applies to the query only the fix suggestions that do not change its result and returns the new SQL text: divide-by-zero guard with NULLIF, ORDER BY 2 → column name, YEAR(x) = 2026 → date range when the schema says the column is a date. Suggestions that can change the result (= NULL → IS NULL, COUNT(x) → COUNT(*), concatenation with ISNULL, AND/OR parentheses, BETWEEN end of day…) are not applied but listed. Does not write to a file. Returns finding counts and quality score before and after. Read only. Use after riskleri_listele when the user asks for corrected SQL.',
-  inputSchema: z.object({ ...SRC, ifade: z.number().int().min(1).optional().describe('All statements when empty') }),
+  inputSchema: kati({ ...SRC, ifade: z.number().int().min(1).optional().describe('All statements when empty') }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
   const lang = a.dil || 'tr'; const { res, sql } = await analyzeArgs(a);
@@ -235,7 +239,7 @@ async function project(a) {
 server.registerTool('proje_tara', {
   title: 'SQL projesini tara',
   description: 'Reads all .sql files in a folder (stored procedures, views, ETL scripts) together with SQL embedded in the report layer (Power BI .tmdl/model.bim/.pbit/.pbix, SSIS .dtsx, SSRS .rdl). In dbt models Jinja and schema.yml (descriptions, not_null/unique tests) are read, Jinja is resolved ({{ ref() }}, {{ source() }}) and the file name is taken as the model table. Table definitions are shared across files as a schema. Returns a quality score and findings per file, the most used tables (who writes, who reads), feeds between files, the most frequent rule violations and a business glossary from database descriptions (MS_Description, COMMENT). Optionally writes a Markdown report to a new file. Read only unless a report path is given. Use it for a folder of SQL files; for one query use sorgu_haritasi, and for one table or column across the project use tablo_etkisi.',
-  inputSchema: z.object({ ...PROJ, rapor: z.string().optional().describe('Optional: new .md file for the report (never overwritten)'), degisen: z.array(z.string()).max(500).optional().describe('Optional: changed files (paths relative to the folder). The downstream impact of each (files that read it, Power BI pages) is added; for pull request review.') }),
+  inputSchema: kati({ ...PROJ, rapor: z.string().optional().describe('Optional: new .md file for the report (never overwritten)'), degisen: z.array(z.string()).max(500).optional().describe('Optional: changed files (paths relative to the folder). The downstream impact of each (files that read it, Power BI pages) is added; for pull request review.') }),
   annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
 }, async a => {
   const lang = a.dil || 'tr'; const p = await project(a); const T = p.totals;
@@ -264,7 +268,7 @@ server.registerTool('proje_tara', {
 server.registerTool('tablo_etkisi', {
   title: 'What breaks if a table changes',
   description: 'Works at table level for "schema.table" and at column level for "schema.table.column" (columns derived from that column included). In the project folder, lists with line numbers which files write to a table (INSERT/UPDATE/MERGE…), which read it, and which files are affected indirectly, ring by ring, through the tables those files write. For the question "which reports break if I change this column or table?". Read only. Needs a project folder; for a single query use sutun_kokeni.',
-  inputSchema: z.object({ ...PROJ, tablo: z.string().describe('Table name, e.g. sales.orders or [Sales].[Orders]') }),
+  inputSchema: kati({ ...PROJ, tablo: z.string().describe('Table name, e.g. sales.orders or [Sales].[Orders]') }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
   const lang = a.dil || 'tr'; const p = await project(a); const im = impactOf(p, a.tablo);
@@ -283,7 +287,7 @@ server.registerTool('tablo_etkisi', {
 server.registerTool('sema_sorgusu', {
   title: 'Ready-made schema query',
   description: 'A read-only query the user runs on their own database: table, column, type, nullability, primary key and description (MS_Description / COMMENT). When the result is copied with its headers into the sema parameter, SELECT * is resolved and type and key rules become exact. This server does not connect to the database; the user runs the query. Read only. Use it when results depend on column types or SELECT *; pass the result to the sema parameter of the other tools.',
-  inputSchema: z.object({ diyalekt: z.enum(['tsql', 'postgres', 'mysql', 'oracle', 'bigquery', 'snowflake', 'databricks', 'sqlite']).optional().describe('tsql by default'), dil: SRC.dil }),
+  inputSchema: kati({ diyalekt: z.enum(['tsql', 'postgres', 'mysql', 'oracle', 'bigquery', 'snowflake', 'databricks', 'sqlite']).optional().describe('tsql by default'), dil: SRC.dil }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
   const d = a.diyalekt || 'tsql'; const tr = (a.dil || 'tr') === 'tr';
@@ -293,7 +297,7 @@ server.registerTool('sema_sorgusu', {
 server.registerTool('powerbi_etkisi', {
   title: 'Power BI measure and visual impact',
   description: 'Reads the Power BI model in the project folder (PBIP .tmdl, model.bim, .pbit; .pbix report layout). When oge is empty: summary of tables, measures, visuals, unused measures/columns and model findings (reference to a missing field, field not in any visual, division with "/", bidirectional or many-to-many relationship). When oge is "Table[Measure]" or "Table[Column]": its DAX expression, the fields it uses, its SQL source in the database and the measures, pages and visuals that use it. For the question "which report page is affected if I change this measure?". Read only. Use it for Power BI measures and visuals; for SQL tables use tablo_etkisi.',
-  inputSchema: z.object({ ...PROJ, oge: z.string().optional().describe("E.g. Sales[Revenue] or 'Sales Order'[Amount]") }),
+  inputSchema: kati({ ...PROJ, oge: z.string().optional().describe("E.g. Sales[Revenue] or 'Sales Order'[Amount]") }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
   const lang = a.dil || 'tr'; const p = await project(a); const tr = lang === 'tr';
@@ -324,7 +328,7 @@ server.registerTool('powerbi_etkisi', {
 server.registerTool('surum_karsilastir', {
   title: 'Compare two versions',
   description: 'The difference in meaning between an old and a new version of a query: tables read, join type and condition, WHERE/HAVING filters, grouping, DISTINCT, TOP/LIMIT, ordering, set operations, the formula of the columns at each step, new and resolved findings. Differences that cannot be classified are shown with their old and new text. Changes that can affect the row count are flagged separately. For the question "why does the report show a different number?". Read only. Use it when two versions of the same query exist; for a single query use sorgu_haritasi.',
-  inputSchema: z.object({ eski_sql: z.string().max(MAX_BYTES).optional().describe('SQL text of the old version (or use eski_dosya)'), eski_dosya: z.string().optional().describe('Old version file'), sql: SRC.sql, dosya: SRC.dosya, diyalekt: SRC.diyalekt, sema: SRC.sema, dil: SRC.dil }),
+  inputSchema: kati({ eski_sql: z.string().max(MAX_BYTES).optional().describe('SQL text of the old version (or use eski_dosya)'), eski_dosya: z.string().optional().describe('Old version file'), sql: SRC.sql, dosya: SRC.dosya, diyalekt: SRC.diyalekt, sema: SRC.sema, dil: SRC.dil }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
   const lang = a.dil || 'tr';
