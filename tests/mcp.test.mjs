@@ -31,7 +31,7 @@ test('MCP: harita, köken (iki yön), riskler, belge; korumalar', async () => {
     const down = await call('sutun_kokeni', { dosya: f, sutun: 'wms.toplama_gorevi.bitis_zamani', yon: 'asagi' });
     assert.match(down.text, /- gun\n/); assert.match(down.text, /WHERE · toplama/);
     const rk = await call('riskleri_listele', { sql: sampleSql('en'), dil: 'en', en_az: 'high' });
-    assert.match(rk.text, /LEFT JOIN is effectively an INNER JOIN: hd \(hedefler\)/);
+    assert.match(rk.text, /LEFT JOIN is effectively an INNER JOIN: hd \(targets\)/);
     assert.equal((rk.text.match(/^- \*\*/gm) || []).length, 1);
     const hedef = path.join(dir, 'belge.md');
     assert.match((await call('belge_kaydet', { dosya: f, hedef })).text, /Kaydedildi/);
