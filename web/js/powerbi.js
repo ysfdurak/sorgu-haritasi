@@ -146,11 +146,13 @@ export function parseLegacyLayout(text, file) {
 
 // PBIR: her görsel ayrı visual.json, sayfa adı page.json'da
 export function parsePbir(files) {
-  const pages = new Map(); const visuals = [], filters = [];
+  const pages = new Map(); const visuals = [], filters = [], ext = [];
   for (const f of files) {
+    // Rapor düzeyi ölçüler modelde değil reportExtensions.json'dadır; görselde kullanılınca "modelde yok" denmez
+    if (/(^|[\\/])reportExtensions\.json$/i.test(f.name)) { const j = jparse(f.sql); for (const e of (j && j.entities) || []) for (const x of e.measures || []) if (e.name && x.name) ext.push({ table: e.name, name: x.name, expr: x.expression || '' }); }
     const m = /pages[\\/](?:[^\\/]+[\\/])*?([^\\/]+)[\\/]page\.json$/i.exec(f.name); // alt klasördeki sayfa da (Measure Sieve karşılaştırması, 2026-12-02)
     if (m) { const j = jparse(f.sql); if (j) { pages.set(m[1], j.displayName || m[1]); for (const x of fieldsOf(j.filterConfig || {})) filters.push({ ...x, page: j.displayName || m[1] }); } }
-    if (/[\\/]report\.json$/i.test(f.name) && !/sections/.test(f.sql.slice(0, 2000))) { const j = jparse(f.sql); if (j) for (const x of fieldsOf(j.filterConfig || {})) filters.push({ ...x, page: null }); }
+    if (/[\\/]report\.json$/i.test(f.name) && !isLegacyReport(f)) { const j = jparse(f.sql); if (j) for (const x of fieldsOf(j.filterConfig || {})) filters.push({ ...x, page: null }); }
   }
   for (const f of files) {
     const m = /pages[\\/](?:[^\\/]+[\\/])*?([^\\/]+)[\\/]visuals[\\/]([^\\/]+)[\\/]visual\.json$/i.exec(f.name); if (!m) continue;
@@ -159,7 +161,7 @@ export function parsePbir(files) {
     try { title = String(v.visualContainerObjects.title[0].properties.text.expr.Literal.Value).replace(/^'|'$/g, ''); } catch { title = null; }
     visuals.push({ page: pages.get(m[1]) || m[1], id: j.name || m[2], type: v.visualType || 'visual', title, fields: fieldsOf(j), file: f.name });
   }
-  return { visuals, filters };
+  return { visuals, filters, ext };
 }
 
 // ---------- Birleştirme ve çözümleme ----------
@@ -214,7 +216,8 @@ export function analyzeGroup(group) {
     for (const side of [r.from, r.to]) if (side && side.table && !colOf(side.table, side.column) && tables.size) add('pbiBrokenRef', 'high', { relationship: r.name, file: r.file, line: r.line }, { ref: `${side.table}[${side.column}]` });
   }
   // Görsellerdeki alanlar modelde var mı?
-  const fieldOk = f => f.kind === 'measure' ? !!(tables.get(low(f.table)) && tables.get(low(f.table)).measures.some(x => low(x.name) === low(f.name))) || measureByName.has(low(f.name)) : !!colOf(f.table, f.name);
+  const extKeys = new Set(group.layouts.flatMap(l => l.ext || []).map(x => low(x.name)));
+  const fieldOk = f => f.kind === 'measure' ? extKeys.has(low(f.name)) || !!(tables.get(low(f.table)) && tables.get(low(f.table)).measures.some(x => low(x.name) === low(f.name))) || measureByName.has(low(f.name)) : !!colOf(f.table, f.name);
   if (fullModel) for (const v of visuals) for (const f of v.fields) if (!fieldOk(f)) add('pbiBrokenVisual', 'high', { page: v.page, visual: v.title || v.type, file: v.file }, { ref: `${f.table}[${f.name}]` });
 
   // Kullanım: görseller + filtreler + ölçü zinciri + ilişki + sıralama sütunu
@@ -222,6 +225,7 @@ export function analyzeGroup(group) {
   const useMeasure = (t, n, depth = 0) => { const ms = tables.get(low(t)) && tables.get(low(t)).measures.find(x => low(x.name) === low(n)) || (measureByName.get(low(n)) || {}).measure; const tn = measureByName.get(low(n)) ? measureByName.get(low(n)).table : t; const k = key('measure', tn, n); if (used.has(k) || depth > 50) return; used.add(k); if (ms) for (const r of ms.refs || []) { if (r.kind === 'measure') useMeasure(r.table, r.name, depth + 1); else if (r.kind === 'column') useColumn(r.table, r.name, depth + 1); } };
   const useColumn = (t, n, depth = 0) => { const k = key('column', t, n); if (used.has(k) || depth > 50) return; used.add(k); const c = colOf(t, n); if (c) { if (c.sortBy) useColumn(t, c.sortBy, depth + 1); for (const r of c.refs || []) { if (r.kind === 'measure') useMeasure(r.table, r.name, depth + 1); else if (r.kind === 'column') useColumn(r.table, r.name, depth + 1); } } };
   for (const f of [...visuals.flatMap(v => v.fields), ...filters]) (f.kind === 'measure' ? useMeasure : useColumn)(f.table, f.name);
+  for (const x of group.layouts.flatMap(l => l.ext || [])) for (const r of daxRefs(x.expr)) { if (r.table) useColumn(r.table, r.name); useMeasure(r.table || x.table, r.name); }
   for (const r of relationships) for (const s of [r.from, r.to]) if (s) useColumn(s.table, s.column);
   const hasReport = visuals.length > 0 && fullModel;
   const unusedMeasures = [], unusedColumns = [];
@@ -273,4 +277,7 @@ export function groupOf(name) {
   m = /^(.*?)\/?definition\//i.exec(n); if (m) return m[1] || 'Power BI';
   return n.includes('/') ? n.slice(0, n.lastIndexOf('/')) : 'Power BI';
 }
+// Eski düzen yalnız report.json'dur ve "sections" kök düzeydedir. PBIR yer imi (*.bookmark.json) de "explorationState.sections"
+// taşır; dosyada sözcük aranınca yer imli her yeni biçim rapor "okunamadı" sayılıyordu (23 Aralık 2026).
+export const isLegacyReport = f => { if (!/(^|[\\/])report\.json$/i.test(f.name) || !/"sections"/.test(f.sql)) return false; const j = jparse(f.sql); return !!j && Array.isArray(j.sections); };
 export const isReportJson = name => /\.json$/i.test(name) && (/\.Report[\\/]/i.test(name) || /[\\/](visual|page|report)\.json$/i.test(name));

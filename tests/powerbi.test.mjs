@@ -140,3 +140,18 @@ test('0.7.2: ölçüde tablo adsız sütun kendi tablosunda çözülür (Store S
   assert.ok(f.includes('pbiBrokenRef:Bozuk'), 'gerçekten olmayan alan yine yüksek');
   assert.ok(f.includes('pbiBrokenRef:Baska'), 'başka tablonun sütunu tablo adsız yazılırsa yine hata');
 });
+
+test('yer imi olan PBIR raporu okunur; rapor düzeyi ölçü "modelde yok" sayılmaz (23 Aralık 2026)', () => {
+  const ek = [
+    { name: 'P/Satis.Report/definition/bookmarks/b1.bookmark.json', sql: JSON.stringify({ name: 'b1', displayName: 'b', explorationState: { sections: { p1: { visualContainers: {} } } } }) },
+    { name: 'P/Satis.Report/definition/reportExtensions.json', sql: JSON.stringify({ name: 'extension', entities: [{ name: 'Siparis', measures: [{ name: 'Rap', dataType: 'Double', expression: '[Kullanilmayan]*2' }] }] }) },
+    { name: 'P/Satis.Report/definition/pages/p1/visuals/v9/visual.json', sql: visual('v9', 'Measure', 'Siparis', 'Rap') },
+  ];
+  const once = runProject(pbip()), sonra = runProject([...pbip(), ...ek]);
+  const g = r => r.powerbi.groups ? r.powerbi.groups[0] : r.powerbi[0];
+  assert.ok(g(once).hasReport && g(sonra).hasReport);
+  assert.ok(g(sonra).unusedMeasures.length > 0, 'kullanılmayan listesi kapanmaz');
+  assert.ok(!g(sonra).unusedMeasures.some(m => m.name === 'Kullanilmayan'), 'rapor ölçüsünün kullandığı ölçü aday değildir');
+  assert.ok(!JSON.stringify(g(sonra).findings).includes('[Rap]'));
+  assert.ok(JSON.stringify(g(sonra).findings).includes('Silinen'), 'gerçekten olmayan alan yine bildirilir');
+});

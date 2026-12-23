@@ -1,5 +1,12 @@
 # Sürüm notları
 
+## Yayınlanmamış · 23 Aralık 2026
+
+- **Yer imi olan yeni biçim (PBIR) rapor okunuyor.** Yer imi dosyası eski düzen sanılıyor, "rapor okunamadı" deyip kullanılmayan ölçü listesi kapanıyordu.
+- **Rapor düzeyi ölçü** (`reportExtensions.json`) artık "modelde yok, görsel boş kalır" diye hata sayılmıyor.
+- **MCP: okunamayan SQL "temiz" değil.** Dinamik ya da bozuk SQL'de `riskleri_listele` hata döner; bir parça atlandıysa cevapta yazar.
+- **English.** PBIR reports with bookmarks are read, report-level measures are recognised, and unreadable SQL is no longer reported as having no risks.
+
 ## 0.8.3 · 22 Aralık 2026
 
 - **Kaynak tablo artık sessizce düşmüyor.** Başka projelerin (sqlfluff, sqlglot) 2.600 sorgusu okundu ve bulunan tablolar bağımsız bir ayrıştırıcıyla karşılaştırıldı. 99 sorguda en az bir tablo, uyarı da verilmeden haritadan düşüyordu; hepsi incelendi, gerçek hatalar düzeltildi. Yeni okunanlar: BigQuery'de tırnaksız tireli proje adı (`sirket-veri.satis.siparis`), Snowflake `DYNAMIC TABLE`, `ASOF JOIN`, `DIRECTED JOIN`, `* ILIKE / RENAME`, `AT (…)`; Spark `INSERT … PARTITION / BY NAME / REPLACE WHERE`, `${katalog}.sema.tablo`; PostgreSQL `ONLY`, `ON COMMIT … AS`; MySQL `FORCE INDEX`, `MATCH … AGAINST`; Oracle `BULK COLLECT INTO`; T-SQL `$PARTITION`.

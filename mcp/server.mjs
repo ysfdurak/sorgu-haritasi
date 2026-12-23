@@ -149,7 +149,13 @@ server.registerTool('riskleri_listele', {
   const lang = a.dil || 'tr'; const { res } = await analyzeArgs(a);
   const lim = { high: 0, mid: 1, info: 2 }[a.en_az || 'info'];
   const list = res.findings.filter(f => (a.ifade == null || f.stmt === a.ifade - 1) && { high: 0, mid: 1, info: 2 }[f.sev] <= lim);
-  if (!list.length) return text(t(lang, 'risk.none'));
+  // Okunamayan SQL "temiz" değildir: harita çıkmadıysa hata, bir parçası atlandıysa ayrıca yazılır (23 Aralık 2026)
+  const secili = a.ifade == null ? res.stats : res.stats.filter(s => s.index === a.ifade - 1);
+  if (a.ifade != null && !res.statements[a.ifade - 1]) pickStmt(res, a.ifade);
+  if (!secili.some(s => s.mappable)) throw new Error(t(lang, 'err.nothing') + ' ' + issueList(res, lang).slice(0, 5).map(x => `${t(lang, 'risk.line', { n: x.line })}: ${x.label}`).join(' · '));
+  const atlanan = issueList(res, lang);
+  const atlananText = atlanan.length ? `\n\n**${t(lang, 'issues.title')} (${atlanan.length}):** ` + atlanan.slice(0, 10).map(x => `${t(lang, 'risk.line', { n: x.line })}: ${x.label}`).join(' · ') : '';
+  if (!list.length) return text(t(lang, 'risk.none') + atlananText);
   const out = [riskText(res, a.ifade == null ? null : a.ifade - 1, lang), ''];
   for (const f of list) { const ft = findingText(f, lang); out.push(`- **${t(lang, 'sev.' + f.sev)}** · ${res.statements.length > 1 ? t(lang, 'risk.stmt', { n: f.stmt + 1 }) + ' · ' : ''}${t(lang, 'risk.line', { n: f.line })} · ${ft.title}`, `  ${ft.why}`, `  ${t(lang, 'risk.fix')}: ${ft.fix}`); if (f.params.fix) out.push(`  ${t(lang, 'fix.title')}: \`${f.params.fix.from}\` → \`${f.params.fix.to}\`${f.params.fix.safe ? '' : ' · ' + t(lang, 'fix.changes')}`); if (f.params.check) out.push(`  ${t(lang, 'chk.title')}: \`${checkSql(f.params.check, lang).replace(/\n/g, ' ')}\``); }
   const sc = res.stats.filter(s => s.mappable); if (sc.length) out.push('', t(lang, 'score.label', { n: Math.round(sc.reduce((x, s) => x + s.score, 0) / sc.length) }) + ' · ' + t(lang, 'score.help'));
