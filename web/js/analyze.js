@@ -307,16 +307,16 @@ class Analyzer {
       // LATERAL / APPLY (VALUES (…, s.tutar), (…, s.kdv)): her satırın i. değeri i. sütunun kaynağıdır
       const inner = outerScope || { sources: [], parent: null, outAliases: new Map(), block: null, env };
       for (let i = 0; i < width; i++) {
-        const deps = [], parts = [];
+        const deps = [], parts = new Set(); // Set: 50 bin satırlık VALUES 15 sn sürüyordu
         for (const row of body.rows) {
           const e = row[i]; if (!e) continue;
           if (outerScope) this.refs(e, inner, 'SELECT', consumer, deps);
           else walk(e, x => { if (subqueries(x).length) { this.refs(x, inner, 'SELECT', consumer, deps); return false; } }); // INSERT … VALUES ((SELECT …))
-          const tx = this.snip(e, 60); if (tx && !parts.includes(tx)) parts.push(tx);
+          const tx = this.snip(e, 60); if (tx) parts.add(tx);
         }
         const uniq = [...new Map(deps.map(d => [d.key, d])).values()];
         const only = body.rows.length === 1 && body.rows[0][i];
-        this.writeSpec(consumer, { name: names && names[i] || `column${i + 1}`, kind: !uniq.length ? 'const' : only ? classify(only) : 'calc', deps: uniq, expr: uniq.length ? parts.join(', ').slice(0, 240) : '' });
+        this.writeSpec(consumer, { name: names && names[i] || `column${i + 1}`, kind: !uniq.length ? 'const' : only ? classify(only) : 'calc', deps: uniq, expr: uniq.length ? [...parts].join(', ').slice(0, 240) : '' });
       }
       return [];
     }
