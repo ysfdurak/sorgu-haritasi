@@ -16,7 +16,7 @@ import { descriptions } from './describe.js';
 import { parseConfig, applyConfig, isIgnored, CONFIG_NAME } from './config.js';
 import { msUsage } from './pbiusage.js';
 import { dbtDocs } from './dbtyml.js';
-import { parseTmdl, parseBimModel, parseLegacyLayout, parsePbir, analyzeGroup, powerbiImpact, groupOf, isReportJson } from './powerbi.js';
+import { parseTmdl, parseBimModel, parseLegacyLayout, parsePbir, analyzeGroup, powerbiImpact, groupOf, isReportJson, isLegacyReport } from './powerbi.js';
 export { EMBED_EXT };
 
 export const PROJECT_MAX_FILES = 2000;
@@ -138,12 +138,12 @@ export function runProject(files, opts = {}) {
     else if (/\.(bim|pbit|pbix)$/i.test(f.name) && f.sql) { if (f.msModel) RAW(g).ms.push(f.msModel); else RAW(g).bim.push(f.sql); if (f.partial) RAW(g).partial = true; }
     if (f.layout) RAW(g).layouts.push(f.layout);
     for (const e of f.pbir || []) RAW(g).pbir.push({ path: slash(f.name + '/' + e.name), text: e.sql });
-    if (isReportJson(f.name)) { if (/sections/.test(f.sql.slice(0, 4000))) RAW(g).layouts.push(f.sql); else RAW(g).pbir.push({ path: slash(f.name), text: f.sql }); }
+    if (isReportJson(f.name)) { if (isLegacyReport(f)) RAW(g).layouts.push(f.sql); else RAW(g).pbir.push({ path: slash(f.name), text: f.sql }); }
     if (/\.tmdl$/i.test(f.name)) { const m = parseTmdl(f.sql, f.name); if (m.tables.length || m.relationships.length) pbiSrc.models.push({ g, m }); }
     else if (/\.(bim|pbit|pbix)$/i.test(f.name) && f.sql) { const m = parseBimModel(f.sql, f.name); if (m) { if (f.partial) m.partial = true; pbiSrc.models.push({ g, m }); } }
     if (f.layout) { const l = parseLegacyLayout(f.layout, f.name); if (l) pbiSrc.layouts.push({ g, l }); }
     for (const e of f.pbir || []) pbiSrc.pbir.push({ g, f: { name: f.name + '/' + e.name, sql: e.sql } });
-    if (isReportJson(f.name)) { if (/sections/.test(f.sql.slice(0, 4000))) { const l = parseLegacyLayout(f.sql, f.name); if (l) pbiSrc.layouts.push({ g, l }); } else pbiSrc.pbir.push({ g, f }); }
+    if (isReportJson(f.name)) { if (isLegacyReport(f)) { const l = parseLegacyLayout(f.sql, f.name); if (l) pbiSrc.layouts.push({ g, l }); } else pbiSrc.pbir.push({ g, f }); }
   }
   files = files.filter(f => !f.note && !/\.(ya?ml|md)$/i.test(f.name) && !isReportJson(f.name));
   const expanded = [];
