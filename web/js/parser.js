@@ -17,7 +17,7 @@ const JOIN_HINT = new Set(['HASH', 'LOOP', 'MERGE', 'REMOTE', 'DIRECTED']);
 const COMP_OPS = new Set(['=', '<>', '!=', '<', '>', '<=', '>=', '<=>', '~', '!~', '~*', '!~*', '*=', '=*', '@>', '<@', '&&', '?', '?|', '?&', '@@']);
 const TABLE_HINTS = new Set('NOLOCK READUNCOMMITTED UPDLOCK HOLDLOCK ROWLOCK PAGLOCK TABLOCK TABLOCKX READPAST XLOCK NOWAIT INDEX FORCESEEK FORCESCAN SERIALIZABLE READCOMMITTED REPEATABLEREAD SNAPSHOT NOEXPAND'.split(' '));
 
-export const LIMITS = { chars: 2_000_000 };
+export const LIMITS = { chars: 2_000_000, chain: 1500 };
 
 export function parse(sql, dialect = 'tsql') {
   if (sql.length > LIMITS.chars) throw Object.assign(new Error('tooLarge'), { code: 'tooLarge' });
@@ -79,6 +79,9 @@ class Parser {
 
   deep() { if (++this.guard > 400) { this.guard = 0; throw Object.assign(new Error('tooDeep'), { code: 'tooDeep' }); } }
   undeep() { this.guard--; }
+  // a OR b OR c… ve UNION ALL zinciri soldan iç içe ağaçtır; ağacı gezen kurallar 2.400 halkadan sonra yığını taşırıyor,
+  // bütün betik okunamıyordu (23 Aralık 2026). Bu deyim atlanır ve "çok derin" diye bildirilir, ötekiler okunur.
+  chain(n) { if (n > LIMITS.chain) { this.guard = 0; throw Object.assign(new Error('tooDeep'), { code: 'tooDeep' }); } }
 
   statement() {
     const st = this.peek();
@@ -744,7 +747,9 @@ class Parser {
     let left = this.setTerm();
     // BigQuery: LEFT|FULL|INNER [OUTER] UNION ALL BY NAME … (eşleşmeyen sütunları ne yapacağını söyler; birleşen kaynaklar aynıdır)
     const outerSet = () => { if (this.d !== 'bigquery' || !this.atW('LEFT', 'FULL', 'INNER')) return 0; const o = this.isW(this.peek(1), 'OUTER') ? 2 : 1; return this.isW(this.peek(o), 'UNION', 'INTERSECT', 'EXCEPT') ? o : 0; };
+    let links = 0;
     while (this.atW('UNION', 'INTERSECT', 'EXCEPT', 'MINUS') || outerSet()) {
+      this.chain(++links);
       for (let o = outerSet(); o > 0; o--) this.next();
       const st = this.peek(); const op = this.next().u;
       let all = false;
@@ -1084,10 +1089,12 @@ class Parser {
   binary(minPrec) {
     const st = this.peek();
     let left = this.unary();
+    let links = 0;
     for (let guard = 0; guard < 10000; guard++) {
       const t = this.peek();
       const prec = this.binPrec(t);
       if (prec == null || prec <= minPrec) break;
+      this.chain(++links);
       if (left.k === 'star' && t.t === 'word') break; // t.* ILIKE 'ad%' (Snowflake) sütun süzgecidir, karşılaştırma değil
       if (t.t === 'word' && t.u === 'COLLATE') { this.next(); this.next(); continue; }
       // Snowflake yarı yapılandırılmış yol: sütun:alan.alt[0] — yol parçaları sütun değil sabittir
