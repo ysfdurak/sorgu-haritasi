@@ -100,6 +100,33 @@
      "js": "() => /\\d+ sütun üretiyor/.test(document.getElementById('summary').innerText) ? 1 : 0"
     }
    ]
+  },
+  {
+   "ad": "SQH-07: okunamayan sorgudan sonra 'aşağıdaki harita' şeridi kalmaz",
+   "kaynaklar": [
+    {
+     "ad": "beklenen",
+     "js": "() => 0"
+    },
+    {
+     "ad": "ekran",
+     "adimlar": [
+      {
+       "js": "() => { const e = document.getElementById('sql'); e.value = \"SELECT a.x FROM a\"; e.dispatchEvent(new Event('input', {bubbles: true})); document.getElementById('runBtn').click(); }"
+      },
+      {
+       "bekle": 700
+      },
+      {
+       "js": "() => { const e = document.getElementById('sql'); e.value = \"SELEC Id FORM S\"; e.dispatchEvent(new Event('input', {bubbles: true})); document.getElementById('runBtn').click(); }"
+      },
+      {
+       "bekle": 700
+      }
+     ],
+     "js": "() => document.getElementById('staleBar').offsetParent ? 1 : 0"
+    }
+   ]
   }
  ],
  "dil_yoksay": [

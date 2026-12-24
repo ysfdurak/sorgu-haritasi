@@ -1,5 +1,13 @@
 # Sürüm notları
 
+## 0.8.5 · 24 Aralık 2026
+
+- **Cümlede tablo adı.** `UPDATE s … FROM dbo.Satir s` artık "dbo.Satir tablosunu güncelliyor" diyor, "s tablosunu" değil. DELETE, ifade listesi, belge ve MCP yanıtı da aynı.
+- **MERGE sütunları okunur.** Aynı sütunu hem UPDATE hem INSERT yazınca ikincisi "Adet~2" yerine "Adet (INSERT)". Sütun listesi olmayan INSERT'te "(1. değer)" yerine iki dilde de "(VALUES 1)".
+- **Okunamayan sorguda yanlış şerit yok.** Altta harita yokken "Aşağıdaki harita önceki sorguya ait" yazmıyor.
+- Şema kutusu ekran okuyucuda adıyla okunur.
+- **English.** Summaries name the table instead of its alias, MERGE output columns read "Qty (INSERT)", the "map below belongs to the previous query" bar no longer appears without a map, and the schema box has a label.
+
 ## 0.8.4 · 24 Aralık 2026
 
 - **LEFT JOIN + COUNT(\*) tuzağı.** Siparişi olmayan müşteri raporda 0 yerine 1 siparişli görünür; araç artık bunu söyler ve COUNT(s.MusteriId) yazımını önerir. Siparişten müşteriye giden sözlük join'inde susar, çünkü orada COUNT(\*) doğrudur. SQL kuralı sayısı 41.

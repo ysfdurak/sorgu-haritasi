@@ -418,7 +418,7 @@ class Parser {
           const s0 = this.peek();
           const col = this.primary();
           if (this.atOp('=') || this.atOp('+=') || this.atOp('-=') || this.atOp('*=')) this.next(); else this.issue('expected', this.peek(), '=');
-          sets.push(this.span({ col, e: this.expr() }, s0));
+          sets.push(this.span({ col, e: this.expr(), act: 'UPDATE' }, s0));
         } while (this.eatOp(','));
         if (this.eatW('WHERE')) conds.push(this.expr()); // Oracle
         if (this.atW('DELETE')) { this.next(); if (this.eatW('WHERE')) conds.push(this.expr()); actions.push('DELETE'); } // Oracle
@@ -432,7 +432,7 @@ class Parser {
           const vals = [];
           if (!this.atOp(')')) do { vals.push(this.expr()); } while (this.eatOp(','));
           this.expectOp(')');
-          vals.forEach((e, k) => sets.push(this.span({ col: { k: 'col', parts: [cols && cols[k] ? cols[k] : `(${k + 1}. değer)`] }, e }, s0)));
+          vals.forEach((e, k) => sets.push(this.span({ col: { k: 'col', parts: [cols && cols[k] ? cols[k] : `(VALUES ${k + 1})`] }, e, act: 'INSERT' }, s0)));
           if (this.eatW('WHERE')) conds.push(this.expr()); // Oracle
         } else if (this.atW('ROW')) { this.next(); } // BigQuery: INSERT ROW
         else this.eatW('DEFAULT') && this.eatW('VALUES');
