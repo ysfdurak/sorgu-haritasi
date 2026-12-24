@@ -117,10 +117,10 @@ function render() {
   $('summary').textContent = st && st.mappable ? summaryText(d, S.stmt, S.lang) : '';
   const rs = $('riskSum');
   if (st && st.mappable) {
-    const cls = st.high ? 'high' : st.mid ? 'mid' : 'ok';
-    // Çift sayım şemasız denetlenemediyse tam puan yazılmaz; yanındaki cümle nedenini söyler
-    const sc = st.score != null && !(st.fanUnknown && st.score === 100) ? st.score : null;
-    rs.innerHTML = (sc != null ? `<span class="score ${scoreCls(sc)}" title="${esc(L('score.help'))}">${esc(L('score.label', { n: sc }))}</span> ` : '') + `<button class="link risklink ${cls}" type="button" data-tab="risks">${esc(riskText(d, S.stmt, S.lang))}</button>` + (S.sample ? ` <span class="muted fs13">${esc(L('risk.sampleNote'))}</span>` : '');
+    const cls = st.high ? 'high' : st.mid || (!st.info && issueList(d, S.lang).length) ? 'mid' : 'ok';   // okunamayan parça varken yeşil değil
+    // Tek sorguda puan değil en yüksek risk yazılır (SQH-04): "80/100" tabloyu boşaltan sorguyu iyi gösteriyordu. Puan proje taramasında sıralama içindir
+    const top = st.high ? 'high' : st.mid ? 'mid' : null;
+    rs.innerHTML = (top ? `<span class="score ${top}">${esc(L('risk.top.' + top))}</span> ` : '') + `<button class="link risklink ${cls}" type="button" data-tab="risks">${esc(riskText(d, S.stmt, S.lang))}</button>` + (S.sample ? ` <span class="muted fs13">${esc(L('risk.sampleNote'))}</span>` : '');
   } else rs.innerHTML = '';
   const any = d.stats.some(s => s.mappable);
   $('tabs').hidden = $('panel').hidden = !any;
@@ -279,7 +279,7 @@ function riskPanel() {
   if (S.fixMsg) h += `<p class="fixmsg" role="status">${esc(S.fixMsg)} ${S.undo != null ? `<button type="button" class="btn ghost" data-undo="1">${esc(L('fix.undo'))}</button>` : ''}</p>`;
   const sup = (d.suppressed || []).filter(x => S.riskAll || d.statements.some(st => st.index === S.stmt && x.line >= st.line && x.line <= lineOf(st.end || 0)));
   if (sup.length) h += `<p class="muted fs13 m0">${esc(L('risk.suppressed', { n: sup.length }))}</p>`;
-  if (!list.length) return h + `<p class="muted">${esc(L('risk.none'))}</p>`;
+  if (!list.length) { const k = issueList(S.data, S.lang).length; return h + `<p class="muted">${esc(k ? L('sum.risk0Part', { n: k }) : L('risk.none'))}</p>`; }
   const nfix = list.filter(safeFix).length, nman = list.filter(f => f.params && f.params.fix).length - nfix;
   if (nfix) h += `<div class="btns"><button type="button" class="btn" data-applyfix="1">${esc(L('fix.applyAll', { n: nfix }))}</button><span class="muted fs13">${esc(L('fix.note'))}</span></div>`;
   if (nman) h += `<p class="muted fs13 m0" id="fixManual">${esc(L('fix.manual', { n: nman }))}</p>`;
@@ -349,7 +349,7 @@ function renderProject() {
   if (pbiOnly) { const G = P.powerbi; $('prTitle').textContent = L('pr.titlePbi', { g: G.length, t: G.reduce((a, g) => a + g.tables.length, 0), m: T.pbiMeasures, v: T.pbiVisuals }); }
   else $('prTitle').textContent = L('pr.title', { f: T.files.toLocaleString(S.lang === 'tr' ? 'tr-TR' : 'en-GB'), s: T.statements.toLocaleString(S.lang === 'tr' ? 'tr-TR' : 'en-GB'), t: T.tables });
   // Ortalama puan yüzlerce dosyada sorunları eritir (331 dosyada 9 yüksek risk varken 99/100); başlık riskli dosya sayısını söyler
-  $('prRisk').innerHTML = [pbiOnly ? '' : null, T.filesHigh ? `<span class="pill high">${esc(L('pr.head.high', { n: T.filesHigh }))}</span>` : '', T.filesMid ? `<span class="pill mid">${esc(L('pr.head.mid', { n: T.filesMid }))}</span>` : '', pbiOnly ? '' : `<span class="pill ok">${esc(L('pr.head.clean', { n: T.filesClean }))}</span>`, T.metricsInconsistent ? `<button type="button" class="pill mid linkpill" data-prtab="metrics">${esc(L('pr.head.metrics', { n: T.metricsInconsistent }))}</button>` : '', T.pbiHigh ? `<button type="button" class="pill high linkpill" data-prtab="powerbi">${esc(L('pr.head.pbi', { n: T.pbiHigh }))}</button>` : '', T.pbiUnusedMeasures ? `<button type="button" class="pill linkpill" data-prtab="powerbi">${esc(L('pr.head.pbiUnused', { n: T.pbiUnusedMeasures }))}</button>` : '', P.score != null ? `<span class="muted fs13" title="${esc(L('score.help'))}">${esc(L('pr.avg', { n: P.score }))}</span>` : ''].filter(Boolean).join(' ');
+  $('prRisk').innerHTML = [pbiOnly ? '' : null, T.filesHigh ? `<span class="pill high">${esc(L('pr.head.high', { n: T.filesHigh }))}</span>` : '', T.filesMid ? `<span class="pill mid">${esc(L('pr.head.mid', { n: T.filesMid }))}</span>` : '', T.filesUnread ? `<span class="pill mid">${esc(L('pr.head.unread', { n: T.filesUnread }))}</span>` : '', pbiOnly ? '' : `<span class="pill ok">${esc(L('pr.head.clean', { n: T.filesClean }))}</span>`, T.metricsInconsistent ? `<button type="button" class="pill mid linkpill" data-prtab="metrics">${esc(L('pr.head.metrics', { n: T.metricsInconsistent }))}</button>` : '', T.pbiHigh ? `<button type="button" class="pill high linkpill" data-prtab="powerbi">${esc(L('pr.head.pbi', { n: T.pbiHigh }))}</button>` : '', T.pbiUnusedMeasures ? `<button type="button" class="pill linkpill" data-prtab="powerbi">${esc(L('pr.head.pbiUnused', { n: T.pbiUnusedMeasures }))}</button>` : '', P.score != null ? `<span class="muted fs13" title="${esc(L('score.help'))}">${esc(L('pr.avg', { n: P.score }))}</span>` : ''].filter(Boolean).join(' ');
   const tr0 = S.trend; const dt = tr0 ? new Date(tr0.at).toLocaleString(S.lang === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   const C0 = T.consumers || {};
   $('prSchema').textContent = [C0.powerbi || C0.ssis || C0.ssrs ? L('pr.consumers', { p: C0.powerbi || 0, s: C0.ssis || 0, r: C0.ssrs || 0 }) : '', T.dbtModels ? L('pr.dbt', { n: T.dbtModels }) : '', T.dbtTests ? L('pr.dbtTests', { n: T.dbtTests }) : '', T.pbixCompressed ? L('pr.pbixN', { n: T.pbixCompressed }) : '', T.described ? L('pr.gloss', { n: T.described }) : '', tr0 ? L('pr.trend', { d: dt, a: tr0.high, b: T.high, c: tr0.mid, e: T.mid }) : '', pbiOnly ? '' : L('pr.head.issues', { u: T.issues, ms: P.ms }), T.suppressed ? L('pr.head.sup', { n: T.suppressed }) : '', T.schemaTables ? L('pr.schema', { n: T.schemaTables }) : ''].filter(Boolean).join(' · ');

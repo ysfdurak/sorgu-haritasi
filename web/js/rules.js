@@ -466,6 +466,23 @@ export function runRules(res) {
         add('fanOut', sure && !onlyCount ? 'high' : 'mid', { ...at, line: j ? j.line : b.line, node: R.node.id }, chk({ right: ms.map(m => name(m.src)).join(', '), left: start.map(name).join(', '), sums: ys.map(y => snip(y, 60)).join(', '), sure, ...(m0.cross ? { cross: true } : start.includes(m0.from) ? {} : { through: name(m0.from) }), ...(ms.step ? { step: ms.step } : {}), ...(onlyCount ? { count: true } : {}) }, srcRef(R) && rcol ? `SELECT ${rcol}, COUNT(*) AS eslesen_satir\nFROM ${srcRef(R)}\nGROUP BY ${rcol}\nHAVING COUNT(*) > 1` : null));
       }
     }
+    // 31. LEFT JOIN + COUNT(*): karşılığı olmayan satır da bir kez gelir, 0 yerine 1 sayılır (SQH-05). Yalnız boş kalabilen taraf satırı
+    // çoğaltıyorsa söylenir: siparişten müşteriye giden sözlük join'inde COUNT(*) siparişi sayar ve doğrudur. GROUP BY o taraftaysa ya da
+    // aynı sorguda COUNT(o tarafın sütunu) da varsa yazan farkı biliyordur.
+    if (sel && sel.groupBy.length && !sel.groupByAll) {
+      const stars = []; for (const it of sel.items) if (it.expr) walk(it.expr, y => { if (y.k === 'fn' && (y.u === 'COUNT' || y.u === 'COUNT_BIG') && !y.over && !y.distinct && y.args.length === 1 && (y.args[0].k === 'star' || isIntLit(y.args[0]))) stars.push(y); });
+      if (stars.length) for (const j of b.joins) {
+        const side = j.kind === 'LEFT' ? j.right : j.kind === 'RIGHT' ? j.left : [], R = side[0];
+        if (side.length !== 1 || !['table', 'cte', 'derived'].includes(R.kind) || (outerLoss.get(b) || []).some(h => h.hit.includes(R))) continue;
+        const pair = conjuncts(j.on).filter(c => c.k === 'bin' && c.op === '=' && plainCol(c.l) && plainCol(c.r)).map(c => c.l.ref.src === R ? [c.l, c.r] : c.r.ref.src === R ? [c.r, c.l] : null).find(p => p && p[1].ref.src !== R);
+        if (!pair || flatGroup(sel.groupBy).some(g => srcsOf(g).has(R))) continue;
+        let known = false; for (const it of sel.items) if (it.expr) walk(it.expr, y => { if ((y.k === 'fn' && y.u === 'COUNT' && y.args[0] && y.args[0].k !== 'star' && srcsOf(y.args[0]).has(R)) || (y.k === 'is' && y.what === 'NULL' && srcsOf(y.e).has(R))) known = true; });
+        if (known || !fanOf(res, b, [pair[1]], flatGroup(sel.groupBy), exprKey).some(m => m.src === R)) continue;
+        const L = pair[1].ref.src, lt = srcRef(L), rt = srcRef(R), y = stars[0], col = src(pair[0]);
+        add('countStarOuter', 'mid', { ...at, line: y.line || j.line, node: R.node.id }, chk(fx({ right: name(R), left: name(L), expr: snip(y), join: `${j.kind} JOIN`, col }, src(y), col ? `${y.u}(${col})` : null, y),
+          lt && rt ? `SELECT COUNT(*) AS eslesmeyen_satir\nFROM ${lt}\nWHERE NOT EXISTS (SELECT 1 FROM ${rt} WHERE ${onText(j.on)})` : null));
+      }
+    }
     // 29. Şemada olmayan sütun; alt sorguda yazım hatası yüzünden sessizce dıştaki tabloya bağlanan ad
     {
       const all = [...exprs.map(x => x[1]), ...(sel ? [...sel.groupBy, ...b.orderBy.map(o => o.e)] : [])];

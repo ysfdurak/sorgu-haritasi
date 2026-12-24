@@ -1,6 +1,12 @@
 # Sürüm notları
 
-## Yayınlanmamış · 23 Aralık 2026
+## 0.8.4 · 24 Aralık 2026
+
+- **LEFT JOIN + COUNT(\*) tuzağı.** Siparişi olmayan müşteri raporda 0 yerine 1 siparişli görünür; araç artık bunu söyler ve COUNT(s.MusteriId) yazımını önerir. Siparişten müşteriye giden sözlük join'inde susar, çünkü orada COUNT(\*) doğrudur. SQL kuralı sayısı 41.
+- **Puan artık yanıltmıyor.** Tabloyu boşaltan WHERE'siz DELETE 80/100 alıyordu. Yüksek riskli bulgu varken puan 50'yi geçmez; tek sorguda puan yerine en yüksek risk yazar.
+- **"Risk bulunmadı" yalnız her şey okunduysa yazar.** Okunamayan parça varsa "Okunan kısımda risk yok, 2 parça okunamadı ya da atlandı" denir. Proje taramasında böyle dosya "temiz" sayılmaz.
+- **Alt sorguda takma ada göre gruplama** (`GROUP BY h`) tek satır sayılır; çift sayım kuralı burada boşuna uyarmaz.
+- **English.** COUNT(\*) after a LEFT JOIN is flagged when unmatched rows would count as 1. Scores never exceed 50 with a high risk finding, single queries show the highest risk instead of a score, and "no risks" is only said when everything was read.
 
 - **Yer imi olan yeni biçim (PBIR) rapor okunuyor.** Yer imi dosyası eski düzen sanılıyor, "rapor okunamadı" deyip kullanılmayan ölçü listesi kapanıyordu.
 - **Rapor düzeyi ölçü** (`reportExtensions.json`) artık "modelde yok, görsel boş kalır" diye hata sayılmıyor.

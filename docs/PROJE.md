@@ -1,6 +1,8 @@
-# Sorgu Haritası · Proje rehberi
+# Sorgu Haritası · Proje dokümanı
 
-Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod okumadan da takip edilebilir; kod parçaları "nerede ve neden böyle" sorusunu yanıtlamak için var. Ortak altyapı (GitHub, Cloudflare, lisans, güvenlik temeli) için ysfdurak.com deposundaki belgelere bak.
+Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod okumadan da takip edilebilir; kod parçaları "nerede ve neden böyle" sorusunu yanıtlamak için var. Kod değişince belge de aynı değişiklikte güncellenir. Ortak altyapı (GitHub, Cloudflare, lisans, güvenlik temeli) için ysfdurak.com deposundaki belgelere bak.
+
+**Nasıl okunur:** 15 dakikan varsa 1, 2 ve 8'deki üç hikâye. Bir saatin varsa 3, 5 ve 6'yı ekle. Kod turu (4) ve eski sürüm dersleri (11) derin okuma içindir.
 
 ## 1. Bir bakışta
 
@@ -10,7 +12,8 @@ Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod
 | Kimin için | Devraldığı raporun SQL'ini anlamaya çalışan analist ve BI geliştiricisi, sorgu inceleyen ekip lideri, Kesit SQL'de öğrenen kişi |
 | Canlı | https://sorgu-haritasi.ysfdurak.com |
 | Depo | https://github.com/ysfdurak/sorgu-haritasi |
-| Durum | 0.6.0 (2 Aralık 2026); 1. aşama projesi (sunucu, API, hesap yok) |
+| Durum | 0.8.4 (24 Aralık 2026); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
+| Kapsam | 41 SQL kuralı, 8 Power BI model kuralı, 8 diyalekt, 10 MCP aracı |
 
 ## 2. Sorun ve kararlar
 
@@ -24,10 +27,26 @@ Sorun: Devralınan 200-400 satırlık, iç içe CTE'li bir sorguda "Net Tutar ne
 | Şema yoksa tahmin etme, "belirsiz" de | İki tablolu sorguda tablo adı yazılmamış `x` sütununun hangi tablodan geldiğini sorgudan bilemeyiz. Yanlış köken, köken yokluğundan daha zararlı | Rastgele ilk tabloyu seçmek |
 | Kurallar "olabilir" der | Veri görülmüyor: kullanılmayan bir LEFT JOIN eşleşme tekilse zararsız, değilse toplamları şişirir. Kesin konuşmak yanlış alarmda güveni bitirir | Kesin hüküm |
 | Yanlış alarm, kaçan bulgu kadar hata | Her kuralın "bulmamalı" örneği de var; 43 gerçekçi sorguda çıkan her bulgu tek tek gözden geçirildi (LATERAL ON true, BigQuery UNNEST, DISTINCT ON, _PARTITIONDATE yanlış alarmları bu sayede bulundu) | Yalnız pozitif test |
+| Tek sorguda puan değil en yüksek risk (0.8.4) | Tabloyu boşaltan DELETE 80/100 alıyordu; puana bakan "iyi" sanırdı. Puan yalnız proje taramasında, hangi dosyaya önce bakılacağını sıralamak için kaldı ve yüksek riskte 50'yi geçmiyor | Ağırlıkları artırmak: yine tek rakam, yine nedeni görünmez |
+| "Risk yok" yalnız her şey okunduysa (0.8.4) | Atlanan yerde DROP bile olabilir | Atlananı kapalı kutuda söylemek |
 | Ölçüm yok, paylaşılabilir bağlantı yok | "Sorgu cihazdan çıkmaz" sözü; sorgu adres çubuğuna konursa yanlışlıkla paylaşılabilir | Bağlantıyla paylaşım |
 | Çözümleme Web Worker'da | 2.000 satırlık betik bile ~120 ms ama daha büyük betikte sayfa donmasın | Ana iş parçacığı |
 
 ## 3. Mimari ve veri akışı
+
+```mermaid
+flowchart LR
+  S[SQL metni] --> L[lexer.js<br/>sözcüklere ayırır]
+  L --> P[parser.js<br/>ağaç kurar]
+  P --> A[analyze.js<br/>tabloları ve sütunları bağlar]
+  A --> R[rules.js<br/>41 kural]
+  R --> U[Web: harita, köken, riskler]
+  R --> M[MCP, komut satırı, VS Code]
+  K[Klasör: SQL, dbt, Power BI, SSIS] --> PR[project.js<br/>dosyalar arası bağ]
+  PR --> A
+```
+
+Ayrıntılı hâli:
 
 ```
 SQL metni ──► lexer.js ──► belirteçler (tür, değer, satır)
@@ -42,7 +61,7 @@ SQL metni ──► lexer.js ──► belirteçler (tür, değer, satır)
               rules.js ──► bulgular (önem, satır, düğüm, parametreler)
                   │
       core.js: run() ─┬─► worker.js → app.js (harita SVG, köken, riskler, SQL, belge)
-                      └─► mcp/server.mjs (7 araç)
+                      └─► mcp/server.mjs (10 araç)
 
 0.4.0 — proje taraması (project.js) ve puan (score.js):
 
@@ -62,7 +81,47 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 2. **analyze** `hd`'yi `hedefler` CTE'sine bağlar, Sonuç düğümüne "LEFT JOIN" etiketli bir kenar çizer; WHERE'deki `hd.saatlik_hedef` başvurusuna `ref = {src: hd, keys: [...]}` yazar.
 3. **rules** LEFT JOIN'in sağ tarafını "NULL gelebilecek kaynaklar" kümesine koyar; WHERE'nin AND parçalarından biri bu kaynağa dokunuyor ve NULL'u eliyorsa (IS NULL, COALESCE, OR … IS NULL değilse) "fiilen INNER JOIN" bulgusu üretir ve bulguyu `hedefler` düğümüne bağlar (haritada kırmızı rozet).
 
+### Veri modeli
+
+Veritabanı yoktur. Çözümlemenin sonucu bellekte tek bir nesnedir; web, MCP ve VS Code aynı nesneyi okur.
+
+| Parça | İçinde ne var |
+|---|---|
+| `statements` | Betikteki ifadeler: türü (SELECT, INSERT, DELETE…), satırı, hedef tablosu |
+| `nodes` | Haritadaki kutular: tablo, CTE, alt sorgu, sonuç |
+| `edges` | Kutular arası bağlar ve türü (LEFT JOIN, WHERE · NOT IN…) |
+| `cols` | Her sütun ve `deps`: bir önceki adımda hangi sütunlardan geldiği |
+| `findings` | Bulgular: kural adı, önem, satır, öneri, kontrol sorgusu |
+| `issues` | Okunamayan ya da atlanan parçalar. Boş değilse "risk yok" denmez |
+
 ## 4. Kod turu
+
+### Yeni bir kuralın yolculuğu: LEFT JOIN + COUNT(\*) (0.8.4)
+
+**Neden var:** "Müşteri başına sipariş sayısı" raporunda siparişi olmayan müşteri 0 yerine 1 görünür. Sorgu hata vermez, rakam makul durur, kimse fark etmez. Kaynak: 24 Aralık 2026 denetimi, bu sorgu 100/100 almıştı.
+
+**Kavram:** LEFT JOIN soldaki her satırı korur. Karşılığı yoksa sağ taraf boş gelir ama satır yine vardır. COUNT(\*) satır sayar, COUNT(s.MusteriId) dolu olanı sayar. Depo karşılığı: boş gözü de sayım listesine yazıp "1 palet" demek.
+
+**İçeride ne oluyor** (`rules.js`, kısaltılmış):
+
+```js
+if (sel && sel.groupBy.length && !sel.groupByAll) {            // yalnız gruplu sorgu
+  …stars: seçim listesindeki COUNT(*) ve COUNT(1)
+  const side = j.kind === 'LEFT' ? j.right : j.kind === 'RIGHT' ? j.left : [];   // boş kalabilen taraf
+  if (… || !fanOf(res, b, [pair[1]], …).some(m => m.src === R)) continue;        // o taraf satırı çoğaltmıyorsa sus
+```
+
+Son satır kuralın asıl zor yeri. `FROM siparis LEFT JOIN musteri` sorgusunda COUNT(\*) siparişi sayar ve doğrudur. Hangi tarafın "çok" olduğunu çift sayım kuralının hesabı (`fanout.js`) söyler: şema varsa anahtardan, yoksa sütun adından (`Siparis.MusteriId`). Bilinmiyorsa kural susar.
+
+**Yanlış / doğru:** Her LEFT JOIN + COUNT(\*) için uyarmak kolaydı ama sözlük join'lerinin hepsinde boşuna öterdi. Portföydeki 101 sorguda ilk deneme 4 uyarı verdi; üçü boşunaydı (biri IS NULL ile zaten ayırmıştı, ikisinde alt sorgu tek satırdı). Kural daraltılınca bir uyarı kaldı; o da Kesit SQL'in bilerek yazdığı yanlış cevap örneğiydi.
+
+**Kendin dene:** Siteye `SELECT m.Id, COUNT(*) FROM Musteri m LEFT JOIN Siparis s ON s.MusteriId = m.Id GROUP BY m.Id` yapıştır, Riskler sekmesinde öneriyi gör.
+
+### Puan (`score.js`)
+
+İfade puanı = 100 − 20 × yüksek − 7 × orta − 2 × bilgi. Dosya puanı ifadelerin ortalaması, okunamayan her parça için 2 eksik. Yüksek risk varken ikisi de 50'yi geçmez; yoksa 20 temiz ifade bir DELETE'i ortalamada eritirdi.
+
+### Dosya dosya
 
 - **`lexer.js`:** Diyalekt farkları burada: `"..."` MySQL ve BigQuery'de metin, diğerlerinde ad; `[ad]` yalnız T-SQL ve SQLite'ta ad; `$$...$$` PostgreSQL'de metin; `#gecici` ve `@degisken` T-SQL'de; `GO` satırda tek başınaysa ifade ayırıcı. `detectDialect` ayırt edici izleri (TOP, NOLOCK, `::`, ILIKE, NVL, SAFE_CAST, strftime…) puanlar.
 - **`parser.js`:** Özyinelemeli iniş. İfadeler öncelik tablosuyla okunur (OR < AND < NOT < karşılaştırma < `||` < `+ -` < `* /`). Dayanıklılığın üç parçası: (1) tanınmayan belirteç `other` düğümü olur ve bir adım atlanır, (2) `skipStatement` bilinmeyen bir ifadeyi `;`, `GO` ya da satır başındaki yeni ifade sözcüğüne kadar atlar, (3) iç içe geçme 400'ü geçerse ifade atlanır (kötü niyetli ya da bozuk metin yığını taşırmasın). `DATEADD(day, …)` gibi fonksiyonlardaki `day` bir sütun değil, birimdir; bu dönüşüm `call()` sonunda yapılır, yoksa kökende sahte `day` sütunları çıkardı.
@@ -93,7 +152,9 @@ Bir örnek üzerinden: `LEFT JOIN hedefler hd ON hd.depo_kodu = tp.depo_kodu …
 
 | Adım | Beklenen | Gözlenen | Durum |
 |---|---|---|---|
-| `npm test` | Hepsi geçer | 11/11 | ✓ |
+| `npm test` (0.1.0) | Hepsi geçer | 11/11 | ✓ |
+| `npm test` (0.8.4, 30 dosya) | Hepsi geçer | 181/181, ayrıca ortak motorsuz 2/2 | ✓ |
+| 0.8.4: ortak ekran testi, yerelde | 0 bulgu | 26 denetim, 0 bulgu | ✓ |
 | 43 sorgu, 6 diyalekt: kaynak tablolar ve çıktı sütunları | Elle yazılmış beklentiyle birebir | İlk turda 41/43; `GROUP_CONCAT … ORDER BY` ve `o.*` düzeltildi, 43/43 | ✓ |
 | 30 sütun için köken | Beklenen kaynak listesi | Tutuyor | ✓ |
 | 23 kural, bulmalı/bulmamalı (44 örnek) | Her biri doğru | Doğru | ✓ |
@@ -173,6 +234,31 @@ web/js/xpress9.js sıkıştırma çözücü ┘              web/js/ortak/xpress
 - **Neden eşzamanlı çekirdek?** `runProject` eşzamanlıdır (worker, MCP, CLI, VS Code aynı işlevi çağırır). Measure Sieve'in PBIR okuyucusu dosya okuduğu için eşzamansızdı; Measure Sieve'e metin alan `readPbirTexts` eklendi.
 - **Ders:** Aynı işi yapan iki araç birbirinin bağımsız referansıdır. Karşılaştırma Sorgu Haritası'nda 2, Measure Sieve'de 2 hata buldu. Farkı görünce kimin haklı olduğuna dosyaya bakarak karar verildi, sonra tek kaynağa geçildi.
 
+### Şunu değiştirmek istersem
+
+| İstek | Dokunulacak yer (sırayla) |
+|---|---|
+| Yeni SQL kuralı | `rules.js` → `i18n.js` (metin ve kural adı, iki dilde) → `tests/core.test.mjs` bulmalı/bulmamalı örnek → README'deki kural sayısı (`DEN-05` testi denetler) |
+| Bir kuralın önemi | Yalnız sende değişecekse `.sorgu-haritasi.json`; herkeste değişecekse `rules.js` |
+| Puan ağırlığı | `score.js` → `SCORE_WEIGHTS` ve `i18n.js` → `score.help` |
+| Yeni SQL yazımı okunsun | `lexer.js` ya da `parser.js`; `tests/gercek-soz-dizimi.test.mjs` |
+| Power BI okuyucusu | Burada değil, Measure Sieve'de; sonra `node tools/ortak-esitle.mjs ../measure-sieve` |
+| Yeni sürüm | `mcp/` ve `vscode/` package dosyaları, `server.mjs`, `DURUM.md`, `RELEASE_NOTES.md` aynı sayı |
+
+### Yayın
+
+`main`'e giren değişikliği Cloudflare statik dosya olarak yayımlar. `DURUM.md` sürümü artınca "Sürüm paketi" iş akışı testleri koşar ve web paketi, VS Code eklentisi (.vsix) ve kaynak paketini GitHub'a koyar.
+
+### Sorun giderme
+
+| Belirti | Olası neden | Ne yap |
+|---|---|---|
+| "Okunan kısımda risk yok, N parça okunamadı" | Dinamik SQL ya da tanınmayan yazım | Aşağıdaki "Okunamayan parçalar" kutusuna bak; dinamik metni ayrı yapıştır |
+| Sütun "belirsiz" | Şema verilmedi | Hazır şema sorgusunu çalıştırıp sonucu "Şema" kutusuna yapıştır |
+| Bulgu bizde bilerek var | Ekip alışkanlığı | Satıra `-- sorgu-haritasi: yoksay kural_adi` ya da ekip ayarı |
+| Diyalekt yanlış | Kısa sorguda ipucu yok | Listeden elle seç |
+| CI eski bulgular yüzünden kırmızı | Temel dosyası yok | `--temel` ile bugünkü durumu kaydet ([MCP.md](MCP.md)) |
+
 ## 7. Bilinen sınırlar ve sonraki adımlar
 
 - Prosedürel akış (IF/WHILE dalları) çizilmez; içindeki her sorgu ayrı ifade olarak okunur.
@@ -180,7 +266,8 @@ web/js/xpress9.js sıkıştırma çözücü ┘              web/js/ortak/xpress
 - `INSERT … EXEC yordam`: yordamın içi bilinmez; sütun listesi yazıldıysa hedef sütunları yordama bağlanır.
 - Dinamik pivot (`IN (ANY)`, `IN (SELECT …)`) çıktı sütunları bilinmez; bildirilir.
 - ~~PIVOT çıktı sütunları, `$$` gövdeleri, Oracle sözde sütunları~~ 0.3.0'da kapatıldı.
-- Kalite puanı bilinçli olarak basit: bir "yüksek" bulgu 20 puan götürür. Ekipler kendi ağırlıklarını isteyebilir **[ayar eklenebilir]**.
+- LEFT JOIN + COUNT(\*) kuralı, hangi tarafın çoğalttığı şemadan ya da sütun adından anlaşılmıyorsa susar; adları kısaltılmış tablolarda (`t1.k = t2.k`) şema yapıştırmak gerekir.
+- Kalite puanı bilinçli olarak basit: bir "yüksek" bulgu 20 puan götürür, puan 50'yi geçmez. Ekipler kendi ağırlıklarını isteyebilir **[ayar eklenebilir]**.
 - Proje taramasında tablo adları adla eşlenir; iki farklı veritabanında aynı adlı tablo (`dbo.Siparis`) tek tablo sayılır. Çapraz veritabanı adları (`Db.dbo.T`) ayrı tutulur.
 - Düzeltme önerisi iki sınıftır (0.8.0): sonucu değiştirmeyenler uygulanabilir, sonucu değiştirebilenler (`= NULL` → `IS NULL`, `COUNT(x)` → `COUNT(*)`, NULL ile birleştirme, AND/OR parantezi, gün sonu) yalnız gösterilir. `NOT IN` → `NOT EXISTS`, LEFT→INNER gibi niyet gerektirenlerde yazım da verilmez.
 - Kesit SQL'deki çözümlere "Haritada aç" düğmesi **[sonra]**.
@@ -244,6 +331,10 @@ Biçim: **Durum → Ne yaptım → Sonuç → Ne öğrendim.** Kodu Claude yazd�
 
 **"Proje taramasında 'bu tablo değişirse ne etkilenir' nasıl hesaplanıyor?"** Her dosyanın okuduğu ve yazdığı kalıcı tabloları çıkarıp bir dizin kuruyorum. Etki, tablodan başlayan genişlik öncelikli bir arama: tabloyu okuyan dosyalar birinci halka; o dosyaların yazdığı tabloları okuyanlar ikinci halka… Her tablo ve dosya bir kez ziyaret edildiği için döngüler sorun olmuyor. Geçici tablolar (`#t`) dışarıda tutuluyor, çünkü dosyanın içinde kalıyorlar.
 
+**"Kalite puanı neye yarar?"** Yüzlerce dosyada hangisine önce bakılacağını sıralamaya. Tek sorguda göstermiyorum: tabloyu boşaltan bir DELETE 80 alıyordu ve rakam, cümleden daha inandırıcı duruyordu. Şimdi tek sorguda en yüksek riski yazıyorum.
+
+**"LEFT JOIN'den sonra COUNT(\*) neden yanlış?"** Karşılığı olmayan satır da sonuçta bir kez kalır; COUNT(\*) onu 1 sayar. Sağ tablonun bir sütununu saymak gerekir, çünkü o sütun boş gelir. Ama siparişten müşteriye gidiyorsan COUNT(\*) doğrudur; kural bu yüzden hangi tarafın çoğalttığına bakar.
+
 **"Çift sayımı (fan-out) nasıl buluyorsun?"** Toplama yapan bir blokta, join koşulunun bir tarafı o tablonun anahtarıysa (ya da şema yoksa adı `id` ile bitiyorsa) o taraf "tek", öbür taraf "çok" sayılır. Toplanan sütun "tek" taraftaysa ve "çok" taraf join'le eklenmişse, tek taraftaki her değer eşleşen satır sayısı kadar tekrar toplanır. Kanıt için kontrol sorgusu, çok taraftaki anahtarı `GROUP BY … HAVING COUNT(*) > 1` ile sayar.
 
 **"Jinja'lı dbt dosyasını nasıl okuyorsun?"** Jinja'yı çalıştırmıyorum, çünkü Python ortamı ve veritabanı bağlantısı ister. Her şablon parçasını aynı uzunlukta SQL'e çeviriyorum: `ref` model adı olur, `source` şema.tablo olur, bilinmeyen makro aynı adlı bir fonksiyon çağrısı olur, gövdeyi üreten makro içi bilinmeyen bir tablo fonksiyonu olur. Uzunluk aynı kaldığı için satır numaraları değişmiyor. Model sırasını ref'lerden çıkarıyorum; önceki modelin sütunları sonrakinin şeması oluyor ve sütun soyu modeller boyunca izleniyor.
@@ -274,6 +365,8 @@ Biçim: **Durum → Ne yaptım → Sonuç → Ne öğrendim.** Kodu Claude yazd�
 
 <details><summary>4. Haritada bir kenar neden kesik çizgi?</summary>Kesik çizgi dış join'dir (LEFT/RIGHT/FULL/OUTER APPLY): bu kaynaktan satır gelmeyebilir. Noktalı çizgi WHERE ya da SELECT içindeki alt sorgudur (IN, NOT IN, EXISTS).</details>
 
+<details><summary>5. Betikte bir <code>EXEC(@sql)</code> var ve başka bulgu yok. Araç neden "Risk bulunmadı" demiyor?</summary>EXEC'in içi okunamadı; orada DROP bile olabilir. "Okunan kısımda risk yok, 1 parça okunamadı ya da atlandı" yazar.</details>
+
 ## 10. Elle yapılacak alıştırma
 
 1. `web/js/rules.js` içinde `SELECT DISTINCT` bulunan bir blokta `GROUP BY` da varsa "gereksiz DISTINCT" bilgisi veren yeni bir kural yaz (`distinctGroupBy`, önem `info`).
@@ -283,7 +376,24 @@ Biçim: **Durum → Ne yaptım → Sonuç → Ne öğrendim.** Kodu Claude yazd�
 
 **5 dakikalık demo:** Sayfayı aç (örnek yüklü) → özet cümlesini oku → kırmızı rozetli `hedefler`'e dokun, ayrıntıda LEFT JOIN koşulunu göster → Riskler'de ilk bulguyu oku, "satır 48"e tıklayıp SQL'de vurguyu göster → Sütun kökeni'nde `saatlik_verim`'i aç, COUNT(*) ve DATEDIFF zincirini göster → "Neyi etkiliyor?" ile `bitis_zamani`'nın üç çıktıyı ve WHERE'yi etkilediğini göster → Belge'den Markdown indir → "sorgu bu bilgisayardan çıkmadı" de.
 
+**Bozarak öğren (yerel kopyada):** `score.js` içinde `highCap: 50` değerini 100 yap, `npm test` çalıştır; `puan-ve-sayim` testlerinin kızardığını gör, geri al.
+
+### Kavram sözlüğü
+
+| Terim | Sade anlamı |
+|---|---|
+| Diyalekt | SQL'in ağzı: SQL Server, PostgreSQL, Oracle aynı işi farklı yazar |
+| CTE | Sorgunun başında adı konmuş ara adım (`WITH … AS`) |
+| Sütun kökeni | Rapordaki sütunun kaynak tabloya kadar geri izi |
+| Çift sayım (fan-out) | Bire-çok join yüzünden tutarın satır sayısı kadar toplanması |
+| Dinamik SQL | Çalışırken metin olarak kurulan sorgu; önceden okunamaz |
+| Kontrol sorgusu | Bulgunun kaç satırı etkilediğini veride gösteren küçük sorgu |
+| Yanlış alarm | Doğru sorguya verilen uyarı; çoğalınca kimse uyarıya bakmaz |
+| CI | Her değişiklikte testleri GitHub'da çalıştıran düzen |
+
 ## 11. Değişiklik günlüğü
+
+- **24 Aralık 2026 · 0.8.4:** LEFT JOIN + COUNT(\*) kuralı, yüksek riskte puan tavanı, okunamayan parçada dürüst cümle. Belge `PROJE_REHBERI.md` adından `PROJE.md`'ye geçti; veri modeli, değişiklik haritası, sorun giderme ve sözlük eklendi.
 
 - **22 Aralık 2026 · ortak çatı:** Belge tarihi cihazın gününe göre (ortak tarih parçası): gece 00.00–03.00 arası bir önceki gün yazılıyordu.
 
