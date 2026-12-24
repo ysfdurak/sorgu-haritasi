@@ -136,15 +136,16 @@ function renderTabs() {
 }
 function renderPanel() {
   const p = $('panel'); const st = S.data.stats[S.stmt];
-  if (!st || !st.mappable) { p.innerHTML = S.tab === 'sql' ? sqlPanel() : `<p class="muted">${esc(L('map.empty'))}</p>`; return; }
-  if (S.tab === 'diff' && S.diff) { p.innerHTML = diffPanel(); return; }
+  if (!st || !st.mappable) { p.innerHTML = S.tab === 'sql' ? sqlPanel() : `<p class="muted">${esc(L('map.empty'))}</p>`; markStale(); return; }
+  if (S.tab === 'diff' && S.diff) { p.innerHTML = diffPanel(); markStale(); return; }
   p.innerHTML = S.tab === 'map' ? mapPanel() : S.tab === 'lineage' ? linPanel() : S.tab === 'risks' ? riskPanel() : S.tab === 'sql' ? sqlPanel() : docPanel();
   if (S.tab === 'sql') scrollHi();
   markStale();
 }
 // SQL (ya da önceki sürüm kutusu) değişti ama yeniden çözümlenmedi: ekrandaki harita, puan ve belge eski sorguya aittir
 function markStale() {
-  const st = !!S.data && !$('result').hidden && ($('sql').value !== S.sqlText || $('oldSql').value !== (S.oldText || ''));
+  // Çizilmiş harita yoksa (hiçbir ifade okunamadı) "aşağıdaki harita" da yoktur (SQH-07)
+  const st = !!S.data && !$('result').hidden && S.data.stats.some(s => s.mappable) && ($('sql').value !== S.sqlText || $('oldSql').value !== (S.oldText || ''));
   $('staleBar').hidden = !st; $('result').classList.toggle('stale', st);
   for (const b of document.querySelectorAll('#panel [data-dl]')) b.disabled = st;
 }

@@ -719,14 +719,15 @@ class Analyzer {
       const same = scope.sources.filter(s => s.kind === 'table' && (s.fullL === full || low((s.parts || []).join('.')) === full));
       if (same.length === 1) aliasSrc = same[0];
     }
-    if (aliasSrc) { out.name = aliasSrc.name; out.aliasOf = aliasSrc.node.id; }
+    if (aliasSrc) { out.name = aliasSrc.name; out.aliasOf = aliasSrc.node.id; if (aliasSrc.kind === 'table') info.target = aliasSrc.name; } // cümlede ve listede takma ad değil tablo adı (SQH-07)
     else if (tgt && tgt.type !== 'unknown') { const g = this.from(tgt, scope, env, out, st.kind.toUpperCase(), null, block); block.fromGroups.unshift(g); block.targetSrc = g[0]; }
     if (aliasSrc) block.targetSrc = aliasSrc;
     for (const j of block.joins) { this.curJoin = j; if (j.on) this.refs(j.on, scope, 'JOIN', out); this.curJoin = null; }
     if (st.sets) for (const s of st.sets) {
       const deps = []; this.refs(s.e, scope, 'SET', out, deps);
-      const cname = s.col && s.col.k === 'col' ? s.col.parts[s.col.parts.length - 1] : '(satır)';
-      this.addCol(out, cname, { kind: classify(s.e), deps, expr: this.snip(s.e, 240), line: s.line });
+      const cname = s.col && s.col.k === 'col' ? s.col.parts[s.col.parts.length - 1] : '(ROW)';
+      // MERGE: aynı sütunu hem UPDATE hem INSERT yazar; ikincisi "Adet~2" değil "Adet (INSERT)" (SQH-07)
+      this.addCol(out, s.act && out.cols.has(low(cname)) ? `${cname} (${s.act})` : cname, { kind: classify(s.e), deps, expr: this.snip(s.e, 240), line: s.line });
     }
     if (st.where) this.refs(st.where, scope, st.kind === 'merge' ? 'ON' : 'WHERE', out);
     if (st.conds) for (const c of st.conds) this.refs(c, scope, 'WHEN', out);

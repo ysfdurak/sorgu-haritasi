@@ -12,7 +12,7 @@ Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod
 | Kimin için | Devraldığı raporun SQL'ini anlamaya çalışan analist ve BI geliştiricisi, sorgu inceleyen ekip lideri, Kesit SQL'de öğrenen kişi |
 | Canlı | https://sorgu-haritasi.ysfdurak.com |
 | Depo | https://github.com/ysfdurak/sorgu-haritasi |
-| Durum | 0.8.4 (24 Aralık 2026); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
+| Durum | 0.8.5 (24 Aralık 2026); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
 | Kapsam | 41 SQL kuralı, 8 Power BI model kuralı, 8 diyalekt, 10 MCP aracı |
 
 ## 2. Sorun ve kararlar
@@ -393,6 +393,7 @@ Biçim: **Durum → Ne yaptım → Sonuç → Ne öğrendim.** Kodu Claude yazd�
 
 ## 11. Değişiklik günlüğü
 
+- **24 Aralık 2026 · 0.8.5:** SQH-07: UPDATE/DELETE cümlesinde takma ad yerine tablo adı; MERGE'de ikinci kez yazılan sütun "Adet (INSERT)"; okunamayan sorgudan sonra "aşağıdaki harita" şeridi kalmaz (eski çizim koşulu `markStale`'e hiç varmadan dönüyordu); şema kutusunun etiketi var.
 - **24 Aralık 2026 · 0.8.4:** LEFT JOIN + COUNT(\*) kuralı, yüksek riskte puan tavanı, okunamayan parçada dürüst cümle. Belge `PROJE_REHBERI.md` adından `PROJE.md`'ye geçti; veri modeli, değişiklik haritası, sorun giderme ve sözlük eklendi.
 
 - **22 Aralık 2026 · ortak çatı:** Belge tarihi cihazın gününe göre (ortak tarih parçası): gece 00.00–03.00 arası bir önceki gün yazılıyordu.
