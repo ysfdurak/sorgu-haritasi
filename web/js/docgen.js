@@ -28,7 +28,10 @@ export function summaryText(data, i, lang) {
 export function riskText(data, i, lang) {
   const s = i == null ? data.findings.reduce((a, f) => (a[f.sev]++, a), { high: 0, mid: 0, info: 0 }) : data.stats[i];
   const unk = i == null ? data.stats.some(x => x.fanUnknown) : s.fanUnknown;
-  if (unk) return (!s.high && !s.mid && !s.info ? t(lang, 'sum.risk0Other') : riskLine(s, lang)) + ' ' + t(lang, 'sum.fanUnknown');
+  // Okunamayan parça varken "Risk bulunmadı" denmez: atlanan yerde DROP bile olabilir (SQH-04)
+  const n = issueList(data, lang).length, clean = !s.high && !s.mid && !s.info;
+  if (n) return (clean ? t(lang, 'sum.risk0Part', { n }) : riskLine(s, lang) + ' ' + t(lang, 'sum.partSkipped', { n })) + (unk ? ' ' + t(lang, 'sum.fanUnknown') : '');
+  if (unk) return (clean ? t(lang, 'sum.risk0Other') : riskLine(s, lang)) + ' ' + t(lang, 'sum.fanUnknown');
   return riskLine(s, lang);
 }
 function riskLine(s, lang) {
@@ -90,7 +93,7 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
     }
     const fs = data.findings.filter(f => f.stmt === s.index);
     L.push(`${h} ${t(lang, 'doc.h.risks')}`, '');
-    if (!fs.length) L.push(text(t(lang, 'risk.none')), '');
+    if (!fs.length) { const k = issueList(data, lang).length; L.push(text(k ? t(lang, 'sum.risk0Part', { n: k }) : t(lang, 'risk.none')), ''); }
     for (const f of fs) {
       const ft = findingText(f, lang);
       L.push(`- **${t(lang, 'sev.' + f.sev)}** · ${t(lang, 'risk.line', { n: f.line })} · ${text(ft.title)}  `, `  ${text(ft.why)}  `, `  _${t(lang, 'risk.fix')}:_ ${text(ft.fix)}`);

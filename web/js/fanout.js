@@ -28,7 +28,9 @@ function uniqueBy(res, s, cols, exprOf) {
   if (sel.groupBy.length) {
     // Gruplanmış ara adım: her grup tek satırdır; bütün grup sütunları bağlanmışsa tek satır gelir
     const keyOf = e => exprOf(b, e);
-    const gs = sel.groupBy.map(keyOf);
+    // GROUP BY h, h seçim listesindeki bir ifadenin takma adıysa o ifadedir (strftime(…) AS h … GROUP BY h)
+    const real = g => (g.k === 'col' && g.parts.length === 1 && g.ref && g.ref.alias && (sel.items.find(it => it.expr && it.alias && low(it.alias) === low(g.parts[0])) || {}).expr) || g;
+    const gs = sel.groupBy.map(g => keyOf(real(g)));
     const bound = new Set(sel.items.filter(it => names.has(outName(it)) && it.expr).map(it => keyOf(it.expr)));
     return { one: gs.every(g => bound.has(g)), sure: sel.groupBy.every(g => g.k === 'col') };
   }
