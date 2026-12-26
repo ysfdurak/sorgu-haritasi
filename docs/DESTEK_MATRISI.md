@@ -36,6 +36,17 @@ Tabloda yalnız testlerde sınanan yapılar yazılıdır: `tests/corpus.mjs` (43
 
 Ölçülen yalnız "hangi tablolar okunuyor"dur; birleşim koşulu ve sütun kökeni bu koşuda karşılaştırılmadı. Bulunan dokuz gerçek eksik `tests/gercek-soz-dizimi.test.mjs`'de kısa örnekle duruyor.
 
+**Çok tablolu sorgularda sütun kökeni ve birleşim (27 Aralık 2026):** TPC-DS'nin 99, TPC-H'nin 22 sorgusu (en uzunu 14.353 karakter; q64: 13 tablo, iç içe CTE) şemayla ve şemasız okundu, sqlglot'un `lineage` çıktısıyla karşılaştırıldı (`tools/lehce-olcum/koken-*`).
+
+| Ölçü | Şemayla | Şemasız |
+|---|---|---|
+| Okunan tablolar aynı | 121 / 121 sorgu | 121 / 121 |
+| Çıktı sütununun kökeni birebir aynı | 646 / 683 | 600 / 683 |
+| Kökende eksik ya da yanlış tablo.sütun | 0 | 0 |
+| Bizde fazla | 37: hepsi `COUNT(*)` (biz "satır sayısı şu tablolardan" diye yazarız, sqlglot boş bırakır) | 83: `COUNT(*)` ve iki tabloda da olabilen sütunda iki adayın birden gösterilmesi |
+
+Şemasız okumada 683 sütunun 527'si ad önekinden *tahmini* bağlandı ve ekranda öyle yazar; yanlış bağlanan çıkmadı. **Birleşim:** 121 sorgunun 112'si tabloları virgülle yazıp WHERE'de bağlıyor. 0.8.6'ya kadar bağlantının üstünde yalnız `JOIN … ON` koşulu görünüyordu (585 bağlayan eşitliğin 35'i); sıradaki sürümde WHERE'deki bağlayan eşitlik de yazılıyor (116 sorguda hepsi; kalan 5'te eşitlik `OR` grubunun içinde). Eşitlikler çift çift eşlenmedi, sayıca karşılaştırıldı.
+
 **Bağımsız ayrıştırıcıyla karşılaştırma (0.8.3, 22 Aralık 2026):** sqlfluff ve sqlglot projelerinin sınama sorguları (sekiz diyalekt, 2.605 ifade; TPC-H ve TPC-DS dahil) hem Sorgu Haritası'yla hem sqlglot ile okundu. Tablo kümesi aynı olan ifade 2.431 → 2.543. Kalan 62'nin çoğu tanım farkı (sqlglot `SELECT INTO` hedefini ve `FOR UPDATE OF` listesini tablo sayar, `#geçici` adındaki `#`'i atar); gerçekten okunamayan 15 ifade ekranda bildirilir (dinamik `PIVOT … IN (SELECT …)`, Spark `TRANSFORM … USING`, Snowflake aşama dosyası). Sütun kökeni 2.072 sütunda karşılaştırıldı, 1.921'i aynı; farkların incelenenleri pencere (`OVER`) ve PIVOT anahtarını da köken sayan tercihimizden ya da sqlglot'un eksik izlemesinden geliyor. Kalıplar: `tests/gercek-soz-dizimi.test.mjs`.
 
 **dbt (0.5.0):** `{{ ref('m') }}` → `m`, `{{ source('a','b') }}` → `a.b`, `{{ makro('sutun') }}` → `makro(sutun)` (soy kopmasın), CTE gövdesinin tamamını üreten makro (`dbt.date_spine`) → içi bilinmeyen tablo fonksiyonu, `{% if %}` ilk dal okunur ve `else` dalı atlanır, `{% macro %}` gövdesi ve `{# #}` boşaltılır. Her parça aynı uzunlukta metinle değiştirilir; satır numaraları dosyayla aynıdır. Projede dosya adı modelin tablosu olur (`CREATE VIEW model AS …`; `materialized='table'` ise TABLE), modeller ref sırasıyla okunur ve her modelin sütunları sonrakine şema olur. Sınama: dbt-labs/jaffle-shop (13 model, 2 makro): okunamayan parça 0. 0.5.1'den beri `schema.yml` okunur: model/kaynak/seed/snapshot ve sütun açıklamaları sözlüğe, `not_null`/`unique` testleri ve `constraints` şemaya (NOT NULL, tekil anahtar) girer; `{{ doc('x') }}`, `.md` dosyasındaki `{% docs x %}` bloğundan çözülür. jaffle-shop: 23 test, 41 açıklama. Okunmayan: `accepted_values`/`relationships` testlerinin anlamı, semantic model ve metric tanımları, `{% for %}` ile üretilen sütun listeleri (döngü bir kez açılır), paket makrolarının (dbt_utils) gerçek SQL'i.

@@ -399,6 +399,7 @@ class Analyzer {
     for (const sp of specs) this.writeSpec(consumer, sp);
     if (sel.where) this.refs(sel.where, scope, 'WHERE', consumerReal);
     if (this.d === 'oracle' && sel.where) this.plusJoins(sel.where, block, consumerReal);
+    if (sel.where) this.whereJoins(sel.where, block, consumerReal);
     if (sel.hier) for (const h of sel.hier) this.refs(h, scope, 'CONNECT BY', consumerReal);
     for (const g of sel.groupBy) this.refs(g, scope, 'GROUP BY', consumerReal);
     if (sel.distinctOn) for (const g of sel.distinctOn) this.refs(g, scope, 'DISTINCT ON', consumerReal);
@@ -406,6 +407,27 @@ class Analyzer {
     if (sel.qualify) this.refs(sel.qualify, scope, 'QUALIFY', consumerReal);
     if (sel.groupBy.length) block.hasAgg = true;
     return scope;
+  }
+  // Virgüllü (eski tip) birleşim: FROM a, b WHERE a.x = b.y. Bağlayan eşitlik WHERE'dedir; haritada bağlantının üstünde görünsün diye
+  // FROM sırasında sonra gelen tablonun kenarına yazılır (JOIN … ON'daki gibi). Yalnız iki ayrı FROM grubunu bağlayan "sütun = sütun"
+  // alınır; süzgeçler (b.yil = 2001) ve dış sorguya bağlanan koşullar kenara yazılmaz.
+  whereJoins(where, block, consumer) {
+    if (block.fromGroups.length < 2) return;
+    const conj = e => e && e.k === 'bin' && e.op === 'AND' ? [...conj(e.l), ...conj(e.r)] : [e];
+    const grp = s => block.fromGroups.findIndex(g => g.includes(s));
+    const by = new Map();
+    for (const c of conj(where)) {
+      if (!c || c.k !== 'bin' || c.op !== '=' || !c.l || !c.r || c.l.k !== 'col' || c.r.k !== 'col' || c.l.outerPlus || c.r.outerPlus) continue;
+      const a = c.l.ref, b = c.r.ref;
+      if (!a || !b || !a.src || !b.src || a.src === b.src || a.outer || b.outer) continue;
+      const ga = grp(a.src), gb = grp(b.src);
+      if (ga < 0 || gb < 0 || ga === gb) continue;
+      const right = ga > gb ? a.src : b.src;
+      if (!by.has(right)) by.set(right, []);
+      by.get(right).push(c);
+    }
+    block.whereJoins = [...by].map(([s, conds]) => ({ right: s, conds, line: conds[0].line }));
+    for (const j of block.whereJoins) this.edge(j.right.node.id, consumer.id, j.right.kind, 'WHERE', j.conds.map(c => this.snip(c, 200)).join(' AND '), j.right);
   }
   // Oracle (+): işaretli sütunun tablosu dış join'in boş kalabilen tarafıdır. Koşullar bloğa ayrı yazılır, kenara LEFT JOIN etiketi konur.
   plusJoins(where, block, consumer) {
