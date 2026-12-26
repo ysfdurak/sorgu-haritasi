@@ -2,6 +2,12 @@
 
 **Read any SQL query without running it.** See how tables join, where every output column comes from, and which patterns silently drop or double-count rows. Runs in your browser: no database connection, no server.
 
+| | Three ways to use it |
+|---|---|
+| **1. Try it** | Open [sorgu-haritasi.ysfdurak.com](https://sorgu-haritasi.ysfdurak.com/?lang=en) and press **Open the sample query**: nothing to install, no account. |
+| **2. Run it on your own computer** | Whichever you can use; they read queries the same way. **Browser app:** open the same address in Chrome or Edge and choose **Install** (icon in the address bar, or menu → *Install*). It gets its own window and keeps working without internet; no administrator rights needed. **VS Code:** the [extension](vscode/README.md). **Command line / CI:** the [CLI](docs/MCP.md). Your query is read on your machine and is never uploaded. To check: load the page once, switch off the network, paste a query. |
+| **3. Deploy it in your organisation** | Packages for your own intranet web server, the VS Code extension and the CLI, with checksums: [docs/KURULUM.md](docs/KURULUM.md). |
+
 [![Live demo](https://img.shields.io/badge/live%20demo-try%20it-0f766e)](https://sorgu-haritasi.ysfdurak.com/?lang=en)
 [![VS Code extension](https://img.shields.io/badge/VS%20Code-extension-007acc)](vscode/README.md)
 [![MCP server](https://img.shields.io/badge/MCP-server-6b46c1)](docs/MCP.md)
@@ -25,6 +31,13 @@
 Uzun bir SQL sorgusunu ya da `.sql` betiğini çalıştırmadan okur ve üç şeyi gösterir: tabloların, CTE'lerin ve alt sorguların hangi join'lerle bağlandığını (harita), her çıktı sütununun hangi kaynak sütunlardan geldiğini (sütun kökeni) ve satırları sessizce kaybettirebilecek ya da çoğaltabilecek kalıpları (riskler).
 
 **Canlı:** https://sorgu-haritasi.ysfdurak.com · [English](#english)
+
+| | Üç kullanım yolu |
+|---|---|
+| **1. Dene** | [sorgu-haritasi.ysfdurak.com](https://sorgu-haritasi.ysfdurak.com/) adresini aç, **Örnek sorguyu aç**'a bas: kurulum yok, hesap yok. |
+| **2. Kendi bilgisayarında çalıştır** | Hangisini kullanabiliyorsan; sorguyu aynı şekilde okurlar. **Tarayıcı uygulaması:** aynı adresi Chrome ya da Edge'de aç, **Yükle**'yi seç (adres çubuğundaki simge ya da menü → *Yükle*). Kendi penceresinde açılır ve internetsiz de çalışır; yönetici izni istemez. **VS Code:** [eklenti](vscode/README.md). **Komut satırı / CI:** [CLI](docs/MCP.md). Sorgun kendi bilgisayarında okunur, hiçbir yere yüklenmez. Sınamak için: sayfayı bir kez aç, interneti kapat, sorgunu yapıştır. |
+| **3. Kurumda kur** | Kendi iç ağ sunucun için paket, VS Code eklentisi, CLI ve özet değerleri: [docs/KURULUM.md](docs/KURULUM.md). |
+
 
 - **Sorgu bilgisayarından çıkmaz.** Veritabanına bağlanmaz, sorguyu çalıştırmaz; okuma tarayıcıda yapılır, sunucu yoktur.
 - **Sekiz diyalekt:** SQL Server (T-SQL), PostgreSQL, MySQL, Oracle, BigQuery, Snowflake, Databricks/Spark SQL, SQLite; dbt modelleri (Jinja) ve `schema.yml` (açıklamalar, `not_null`/`unique` testleri) de okunur. Diyalekt kendiliğinden tahmin edilir, değiştirilebilir.

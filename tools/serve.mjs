@@ -13,7 +13,7 @@ try {
   const txt = (await readFile(path.join(root, '_headers'), 'utf8')).split('\n/js/*')[0];
   for (const l of txt.split('\n').slice(1)) { const m = /^\s+([\w-]+):\s*(.+)$/.exec(l); if (m) headers[m[1]] = m[2].trim(); }
 } catch { /* başlık dosyası yok */ }
-const types = { '.woff2': 'font/woff2', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml' };
+const types = { '.woff2': 'font/woff2', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 http.createServer(async (req, res) => {
   const u = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   const file = path.join(root, u === '/' ? 'index.html' : u);
