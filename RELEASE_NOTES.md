@@ -1,5 +1,11 @@
 # Sürüm notları
 
+## Sıradaki sürüm (yayımlanmadı)
+
+- **Uygulama olarak yüklenir, internetsiz çalışır.** Chrome ve Edge'de adres çubuğundaki "Yükle" ile kendi penceresinde açılır; ilk açılıştan sonra internet olmadan da çalışır (klasör taraması ve Power BI kullanım listesi dahil). Yönetici izni istemez. Sorgular ve dosyalar önbelleğe girmez. Kurum paketinde alt klasöre kurulduğunda da aynıdır.
+- **Açılış sayfası üç kullanım yoluyla başlıyor:** Dene, Kendi bilgisayarında çalıştır (tarayıcı uygulaması, VS Code eklentisi ya da komut satırı; hangisini kullanabiliyorsan), Kurumda kur.
+- **English.** Installable from the browser (Chrome, Edge) and works offline after the first visit, including folder scans; no administrator rights. The README now opens with three ways to use it: try it, run it on your own computer, deploy it in your organisation.
+
 ## 0.8.5 · 24 Aralık 2026
 
 - **Cümlede tablo adı.** `UPDATE s … FROM dbo.Satir s` artık "dbo.Satir tablosunu güncelliyor" diyor, "s tablosunu" değil. DELETE, ifade listesi, belge ve MCP yanıtı da aynı.

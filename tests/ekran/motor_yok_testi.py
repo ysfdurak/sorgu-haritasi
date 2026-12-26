@@ -18,7 +18,8 @@ yaz('P/R.Report/definition/pages/p1/visuals/v1/visual.json', json.dumps({'name':
 with sync_playwright() as p:
     t = p.chromium.launch()
     for engel, en, dil in ((True, 1280, 'tr'), (True, 390, 'en'), (False, 1280, 'tr')):
-        s = t.new_page(viewport={'width': en, 'height': 900}); hatalar = []; s.on('pageerror', lambda e: hatalar.append(str(e)))
+        # Kural (ysfdurak.com hata defteri, 24 Aralık 2026): route() kullanan test service worker'ı engeller; worker'ın istekleri route()'a uğramaz
+        s = t.new_page(viewport={'width': en, 'height': 900}, service_workers='block'); hatalar = []; s.on('pageerror', lambda e: hatalar.append(str(e)))
         if engel: s.route('**/ortak/core.js*', lambda r: r.abort())
         s.goto(adres + '?lang=' + dil); s.wait_for_timeout(1200)
         s.set_input_files('#folderInput', kok)

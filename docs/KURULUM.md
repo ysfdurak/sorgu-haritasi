@@ -17,6 +17,8 @@ Paketler her sürümde GitHub'da: https://github.com/ysfdurak/sorgu-haritasi/rel
 
 Zip'i açın ve `web` klasörünün içeriğini sunucunun kök klasörüne koyun.
 
+**Uygulama olarak yükleme ve internetsiz çalışma:** Sayfa HTTPS ile sunulursa kullanıcılar Chrome ya da Edge'de "Yükle" ile kendi penceresinde açabilir; ilk açılıştan sonra internet (ya da iç ağ) olmadan da çalışır. Kurumun iç sertifikası yeterlidir; alt klasöre kurulum da desteklenir. IIS'te `.webmanifest` için MIME türü `application/manifest+json` ekleyin. Düz http'de uygulama aynen çalışır, yalnız yükleme ve çevrimdışı açılış olmaz.
+
 **IIS:** Yeni bir site açın, fiziksel yol olarak açtığınız klasörü verin. `.mjs` kullanılmaz; `.js` için MIME türü `text/javascript` olmalı (IIS'te varsayılan). Güvenlik başlıklarını `web.config` ile ekleyin:
 
 ```xml
