@@ -7,7 +7,7 @@ Sorgu Haritası bir derleyici değil, haritalayıcıdır: tanımadığı parçay
 | T-SQL | SELECT, JOIN, CTE (özyinelemeli dahil), alt sorgu, CROSS/OUTER APPLY, OPENJSON … WITH, GROUPING SETS, STRING_AGG … WITHIN GROUP, OFFSET/FETCH, `SELECT INTO #geçici`, CREATE VIEW, INSERT…SELECT, **PIVOT/UNPIVOT (0.3.0)**, `FOR SYSTEM_TIME`, tablo değişkeni şeması, `NEXT VALUE FOR` | UPDATE/DELETE/MERGE: hedef ve kaynaklar, SET/INSERT sütunları · `OUTPUT … INTO` ikinci hedef · `INSERT … EXEC yordam` (yordamın içi bilinmez) · sabit dinamik SQL (0.3.0) · imleç `FOR SELECT` · CONTAINSTABLE/FREETEXTTABLE | Değişkenle kurulan dinamik SQL (`N'…' + @tablo`) · IF/WHILE akışı (içindeki sorgular ayrı okunur) |
 | PostgreSQL | DISTINCT ON, LATERAL, `WITH RECURSIVE`, JSONB işleçleri (`->>`, `?`, `#>>`, `@>`), USING, `WITH ORDINALITY`, `COPY (SELECT …)` | `$$` gövdesi (sql/plpgsql, 0.3.0) · CTE içinde DML (`RETURNING`) ayrı ifade | SQL dışı dilde gövde (plpython vb.) |
 | MySQL | Ters tırnaklı adlar, LIMIT, `WITH ROLLUP`, GROUP_CONCAT, `UPDATE … JOIN … SET`, `DELETE t FROM … JOIN`, JSON_TABLE, `@değişken :=`, `_utf8'…'` | Saklı yordam ve tetikleyici gövdesi (NEW/OLD, DECLARE değişkenleri) | |
-| Oracle | CONNECT BY (SIBLINGS dahil), `(+)` dış birleşim (haritada LEFT JOIN, 0.8.0), `LEVEL`/`ROWNUM`/`ROWID` sözde sütunları, `KEEP (DENSE_RANK …)`, FETCH FIRST, `q'[…]'`, `AS OF`, PIVOT | PL/SQL bloğu, `FOR r IN (SELECT…) LOOP`, `CURSOR … IS`, `BULK COLLECT`/`FORALL`, `INSERT ALL`, `EXECUTE IMMEDIATE '…'` | Dinamik pivot (`IN (ANY)`) |
+| Oracle | CONNECT BY (SIBLINGS dahil), `(+)` dış birleşim (haritada LEFT JOIN, 0.8.0), `LEVEL`/`ROWNUM`/`ROWID` sözde sütunları, `KEEP (DENSE_RANK …)`, FETCH FIRST, `q'[…]'`, `AS OF`, PIVOT | PL/SQL bloğu, `FOR r IN (SELECT…) LOOP`, `CURSOR … IS`, `BULK COLLECT`/`FORALL`, `INSERT ALL`, `EXECUTE IMMEDIATE '…'` | Dinamik pivot (`IN (ANY)`, `IN (SELECT …)`): sütunlar bilinmez; alt sorgunun tablosu haritada (0.8.6) |
 | BigQuery | Ters tırnaklı proje.veri kümesi.tablo, UNNEST (`WITH OFFSET` dahil), yapı alanı, QUALIFY, `* EXCEPT/REPLACE`, PIVOT, `ARRAY(SELECT …)`, sondaki virgül, `CREATE TABLE … PARTITION BY … AS` | Betik (`DECLARE` değişkenleri, geçici işlev) | |
 | Snowflake (0.5.0) | `payload:a.b[0]::STRING` yol erişimi, `::` dönüşüm, `:bind` ve `$1` değişkenleri, `@aşama/yol`, dizi `['A','B']` ve nesne `{'a':1}` sabiti, parantezsiz `FROM VALUES (…), (…)` (`column1`), `QUALIFY`, `IFF`, `SEMANTIC_VIEW(…)` (görünüm okunan nesne olur) | `$$` gövdesi (SQL dili), `CREATE PROCEDURE … LANGUAGE SQL` | `LANGUAGE PYTHON/JAVA` gövdesi, `<your db>` gibi şablon yer tutucuları |
 | Databricks / Spark SQL (0.6.0) | Ters tırnaklı `katalog.şema.tablo`, `"…"` metin, Lakeflow/DLT: `CREATE OR REFRESH STREAMING TABLE / MATERIALIZED VIEW`, `CONSTRAINT … EXPECT … ON VIOLATION`, `STREAM(live.x)` ve `live.` öneki (aynı hattaki tabloya bağlanır), `USING DELTA`, `PARTITIONED BY`, `CLUSTER BY`, `TBLPROPERTIES`, struct alanı `a.b.c` ve `a.yapi.*`, `raw:a.b::string`, `GROUP BY ALL` / `ORDER BY ALL`, `MERGE … UPDATE SET * / INSERT *`, `DECLARE VARIABLE`, `${değişken}`, `cloud_files` / `read_files` | | Metric view (`WITH METRICS LANGUAGE YAML`) sütunları, `LATERAL VIEW explode` takma sütunları kısmen |
@@ -20,6 +20,32 @@ Tabloda yalnız testlerde sınanan yapılar yazılıdır: `tests/corpus.mjs` (43
 **Gerçek iş SQL'i (0.3.0, 2 Aralık 2026):** 395 açık kaynak dosya, 7.336 ifade: Microsoft WideWorldImporters (SSDT projesi: saklı yordamlar, ETL, tetikleyici, görünüm) ve AdventureWorks kurulum betiği, PostgreSQL pagila, MySQL sakila, Oracle örnek şemaları (sales_history, customer_orders, human_resources), Google bigquery-utils (izleme görünümleri, optimizasyon betikleri). Çökme 0; bildirim ~925 → 63. Kalan 63: değişkenle kurulan dinamik SQL (T-SQL 46, BigQuery 7), şablon yer tutucusu (`<input_table>`, 5) ve kaynakta gerçek bir hata (`FROM FROM`, 5). Yinelemek için: `git clone --depth 1 --filter=blob:none --sparse https://github.com/microsoft/sql-server-samples` ve `git sparse-checkout set samples/databases/wide-world-importers/wwi-ssdt`.
 
 **Snowflake (0.5.0, 2 Aralık 2026):** Snowflake-Labs/sfquickstarts deposundaki 194 `.sql` dosyası (Cortex, semantik görünüm, Snowpark kurulum betikleri). Bildirim 496 → 68. Kalan 68'in hepsi kaynakta doldurulmamış şablon yer tutucusu (`<your db>.<your schema>.TABLO`, `USER$<your user>`); bunlar gerçekten geçersiz SQL'dir.
+
+**Lehçe bazında ölçüm (0.8.6, 27 Aralık 2026):** sqlfluff projesinin dokuz lehçedeki 1.643 sınama dosyası okundu (çökme 0). Yalnız sorgu içeren 274 dosyada (1.355 ifade) bulunan tablolar sqlglot 30.41 ile karşılaştırıldı (`tools/lehce-olcum/`). Bu dosyalar ayrıştırıcıyı zorlamak için yazılmış uç örneklerdir; gündelik iş sorgusu bundan kolaydır.
+
+| Lehçe | Sorgu dosyası | Tablolar aynı (önce → sonra) | Kalan farkın nedeni |
+|---|---|---|---|
+| SQL Server | 25 | 21 → 21 | tanım farkı: `SELECT INTO` hedefi, `#geçici` adı, `OPENDATASOURCE`; `OUTER APPLY tablo`yu sqlglot kaçırıyor |
+| PostgreSQL | 30 | 26 → 27 | tanım farkı: `SELECT … INTO` hedefi |
+| MySQL | 47 | 45 → 45 | tanım farkı: `FOR UPDATE OF` listesi |
+| Oracle | 21 | 17 → 18 | tanım farkı: `BULK COLLECT INTO` değişkeni, `tablo@bağlantı`, `FOR UPDATE OF` |
+| BigQuery | 47 | 45 → 46 | tanım farkı: `ML.PREDICT(MODEL …)` modeli |
+| Snowflake | 43 | 38 → 41 | tanım farkı: dosya biçimi adı · **gerçek sınır:** `SELECT limit AS ad` (anahtar sözcük sütun adı olarak) okunamaz, bildirilir |
+| Databricks / Spark SQL | 56 | 53 → 56 | |
+| SQLite | 5 | 5 → 5 | |
+
+Ölçülen yalnız "hangi tablolar okunuyor"dur; birleşim koşulu ve sütun kökeni bu koşuda karşılaştırılmadı. Bulunan dokuz gerçek eksik `tests/gercek-soz-dizimi.test.mjs`'de kısa örnekle duruyor.
+
+**Çok tablolu sorgularda sütun kökeni ve birleşim (27 Aralık 2026):** TPC-DS'nin 99, TPC-H'nin 22 sorgusu (en uzunu 14.353 karakter; q64: 13 tablo, iç içe CTE) şemayla ve şemasız okundu, sqlglot'un `lineage` çıktısıyla karşılaştırıldı (`tools/lehce-olcum/koken-*`).
+
+| Ölçü | Şemayla | Şemasız |
+|---|---|---|
+| Okunan tablolar aynı | 121 / 121 sorgu | 121 / 121 |
+| Çıktı sütununun kökeni birebir aynı | 646 / 683 | 600 / 683 |
+| Kökende eksik ya da yanlış tablo.sütun | 0 | 0 |
+| Bizde fazla | 37: hepsi `COUNT(*)` (biz "satır sayısı şu tablolardan" diye yazarız, sqlglot boş bırakır) | 83: `COUNT(*)` ve iki tabloda da olabilen sütunda iki adayın birden gösterilmesi |
+
+Şemasız okumada 683 sütunun 527'si ad önekinden *tahmini* bağlandı ve ekranda öyle yazar; yanlış bağlanan çıkmadı. **Birleşim:** 121 sorgunun 112'si tabloları virgülle yazıp WHERE'de bağlıyor. 0.8.6'ya kadar bağlantının üstünde yalnız `JOIN … ON` koşulu görünüyordu (585 bağlayan eşitliğin 35'i); sıradaki sürümde WHERE'deki bağlayan eşitlik de yazılıyor (116 sorguda hepsi; kalan 5'te eşitlik `OR` grubunun içinde). Eşitlikler çift çift eşlenmedi, sayıca karşılaştırıldı.
 
 **Bağımsız ayrıştırıcıyla karşılaştırma (0.8.3, 22 Aralık 2026):** sqlfluff ve sqlglot projelerinin sınama sorguları (sekiz diyalekt, 2.605 ifade; TPC-H ve TPC-DS dahil) hem Sorgu Haritası'yla hem sqlglot ile okundu. Tablo kümesi aynı olan ifade 2.431 → 2.543. Kalan 62'nin çoğu tanım farkı (sqlglot `SELECT INTO` hedefini ve `FOR UPDATE OF` listesini tablo sayar, `#geçici` adındaki `#`'i atar); gerçekten okunamayan 15 ifade ekranda bildirilir (dinamik `PIVOT … IN (SELECT …)`, Spark `TRANSFORM … USING`, Snowflake aşama dosyası). Sütun kökeni 2.072 sütunda karşılaştırıldı, 1.921'i aynı; farkların incelenenleri pencere (`OVER`) ve PIVOT anahtarını da köken sayan tercihimizden ya da sqlglot'un eksik izlemesinden geliyor. Kalıplar: `tests/gercek-soz-dizimi.test.mjs`.
 

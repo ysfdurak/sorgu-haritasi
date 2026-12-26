@@ -720,6 +720,8 @@ class Parser {
       }
     }
     q.body = this.setExpr();
+    // Spark / Databricks: DISTRIBUTE BY, CLUSTER BY, SORT BY (satırların bölümlere dağıtımı ve bölüm içi sıra; tablo ve sütun kökenini değiştirmez)
+    for (let g = 0; g < 4 && this.d === 'databricks' && this.atW('DISTRIBUTE', 'CLUSTER', 'SORT') && this.isW(this.peek(1), 'BY'); g++) { const kw = this.next().u; this.next(); const l = this.orderList(); if (kw === 'SORT') q.orderBy = l; }
     if (this.atW('ORDER') && this.isW(this.peek(1), 'SIBLINGS') && this.isW(this.peek(2), 'BY')) { this.next(); this.next(); this.next(); q.orderBy = this.orderList(); } // Oracle hiyerarşi
     if (this.atW('ORDER') && this.isW(this.peek(1), 'BY')) { this.next(); this.next(); if (this.atW('ALL') && !this.exprStart(this.peek(1))) { this.next(); q.orderBy = []; q.orderAll = true; } else q.orderBy = this.orderList(); }
     if (this.namedOvers.length > w0 && q.body && q.body.windows) this.bindWindows(q.body, w0);
@@ -990,12 +992,30 @@ class Parser {
       const kw = this.next().u;
       this.eatW('INCLUDE', 'EXCLUDE'); this.eatW('NULLS');
       const spec = kw === 'MATCH_RECOGNIZE' ? null : this.pivotSpec(kw);
-      if (!spec) { this.issue('pivot', st, kw); this.skipBalanced(); }
+      let dyn = null;
+      if (!spec) { this.issue('pivot', st, kw); if (kw === 'PIVOT') dyn = this.pivotInQuery(); this.skipBalanced(); }
       const alias = this.aliasOpt(false), aliasAt = this.aliasAt;
       this.span(src, st);
-      src = { type: 'pivot', op: kw, source: src, alias, aliasAt, spec };
+      src = { type: 'pivot', op: kw, source: src, alias, aliasAt, spec, dyn };
     }
     return this.span(src, st);
+  }
+  // Dinamik PIVOT: … FOR sütun IN (SELECT …). Sütunlar çalışmadan bilinemez (bildirilir), ama alt sorgunun okuduğu tablo
+  // haritada görünmeli. Konum geri alınır; çağıran parantezi eskisi gibi atlar.
+  pivotInQuery() {
+    const save = this.i, issues0 = this.issues.length; let q = null;
+    if (this.atOp('(')) {
+      let depth = 0;
+      for (let g = 0; g < 5000 && !this.eof(); g++) {
+        const t = this.peek();
+        if (t.t === 'op' && t.v === '(') depth++;
+        else if (t.t === 'op' && t.v === ')') { if (--depth <= 0) break; }
+        else if (depth === 1 && t.t === 'word' && t.u === 'IN' && this.atOp('(', 1) && this.isW(this.peek(2), 'SELECT', 'WITH')) { this.next(); this.next(); try { q = this.query(); } catch { q = null; } break; }
+        this.next();
+      }
+    }
+    this.i = save; this.issues.length = issues0;
+    return q;
   }
   // PIVOT ( agg(ifade) [AS ad], … FOR sütun IN (değer [AS ad], …) )   UNPIVOT ( değer FOR ad IN (s1 [AS x], …) )
   // Okunamazsa konum geri alınır ve null döner (çağıran eskisi gibi atlar ve bildirir).
@@ -1092,6 +1112,10 @@ class Parser {
     let links = 0;
     for (let guard = 0; guard < 10000; guard++) {
       const t = this.peek();
+      // PostgreSQL / SQLite sonek yazımı: x ISNULL, x NOTNULL (IS NULL / IS NOT NULL ile aynı). T-SQL'de ISNULL(…) işlevdir.
+      if (t && t.t === 'word' && (t.u === 'ISNULL' || t.u === 'NOTNULL') && (this.d === 'postgres' || this.d === 'sqlite') && !this.atOp('(', 1)) {
+        this.next(); left = this.span({ k: 'is', e: left, not: t.u === 'NOTNULL', what: 'NULL' }, st); continue;
+      }
       const prec = this.binPrec(t);
       if (prec == null || prec <= minPrec) break;
       this.chain(++links);
@@ -1109,7 +1133,10 @@ class Parser {
           if (!this.atOp('[')) break;
         }
         left = this.span({ k: 'fn', name: 'GET_PATH', u: 'GET_PATH', args: [left, { k: 'lit', lt: 'str', v: path, s: p0 && p0.s, end: this.lastEnd }] }, st);
-        while (this.atOp('::')) { this.next(); const ty = this.type(); left = this.span({ k: 'cast', fn: '::', e: left, type: ty }, st); }
+        for (let g = 0; g < 50 && (this.atOp('::') || this.atOp('[')); g++) {
+          if (this.atOp('[')) { this.skipBalanced(); left = this.span({ k: 'other', items: [left] }, st); continue; }
+          this.next(); const ty = this.type(); left = this.span({ k: 'cast', fn: '::', e: left, type: ty }, st);
+        }
         continue;
       }
       if (t.t === 'word' && t.u === 'OPERATOR') { this.next(); this.skipBalanced(); const r = this.binary(prec); left = this.span({ k: 'bin', op: 'OPERATOR', l: left, r }, st); continue; } // PostgreSQL: a OPERATOR(pg_catalog.||) b
@@ -1247,7 +1274,7 @@ class Parser {
       }
       if ((u === 'DATE' || u === 'TIMESTAMP' || u === 'TIME' || u === 'DATETIME' || u === 'TIMESTAMPTZ') && nx && nx.t === 'str') { this.next(); this.next(); return this.span({ k: 'lit', lt: 'date', v: nx.v }, st); }
       if (u === 'EXTRACT' && callNext) {
-        this.next(); this.next(); const unit = this.next(); this.eatW('FROM'); const e = this.expr(); this.expectOp(')');
+        this.next(); this.next(); const unit = this.next(); if (this.atOp('(')) this.skipBalanced(); /* BigQuery: WEEK(SUNDAY) */ this.eatW('FROM'); const e = this.expr(); this.expectOp(')');
         return this.span({ k: 'fn', name: 'EXTRACT', u: 'EXTRACT', args: [{ k: 'lit', lt: 'unit', v: unit ? unit.v : '' }, e] }, st);
       }
       if ((NILADIC.has(u) || (this.d === 'oracle' && ORACLE_PSEUDO.has(u))) && !callNext && !(nx && nx.t === 'op' && nx.v === '.')) { this.next(); return this.span({ k: 'fn', name: u, u, args: [], niladic: true, pseudo: this.d === 'oracle' && ORACLE_PSEUDO.has(u) ? st.v : undefined }, st); }
@@ -1297,7 +1324,7 @@ class Parser {
       if (this.atW('SEPARATOR')) { this.next(); this.unary(); continue; }
       if (this.atW('LANGUAGE') && this.d === 'tsql') { this.next(); this.unary(); continue; } // CONTAINSTABLE(…, LANGUAGE @dil)
       // adlı bağımsız değişken: f(p_tablo := 'x') / f(p => 1) — ad sütun değildir
-      if (this.peek() && this.peek().t === 'word' && (this.atOp(':=', 1) || this.atOp('=>', 1))) { this.next(); this.next(); }
+      if (this.peek() && (this.peek().t === 'word' || this.peek().t === 'qid') && (this.atOp(':=', 1) || this.atOp('=>', 1))) { this.next(); this.next(); }
       // Oracle LISTAGG(… ON OVERFLOW TRUNCATE '…' WITH COUNT)
       if (this.atW('ON') && this.isW(this.peek(1), 'OVERFLOW')) { while (!this.eof() && !this.atOp(')')) this.next(); continue; }
       const lam = this.lambdaAhead();
@@ -1344,6 +1371,11 @@ class Parser {
     walk(body); return this.span({ k: 'other', items: [body] }, st);
   }
   afterCall(fn, st) {
+    if (this.d === 'databricks' && fn.u === 'TRANSFORM' && (this.atW('USING') || (this.atW('ROW') && this.isW(this.peek(1), 'FORMAT')))) {
+      // Satırları dış betikten geçirir: çıkan sütunların kökeni girdi sütunlarının hepsidir. Betik ve çıktı adları sütun değildir.
+      for (let g = 0; g < 400 && !this.eof() && !this.atOp(';') && !this.atW('FROM'); g++) { if (this.atOp('(')) this.skipBalanced(); else this.next(); }
+      return this.span({ k: 'other', items: fn.args }, st);
+    }
     if (this.d === 'mysql' && fn.u === 'MATCH' && this.atW('AGAINST') && this.atOp('(', 1)) { this.next(); this.skipBalanced(); } // MATCH (baslik, metin) AGAINST ('…' IN BOOLEAN MODE)
     if (this.atW('WITHIN') && this.isW(this.peek(1), 'GROUP')) { this.next(); this.next(); this.expectOp('('); this.eatW('ORDER'); this.eatW('BY'); fn.orderArgs = this.orderList(); this.expectOp(')'); }
     if (this.atW('FILTER') && this.atOp('(', 1)) { this.next(); this.next(); this.eatW('WHERE'); fn.filter = this.expr(); this.expectOp(')'); }
