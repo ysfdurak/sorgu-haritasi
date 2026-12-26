@@ -521,6 +521,8 @@ class Analyzer {
         for (const s of inner) s.used = true;
         const sp = it.spec;
         if (!sp) {
+          // dinamik PIVOT: IN (SELECT …) alt sorgusunun okuduğu tablo da bu düğümün kaynağıdır
+          if (it.dyn) for (const s of this.from({ type: 'subquery', query: it.dyn, alias: null, s: it.dyn.s, end: it.dyn.end, line: it.dyn.line }, innerScope, env, n, 'IN', null, null)) s.used = true;
           for (const s of inner) n.unknownStars.push(s);
           return add({ kind: 'pivot', node: n, alias: it.alias, name: it.alias || it.op, line: it.line, s: it.s, end: it.end, known: false, colNames: new Set(), colList: [], srcItem: it }, edgeLabel, cond);
         }

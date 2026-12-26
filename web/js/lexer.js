@@ -114,7 +114,8 @@ export function tokenize(sql, dialect = 'tsql') {
     // Snowflake yarı yapılandırılmış yol: v:musteri.ad::string — bir ifadenin ardından gelen ":" parametre değil yol işlecidir
     if (c === ':' && (dialect === 'snowflake' || dialect === 'databricks') && sql[i + 1] !== ':' && sql[i - 1] !== ':') {
       const pv = out[out.length - 1];
-      if (pv && ((pv.t === 'word' && !PARAM_BEFORE.has(pv.u)) || pv.t === 'qid' || (pv.t === 'op' && (pv.v === ')' || pv.v === ']')))) { push('op', ':', s, i + 1); i++; continue; }
+      const yolda = out.length > 1 && out[out.length - 2].t === 'op' && out[out.length - 2].v === ':'; // v:nokta:from:enlem — yol parçası anahtar sözcük olabilir
+      if (pv && ((pv.t === 'word' && (!PARAM_BEFORE.has(pv.u) || yolda)) || pv.t === 'qid' || (pv.t === 'op' && (pv.v === ')' || pv.v === ']')))) { push('op', ':', s, i + 1); i++; continue; }
     }
     // Snowflake aşama (stage) başvurusu: @RAW.BELGELER/yol/dosya.csv tek belirteçtir
     if (c === '@' && dialect === 'snowflake' && /[A-Za-z_~%]/.test(sql[i + 1] || '')) { let j = i + 1; while (j < n && /[\w.$\/~%-]/.test(sql[j])) j++; push('param', sql.slice(i, j), s, j); i = j; continue; }
@@ -129,6 +130,8 @@ export function tokenize(sql, dialect = 'tsql') {
       // PostgreSQL JSONB işleçleri: ?  ?|  ?&  (bir ifadenin ardından gelirse); aksi hâlde yer tutucu parametre
       const pv = out[out.length - 1];
       const afterExpr = pv && (pv.t === 'qid' || pv.t === 'str' || pv.t === 'num' || (pv.t === 'op' && (pv.v === ')' || pv.v === ']')) || (pv.t === 'word' && !PARAM_BEFORE.has(pv.u)));
+      // Databricks: ifade?::TÜR hata vermeyen dönüşümdür (try_cast); soru işareti parametre değildir
+      if (dialect === 'databricks' && afterExpr && sql[i + 1] === ':' && sql[i + 2] === ':') { i++; continue; }
       if (dialect === 'postgres' && afterExpr) { const op = (sql[i + 1] === '|' || sql[i + 1] === '&') ? sql.slice(i, i + 2) : '?'; push('op', op, s, i + op.length); i += op.length; continue; }
       push('param', '?', s, i + 1); i++; continue;
     }

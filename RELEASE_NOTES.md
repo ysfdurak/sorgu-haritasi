@@ -1,6 +1,12 @@
 # Sürüm notları
 
-## Sıradaki sürüm (yayımlanmadı)
+## 0.8.6 · 27 Aralık 2026
+
+- **Tablo düşüren dokuz yazım düzeldi.** Aşağıdaki yazımlarda kaynak tablo haritada görünmüyordu; BigQuery örneğinde bir sütun tablo sanılıyordu:
+  PostgreSQL / SQLite `x ISNULL`, `x NOTNULL` · Snowflake `ham:alan::array[0]::string`, yol içinde anahtar sözcük (`kayit:nokta:from:enlem`), tırnaklı adlı bağımsız değişken (`FLATTEN("outer" => TRUE)`) · Databricks `sutun?::INT`, `SELECT TRANSFORM (…) USING '…'`, `DISTRIBUTE BY` / `CLUSTER BY` / `SORT BY` · BigQuery `EXTRACT(WEEK(MONDAY) FROM tarih)`.
+- **Dinamik PIVOT'un okuduğu tablo artık haritada.** `PIVOT (… FOR c IN (SELECT … FROM tablo))`: sütunlar yine çalışmadan bilinemez ve bildirilir, ama alt sorgunun tablosu kaynak olarak görünür.
+- Nereden bulundu: sqlfluff projesinin dokuz lehçedeki 1.643 sınama dosyası okundu, yalnız sorgu içeren 274 dosyada tablolar bağımsız bir ayrıştırıcıyla karşılaştırıldı. Lehçe bazında sonuç ve kalan sınırlar `docs/DESTEK_MATRISI.md`'de; ölçüm betikleri `tools/lehce-olcum/`.
+- **English.** Nine syntaxes that silently dropped the source table from the map are fixed (PostgreSQL `ISNULL`/`NOTNULL` postfix, Snowflake path-cast-index chains and keyword path parts, Databricks `?::`, `TRANSFORM … USING`, `DISTRIBUTE BY`, BigQuery `EXTRACT(WEEK(MONDAY) FROM …)`, which used to show a column as a table). The table read by a dynamic `PIVOT … IN (SELECT …)` now appears on the map.
 
 - **Uygulama olarak yüklenir, internetsiz çalışır.** Chrome ve Edge'de adres çubuğundaki "Yükle" ile kendi penceresinde açılır; ilk açılıştan sonra internet olmadan da çalışır (klasör taraması ve Power BI kullanım listesi dahil). Yönetici izni istemez. Sorgular ve dosyalar önbelleğe girmez. Kurum paketinde alt klasöre kurulduğunda da aynıdır.
 - **Açılış sayfası üç kullanım yoluyla başlıyor:** Dene, Kendi bilgisayarında çalıştır (tarayıcı uygulaması, VS Code eklentisi ya da komut satırı; hangisini kullanabiliyorsan), Kurumda kur.
