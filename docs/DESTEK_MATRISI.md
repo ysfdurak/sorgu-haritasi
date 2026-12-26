@@ -23,6 +23,29 @@ Tabloda yalnız testlerde sınanan yapılar yazılıdır: `tests/corpus.mjs` (43
 
 **Lehçe bazında ölçüm (0.8.6, 27 Aralık 2026):** sqlfluff projesinin dokuz lehçedeki 1.643 sınama dosyası okundu (çökme 0). Yalnız sorgu içeren 274 dosyada (1.355 ifade) bulunan tablolar sqlglot 30.41 ile karşılaştırıldı (`tools/lehce-olcum/`). Bu dosyalar ayrıştırıcıyı zorlamak için yazılmış uç örneklerdir; gündelik iş sorgusu bundan kolaydır.
 
+**Yazan ifadeler ölçümü (27 Aralık 2026, yayımlanmadı):** aynı 1.643 dosyadan sqlglot'un ayrıştırabildiği ve INSERT, MERGE ya da CREATE TABLE/VIEW … AS (ya da CLONE) içeren 75 dosyanın tamamında okunan tablolar ve yazılan hedefler dosya düzeyinde karşılaştırıldı (`tools/lehce-olcum/yazan.mjs`, `yazan-karsilastir.py`). Önce: ikisi de aynı 52/75 (okunan 62, yazılan 56), bildirimsiz fark 13. Sonra: 56/75 (okunan 65, yazılan 59), bildirimsiz fark 10; 1.643 dosyada çökme 0, tablo kaybeden dosya 1 (postgres `table_command`: `FROM (TABLE t)` önceden "table" adlı uydurma tablo yazıyordu), tablo ya da hedef kazanan 21. Yalnız sorgu içeren 274 dosyadaki sonuç değişmedi (259/274). sqlglot 497 dosyayı ayrıştıramıyor; onlar bu karşılaştırmaya girmez.
+
+Düzelen yazımlar: Snowflake / Databricks `INSERT [OVERWRITE] ALL | FIRST … INTO …`, `INSERT OVERWRITE INTO`; Spark `INSERT INTO h TABLE k`, `INSERT INTO h FROM k SELECT …`, `FROM k INSERT INTO h SELECT … [INSERT …]`, `FROM k SELECT …`, `INSERT WITH SCHEMA EVOLUTION`, `REPLACE ON koşul`, `REPLACE TABLE … AS`; PostgreSQL / MySQL `TABLE t` (ifade, alt sorgu, CTE, görünüm, CTAS, INSERT kaynağı), `INSERT INTO h AS takma_ad`, `OVERRIDING SYSTEM VALUE`; MySQL `REPLACE LOW_PRIORITY | DELAYED`, `VALUE (…)`; T-SQL `INSERT TOP (n) [PERCENT]`; `IDENTIFIER('vt.sema.tablo')`; `CREATE TABLE … [SHALLOW | DEEP] CLONE | COPY kaynak`.
+
+Genel güvence: INSERT tanınıp satırların kaynağı okunamazsa, `CREATE TABLE … AS` ardından okunamayan bir şey gelirse (`AS EXECUTE hazır_sorgu`), FROM ile başlayan ifadenin devamı okunamazsa (boru yazımı `|>`: FROM'daki tablo haritaya girer, devamı bildirilir) ya da tablo adı çalışırken belirleniyorsa (`IDENTIFIER(:ad)`) "okunamayan parça" bildirimi çıkar. 1.643 dosyanın 12'sinde bildirim arttı; hepsi bu dört durumdan biri.
+
+Kalan 19 farkın nedeni:
+
+| Dosya (sqlfluff) | Fark | Neden |
+|---|---|---|
+| oracle/create_view, snowflake/create_view, create_view_governance, create_materialized_view, create_dynamic_table_clauses, sparksql/create_view, databricks_dlt_create_view, tsql/create_view (8) | bizde fazla hedef ve kaynak | sqlglot bu CREATE ifadelerini ayrıştıramıyor (ham komut sayıyor); bizdeki okuma doğru |
+| snowflake/insert | bizde fazla hedef t1, t2 | çok tablolu eklemenin hedefleri; sqlglot hedef olarak vermiyor. Dosyada bir `unresolved` bildirimi var: `VALUES (…, "10 + 20")` adsız ifadenin kendiliğinden adına bağlanamıyor |
+| sparksql/insert_overwrite_directory_hive | bizde fazla hedef | hedef klasör; tanım farkı |
+| tsql/openquery | bizde fazla hedef `?` | `INSERT OPENQUERY(…)`: hedef uzak sorgu; bildirimli |
+| snowflake/identifier_pseudo_function | hedef `identifier($table_name)` | değişkenden gelen ad; sqlglot değişkenin değerini izliyor, biz "bilinmiyor" diyoruz (bildirimli) |
+| snowflake/create_clone | okunan mytestdb, testschema eksik | `CREATE DATABASE | SCHEMA … CLONE`: tablo değil; haritaya girmez |
+| databricks/pipeline_parameters | ad farkı | `${kaynak}` parametresi bizde olduğu gibi yazılır |
+| oracle/sqlplus_set | bizde fazla `dual` | sqlglot SQL*Plus komutundan sonrasını okumuyor |
+| snowflake/snowflake_scripting_bind_variables | yordam adı / hedef `t` | sqlglot `CALL yordam` adını tablo sayıyor; `INSERT INTO t` bizde hedef |
+| databricks/merge_into | hedef ve kaynak eksik | **gerçek sınır:** `MERGE WITH SCHEMA EVOLUTION INTO`; okunmuyor, bildiriliyor (`expected`) |
+| databricks/named_parameters | okunan `catalog_name` eksik | **gerçek sınır:** `IDENTIFIER(:katalog || '.' || …)` içeren bir yazım; bildiriliyor (`unexpected`) |
+| oracle/temporary_table | bizde fazla hedef `rows` | **gerçek hata, düzeltilmedi:** `CREATE GLOBAL TEMPORARY TABLE … (…) ON COMMIT DELETE ROWS` içindeki `DELETE ROWS` ayrı bir DELETE ifadesi sanılıyor, bildirim yok |
+
 | Lehçe | Sorgu dosyası | Tablolar aynı (önce → sonra) | Kalan farkın nedeni |
 |---|---|---|---|
 | SQL Server | 25 | 21 → 21 | tanım farkı: `SELECT INTO` hedefi, `#geçici` adı, `OPENDATASOURCE`; `OUTER APPLY tablo`yu sqlglot kaçırıyor |
