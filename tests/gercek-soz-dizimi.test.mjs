@@ -89,3 +89,110 @@ test('tireli ad yalnız tablo yerinde: ifadede çıkarma olarak kalır; iki ifad
   const r = run('CREATE TABLE a (x INT) ON [PRIMARY]\nSELECT * FROM b', { dialect: 'tsql' });
   assert.deepEqual(r.statements.map(s => s.kind), ['create_table', 'select']);
 });
+
+// 27 Aralık 2026 (zor veri turu): yazan ifadelerde (INSERT, MERGE, CREATE TABLE AS) okunan ve yazılan tablolar sqlglot ile karşılaştırıldı.
+// Aşağıdaki yazımlarda hedef ya da kaynak SESSİZCE düşüyordu (K5: okunamayan parça "yok" sonucu doğurmaz).
+const yazilan = (d, q) => { const r = run(q, { dialect: d }); return [...new Set([...r.nodes.values()].filter(n => n.kind === 'target').map(n => n.name))].sort(); };
+const sorun = (d, q) => (run(q, { dialect: d }).issues || []).map(i => i.code);
+const OKU_YAZ = [
+  // D-1: Snowflake çok tablolu ekleme
+  ['D-1', 'snowflake', 'INSERT ALL INTO arsiv INTO ozet (kod) VALUES (k) SELECT k FROM ham', ['ham'], ['arsiv', 'ozet']],
+  ['D-1', 'snowflake', 'INSERT OVERWRITE ALL INTO arsiv INTO ozet SELECT k FROM ham', ['ham'], ['arsiv', 'ozet']],
+  ['D-1', 'snowflake', 'INSERT FIRST WHEN tutar > 100 THEN INTO buyuk WHEN tutar > 10 THEN INTO orta ELSE INTO kucuk SELECT tutar FROM siparis', ['siparis'], ['buyuk', 'kucuk', 'orta']],
+  ['D-1', 'databricks', 'INSERT ALL INTO arsiv INTO ozet SELECT k FROM ham', ['ham'], ['arsiv', 'ozet']],
+  // D-2: Spark / Databricks
+  ['D-2', 'databricks', 'INSERT INTO ogrenci TABLE misafir_ogrenci', ['misafir_ogrenci'], ['ogrenci']],
+  ['D-2', 'databricks', 'INSERT OVERWRITE ogrenci TABLE okul.misafir_ogrenci', ['okul.misafir_ogrenci'], ['ogrenci']],
+  ['D-2', 'databricks', 'INSERT INTO ogrenci FROM basvuru SELECT ad, adres WHERE uygun = TRUE', ['basvuru'], ['ogrenci']],
+  ['D-2', 'databricks', 'INSERT INTO ogrenci (ad) FROM basvuru b JOIN okul o ON o.id = b.okul_id SELECT b.ad', ['basvuru', 'okul'], ['ogrenci']],
+  ['D-2', 'databricks', 'FROM basvuru INSERT INTO ogrenci SELECT ad WHERE uygun = TRUE', ['basvuru'], ['ogrenci']],
+  ['D-2', 'databricks', 'FROM basvuru INSERT INTO ogrenci SELECT ad WHERE yas < 18 INSERT OVERWRITE TABLE yetiskin SELECT ad WHERE yas >= 18', ['basvuru'], ['ogrenci', 'yetiskin']],
+  ['D-2', 'databricks', 'FROM basvuru SELECT ad, adres', ['basvuru'], []],
+  // D-3: TABLE komutu (SELECT * FROM kısaltması)
+  ['D-3', 'postgres', 'TABLE olcum', ['olcum'], []],
+  ['D-3', 'postgres', 'CREATE TABLE kopya AS TABLE olcum', ['olcum'], ['kopya']],
+  ['D-3', 'mysql', 'TABLE olcum ORDER BY id LIMIT 5', ['olcum'], []],
+  ['D-3', 'postgres', '(TABLE bir) UNION ALL (TABLE iki)', ['bir', 'iki'], []],
+  ['D-3', 'postgres', 'SELECT * FROM (TABLE ONLY s.olcum) AS a JOIN (TABLE birim) AS b USING (id)', ['birim', 's.olcum'], []],
+  ['D-3', 'postgres', 'WITH x AS (TABLE olcum) TABLE x', ['olcum'], []],
+  ['D-3', 'postgres', 'CREATE VIEW g AS TABLE olcum', ['olcum'], []],
+  ['D-3', 'postgres', 'INSERT INTO kopya TABLE olcum', ['olcum'], ['kopya']],
+  // D-5: Snowflake IDENTIFIER('…') sabit metinse tablo adıdır
+  ['D-5', 'snowflake', "SELECT * FROM IDENTIFIER('vt.sema.tablo') a JOIN b ON a.id = b.id", ['b', 'vt.sema.tablo'], []],
+  ['D-5', 'snowflake', "INSERT INTO IDENTIFIER('hedef') SELECT k FROM ham", ['ham'], ['hedef']],
+  ['D-5', 'databricks', "SELECT a FROM IDENTIFIER('ana') . sema . tablo", ['ana.sema.tablo'], []],
+  // D-6: CLONE / COPY
+  ['D-6', 'bigquery', 'CREATE TABLE d.yeni CLONE d.kaynak', ['d.kaynak'], ['d.yeni']],
+  ['D-6', 'bigquery', 'CREATE OR REPLACE TABLE d.yeni COPY d.kaynak', ['d.kaynak'], ['d.yeni']],
+  ['D-6', 'snowflake', 'CREATE TABLE yeni CLONE kaynak', ['kaynak'], ['yeni']],
+  ['D-6', 'databricks', 'CREATE TABLE yeni SHALLOW CLONE kaynak', ['kaynak'], ['yeni']],
+];
+for (const [kim, d, q, oku, yaz] of OKU_YAZ) test(`${kim} ${d}: ${q.slice(0, 60)}`, () => {
+  assert.deepEqual(tablolar(d, q), oku, 'okunan'); assert.deepEqual(yazilan(d, q), yaz, 'yazılan'); assert.deepEqual(sorun(d, q), [], 'bildirim');
+});
+
+test('eski anlam bozulmadı: all, first, table, clone, copy, identifier adlı tablo ve sütunlar', () => {
+  assert.deepEqual(yazilan('snowflake', 'INSERT INTO "ALL" SELECT k FROM ham'), ['ALL']);
+  assert.deepEqual(yazilan('tsql', 'INSERT first (a) SELECT a FROM ham'), ['first']);
+  assert.deepEqual(yazilan('tsql', 'INSERT first SELECT a FROM ham'), ['first']);
+  assert.deepEqual(yazilan('postgres', 'INSERT INTO first VALUES (1)'), ['first']);
+  assert.deepEqual(koken('snowflake', 'SELECT t.first, t."all" AS hepsi FROM t'), { first: ['t.first'], hepsi: ['t.all'] });
+  assert.deepEqual(koken('oracle', 'SELECT MAX(maas) KEEP (DENSE_RANK FIRST ORDER BY giris) AS ilk FROM emp'), { ilk: ['emp.giris', 'emp.maas'] });
+  assert.deepEqual(tablolar('postgres', 'SELECT a FROM bir UNION ALL SELECT a FROM iki'), ['bir', 'iki']);
+  // "table" sözcüğünün öteki kullanımları
+  assert.deepEqual(yazilan('databricks', "INSERT OVERWRITE TABLE hedef PARTITION (gun = '2026-12-01') SELECT ad FROM kaynak"), ['hedef']);
+  assert.deepEqual(yazilan('databricks', 'INSERT INTO TABLE hedef SELECT ad FROM kaynak'), ['hedef']);
+  assert.deepEqual(tablolar('bigquery', 'SELECT * FROM ML.PREDICT(MODEL p.d.model, TABLE p.d.girdi)'), ['p.d.girdi']);
+  assert.deepEqual(tablolar('postgres', 'SELECT a FROM bir UNION TABLE iki'), ['bir', 'iki']);
+  assert.deepEqual(run('CREATE TABLE a (x INT);\nDROP TABLE b;\nTRUNCATE TABLE c;\nALTER TABLE a ADD y INT', { dialect: 'tsql' }).issues, []);
+  assert.deepEqual(sorun('tsql', 'DECLARE @t TABLE (id INT); INSERT INTO @t SELECT id FROM kaynak'), []);
+  assert.deepEqual(sorun('postgres', 'CREATE TABLE yeni (LIKE eski INCLUDING ALL)'), []);
+  assert.deepEqual(koken('postgres', 'SELECT clone, copy, identifier FROM t'), { clone: ['t.clone'], copy: ['t.copy'], identifier: ['t.identifier'] });
+  assert.deepEqual(tablolar('postgres', 'SELECT * FROM identifier'), ['identifier']);
+  // kaynağı olmayan eklemeler bildirim üretmez
+  for (const [d, q] of [['tsql', 'INSERT INTO t DEFAULT VALUES'], ['tsql', 'INSERT INTO t (a) VALUES (1)'], ['tsql', 'INSERT INTO t EXEC dbo.yordam 1'], ['mysql', 'INSERT INTO t SET a = 1'], ['mysql', 'INSERT INTO t (a) VALUES (1) ON DUPLICATE KEY UPDATE a = 2'], ['postgres', 'INSERT INTO t (a) VALUES (1) ON CONFLICT DO NOTHING RETURNING a']])
+    assert.deepEqual(sorun(d, q), [], q);
+});
+
+test('genel güvence (K5): türü tanınan ifadenin kaynağı okunamazsa sessiz kalmaz', () => {
+  // kaynağı tanınmayan ekleme: hedef haritada kalır, "okunamayan parça" bildirilir
+  assert.ok(sorun('databricks', 'INSERT INTO hedef UNKNOWNCLAUSE kaynak').includes('unsupported'));
+  assert.deepEqual(yazilan('databricks', 'INSERT INTO hedef UNKNOWNCLAUSE kaynak'), ['hedef']);
+  assert.ok(sorun('databricks', 'INSERT INTO hedef FROM kaynak UNKNOWNCLAUSE x').includes('unsupported'));
+  // çok tablolu ekleme tamamlanamazsa "all" adlı tablo uydurulmaz
+  const r = run('INSERT ALL INTO t1 INTO t2', { dialect: 'snowflake' });
+  assert.deepEqual([...r.nodes.values()].filter(n => /^(all|first)$/i.test(n.name)), []); assert.ok(r.issues.some(i => i.code === 'unsupported'));
+  // CREATE TABLE … AS <okunamayan>: kaynak bilinmiyor
+  assert.ok(sorun('postgres', 'CREATE TABLE yeni AS EXECUTE hazir_sorgu(1)').includes('unsupported'));
+  // değişkenden gelen tablo adı: hangi tablo olduğu bilinmiyor
+  assert.ok(sorun('snowflake', 'SELECT * FROM IDENTIFIER(:tablo)').includes('dynamicTable'));
+  assert.ok(sorun('snowflake', "SELECT * FROM IDENTIFIER($ad || '_x')").includes('dynamicTable'));
+  // tanınmayan FROM ile başlayan ifade
+  assert.ok(sorun('databricks', 'FROM basvuru UNKNOWNCLAUSE x').includes('unsupported'));
+});
+
+// Ölçümde (sqlfluff, yazan ifadeler) genel güvencenin ortaya çıkardığı, önceden hedefi yanlış yazan ya da kaynağı sessizce düşüren yazımlar
+const OKU_YAZ2 = [
+  ['tsql', 'INSERT TOP (10) PERCENT INTO hedef SELECT * FROM kaynak', ['kaynak'], ['hedef']],
+  ['mysql', 'REPLACE LOW_PRIORITY INTO hedef SELECT * FROM kaynak', ['kaynak'], ['hedef']],
+  ['mysql', 'REPLACE DELAYED hedef VALUE (1, 2), (3, 4)', [], ['hedef']],
+  ['mysql', 'REPLACE INTO hedef TABLE kaynak', ['kaynak'], ['hedef']],
+  ['postgres', 'INSERT INTO hedef AS h (id, ad) OVERRIDING SYSTEM VALUE SELECT id, ad FROM kaynak', ['kaynak'], ['hedef']],
+  ['sqlite', 'INSERT INTO sayac AS s (id, n) VALUES (1, 2)', [], ['sayac']],
+  ['snowflake', 'INSERT OVERWRITE INTO hedef (a) SELECT a FROM kaynak', ['kaynak'], ['hedef']],
+  ['snowflake', 'INSERT ALL INTO t1 (c1, c2) VALUES (n1, DEFAULT) SELECT n1 FROM kaynak', ['kaynak'], ['t1']],
+  ['databricks', 'INSERT WITH SCHEMA EVOLUTION INTO hedef SELECT a FROM kaynak', ['kaynak'], ['hedef']],
+  ['databricks', 'INSERT INTO hedef AS h REPLACE ON h.a = k.a (SELECT * FROM kaynak k)', ['kaynak'], ['hedef']],
+  ['databricks', 'REPLACE TABLE yeni USING delta AS SELECT * FROM kaynak', ['kaynak'], ['yeni']],
+  ['bigquery', 'FROM p.d.urun', ['p.d.urun'], []],
+];
+for (const [d, q, oku, yaz] of OKU_YAZ2) test(`yazan ifade · ${d}: ${q.slice(0, 60)}`, () => {
+  assert.deepEqual(tablolar(d, q), oku, 'okunan'); assert.deepEqual(yazilan(d, q), yaz, 'yazılan'); assert.deepEqual(sorun(d, q), [], 'bildirim');
+});
+test('güvence gürültü yapmaz, okunmayanı söyler: boru yazımı, T-SQL grafik tablosu, RESTORE … WITH REPLACE', () => {
+  // BigQuery / Databricks boru yazımı: FROM'daki tablo haritada, devamının okunmadığı bildirilir
+  assert.deepEqual(tablolar('bigquery', 'FROM urun |> WHERE adet > 0 |> AGGREGATE SUM(adet) AS toplam'), ['urun']);
+  assert.ok(sorun('bigquery', 'FROM urun |> WHERE adet > 0').includes('unsupported'));
+  assert.deepEqual(sorun('tsql', 'CREATE TABLE begeni AS EDGE;'), []);
+  assert.deepEqual(sorun('tsql', "RESTORE DATABASE vt FROM DISK = 'x.bak' WITH\n REPLACE,\n RECOVERY;"), []);
+});

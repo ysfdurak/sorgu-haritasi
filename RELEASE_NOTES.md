@@ -1,5 +1,12 @@
 # Sürüm notları
 
+## Sıradaki sürüm (yayımlanmadı)
+
+- **Yazan ifadelerde hedef ve kaynak düşmüyor.** Snowflake `INSERT ALL` / `INSERT FIRST` hedefi "all" diye yazıyor, gerçek hedefleri ve kaynağı göstermiyordu. Spark / Databricks `INSERT INTO hedef TABLE kaynak`, `INSERT INTO hedef FROM kaynak SELECT …` ve `FROM kaynak INSERT INTO hedef SELECT …` yazımlarında kaynak tablo haritada yoktu. Artık hepsi okunur. PostgreSQL / MySQL `TABLE t`, `IDENTIFIER('vt.sema.tablo')` ve `CREATE TABLE … CLONE / COPY kaynak` da okunur.
+- **Okunamayan kaynak söylenir.** INSERT ya da CREATE TABLE AS tanınıp kaynağı okunamazsa, tablo adı çalışırken belirleniyorsa (`IDENTIFIER(:ad)`) ya da boru yazımı (`FROM t |> …`) varsa "okunamayan parça" bildirimi çıkar; sessiz kalmaz.
+- Nereden bulundu: sqlfluff dosyalarından INSERT, MERGE ya da CREATE TABLE AS içeren 75'inde okunan ve yazılan tablolar sqlglot ile karşılaştırıldı (önce 52, sonra 56 dosya birebir; kalan 19'un nedeni `docs/DESTEK_MATRISI.md`'de).
+- **English.** Snowflake multi-table inserts, Spark `INSERT INTO t TABLE s` / `FROM s INSERT INTO t SELECT …`, PostgreSQL `TABLE t`, `IDENTIFIER('…')` and `CREATE TABLE … CLONE` now show their real targets and sources. When the source of an INSERT or CREATE TABLE AS cannot be read, the tool says so instead of staying silent.
+
 ## 0.8.6 · 27 Aralık 2026
 
 - **Tablo düşüren dokuz yazım düzeldi.** Aşağıdaki yazımlarda kaynak tablo haritada görünmüyordu; BigQuery örneğinde bir sütun tablo sanılıyordu:
