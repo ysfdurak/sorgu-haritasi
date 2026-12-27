@@ -20,6 +20,7 @@ function fit(orig, text, fallback = '') {
 const blank = s => s.replace(/[^\n]/g, ' ');
 const unq = s => s.trim().replace(/^['"]|['"]$/g, '');
 
+const temizAd = v => /^[\w.$-]+$/.test(v) ? v : v.replace(/[^\w.]+/g, '_').replace(/^_+|_+$/g, '') || 'model';
 function args(src) {
   const out = []; let cur = '', dep = 0, q = null;
   for (const ch of src) {
@@ -39,7 +40,7 @@ function expr(inner, ctx, model) {
   let m;
   // ref('a') if kosul else ref('b'): {% if %} gibi ilk dal okunur
   if ((m = /^((?:ref|source)\s*\((?:[^()'"]|'[^']*'|"[^"]*")*\))\s+if\s/.exec(s))) s = m[1];
-  if ((m = /^ref\s*\(([\s\S]*)\)$/.exec(s))) { const a = args(m[1]); return unq(a[a.length - 1] || 'model'); }
+  if ((m = /^ref\s*\(([\s\S]*)\)$/.exec(s))) { const a = args(m[1]); return temizAd(unq(a[a.length - 1] || 'model')); }
   if ((m = /^source\s*\(([\s\S]*)\)$/.exec(s))) { const a = args(m[1]).map(unq); return a.slice(0, 2).join('.'); }
   if (/^config\s*\(/.test(s)) return '';
   if (s === 'this' || /^this\./.test(s)) return model || 'this_model';
@@ -52,7 +53,7 @@ function expr(inner, ctx, model) {
     const a = args(m[2]).map(x => {
       const v = unq(x);
       if (/^['"]/.test(x) && /^[A-Za-z_][\w.]*$/.test(v) && !DATE_PARTS.has(v.toLowerCase().replace(TR_FOLD, trFold))) return v; // 'sutun' → sutun (soy kaybolmasın)
-      return x.replace(/"/g, "'");
+      return /[[{~|]/.test(x) ? 'NULL' : x.replace(/"/g, "'");
     });
     return `${name}(${a.join(', ')})`;
   }
@@ -62,10 +63,22 @@ function expr(inner, ctx, model) {
 
 const YAN = /\b(select|from|where|on|join|having|partition\s+by|group\s+by|order\s+by|when|then|else)\b/gi;
 const ANAHTAR = /\b(select|distinct|all|as|and|or|not|by|on|when|then|else|case|in|is|like|between|over|from|join|where|union|intersect|except|having|limit|end|desc|asc)$/i;
-function virgulEksik(once) {
-  const t = once.replace(/--[^\n]*|\{[%#][\s\S]*?[%#]\}/g, ' ').replace(/\s+$/, '');
-  if (!/[\w")`]$/.test(t) || ANAHTAR.test(t)) return false;
-  const y = t.match(YAN); return !!y && /^(select|partition|group)/i.test(y[y.length - 1]);
+// Makronun ya da değişkenin ürettiği metin bilinmez; yerine konan parça bulunduğu yere uymalı, yoksa kalan sorgu okunamaz.
+// Tamamlanmış bir değerin ardından gelen parça sütun değil ek yan tümcedir: seçim listesinde virgüllü makro, iki sorgu arasında UNION, ötekiler boş.
+function yerlestir(r, out, sql, bas, son, ilk) {
+  let once = ''; for (let k = out.length - 1; k >= 0 && once.length < 4000; k--) once = out[k] + once;
+  once = once.replace(/--[^\n]*|\/\*[^]*?\*\//g, ' ');
+  const bitisik = /\S$/.test(sql.slice(0, bas)) && !/[(,)]$/.test(sql.slice(0, bas)); once = once.replace(/\s+$/, '');
+  const sonra = sql.slice(son, son + 2000).replace(/^(\s+|\{[%#][^]*?[%#]\}|--[^\n]*(\n|$))+/, '');
+  const makro = /^([\w]+)\(/.exec(r);
+  if (/\.$/.test(once) || (/\bas$/i.test(once) && !bitisik)) { const a = /^\w+\((\w+)[),]/.exec(r); return a && a[1] !== 'NULL' ? a[1] : makro ? makro[1] : r === 'NULL' ? 'ad' : r; } // takma ad, sütun adı ya da tür
+  if (bitisik) return r;
+  if (!once || /;$/.test(once)) return !sonra || /^[;{]/.test(sonra) ? (makro ? `select * from ${makro[1]}()` : '') : r; // tek başına makro
+  if (!/[\w)"`'\]*]$/.test(once) || ANAHTAR.test(once)) return r;
+  if (makro && /^(select|with)\b/i.test(sonra)) return /except|minus/i.test(makro[1]) ? 'EXCEPT' : /intersect/i.test(makro[1]) ? 'INTERSECT' : 'UNION';
+  if (/^['"\d]/.test(sonra)) return '=';
+  const y = once.match(YAN);
+  return makro && y && /^(select|partition|group)/i.test(y[y.length - 1]) ? ',' + r : '';
 }
 
 // Ana dönüşüm. Dönüş: { sql, jinja: bool, refs: [...], sources: [...] }
@@ -74,7 +87,6 @@ export function dbtJinja(sql, model) {
   const refs = [], sources = [];
   const out = []; let i = 0;
   const stack = []; // {kind, skip} — if: ilk dal tutulur, else/elif dalları boşaltılır; macro/test gövdeleri boşaltılır
-  let liste = -1; // seçim listesindeki son makronun bittiği yer
   const skipping = () => stack.some(f => f.skip);
   const re = /\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}|\{#[\s\S]*?#\}/g;
   let m;
@@ -101,12 +113,7 @@ export function dbtJinja(sql, model) {
     const rm = /^\s*-?\s*ref\s*\(([\s\S]*)\)\s*-?\s*$/.exec(ilk ? ilk[1] : inner); if (rm) { const a = args(rm[1]); refs.push(unq(a[a.length - 1] || '')); }
     const sm = /^\s*-?\s*source\s*\(([\s\S]*)\)\s*-?\s*$/.exec(inner); if (sm) sources.push(args(sm[1]).map(unq).slice(0, 2).join('.'));
     r = expr(inner, ctx, model);
-    // Seçim listesinde art arda iki makro (fill_staging_columns(…) ⏎ apply_source_relation(…)) ya da sütundan sonra virgülsüz makro
-    // (source_relation ⏎ fill_pass_through_columns(…), PARTITION BY id partition_by_source_relation(…)): makro kendi virgülünü üretir
-    const makro = /^[\w.]+\(/.test(r) && !rm;
-    if (makro && liste === i - tok.length - (sql.slice(0, m.index).length - sql.slice(0, m.index).replace(/\s+$/, '').length)) r = ',' + r;
-    else if (makro && virgulEksik(sql.slice(Math.max(0, m.index - 4000), m.index))) r = ',' + r;
-    if (makro && (/(\bselect|\bdistinct|,)$/i.test(sql.slice(0, m.index).replace(/\s+$/, '')) || r[0] === ',')) liste = i;
+    if (ctx !== 'body' && !rm && !sm) r = yerlestir(r, out, sql, m.index, i, ilk);
     out.push(fit(tok, r, ctx === 'body' ? 'select * from m()' : 'NULL'));
   }
   const rest = sql.slice(i); out.push(skipping() ? blank(rest) : rest);

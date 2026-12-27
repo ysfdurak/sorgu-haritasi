@@ -15,7 +15,7 @@ const PARAM_BEFORE = new Set(['LIMIT', 'OFFSET', 'THEN', 'ELSE', 'AND', 'OR', 'W
 // 27 Aralık 2026: CREATE INDEX, DROP TABLE … önceki ifadenin devamı sanılıyordu (gereksiz bildirim, silinen tablo "okunan" görünüyordu).
 const SLASH_NEXT = new Set('SELECT WITH INSERT UPDATE DELETE MERGE CREATE ALTER DROP DECLARE BEGIN EXEC EXECUTE TRUNCATE GRANT REVOKE COMMIT ROLLBACK CALL EXPLAIN ASSOCIATE DISASSOCIATE ADMINISTER'.split(' '));
 // Sütun adı da olabilen komutlar: ardından işleç, virgül ya da yan tümce geliyorsa bölmenin sağ tarafıdır
-const SLASH_CMD = new Set('COMMENT ANALYZE LOCK PURGE FLASHBACK RENAME AUDIT NOAUDIT SAVEPOINT SET PROMPT SPOOL PAUSE WHENEVER DEFINE UNDEFINE UNDEF SHOW SHO HOST COLUMN COL EXIT QUIT REM REMARK ACCEPT VARIABLE VAR PRINT CONNECT CONN DISCONNECT TTITLE BTITLE BREAK COMPUTE CLEAR START DESC DESCRIBE TIMING'.split(' '));
+export const SLASH_CMD = new Set('COMMENT ANALYZE LOCK PURGE FLASHBACK RENAME AUDIT NOAUDIT SAVEPOINT SET PROMPT SPOOL PAUSE WHENEVER DEFINE UNDEFINE UNDEF SHOW SHO HOST COLUMN COL EXIT QUIT REM REMARK ACCEPT VARIABLE VAR PRINT CONNECT CONN DISCONNECT TTITLE BTITLE BREAK COMPUTE CLEAR START DESC DESCRIBE TIMING PRO PROM TTI BTI'.split(' '));
 const SLASH_EXPR = new Set('FROM AS AND OR IS IN NOT LIKE BETWEEN WHERE GROUP ORDER HAVING UNION MINUS INTERSECT THEN ELSE END WHEN ASC DESC NULLS FETCH OFFSET JOIN ON'.split(' '));
 function slashEnds(a, b) {
   if (!a || a.t === 'param' && a.v[0] === '@' || a.t === 'op' && (a.v === ';' || a.slash || a.v === '@')) return true;
@@ -23,6 +23,8 @@ function slashEnds(a, b) {
   if (SLASH_NEXT.has(a.u) || (a.u === 'COMMENT' && b && b.u === 'ON')) return true;
   return SLASH_CMD.has(a.u) && (!b || b.slash || !(b.t === 'op' || b.t === 'word' && SLASH_EXPR.has(b.u)));
 }
+const PG_OPS = new Set(['->>', '#>>', '!~*', '<=', '>=', '<>', '!=', '||', '->', '=>', '!~', '~*', '&&', '<<', '>>', '@>', '<@', '#>', '@@', '<=>']);
+const NAME_BEFORE = new Set('JOIN INTO UPDATE TABLE INDEX VIEW DISTINCT PRIOR EXISTS UNIQUE USER SCHEMA DESC DESCRIBE DEFINE SEQUENCE SYNONYM CONNECT EXEC PURGE LINK OWNER UNION MINUS INTERSECT OVER PARTITION'.split(' '));
 export function tokenize(sql, dialect = 'tsql') {
   const out = [];
   const n = sql.length;
@@ -106,6 +108,15 @@ export function tokenize(sql, dialect = 'tsql') {
     if (c === '[' && (dialect === 'tsql' || dialect === 'sqlite')) {
       const r = readQuoted('[', ']', i); push('qid', r.val, s, r.end); i = r.end; continue;
     }
+    // SSMS şablon değişkeni: <tablo_adi, sysname, Musteri> → doldurulduğunda varsayılan değerin (yoksa ilk adın) duracağı yer
+    if (c === '<' && dialect === 'tsql') {
+      const m = /^<([^<>\n,()=]+),([^<>\n,()=]*(?:\([^()\n]*\))?[^<>\n,()=]*),([^<>\n]*)>/.exec(sql.slice(i, i + 200));
+      if (m) { const v = (/^\s*[\w.#@]+\s*$/.test(m[3]) ? m[3] : m[1]).trim().replace(/\W+/g, '_') || 'x'; if (/^\d+$/.test(v)) push('num', v, s, i + m[0].length); else push('word', v, s, i + m[0].length, { u: v.toUpperCase() }); i += m[0].length; continue; }
+    }
+    // PostgreSQL uzantı betiği: @extschema@.tablo
+    if (c === '@' && dialect === 'postgres') { const m = /^@[A-Za-z_]\w*@/.exec(sql.slice(i, i + 70)); if (m) { push('word', m[0], s, i + m[0].length, { u: m[0].toUpperCase() }); i += m[0].length; continue; } }
+    // Spark ölçü görünümü: AS $$ yaml $$
+    if (c === '$' && dialect === 'databricks' && sql[i + 1] === '$') { const e = sql.indexOf('$$', i + 2); if (e > 0) { push('str', sql.slice(i + 2, e), s, e + 2, { dollar: true }); i = e + 2; continue; } }
     // PostgreSQL dolar metni: $$...$$ ya da $etiket$...$etiket$
     if (c === '$' && (dialect === 'postgres' || dialect === 'snowflake')) {
       const m = /^\$([A-Za-z_][A-Za-z0-9_]*)?\$/.exec(sql.slice(i, i + 64));
@@ -125,7 +136,7 @@ export function tokenize(sql, dialect = 'tsql') {
     }
     // parametreler ve değişkenler
     // T-SQL sözde adları: $PARTITION.islev(sutun), MERGE'te $action, $IDENTITY
-    if (c === '$' && dialect === 'tsql') { const m = /^\$(PARTITION|ACTION|IDENTITY|ROWGUID)\b/i.exec(sql.slice(i, i + 12)); if (m) { push('word', m[0], s, i + m[0].length, { u: m[0].toUpperCase() }); i += m[0].length; continue; } }
+    if (c === '$' && dialect === 'tsql') { const m = /^\$(PARTITION|ACTION|IDENTITY|ROWGUID|NODE_ID|EDGE_ID|FROM_ID|TO_ID)\b/i.exec(sql.slice(i, i + 12)); if (m) { push('word', m[0], s, i + m[0].length, { u: m[0].toUpperCase() }); i += m[0].length; continue; } }
     if (c === '@') {
       let j = i + 1; if (sql[j] === '@') j++;
       if (dialect === 'mysql' && j === i + 1 && (sql[j] === '`' || sql[j] === "'" || sql[j] === '"') && !/[\w`'"]/.test(sql[i - 1] || ' ')) { const r = readQuoted(sql[j], sql[j], j); push('param', '@' + r.val, s, r.end); i = r.end; continue; } // MySQL: @`ad`, @'ad'
@@ -134,12 +145,17 @@ export function tokenize(sql, dialect = 'tsql') {
       if (j > i + 1) { push('param', sql.slice(i, j), s, j); i = j; continue; }
     }
     // SQL*Plus yer değiştirme değişkeni: &sid, &&yil, &1 (sondaki nokta adın bitişidir). Oracle'da & işleci yoktur.
-    if (c === '&' && dialect === 'oracle') { const m = /^&&?[A-Za-z0-9_$#]+\.?/.exec(sql.slice(i, i + 140)); if (m) { push('param', m[0], s, i + m[0].length); i += m[0].length; continue; } }
+    if (c === '&' && dialect === 'oracle') { const m = /^&&?[A-Za-z0-9_$#]+\.?/.exec(sql.slice(i, i + 140));
+      if (m) {
+        const p = out[out.length - 1];
+        if (p && p.t === 'op' && p.v === '.' && p.e === s) { push('word', m[0], s, i + m[0].length, { u: m[0].toUpperCase() }); i += m[0].length; continue; } // sys.&tablo
+        // Tamamlanmış bir değerin ardındaki değişken (&_IF_ORA11 ,sutun · WHERE x = 1 &kosul): satırı açıp kapatan ya da koşul ekleyen metindir; geçilir
+        if (p && (p.t === 'num' || p.t === 'str' || p.t === 'qid' || p.t === 'param' || (p.t === 'op' && p.v === ')') || (p.t === 'word' && !PARAM_BEFORE.has(p.u) && !NAME_BEFORE.has(p.u)))) { i += m[0].length; continue; } push('param', m[0], s, i + m[0].length); i += m[0].length; continue; } }
     // Snowflake yarı yapılandırılmış yol: v:musteri.ad::string — bir ifadenin ardından gelen ":" parametre değil yol işlecidir
     if (c === ':' && (dialect === 'snowflake' || dialect === 'databricks') && sql[i + 1] !== ':' && sql[i - 1] !== ':') {
       const pv = out[out.length - 1];
       const yolda = out.length > 1 && out[out.length - 2].t === 'op' && out[out.length - 2].v === ':'; // v:nokta:from:enlem — yol parçası anahtar sözcük olabilir
-      if (pv && ((pv.t === 'word' && (!PARAM_BEFORE.has(pv.u) || yolda)) || pv.t === 'qid' || (pv.t === 'op' && (pv.v === ')' || pv.v === ']')))) { push('op', ':', s, i + 1); i++; continue; }
+      if (pv && ((pv.t === 'param' && pv.e === s && /^\$\d+$/.test(pv.v)) || (pv.t === 'word' && (!PARAM_BEFORE.has(pv.u) || yolda)) || pv.t === 'qid' || (pv.t === 'op' && (pv.v === ')' || pv.v === ']')))) { push('op', ':', s, i + 1); i++; continue; }
     }
     // Snowflake aşama (stage) başvurusu: @RAW.BELGELER/yol/dosya.csv tek belirteçtir
     if (c === '@' && dialect === 'snowflake' && /[A-Za-z_~%]/.test(sql[i + 1] || '')) { let j = i + 1; while (j < n && /[\w.$\/~%-]/.test(sql[j])) j++; push('param', sql.slice(i, j), s, j); i = j; continue; }
@@ -163,22 +179,30 @@ export function tokenize(sql, dialect = 'tsql') {
     // sözcükler (T-SQL'de #gecici tablolar)
     if (WORD_START.test(c) || (c === '#' && dialect === 'tsql')) {
       let j = i + 1;
-      while (j < n && (WORD_CHAR.test(sql[j]) || (sql[j] === '#' && dialect === 'oracle') || (dialect === 'tsql' && (sql[j] === '#' || sql[j] === '@')))) j++; // Oracle adında # olur: serial#, file#
+      while (j < n && (WORD_CHAR.test(sql[j]) || (dialect === 'oracle' && (sql[j] === '#' || (sql[j] === '&' && WORD_START.test(sql[j + 1] || '')))) || (dialect === 'tsql' && (sql[j] === '#' || sql[j] === '@')))) j++; // Oracle adında # olur: serial#, file#
       const v = sql.slice(i, j); push('word', v, s, j, { u: v.toUpperCase() }); i = j; continue;
     }
     // işleçler (uzunlar önce)
+    // PostgreSQL'de işleç kümesi açıktır (pgvector <->, PostGIS <#>, ~<~ …). Birden çok imli yazım tek işleçtir; "+" ya da "-" ile bitemez (=-1).
+    if (dialect === 'postgres') {
+      let r = /^[+\-*\/<>=~!@#%^&|`]+/.exec(sql.slice(i, i + 12)); r = r ? r[0].replace(/(--|\/\*)[^]*$/, '').replace(/[+-]+$/, '') : '';
+      if (r.length > 1 && !PG_OPS.has(r)) { push('op', r, s, i + r.length, { ozel: true }); i += r.length; continue; }
+    }
     const three = sql.slice(i, i + 3);
     if (three === '->>' || three === '<=>' || three === '!~*' || three === '#>>') { push('op', three, s, i + 3); i += 3; continue; }
     const two = sql.slice(i, i + 2);
     if (two === '==' && (dialect === 'databricks' || dialect === 'sqlite')) { push('op', '=', s, i + 2); i += 2; continue; } // Spark, SQLite: == eşittir
     if (['<=', '>=', '<>', '!=', '||', '::', '->', '=>', '!~', '~*', '*=', '=*', '+=', '-=', '&&', '<<', '>>', '@>', '<@', '#>', ':=', '@@'].includes(two) && !(two === '#>' && dialect === 'tsql') || (dialect === 'tsql' && (two === '!>' || two === '!<'))) { push('op', two, s, i + 2); i += 2; continue; }
+    // SQL*Plus: satırda tek başına "." da ifade girişini bitirir
+    if (c === '.' && dialect === 'oracle' && !sql.slice(sql.lastIndexOf('\n', i) + 1, i).trim() && /^[^\S\n]*(\n|$)/.test(sql.slice(i + 1, i + 200))) { push('op', ';', s, i + 1); i++; continue; }
     const slash = c === '/' && dialect === 'oracle' && !sql.slice(sql.lastIndexOf('\n', i) + 1, i).trim() && /^[^\S\n]*(\n|$)/.test(sql.slice(i + 1, i + 200));
     push('op', c, s, i + 1, slash ? { slash } : undefined); i++;
   }
   if (dialect === 'oracle') {
     out.forEach((t, k) => { if (t.slash && slashEnds(out[k + 1], out[k + 2])) t.v = ';'; });
-    // SQL*Plus satır devamı: satır sonundaki "-" ardından ) , ya da ; geliyorsa çıkarma olamaz ('metin'-⏎) )
-    return out.filter((t, k) => !(t.t === 'op' && t.v === '-' && out[k + 1] && out[k + 1].t === 'op' && [')', ',', ';'].includes(out[k + 1].v) && out[k + 1].line > t.line));
+    // SQL*Plus satır devamı: satır sonundaki "-" ardından ya da öncesinde işleç varsa çıkarma olamaz ('metin'-⏎) )
+    const isl = t => t && t.t === 'op' && !['(', ')', '-', '+', '*', '[', ']'].includes(t.v);
+    return out.filter((t, k) => !(t.t === 'op' && t.v === '-' && out[k + 1] && out[k + 1].line > t.line && (isl(out[k + 1]) || (out[k + 1].t === 'op' && out[k + 1].v === ')') || isl(out[k - 1]))));
   }
   return out;
 }
