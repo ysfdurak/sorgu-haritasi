@@ -4,6 +4,7 @@ import './_ortak.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { run, outputsOf } from '../web/js/core.js';
+import { runProject } from '../web/js/project.js';
 import { diffQueries } from '../web/js/diff.js';
 import { riskText, issueList } from '../web/js/docgen.js';
 import { layoutStmt, mapSvg } from '../web/js/map.js';
@@ -81,4 +82,9 @@ test('AS yazılmadan tırnaklı takma ad (MySQL, SQLite, SQL Server): sütun ve 
     const r = run("SELECT s.a AS 'Ad', s.b 'Soyad' FROM satis s WHERE s.c = 'x'", { dialect });
     assert.deepEqual([tablo(r), r.issues, outputsOf(r, 0).map(o => o.name)], [['satis'], [], ['Ad', 'Soyad']], dialect);
   }
+});
+
+test('Power BI: sabite bölen ölçü "DIVIDE kullan" uyarısı almaz, ölçüye bölen alır', () => {
+  const p = runProject([{ name: 'M.SemanticModel/definition/tables/S.tmdl', sql: 'table S\n\tcolumn A\n\t\tsourceColumn: a\n\tmeasure T = SUM(S[A])\n\tmeasure Yari = [T] / 2\n\tmeasure Yuzde = [T]/100.0\n\tmeasure Oran = [T] / [Yari]\n' }]);
+  assert.deepEqual(p.powerbi[0].findings.filter(f => f.rule === 'pbiDivide').map(f => f.where.measure), ['Oran']);
 });

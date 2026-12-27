@@ -6,6 +6,7 @@
 - **SQL Server'da tek satırlık sorgu doğru okunur.** `WHERE x < 5 GROUP BY a, b, c HAVING SUM(x) > 10` yazımında `<` ile `>` arası SSMS şablon değişkeni sanılıyor, sorgunun ortası okunmadan yanlış yüksek bulgu çıkıyordu.
 - **Kapanmayan kesme işareti söylenir.** Sonrasındaki tablolar bildirimsiz kayboluyordu; artık işaretin satırıyla "okunamayan parça" yazılır.
 - **MySQL ve SQLite'ta tırnaklı takma ad.** `SELECT s.b 'Soyad' FROM satis s` yazımında tablo haritaya girmiyordu. *English: quoted aliases without AS are read in MySQL and SQLite.*
+- **Power BI: sabite bölen ölçü uyarı almaz.** `[Toplam] / 2` için boşluk yüzünden "DIVIDE kullan" deniyordu. *English: measures dividing by a constant are no longer flagged.*
 - **Üç yanlış uyarı kalktı.** `COUNT(1)` ile sayılan join "kullanılmıyor" denmez (kaldırılırsa sayı değişirdi); `NOT IN (SELECT COALESCE(x, 0) …)` NULL dönemez; `GROUP BY ROLLUP` varken DISTINCT "gereksiz" denmez. *English: three false warnings removed (joins counted with `COUNT(1)`, `NOT IN` over `COALESCE(x, 0)`, DISTINCT with ROLLUP).*
 - **`GO 5` sonrası boşuna "okunmadı" denmez.** Tekrar sayısı ayrı ifade sanılıyordu. *English: the repeat count in `GO 5` is no longer listed as an unread statement.*
 - **Kapanmayan parantez "temiz" sayılmaz.** Metnin sonunda eksik kalan `)` için "Risk bulunmadı" yazıyordu; artık okunamayan parça olarak söylenir. *English: a missing closing parenthesis is reported instead of "No risks found".*
