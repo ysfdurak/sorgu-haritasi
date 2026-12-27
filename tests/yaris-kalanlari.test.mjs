@@ -9,7 +9,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run } from '../web/js/core.js';
+import { run, outputsOf } from '../web/js/core.js';
 import { runProject, projectMarkdown } from '../web/js/project.js';
 import { projectXlsx } from '../web/js/xlsx.js';
 import { ortakYukle } from '../web/js/pbiusage.js';
@@ -81,6 +81,32 @@ test('İki sürümün de yanlış okuduğu geçerli yazımlar', () => {
   temiz('tsql', 'SELECT Id FROM dbo.A WHERE K = 1\nADD SIGNATURE TO dbo.P BY CERTIFICATE c', ['dbo.a']);
   temiz('mysql', 'SELECT COUNT(*) FROM siparis WHERE k = 1 INTO n', ['siparis']);
   assert.deepEqual(run('SET TIMING ON\nSELECT id FROM a', { dialect: 'oracle' }).issues, [], "SQL*Plus SET'i yordam değildir");
+});
+
+test('Güçlendirme: seçim sonu virgülü, ((SELECT …) - x), INTERVAL n + 1 DAY, COPY INTO, IN tablo, XMLTABLE COLUMNS, FROM (DELETE …)', () => {
+  temiz('snowflake', 'SELECT id, SUM(x) AS t, FROM a JOIN b USING (id) GROUP BY id', ['a', 'b']);
+  assert.equal(oku('postgres', 'SELECT id, FROM a').sorun.length > 0, true, 'başka lehçede hata söylenir');
+  const p = temiz('postgres', 'SELECT ((SELECT max(x) FROM a) - (SELECT min(x) FROM b)) / 2 AS f, c.id AS k FROM c', ['a', 'b', 'c']);
+  assert.deepEqual(outputsOf(p.r, 0).map(o => o.name), ['f', 'k']);
+  temiz('postgres', 'SELECT ((SELECT x FROM a) UNION (SELECT x FROM b)) AS u FROM c', ['a', 'b', 'c']);
+  temiz('bigquery', 'SELECT DATE_ADD(d, INTERVAL n + 1 DAY) AS s, x FROM ds.a JOIN ds.b USING (id)', ['ds.a', 'ds.b']);
+  temiz('mysql', 'SELECT id FROM f WHERE t > NOW() - INTERVAL gun * 2 DAY AND k IN (SELECT k FROM kural)', ['f', 'kural']);
+  temiz('snowflake', "COPY INTO ham.s FROM @asama/s FILE_FORMAT = (TYPE = CSV)", [], ['ham.s']);
+  temiz('snowflake', "COPY INTO @cikis/s FROM gold.s FILE_FORMAT = (TYPE = CSV)", ['gold.s']);
+  temiz('snowflake', "COPY INTO 's3://k/x' FROM (SELECT id FROM gold.s JOIN gold.u USING (id))", ['gold.s', 'gold.u']);
+  temiz('sqlite', 'SELECT id FROM t WHERE id NOT IN secili AND k = 2', ['secili', 't']);
+  temiz('oracle', "SELECT x.ad FROM belge b, XMLTABLE('/a/b' PASSING b.icerik COLUMNS ad VARCHAR2(20) PATH '@ad', no NUMBER PATH 'no') x JOIN cari c ON c.no = x.no", ['belge', 'cari']);
+  temiz('tsql', 'INSERT INTO dbo.Arsiv SELECT * FROM (DELETE FROM dbo.Kuyruk OUTPUT deleted.*) d', ['dbo.kuyruk'], ['dbo.arsiv', 'dbo.kuyruk']);
+});
+
+test('İç içe birleşimde dış koşul düşmez: a JOIN b JOIN c ON … ON … ve a LEFT JOIN (b JOIN c ON …) ON …', () => {
+  for (const [d, q] of [['tsql', 'SELECT a.x FROM t1 a LEFT JOIN t2 b JOIN t3 c ON c.id = b.id ON b.id = a.id WHERE a.k = 1'], ['postgres', 'SELECT a.x FROM t1 a LEFT JOIN (t2 b JOIN t3 c ON c.id = b.id) ON b.id = a.id WHERE a.k = 1']]) {
+    const x = temiz(d, q, ['t1', 't2', 't3']);
+    const kosul = x.r.edges.filter(e => (e.conds || []).length).map(e => [e.labels.join(), e.conds.join().replace(/\s+/g, ' ')]).sort();
+    assert.deepEqual(kosul, [['INNER JOIN', 'c.id = b.id'], ['LEFT JOIN', 'b.id = a.id']], q);
+  }
+  const m = temiz('mysql', 'SELECT a.id FROM a JOIN b JOIN c ON c.id = b.id WHERE a.id = b.aid', ['a', 'b', 'c']);
+  assert.equal(m.r.edges.filter(e => (e.conds || []).length).length, 1);
 });
 
 // Satis dosyası sağlam, Urun dosyasında birleştirme çakışması kalmış

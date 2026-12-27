@@ -484,7 +484,7 @@ class Analyzer {
       return src;
     };
     const leaf = (it, edgeLabel, cond, lateral) => {
-      if (it.type === 'join') return join(it);
+      if (it.type === 'join') return join(it, edgeLabel, cond);
       if (it.type === 'table') {
         const parts = it.parts;
         let cte = parts.length === 1 ? env.ctes.get(low(parts[0])) : null;
@@ -582,8 +582,9 @@ class Analyzer {
     const sourcesOf = (it) => {
       const before = scope.sources.length; return () => scope.sources.slice(before);
     };
-    const join = (j) => {
-      const lAt = sourcesOf(); leaf(j.left, label, null); const left = lAt();
+    // lab, dis: a LEFT JOIN (b JOIN c ON …) ON k yazımında dış birleşimin türü ve koşulu parantezin ilk kaynağının bağına yazılır (sessizce düşüyordu)
+    const join = (j, lab = label, dis = null) => {
+      const lAt = sourcesOf(); leaf(j.left, lab, dis); const left = lAt();
       const rAt = sourcesOf();
       const apply = /APPLY/.test(j.kind);
       const jl = j.kind === 'CROSS' || apply ? j.kind.replace('CROSS', 'CROSS JOIN').replace('CROSS JOIN APPLY', 'CROSS APPLY') : `${j.kind} JOIN`;
