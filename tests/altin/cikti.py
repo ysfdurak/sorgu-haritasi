@@ -66,6 +66,8 @@ MCP = [
  ("belge_kaydet: var olanın üzerine yazmaz", "belge_kaydet", {"sql": IKI, "hedef": "{k}/var.md", **ts}, {}, {"dosyalar": {"var.md": "eski"}, "hata": True}),
  ("belge_kaydet: klasör dışına yazmaz", "belge_kaydet", {"sql": IKI, "hedef": "/tmp/altin-disari-olmamali.md", **ts}, {}, {"hata": True}),
  ("belge_kaydet: yazar", "belge_kaydet", {"sql": Q, "hedef": "{k}/yeni.md", **ts}, {"kaydedildi": (r"yeni\.md", V)}, {"dosyalar": {"b.txt": "x"}, "olmali": {"yeni.md": r"dbo\.satis\.tutar"}}),
+ ("belge_kaydet: dil", "belge_kaydet", {"sql": KARISIK, "hedef": "{k}/en.md", "dil": "en", **ts}, {}, {"dosyalar": {"b.txt": "x"}, "olmali": {"en.md": r"never true"}}),
+ ("belge_kaydet: varsayılan dil Türkçe", "belge_kaydet", {"sql": KARISIK, "hedef": "{k}/tr.md", **ts}, {}, {"dosyalar": {"b.txt": "x"}, "olmali": {"tr.md": r"hiçbir zaman"}}),
  # proje araçları
  ("proje_tara: sayılar", "proje_tara", {"klasor": "{k}", **ts}, {"dosya": (r"\b4 dosya", V), "ham okuyan 2": (r"dbo\.ham: [^\n]*\b0, [^\n]*\b2", V), "en düşük": (r"d\.sql: 50", V), "bağ": (r"\b2 bağ", V)}, {"dosyalar": AKIS}),
  ("proje_tara: desen süzer", "proje_tara", {"klasor": "{k}", "desen": "^alt", **ts}, {"dosya": (r"\b1 dosya", V), "c": (r"c\.sql", V), "a": (r"\ba\.sql", Y)}, {"dosyalar": AKIS}),

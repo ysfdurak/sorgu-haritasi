@@ -123,6 +123,10 @@
   {
    "soru": "zor-994",
    "neden": "GO 5 satırındaki 5, okunmamış ifade sayılıyor."
+  },
+  {
+   "soru": "zor-1000",
+   "neden": "MySQL'de AS yazılmadan tırnaklı takma ad (s.b 'Soyad') okunmuyor, tablo haritadan düşüyor."
   }
  ],
  "kabul": [],

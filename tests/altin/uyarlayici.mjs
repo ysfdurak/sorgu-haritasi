@@ -52,10 +52,10 @@ function hesap(v, g) {
 /** Aynı kaynağa iki kez bağlanan bağda koşullar yan yana gelir; her koşul kendi birleşimiyle yazılır. */
 /** Ekranın gösterdiği öteki alanlar: ifadeler, sütun türü, koşulda kullanım, açıklama, güvenli öneri, susturulan bulgu. */
 function yapi(v, r) {
-  const turu = {}, st = r.stats[0]; let n = 0;
-  for (const s of r.statements) if (s.result) { n++; for (const o of v.core.outputsOf(r, s.index)) turu[`${n}.${kucuk(o.name)}`] = o.kind; }
+  const turu = {}, sayilan = {}, st = r.stats[0]; let n = 0;
+  for (const s of r.statements) if (s.result) { n++; for (const o of v.core.outputsOf(r, s.index)) { turu[`${n}.${kucuk(o.name)}`] = o.kind; sayilan[`${n}.${kucuk(o.name)}`] = tekil(o.sources.filter(x => x.rows).map(x => kucuk(x.table))).join(', '); } }
   const ad = k => { const c = r.cols.get(k), d = c && r.nodes.get(c.node); return c ? `${kucuk(d?.name)}.${kucuk(c.name)}` : '?'; };
-  return { lehce: r.dialect, sutun_turu: turu, ifade_turu: r.statements.map(s => s.kind), ifade_satiri: r.statements.map(s => s.line), sayac: st ? `${st.tables} tablo, ${st.ctes} CTE, ${st.subs} alt sorgu` : '', kosulda: tekil(r.condUses.flatMap(u => (u.keys ?? [u.key]).map(k => `${u.role} ${ad(k)}`))),
+  return { lehce: r.dialect, sutun_turu: turu, satir_sayimi: sayilan, ifade_turu: r.statements.map(s => s.kind), ifade_satiri: r.statements.map(s => s.line), sayac: st ? `${st.tables} tablo, ${st.ctes} CTE, ${st.subs} alt sorgu` : '', kosulda: tekil(r.condUses.flatMap(u => (u.keys ?? [u.key]).map(k => `${u.role} ${ad(k)}`))),
     aciklamalar: Object.fromEntries(Object.entries(r.descriptions ?? {}).map(([k, x]) => [kucuk(k), x.text])), guvenli: Object.fromEntries(r.findings.filter(f => f.params.fix).map(f => [f.rule, Boolean(f.params.fix.safe)])), susturulan: (r.suppressed ?? []).length };
 }
 /** Yazan ifadenin iki dildeki özet cümlesi hedef tabloyu adıyla söylüyor mu (takma adla değil). */

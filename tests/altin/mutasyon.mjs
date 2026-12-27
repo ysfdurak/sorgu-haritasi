@@ -11,6 +11,8 @@ import { tmpdir } from 'node:os';
 const BURASI = dirname(fileURLToPath(import.meta.url)), KOK = resolve(BURASI, '..', '..');
 const DOSYA = ['analyze.js', 'rules.js', 'parser.js', 'lexer.js', 'fanout.js', 'nulls.js', 'diff.js', 'docgen.js', 'describe.js', 'xlsx.js', 'project.js', 'score.js', 'config.js', 'core.js', 'jinja.js', 'powerbi.js', 'embedded.js'].map(x => 'web/js/' + x).concat('mcp/server.mjs', 'mcp/cli.mjs');
 
+const ICERDE = /(lexer|parser|analyze|rules|fanout|nulls|diff|score|jinja)\.js$/;
+
 if (process.argv[2] === '--tek') await tek(...process.argv.slice(3));
 else await ana(Object.fromEntries(process.argv.slice(2).reduce((l, x, i, a) => (i % 2 ? l : [...l, [x.replace(/^--/, ''), a[i + 1]]]), [])));
 
@@ -54,7 +56,9 @@ async function tek(kok, sorular, temel, hizli) {
   if (hizli === '1') process.env.ALTIN_HIZLI = '1';
   try {
     const v = await yukle(kok); await hazirla(v, hizli === '1' ? [] : set.sorular); if (hizli === '1') v.kural ??= {};
-    const cikti = {};
+    const cikti = {}, tam = hizli !== '1', sira = s => (tam && s.tur !== 'sql' ? 0 : 1);
+    // Karışık sıra: bozukluk ilk birkaç soruda yakalansın. Süreç dışı bakışta önce klasör, Power BI, MCP ve komut satırı soruları
+    set.sorular = set.sorular.map((s, i) => [sira(s), (i * 7919) % set.sorular.length, s]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(x => x[2]);
     for (const s of set.sorular) {
       if (hizli === '1' && !['sql', 'fark'].includes(s.tur)) continue;
       const c = await kostur(v, s), y = denetle(s.beklenen, c, set.tolerans).yanlis.filter(x => hizli !== '1' || x.gelen !== 'alan yok').map(x => x.alan);
@@ -80,7 +84,8 @@ async function ana(a) {
     for (let m; (m = hepsi[i++]);) {
       const yol = join(k, m.d), asil = readFileSync(join(KOK, m.d), 'utf8'); if (asil.slice(m.p, m.p + m.a.length) !== m.a) { gecersiz++; continue; }
       writeFileSync(yol, asil.slice(0, m.p) + m.b + asil.slice(m.p + m.a.length));
-      let r = m.d.startsWith('mcp/') ? { kod: 0 } : await kos(k, temel['1'], '1'); if (!r.kod) r = await kos(k, temel['0'], '0');
+      // Okuyucu ve kuralların sonucu süreç içindeki bakışta zaten görünür; rapor, proje ve sunucu dosyaları gerçek süreçlerle denenir
+      const ic = ICERDE.test(m.d); let r = m.d.startsWith('mcp/') ? { kod: 0 } : await kos(k, temel['1'], '1'); if (!r.kod && !ic) r = await kos(k, temel['0'], '0');
       writeFileSync(yol, asil); const s = (dosyada[m.d] ??= [0, 0]); if (r.kod === 2) { gecersiz++; continue; } s[1]++;
       if (r.kod) { yakalanan++; s[0]++; } else { const bas = asil.lastIndexOf('\n', m.p) + 1; kacan.push({ ...m, satir: asil.slice(0, m.p).split('\n').length, cevre: asil.slice(Math.max(bas, m.p - 110), m.p) + '⟦' + m.a.slice(0, 60) + '→' + m.b.slice(0, 20) + '⟧' + asil.slice(m.p + m.a.length, m.p + m.a.length + 90).split('\n')[0] }); }
       if ((yakalanan + kacan.length) % 20 === 0) console.error(`${yakalanan + kacan.length} denendi, ${kacan.length} kaçtı`);

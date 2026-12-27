@@ -24,6 +24,16 @@ YAPI = [
  ("susturma: bütün dosya", "tsql", "-- sorgu-haritasi: dosyada yoksay eqNull\nSELECT s.a\nFROM satis s\nWHERE s.c = NULL\nAND s.d LIKE '%x'", dict(susturulan=1, bulgu=[("leadingWildcard", "info", 5)])),
  ("susturma: noqa yalnız kendi satırı", "tsql", "SELECT s.a -- noqa\nFROM satis s\nWHERE s.c = NULL -- noqa: eqNull\nAND s.d = NULL", dict(susturulan=1, bulgu=[("eqNull", "high", 4)])),
  ("GO sayısı, GO yorumu ve go adlı sütun", "tsql", "SELECT t.go AS go FROM t\nGO 5\nSELECT u.a FROM u\n  go -- bitti\nSELECT v.b FROM v", dict(ifade_turu=["select", "select", "select"], ifade_satiri=[1, 3, 5], okunan=["t", "u", "v"])),
+ ("satır sayımı hangi tablolardan", "postgres tsql", "SELECT s.durum, COUNT(*) AS n, SUM(s.t) AS t\nFROM satis s\nJOIN musteri m ON m.id = s.mid AND m.a = 1\nGROUP BY s.durum", dict(satir_sayimi=t(n="musteri, satis", t="", durum=""), koken=t(n="", t="satis.t", durum="satis.durum"))),
+ ("tek satırlık VALUES bilerek çarpılır", "postgres", "SELECT s.id, v.x\nFROM satis s, (VALUES (1)) AS v(x)", dict(bulgu=[])),
+ ("çok satırlı VALUES çarpımdır", "postgres", "SELECT s.id, v.x\nFROM satis s, (VALUES (1), (2)) AS v(x)", dict(bulgu=[("cartesianComma", "high", 1)])),
+ ("tırnak içinde takma ad", "tsql mysql", "SELECT s.a AS 'Ad', s.b 'Soyad'\nFROM satis s", dict(koken=t(ad="satis.a", soyad="satis.b"), okunan=["satis"])),
+ ("değişkene atama", "tsql", "DECLARE @x int;\nSELECT @x = s.a FROM satis s WHERE s.id = 5;", dict(okunan=["satis"], bulgu=[])),
+ ("dizi yazımı", "postgres", "SELECT ARRAY[s.a, s.b] AS d, s.l[1] AS i\nFROM satis s", dict(koken=t(d="satis.a, satis.b", i="satis.l"), okunan=["satis"])),
+ ("türlü dizi yazımı", "bigquery", "SELECT ARRAY<INT64>[s.a, 2] AS d\nFROM satis s", dict(koken=t(d="satis.a"), okunan=["satis"])),
+ ("REPLACE TABLE", "databricks", "REPLACE TABLE h AS SELECT s.a FROM satis s", dict(okunan=["satis"], yazilan=["h"])),
+ ("REPLACE INTO", "mysql", "REPLACE INTO h (a)\nSELECT s.a FROM satis s", dict(okunan=["satis"], yazilan=["h"])),
+ ("INSERT hedefinde takma ad", "postgres", "INSERT INTO h AS x (a)\nSELECT s.a FROM satis s\nON CONFLICT (a) DO UPDATE SET a = x.a + 1", dict(okunan=["satis"], yazilan=["h"])),
  # lehçe tahmini: yazımın yalnız o lehçede geçerli olan imi
  *[(f"lehçe tahmini: {ad}", "auto", sql, dict(lehce=l)) for ad, l, sql in [
    ("köşeli ayraç ve TOP", "tsql", "SELECT TOP 5 [s].[Ad] FROM [dbo].[Satis] s WITH (NOLOCK) WHERE s.Tarih < GETDATE()"),
@@ -69,5 +79,9 @@ FARK = [
  ("INSERT: kaynak sütun", "postgres", "INSERT INTO h (a) SELECT t.x FROM t", "INSERT INTO h (a) SELECT t.y FROM t", False, False, True),
  ("sütunu tırnağa almak", "postgres mysql tsql snowflake", "SELECT u.id FROM t u", {"postgres": 'SELECT u."id" FROM t u', "mysql": "SELECT u.`id` FROM t u", "tsql": "SELECT u.[id] FROM t u", "snowflake": "SELECT u.id FROM t AS u"}, True, False, False),
  ("BigQuery tablo adında harf farkı", "bigquery", "SELECT u.id FROM `p.d.T` u", "SELECT u.id FROM `p.d.t` u", False, None, None),
+ ("alt sorgunun takma adı", "postgres tsql", "SELECT q.a FROM (SELECT s.a FROM satis s) q", "SELECT z.a FROM (SELECT x.a FROM satis x) z", True, False, False),
+ ("CTE'nin takma adı", "postgres", "WITH q AS (SELECT s.a FROM satis s) SELECT k.a FROM q k", "WITH q AS (SELECT s.a FROM satis s) SELECT m.a FROM q m", True, False, False),
+ ("UNION'ın üçüncü kolunda koşul", "postgres", "SELECT a.x FROM a UNION ALL SELECT b.x FROM b UNION ALL SELECT c.x FROM c WHERE c.y = 1", "SELECT a.x FROM a UNION ALL SELECT b.x FROM b UNION ALL SELECT c.x FROM c WHERE c.y = 2", False, True, False),
+ ("koşul başka kola taşındı", "postgres", "SELECT a.x FROM a WHERE a.y = 1 UNION ALL SELECT a.x FROM a", "SELECT a.x FROM a UNION ALL SELECT a.x FROM a WHERE a.y = 1", False, None, None),
  ("betiğe ifade eklendi", "tsql", "SELECT t.x FROM t;", "SELECT t.x FROM t;\nDELETE FROM h WHERE id = 1;", False, True, None),
 ]
