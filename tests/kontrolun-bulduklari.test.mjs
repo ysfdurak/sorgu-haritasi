@@ -43,6 +43,8 @@ test('Kapanmayan kesme işareti söylenir; içindeki tablo sessizce kaybolmaz', 
 test('ORDER BY çıktı adıyla: AS yazılmasa da hangi sütun olduğu bellidir', () => {
   const s = son => run(`SELECT s.id, s.tutar, u.ad FROM satis s JOIN urun u ON u.id = s.urun_id ${son}`, { dialect: 'postgres' });
   assert.deepEqual(kural(s('ORDER BY tutar')), []);
+  for (const son of ['ORDER BY tutar + 1', 'ORDER BY ABS(tutar)']) assert.ok(kural(s(son)).includes('ambiguousCol'), `${son}: ifadenin içinde çıktı adı geçmez (PostgreSQL: "is ambiguous")`);
+  assert.ok(kural(run('SELECT s.tutar FROM satis s JOIN urun u ON u.id = s.urun_id ORDER BY tutar', { dialect: 'sqlite' })).includes('ambiguousCol'), 'SQLite çıplak adda da "ambiguous column name" der');
   assert.ok(kural(s('WHERE tutar > 5')).includes('ambiguousCol'), 'WHERE çıktı adını görmez');
   assert.ok(kural(run('SELECT s.id, u.id FROM satis s JOIN urun u ON u.id = s.urun_id ORDER BY id', { dialect: 'postgres' })).includes('ambiguousCol'), 'aynı ad iki kez seçilmişse belirsizdir');
 });

@@ -374,7 +374,11 @@ class Analyzer {
   orderAndLimit(q, scope, consumer, role) {
     const block = scope && scope.block;
     if (block) { block.orderBy = q.orderBy; block.limit = q.limit; }
-    if (q.orderBy && q.orderBy.length && scope) for (const o of q.orderBy) this.refs(o.e, scope, 'ORDER BY', consumer);
+    if (q.orderBy && q.orderBy.length && scope) for (const o of q.orderBy) {
+      // ORDER BY tutar: seçilen s.tutar'ın çıktı adıdır (AS yazılmasa da). Yalnız çıplak adda: ORDER BY tutar + 1 PostgreSQL'de belirsizdir; SQLite çıplak adda da hata verir.
+      const ad = this.d === 'sqlite' ? null : o.e && o.e.k === 'col' && o.e.parts.length === 1 && scope.outNames && !scope.outAliases.has(low(o.e.parts[0])) && scope.outNames.get(low(o.e.parts[0]));
+      this.refs(ad && ad.parts.length > 1 ? ad : o.e, scope, 'ORDER BY', consumer);
+    }
     if (!block && (q.orderBy.length || q.limit)) this.setOrders.push({ node: consumer.id, orderBy: q.orderBy, limit: q.limit, role, set: !!(q.body && q.body.type === 'set') });
   }
   get setOrders() { return this._so || (this._so = []); }
@@ -684,8 +688,6 @@ class Analyzer {
       }
       return { unresolved: true, name, qualifier: q };
     }
-    // ORDER BY tutar: seçilen s.tutar'ın çıktı adıdır (AS yazılmasa da); hangi tablonun olduğu bellidir
-    { const o = role === 'ORDER BY' && scope.outNames && !scope.outAliases.has(ln) && scope.outNames.get(ln); if (o && o.parts.length > 1) return this.resolve(o.parts, scope, role); }
     let depth = 0;
     for (let sc = scope; sc; sc = sc.parent, depth++) {
       if (depth === 0 && (role === 'ORDER BY' || role === 'GROUP BY' || role === 'HAVING' || role === 'QUALIFY') && sc.outAliases.has(ln)) {
