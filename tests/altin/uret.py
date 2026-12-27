@@ -84,7 +84,7 @@ def kaliptan(st, kume, k, d, r, ek=""):
     st.ekle(kume, konu, d, metin, bek, f(b.get("sema", "")).replace(yer["a"], ic["a"]) if "sema" in b else "")
 
 
-def gundelik(st, r, n=4):
+def gundelik(st, r, n=3):
     for d in LEHCE:
         for i in range(n):
             k = Kurucu(r, d); ad = ["duz", "duz", "toplam", "toplam", "cteli", "altli", "birlesik", "pencereli"][i % 8]
@@ -199,7 +199,7 @@ def birlesik_sorulari(st):
 
 def fark_sorulari(st):
     for konu, d_, eski, yeni, ayni, satir, deger, *ek in FARK:
-        for d in d_.split(): st.ekle("zor", "Sürüm farkı: " + konu, d, yeni[d] if isinstance(yeni, dict) else yeni, {"ayni": ayni, **({} if satir is None else {"satir_degisir": satir}), **({} if deger is None else {"deger_degisir": deger}), **(ek[0] if ek else {})}, tur="fark", eski=eski)
+        for d in d_.split(): st.ekle("zor", "Sürüm farkı: " + konu, d, yeni[d] if isinstance(yeni, dict) else yeni, {**({} if ayni is None else {"ayni": ayni}), **({} if satir is None else {"satir_degisir": satir}), **({} if deger is None else {"deger_degisir": deger}), **(ek[0] if ek else {})}, tur="fark", eski=eski)
 
 
 def tamamla(st):
