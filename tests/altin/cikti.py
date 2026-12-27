@@ -75,6 +75,7 @@ MCP = [
  ("proje_tara: rapor yazar", "proje_tara", {"klasor": "{k}", "rapor": "{k}/r.md", **ts}, {"yol": (r"r\.md", V)}, {"dosyalar": AKIS, "olmali": {"r.md": r"dbo\.ham"}}),
  ("proje_tara: klasör yok", "proje_tara", {"klasor": "{k}/yok", **ts}, {}, {"dosyalar": AKIS, "hata": True}),
  ("proje_tara: ekip ayarı uygulanır", "proje_tara", {"klasor": "{k}", **ts}, {"= NULL kapalı": (r"= NULL", Y), "dosya": (r"\b3 dosya", V)}, {"dosyalar": {**AKIS, ".sorgu-haritasi.json": '{"kurallar":{"eqNull":"kapali"},"yoksay":["alt/**"]}'}}),
+ ("proje_tara: farklı formüllü metrik", "proje_tara", {"klasor": "{k}", **ts}, {"metrik": (r"^- ciro: [^\n]*tutar\)[^\n]*indirim", V), "üç harfli": (r"^- kdv: ", V), "aynı formül": (r"^- adet_top", Y), "genel ad": (r"^- (sayi|n): ", Y)}, {"dosyalar": {"a.sql": "SELECT SUM(s.tutar) AS ciro, SUM(s.adet) AS adet_top, SUM(s.x) AS kdv, COUNT(*) AS n FROM satis s", "b.sql": "SELECT SUM(k.tutar - k.indirim) AS ciro, SUM(k.adet) AS adet_top, SUM(k.x * 2) AS kdv, SUM(k.y) AS n FROM satis k"}}),
  ("tablo_etkisi: halkalar", "tablo_etkisi", {"klasor": "{k}", "tablo": "dbo.ham", **ts}, {"a okur": (r"^- a\.sql", V), "d okur": (r"^- d\.sql", V), "b 2. halka": (r"^- b\.sql[^\n]*\b2", V), "c 3. halka": (r"^- alt/c\.sql[^\n]*\b3", V)}, {"dosyalar": AKIS}),
  ("tablo_etkisi: yazan dosya", "tablo_etkisi", {"klasor": "{k}", "tablo": "[dbo].[son]", "dil": "en", **ts}, {"yazan b": (r"^- b\.sql[^\n]*INSERT", V), "okuyan c": (r"^- alt/c\.sql", V), "a": (r"^- a\.sql", Y)}, {"dosyalar": AKIS}),
  ("tablo_etkisi: olmayan tablo", "tablo_etkisi", {"klasor": "{k}", "tablo": "dbo.yok", **ts}, {"a": (r"a\.sql", Y)}, {"dosyalar": AKIS}),
@@ -103,6 +104,7 @@ def kapi(d, e): return ["--diyalekt", d, *(["--esik", e] if e else [])]
 KOMUT = [
  *[(f"eşik {e or 'yazılmamış'}, {ad} bulgu", f, kapi("tsql", e), kod, {"satır": (r"x\.sql:3\b", ad != "hiç")})
    for e, sinir in (("yuksek", 0), ("orta", 1), ("bilgi", 2), ("yok", -1), ("", 0), ("high", 0), ("medium", 1), ("info", 2)) for ad, f, d in (("yüksek", YUK, 0), ("orta", ORT, 1), ("bilgi", BIL, 2), ("hiç", TEM, 9)) if (e not in ("high", "medium", "info") or ad == "orta") for kod in (int(d <= sinir),)],
+ *[(f"GitHub açıklaması, {ad}", f, kapi("tsql", "yok"), 0, {"hata": (r"^::error file=x\.sql,line=3", ad == "yüksek"), "uyarı": (r"^::warning file=x\.sql,line=3", ad == "orta")}, None, {"GITHUB_ACTIONS": "1"}) for ad, f in (("yüksek", YUK), ("orta", ORT), ("bilgi", BIL))],
  ("bulunmayan dosya", TEM, ["{k}/yok.sql"], 2, {}),
  ("SQL olmayan klasör", {"a.txt": "x"}, [], 2, {}),
  ("bozuk ayar dosyası", {**TEM, ".sorgu-haritasi.json": "{bozuk"}, [], 2, {}),
@@ -127,4 +129,4 @@ def cikti_sorulari(st):
         if o.get("dosyalar") == "BI": o["dosyalar"] = bi_dosya(m); arg = {k: v.replace("@OLGU", olgu) for k, v in arg.items()}
         st.ekle("zor", "MCP " + konu, "", None, {"hatali": bool(o.get("hata")), **({"bak": {k: v[1] for k, v in bak.items()}} if bak else {}), **({"dosya": "uygun"} if "olmali" in o or "olmamali" in o else {})}, tur="mcpsor", arac=arac, arg=arg, desen={k: v[0] for k, v in bak.items()}, **{k: v for k, v in o.items() if k != "hata"})
     for konu, dosyalar, arg, kod, bak, *ek in KOMUT:
-        st.ekle("zor", "Komut satırı " + konu, "", None, {"cikis_kodu": kod, **({"dosya": "uygun"} if ek else {}), **({"bak": {k: v[1] for k, v in bak.items()}} if bak else {})}, tur="komutsor", **({"olmali": ek[0]} if ek else {}), arg=arg, desen={k: v[0] for k, v in bak.items()}, dosyalar=dosyalar)
+        st.ekle("zor", "Komut satırı " + konu, "", None, {"cikis_kodu": kod, **({"dosya": "uygun"} if ek and ek[0] else {}), **({"bak": {k: v[1] for k, v in bak.items()}} if bak else {})}, tur="komutsor", **({"olmali": ek[0]} if ek and ek[0] else {}), **({"ortam": ek[1]} if len(ek) > 1 else {}), arg=arg, desen={k: v[0] for k, v in bak.items()}, dosyalar=dosyalar)

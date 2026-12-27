@@ -189,7 +189,7 @@ export async function hazirla(v, sorular) {
   // Komut satırı soruları: eşik, çıkış kodu, seçenekler (dördü birden koşar)
   const kuyruk = sorular.filter(s => s.tur === 'komutsor'); v.komutSor = new Map();
   await Promise.all([1, 2, 3, 4].map(async () => { for (let s; (s = kuyruk.shift());) v.komutSor.set(s.id, await new Promise(bitti => {
-    const k = join(v.gecici, s.id), p = spawn(process.execPath, [join(v.kok, 'mcp', 'cli.mjs'), k, ...s.girdi.arg.map(x => x.replace('{k}', k))], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GITHUB_ACTIONS: '' } }); let c = '';
+    const k = join(v.gecici, s.id), p = spawn(process.execPath, [join(v.kok, 'mcp', 'cli.mjs'), k, ...s.girdi.arg.map(x => x.replace('{k}', k))], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, GITHUB_ACTIONS: '', ...(s.girdi.ortam ?? {}) } }); let c = '';
     p.stdout.on('data', d => { c += d; }); p.on('close', kod => bitti({ komut: { cikis_kodu: kod, bak: bak(s, c), ...(s.girdi.olmali ? { dosya: olmali(s.girdi.olmali, k) ? 'uygun' : 'yanlış' } : {}) } }));
   })); }));
   await Promise.all([...isler].map(([lehce, l]) => new Promise(bitti => {
@@ -272,9 +272,9 @@ async function klasor(v, soru) {
 
 async function surumFarki(v, soru) {
   const hizli = process.env.ALTIN_HIZLI, g = soru.girdi, D = await import(pathToFileURL(join(v.kok, 'web', 'js', 'diff.js')).href), d = D.diffQueries(g.eski, g.sql, { dialect: g.lehce, schema: '' });
-  if (hizli) return { hesap: { ayni: d.same, satir_degisir: d.totals.rows > 0, deger_degisir: d.totals.values > 0, degisiklik_sayisi: d.totals.rows + d.totals.values } };
+  if (hizli) return { hesap: { ayni: d.same, satir_degisir: d.totals.rows > 0, deger_degisir: d.totals.values > 0, degisiklik_sayisi: d.totals.rows + d.totals.values, yeni_bulgu: d.totals.newFindings, giderilen: d.totals.resolved } };
   const cag = await (v.mcp ??= mcpAc(v)), { metin } = await cag('surum_karsilastir', { eski_sql: g.eski, sql: g.sql, diyalekt: g.lehce }), var_ = k => metin.includes('### ' + v.i18n.t('tr', 'df.' + k));
-  return { hesap: { ayni: d.same, satir_degisir: d.totals.rows > 0, deger_degisir: d.totals.values > 0, degisiklik_sayisi: d.totals.rows + d.totals.values }, mcp: { ayni: !/^### /m.test(metin), satir_degisir: var_('rows'), deger_degisir: var_('values') } };
+  return { hesap: { ayni: d.same, satir_degisir: d.totals.rows > 0, deger_degisir: d.totals.values > 0, degisiklik_sayisi: d.totals.rows + d.totals.values, yeni_bulgu: d.totals.newFindings, giderilen: d.totals.resolved }, mcp: { ayni: !/^### /m.test(metin), satir_degisir: var_('rows'), deger_degisir: var_('values') } };
 }
 
 /** Reddedilmesi gereken MCP çağrısı. bag: klasörün içinde, dışarıyı gösteren ve hedefi olmayan bir bağlantı kurulur. */

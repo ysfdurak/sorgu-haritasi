@@ -2,131 +2,123 @@
  "acik": [
   {
    "soru": "zor-039",
-   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor. Bağ kaldırılırsa özyineleme biter."
+   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor."
   },
   {
    "soru": "zor-040",
-   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor. Bağ kaldırılırsa özyineleme biter."
+   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor."
   },
   {
    "soru": "zor-041",
-   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor. Bağ kaldırılırsa özyineleme biter."
+   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor."
   },
   {
    "soru": "zor-042",
-   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor. Bağ kaldırılırsa özyineleme biter."
+   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor."
   },
   {
    "soru": "zor-043",
-   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor. Bağ kaldırılırsa özyineleme biter."
+   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor."
   },
   {
    "soru": "zor-044",
-   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor. Bağ kaldırılırsa özyineleme biter."
+   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor."
   },
   {
    "soru": "zor-045",
-   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor. Bağ kaldırılırsa özyineleme biter."
+   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor."
   },
   {
    "soru": "zor-046",
-   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor. Bağ kaldırılırsa özyineleme biter."
+   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor."
   },
   {
    "soru": "zor-114",
-   "neden": "T-SQL'de tek satırdaki \"< 5 …, …, … >\" SSMS şablon değişkeni sanılıyor: sorgunun ortası okunmuyor ve yanlış yüksek bulgu çıkıyor. 27 Aralık 2026 birleşmesiyle geldi."
+   "neden": "T-SQL'de tek satırdaki \"< 5 …, …, … >\" SSMS şablon değişkeni sanılıyor: sorgunun ortası okunmuyor, yanlış yüksek bulgu çıkıyor."
   },
   {
    "soru": "zor-120",
-   "neden": "ORDER BY x, seçilen s.x'in çıktı adıdır; araç \"hangi tablonun olduğu belirsiz\" diyor (bilgi)."
+   "neden": "AS yazılmadan seçilen sütunun adıyla sıralama belirsiz sütun sayılıyor."
   },
   {
    "soru": "zor-121",
-   "neden": "ORDER BY x, seçilen s.x'in çıktı adıdır; araç \"hangi tablonun olduğu belirsiz\" diyor (bilgi)."
+   "neden": "AS yazılmadan seçilen sütunun adıyla sıralama belirsiz sütun sayılıyor."
   },
   {
    "soru": "zor-122",
-   "neden": "ORDER BY x, seçilen s.x'in çıktı adıdır; araç \"hangi tablonun olduğu belirsiz\" diyor (bilgi)."
+   "neden": "AS yazılmadan seçilen sütunun adıyla sıralama belirsiz sütun sayılıyor."
   },
   {
    "soru": "zor-123",
-   "neden": "ORDER BY x, seçilen s.x'in çıktı adıdır; araç \"hangi tablonun olduğu belirsiz\" diyor (bilgi)."
-  },
-  {
-   "soru": "bozuk-037",
-   "neden": "Kapanmayan kesme işareti metnin sonuna kadar her şeyi yutuyor, araç bunu söylemiyor."
-  },
-  {
-   "soru": "bozuk-038",
-   "neden": "Kapanmayan kesme işareti metnin sonuna kadar her şeyi yutuyor, araç bunu söylemiyor."
-  },
-  {
-   "soru": "bozuk-039",
-   "neden": "Kapanmayan kesme işareti metnin sonuna kadar her şeyi yutuyor, araç bunu söylemiyor."
-  },
-  {
-   "soru": "bozuk-040",
-   "neden": "Kapanmayan kesme işareti metnin sonuna kadar her şeyi yutuyor, araç bunu söylemiyor."
-  },
-  {
-   "soru": "zor-229",
-   "neden": "BigQuery'de ters tırnaklı ve tırnaksız sütun aynı sayılmıyor, \"değer değişti\" deniyor."
-  },
-  {
-   "soru": "defterden-013",
-   "neden": "\">=\" → \">\" iki değişiklik sayılıyor (hata defterinde, düzeltilmedi)."
-  },
-  {
-   "soru": "defterden-072",
-   "neden": "SQLite'ta AVG(tamsayı) kesirlidir; düzeltmesi PR 79'da."
+   "neden": "AS yazılmadan seçilen sütunun adıyla sıralama belirsiz sütun sayılıyor."
   },
   {
    "soru": "bozuk-001",
-   "neden": "Metnin sonunda kapanmayan parantez okunamayan parça sayılıyor ama cümlede \"Risk bulunmadı\" yazıyor."
+   "neden": "Metnin sonunda kapanmayan parantez varken \"Risk bulunmadı\" yazıyor."
   },
   {
    "soru": "bozuk-002",
-   "neden": "Metnin sonunda kapanmayan parantez okunamayan parça sayılıyor ama cümlede \"Risk bulunmadı\" yazıyor."
+   "neden": "Metnin sonunda kapanmayan parantez varken \"Risk bulunmadı\" yazıyor."
   },
   {
    "soru": "bozuk-003",
-   "neden": "Metnin sonunda kapanmayan parantez okunamayan parça sayılıyor ama cümlede \"Risk bulunmadı\" yazıyor."
+   "neden": "Metnin sonunda kapanmayan parantez varken \"Risk bulunmadı\" yazıyor."
   },
   {
    "soru": "bozuk-004",
-   "neden": "Metnin sonunda kapanmayan parantez okunamayan parça sayılıyor ama cümlede \"Risk bulunmadı\" yazıyor."
+   "neden": "Metnin sonunda kapanmayan parantez varken \"Risk bulunmadı\" yazıyor."
   },
   {
-   "soru": "zor-614",
+   "soru": "bozuk-037",
+   "neden": "Kapanmayan kesme işareti söylenmiyor; sonrası sessizce kayboluyor."
+  },
+  {
+   "soru": "bozuk-038",
+   "neden": "Kapanmayan kesme işareti söylenmiyor; sonrası sessizce kayboluyor."
+  },
+  {
+   "soru": "bozuk-039",
+   "neden": "Kapanmayan kesme işareti söylenmiyor; sonrası sessizce kayboluyor."
+  },
+  {
+   "soru": "bozuk-040",
+   "neden": "Kapanmayan kesme işareti söylenmiyor; sonrası sessizce kayboluyor."
+  },
+  {
+   "soru": "zor-229",
+   "neden": "BigQuery'de sütunu tırnağa almak değişiklik sayılıyor."
+  },
+  {
+   "soru": "defterden-013",
+   "neden": "\">=\" yerine \">\" yazınca kalkan ve eklenen koşul diye iki değişiklik sayılıyor: ekran tasarımı kararı."
+  },
+  {
+   "soru": "defterden-072",
+   "neden": "SQLite'ta tamsayı ortalaması kesirlidir, ama \"kesir atılır\" deniyor (PR 79)."
+  },
+  {
+   "soru": "zor-605",
    "neden": "ROLLUP varken DISTINCT \"gereksiz\" deniyor."
   },
   {
-   "soru": "zor-615",
-   "neden": "ROLLUP varken DISTINCT \"gereksiz\" deniyor."
-  },
-  {
-   "soru": "zor-694",
+   "soru": "zor-666",
    "neden": "NOT IN (SELECT COALESCE(x, 0) …) NULL döndüremez ama yüksek uyarı veriliyor."
   },
   {
-   "soru": "zor-695",
-   "neden": "NOT IN (SELECT COALESCE(x, 0) …) NULL döndüremez ama yüksek uyarı veriliyor."
-  },
-  {
-   "soru": "zor-789",
+   "soru": "zor-738",
    "neden": "COUNT(1) ile sayılan join \"kullanılmıyor\" deniyor; kaldırılırsa sayı değişir."
   },
   {
-   "soru": "zor-790",
+   "soru": "zor-739",
    "neden": "COUNT(1) ile sayılan join \"kullanılmıyor\" deniyor; kaldırılırsa sayı değişir."
   },
   {
-   "soru": "zor-994",
+   "soru": "zor-942",
    "neden": "GO 5 satırındaki 5, okunmamış ifade sayılıyor."
   },
   {
-   "soru": "zor-1000",
-   "neden": "MySQL'de AS yazılmadan tırnaklı takma ad (s.b 'Soyad') okunmuyor, tablo haritadan düşüyor."
+   "soru": "zor-948",
+   "neden": "MySQL'de AS yazılmadan tırnaklı takma ad okunmuyor, tablo haritadan düşüyor."
   }
  ],
  "kabul": [],
