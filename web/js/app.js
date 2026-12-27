@@ -427,7 +427,7 @@ function prPowerBIPanel() {
   let h = `<p class="muted m0">${esc(L('pbi.lead'))}</p>`;
   const q = (S.pbiFilter || '').toLowerCase();
   for (const g of gs) {
-    h += `<h3 class="fs135 mt12">${esc(g.name)}</h3><p class="fs13 m0">${esc(L('pbi.sum', { t: g.tables.length, m: g.measures.length, v: g.visuals.length, r: g.relationships.length }))}${g.usageUnknown ? ' · ' + esc(L('pbi.usageUnknownShort')) : g.hasReport ? ' · ' + esc(L('pbi.unused', { m: g.unusedMeasures.length, c: g.unusedColumns.length })) : ` · <span class="muted">${esc(L(g.hasModel ? 'pbi.noReport' : 'pbi.noModel'))}</span>`}</p>`;
+    h += `<h3 class="fs135 mt12">${esc(g.name)}</h3><p class="fs13 m0">${esc(L('pbi.sum', { t: g.tables.length, m: g.measures.length, v: g.visuals.length, r: g.relationships.length }))}${g.noUsage ? ' · ' + esc(L('pbi.usageUnknownShort')) : g.hasReport ? ' · ' + esc(L('pbi.unused', { m: g.unusedMeasures.length, c: g.unusedColumns.length })) : ` · <span class="muted">${esc(L(g.hasModel ? 'pbi.noReport' : 'pbi.noModel'))}</span>`}</p>`;
     if (g.findings.length) {
       h += `<div class="risks">` + g.findings.slice(0, 100).map(x => { const ft = findingText(x, S.lang); return `<article class="risk ${x.sev}"><header><span class="sev ${x.sev}">${esc(L('sev.' + x.sev))}</span>${sevNote(x)}<h3>${esc(ft.title)}</h3></header><p>${esc(ft.why)}</p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p>${x.where.file ? `<p class="meta muted fs13">${esc(baseOf(x.where.file))}${x.where.line ? ' · ' + esc(L('risk.line', { n: x.where.line })) : ''}</p>` : ''}</article>`; }).join('') + '</div>';
     }

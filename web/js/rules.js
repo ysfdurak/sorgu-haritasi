@@ -312,7 +312,9 @@ export function runRules(res) {
     // dbt deyimi: içe aktarma CTE'si (select * from {{ ref('x') }}) ve son 'select * from final' bulgu sayılmaz
     const dbtIdiom = res.jinja && sel && sel.items.length === 1 && b.scope.sources.length === 1;
     if (sel && sel.items.some(it => it.star) && subRole !== 'EXISTS' && !dbtIdiom) {
-      if (b.role === 'insert') add('selectStarInsert', 'mid', at, { target: node && node.name });
+      // CLONE / COPY ve INSERT ALL'ın sütunları yazılmış kaynağı: metinde SELECT * yoktur (27 Aralık 2026)
+      if (b.role === 'insert' && sel.items.every(it => !it.star || it.star.whole)) { /* bulgu değil */ }
+      else if (b.role === 'insert') add('selectStarInsert', 'mid', at, { target: node && node.name });
       else if (b.role === 'view' || b.role === 'cte' || b.role === 'derived') add('selectStar', 'info', at, { where: b.role, name: node && node.name });
     }
     // 14. Alt sorguda TOP'suz ORDER BY
