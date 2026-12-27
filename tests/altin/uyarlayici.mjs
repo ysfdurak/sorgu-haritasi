@@ -72,7 +72,7 @@ function aciklama(v, r, dil, adlar = {}) {
   const o = {};
   for (const f of r.findings) {
     const x = v.i18n.findingText(f, dil), m = `${x.title}\n${x.why}\n${x.fix}`, k = SOZ[f.rule]; if (!k) continue;
-    const [var_, yok] = dil === 'tr' ? k : k.slice(2), eksik = var_.filter(y => !new RegExp(y, 'i').test(m)).concat((adlar[f.rule] ?? []).filter(y => !m.toLowerCase().includes(y))), ters = yok.filter(y => new RegExp(y, 'i').test(m));
+    const [var_, yok] = dil === 'tr' ? k : k.slice(2), neden = k[4][dil === 'tr' ? 0 : 1], eksik = (new RegExp(neden, 'i').test(x.why) ? [] : ['neden: ' + neden]).concat(var_.filter(y => !new RegExp(y, 'i').test(m))).concat((adlar[f.rule] ?? []).filter(y => !m.toLowerCase().includes(y))), ters = yok.filter(y => new RegExp(y, 'i').test(m));
     if (o[f.rule] === undefined || o[f.rule] === 'uygun') o[f.rule] = eksik.length ? 'söylemiyor: ' + eksik[0] : ters.length ? 'tersini söylüyor: ' + ters[0] : 'uygun';
   }
   return o;

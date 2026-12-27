@@ -10,7 +10,7 @@ from pathlib import Path
 from kur import *
 from kalip import ZOR, DEFTER, BOZUK, HEPSI
 from bi import bi_sorulari, defter_sorulari
-from kural import KURAL, SOZ, H as HER
+from kural import KURAL, SOZ, NEDEN, H as HER
 from kural2 import KURAL2
 from cikti import cikti_sorulari
 from birlesik import BIRLESIK
@@ -234,7 +234,7 @@ def taze_acik(taze):
     return [{"soru": s["id"], "neden": acik.get(s["konu"]) or genis[kok(s["konu"])]} for s in taze if s["konu"] in acik or kok(s["konu"]) in genis]
 
 
-def soz(): return json.dumps(SOZ, ensure_ascii=False, indent=0) + "\n"
+def soz(): return json.dumps({k: [*v, NEDEN[k]] for k, v in SOZ.items()}, ensure_ascii=False, indent=0) + "\n"
 
 
 if __name__ == "__main__":

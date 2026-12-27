@@ -6,7 +6,7 @@ lehçeye bağlı her kuralın öteki lehçelerde "−" örneği; MCP'nin her ara
 """
 import json, re, sys
 from pathlib import Path
-from kural import KURAL, SOZ
+from kural import KURAL, SOZ, NEDEN
 from cikti import MCP, KOMUT
 
 KOK = Path(__file__).resolve().parents[2]
@@ -20,7 +20,7 @@ def eksikler():
     for k in kod:
         for i in "+-":
             if not any(x[0] == k and x[1] == i for x in KURAL): f.append(f"kural {k}: {'tetikleyen' if i == '+' else 'tetiklemeyen'} soru yok")
-        if k not in SOZ: f.append(f"kural {k}: açıklamanın yönü yazılmamış (SOZ)")
+        if k not in SOZ or k not in NEDEN: f.append(f"kural {k}: açıklamanın yönü yazılmamış (SOZ, NEDEN)")
     for k in LEHCEYE_BAGLI:
         art = {d for x in KURAL if x[0] == k and x[1] == "+" for d in x[2].split()}; eks = {d for x in KURAL if x[0] == k and x[1] == "-" for d in x[2].split()}
         if len(eks) < 3: f.append(f"kural {k}: tetiklemediği en az üç lehçede soru yok ({len(eks)})")

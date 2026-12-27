@@ -223,3 +223,16 @@ SOZ = {
  "unionDistinct": [["UNION ALL", "siler|teke indir|kaybol"], ["yinelenenleri korur", "siler?mez|silinmez"], ["UNION ALL", "remov|drop|collaps|discard|merges|lost"], ["\\bkeeps? (the )?(duplicate|every|all|identical|both)|does not remove|not removed"]],
  "ambiguousCol": [["hangisinden|okunamıyor|belirsiz"], [], ["cannot|ambig|unclear|not clear|which"], []],
 }
+
+# Neden cümlesinin tek başına söylemesi gereken iddia (başlık doğru, neden ters yazılırsa da yakalansın): [Türkçe, İngilizce]
+NEDEN = {
+ "cartesianJoin": ["bağlamıyor|koşulu yok", "not connect|no join condition"], "cartesianComma": ["çarpılır|bağlayan koşul yok|bağlamıyor", "multiplied|No WHERE"],
+ "leftToInner": ["eliyor|eler|elen|kaybol|düş|atar", "remov|disappear"], "notInNull": ["doğru olmaz", "never true"], "eqNull": ["hiçbir satırı seçmez", "selects no rows"], "oldOuterJoin": ["INNER'a döner", "turns into an inner"],
+ "groupByMissing": ["hata|rastgele", "reject|arbitrary"], "joinOr": ["kullanamaz", "cannot use"], "joinFunc": ["kullanılamaz", "cannot be used"], "nonSargable": ["kullanamaz", "cannot be used"], "leadingWildcard": ["kullanılamaz", "prevents"],
+ "betweenDate": ["dışarda kalır|eksik", "left out|incomplete"], "distinctJoin": ["gizler", "hides"], "unusedJoin": ["hiçbiri kullanılmıyor", "none of its columns"], "nolock": ["onaylanmamış", "uncommitted"], "topNoOrder": ["belirsiz|rastgele", "arbitrary|undefined|differ|not defined|not determined|unspecified"],
+ "selectStar": ["değişir", "chang"], "selectStarInsert": ["yanlış sütuna", "wrong column"], "orderInSub": ["korunmaz", "not (kept|preserved)|lost"], "mergeDeleteBySource": ["siler", "delet"], "divZero": ["durur|hata", "stop|fail|error"],
+ "intDivision": ["atar", "drop|discard|truncat|cut|los"], "nullConcat": ["NULL olur", "becomes NULL|is NULL"], "lastValueFrame": ["kendi değerini", "own value"], "andOrPrecedence": ["yalnız ikinci|b koşulu yalnız", "only to the second|only"], "countStarOuter": ["1 sayar", "counts? (it )?as 1|as 1|1 instead"],
+ "countColumn": ["yalnız .*dolu", "only"], "distinctGroupBy": ["değiştirmez", "nothing|no (effect|difference)|not change"], "orderByOrdinal": ["kayar", "silently|another|different"], "formatSlow": ["yavaş", "slow"], "avgInt": ["atar", "drop|discard|truncat|cut|los"],
+ "implicitConv": ["kullanılamaz|taramaya", "no index|cannot|scan"], "rowNumberTie": ["değişebilir|belirlemiyor", "change|not (uniquely|alone)|do not"], "unknownColumn": ["yok", "no |not "], "colCount": ["reddeder", "reject"], "fanOut": ["birden çok satır|katlanır", "more than one|multipl|several"],
+ "dmlNoWhere": ["bütün satırları", "every row|all rows"], "unusedCte": ["okunmuyor", "never read|not read|nowhere|never used"], "unionDistinct": ["teke indirir", "collaps|remov|merg|drop|reduc|once"], "ambiguousCol": ["okunamıyor", "cannot|not (show|clear|tell|possible)"],
+}
