@@ -120,7 +120,7 @@ export function issueList(data, lang) {
   for (const s of data.statements) if (s.objects) for (const o of s.objects) if (!/^#/.test(o)) out.push({ line: s.line, code: 'dropped', label: t(lang, 'is.dropped', { x: `${s.keyword} ${o}` }), text: '' });
   for (const s of data.statements) if (s.kind === 'other' && s.keyword && !s.objects && s.keyword !== 'DROP' && !['SET', 'DECLARE', 'USE', 'GO', 'PRINT', 'BEGIN', 'END', 'COMMIT', 'ROLLBACK', 'RETURN', 'OPEN', 'CLOSE', 'FETCH', 'DEALLOCATE', 'THROW', 'RAISERROR', 'BREAK', 'CONTINUE', 'WAITFOR', 'EXIT', 'NULL', 'RAISE'].includes(s.keyword) && !String(s.keyword).startsWith('CREATE ')) out.push({ line: s.line, code: 'skipped', label: t(lang, 'is.skipped', { x: s.keyword }), text: '' });
   for (const i of data.issues) {
-    if (i.code === 'unresolved' || i.code === 'expected' && !i.text) continue;
+    if (i.code === 'unresolved') continue; // metnin sonunda eksik kalan parantez de söylenir (metni yoktur)
     const k = i.code + '|' + i.line; if (seen.has(k)) continue; seen.add(k);
     out.push({ line: i.line, code: i.code, label: t(lang, 'is.' + i.code, { x: i.extra || i.text }), text: i.code === 'unexpected' || i.code === 'expected' ? i.text : '' });
   }

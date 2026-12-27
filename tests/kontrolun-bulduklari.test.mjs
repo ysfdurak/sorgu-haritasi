@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { run } from '../web/js/core.js';
 import { diffQueries } from '../web/js/diff.js';
+import { riskText, issueList } from '../web/js/docgen.js';
 import { layoutStmt, mapSvg } from '../web/js/map.js';
 
 const kural = r => r.findings.map(f => f.rule);
@@ -53,4 +54,10 @@ test('BigQuery: sütunu tırnağa almak değişiklik değildir; tablo adında ha
   const ayni = (a, b) => diffQueries(a, b, { dialect: 'bigquery' }).same;
   assert.equal(ayni('SELECT u.id FROM `p.d.t` u', 'SELECT u.`id` FROM `p.d.t` u'), true);
   assert.equal(ayni('SELECT u.id FROM `p.d.T` u', 'SELECT u.id FROM `p.d.t` u'), false);
+});
+
+test('Kapanmayan parantez: "Risk bulunmadı" denmez, eksik işaret iki dilde yazılır', () => {
+  const r = run('SELECT z.id FROM kalem z;\nSELECT s.id FROM satis s WHERE s.x IN (SELECT k.id FROM sevk k', { dialect: 'postgres' });
+  assert.equal(issueList(r, 'tr').length, 1); assert.match(issueList(r, 'tr')[0].label, /\)/);
+  assert.match(riskText(r, null, 'tr'), /1 parça okunamadı/); assert.match(riskText(r, null, 'en'), /1 parts? skipped/);
 });
