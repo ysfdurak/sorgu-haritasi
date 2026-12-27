@@ -20,7 +20,7 @@ const SLASH_EXPR = new Set('FROM AS AND OR IS IN NOT LIKE BETWEEN WHERE GROUP OR
 function slashEnds(a, b) {
   if (!a || a.t === 'param' && a.v[0] === '@' || a.t === 'op' && (a.v === ';' || a.slash || a.v === '@')) return true;
   if (a.t !== 'word') return false;
-  if (SLASH_NEXT.has(a.u) || (a.u === 'COMMENT' && b && b.u === 'ON')) return true;
+  if (SLASH_NEXT.has(a.u) || ((a.u === 'COMMENT' || a.u === 'BREAK') && b && b.u === 'ON')) return true;
   return SLASH_CMD.has(a.u) && (!b || b.slash || !(b.t === 'op' || b.t === 'word' && SLASH_EXPR.has(b.u)));
 }
 const PG_OPS = new Set(['->>', '#>>', '!~*', '<=', '>=', '<>', '!=', '||', '->', '=>', '!~', '~*', '&&', '<<', '>>', '@>', '<@', '#>', '@@', '<=>']);

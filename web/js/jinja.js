@@ -102,7 +102,7 @@ export function dbtJinja(sql, model) {
       const kw = (/^(\w+)/.exec(body) || [])[1] || '';
       if (['if', 'for', 'call', 'filter', 'raw'].includes(kw)) { const son = kw === 'if' && /^if\s+not\s+loop\.last\s*$/.test(body); stack.push({ kind: kw, skip: son, ters: son }); } // döngü gövdesi bir kez okunur: son tur, ayraçsız
       else if (['macro', 'test', 'materialization', 'docs', 'snapshot'].includes(kw)) stack.push({ kind: kw, skip: kw !== 'snapshot' });
-      else if (kw === 'elif' || kw === 'else') { const f = stack[stack.length - 1]; if (f && f.kind === 'if') f.skip = !f.ters || kw === 'elif'; }
+      else if (kw === 'elif' || kw === 'else') { const f = stack[stack.length - 1]; if (f && f.kind === 'if') f.skip = !f.ters || kw === 'elif'; else if (f && f.kind === 'for') f.skip = true; } // for … else: liste boşsa çalışan dal
       else if (/^end/.test(kw)) stack.pop();
       out.push(blank(tok)); continue;
     }

@@ -162,7 +162,7 @@ test('Rövanş: gerçek betik biçimleri (yordam, görev, defter, dbt)', () => {
 // 30 açık kaynak depodan 6.037 dosyada yayındaki sürümle fark taranarak bulundu: kalıplar kısa yeniden yazımdır
 test('Açık kaynak taraması: SQL*Plus betikleri', () => {
   temiz('oracle', "PROMPT Don't use data in the table\nSELECT a FROM t ORDER BY a DESC\nprompt it's done\ncol a format a30\nSELECT b FROM u;", ['t', 'u']);
-  temiz('oracle', "SELECT a FROM t\n/\n\nPRO ####\nPROMPT Don't stop\nSELECT b FROM u\n/", ['t', 'u']);
+  temiz('oracle', "SELECT a FROM t\n/\n\nPRO ####\nPROMPT Don't stop\nBREAK ON REPORT\nSELECT b FROM u\n/", ['t', 'u']);
   temiz('oracle', 'SELECT rem, prompt FROM t WHERE x = 1', ['t']); temiz('oracle', 'SELECT a,\nprompt\nFROM t', ['t']);
   temiz('oracle', 'SELECT a\n&_IF_ORA11 ,b\nFROM t\n&_IF_X union all\n&_IF_X select c, d from u where x in (0&liste) order by &1', ['t', 'u']);
   temiz('oracle', "SELECT a.id FROM &owner..emp a, sys.&tab b WHERE a.id = &id &kosul", ['&owner..emp', 'sys.&tab']);
@@ -238,6 +238,7 @@ test('Açık kaynak taraması: dbt makroları bulunduğu yere uyar', () => {
   m("select id from {{ ref('a') }} where x = 1 {{ dbt_x.union_distinct() }} select id from {{ ref('b') }}", ['a', 'b']);
   m("select cast({{ quote_column('plan') }} as {{ dbt.type_string() }}) as {{ quote_column('plan') }}, f.{{ quote_column('y') }} from {{ ref('a') }} f", ['a']);
   m("select {% for x in y %} {{ f(x['a']) }}{{ ' as ad' if loop.first else '' }} {% endfor %} from {{ ref('t') }}", ['t']);
+  m("with u as ({% for x in y %} select '{{ x }}' as a from {{ ref('a') }} {% if not loop.last %} union all {% endif %} {% else %} select 1 as a {% endfor %}) select a from u", ['a']);
   m('{{ log("x") }}\nselect id from {{ eski_vt }}.{{ sema }}.siparis', ['eski_vt.sema.siparis']);
   assert.deepEqual(temiz('bigquery', 'SELECT id FROM `{{ proje }}.{{ sema }}.t1`', ['proje.sema.t1']).sorun, []);
 });
