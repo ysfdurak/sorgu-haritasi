@@ -70,6 +70,12 @@ YAPI = [
  ("aralık hesabı", "mysql bigquery", "SELECT DATE_SUB(s.gun, INTERVAL s.n + 1 DAY) AS g\nFROM satis s", dict(okunan=["satis"], koken=t(g="satis.gun, satis.n"))),
  ("iki sözcüklü tür ve varsayılan değer", "postgres", "SELECT * FROM o", dict(sutunlar=["ad", "id", "tutar"], koken=t(tutar="o.tutar")), "CREATE TABLE o (id int DEFAULT 5 NOT NULL, tutar double precision DEFAULT 0, ad character varying(9) CHECK (ad <> ''), CONSTRAINT k PRIMARY KEY (id));"),
  ("iki bölümlü pencere", "postgres tsql", "SELECT ROW_NUMBER() OVER (PARTITION BY s.a, s.b ORDER BY s.c, s.d) AS r\nFROM satis s", dict(sutun_turu=t(r="window"), koken=t(r="satis.a, satis.b, satis.c, satis.d"))),
+ ("yıldızdan sütun çıkarma ve adlandırma", "bigquery databricks", "WITH q AS (SELECT s.a, s.b, s.c FROM satis s)\nSELECT q.* EXCEPT (b)\nFROM q", dict(sutunlar=["a", "c"], koken=t(a="satis.a", c="satis.c"))),
+ ("yıldızda RENAME", "snowflake", "WITH q AS (SELECT s.a, s.b FROM satis s)\nSELECT q.* EXCLUDE (b) RENAME (a AS x)\nFROM q", dict(sutunlar=["x"], koken=t(x="satis.a"))),
+ ("çerçeveli isimli pencere", "postgres", "SELECT LAST_VALUE(s.a) OVER w AS t\nFROM satis s\nWINDOW w AS (ORDER BY s.c ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)", dict(bulgu=[], koken=t(t="satis.a, satis.c"))),
+ ("önce toplanmış detay çoğaltmaz", "tsql postgres", "WITH k AS (SELECT x.satis_id, SUM(x.adet) AS a FROM kalem x GROUP BY x.satis_id)\nSELECT SUM(s.tutar) AS t, SUM(k.a) AS a\nFROM satis s\nJOIN k ON k.satis_id = s.id", dict(bulgu=[]), "CREATE TABLE satis (id int NOT NULL PRIMARY KEY, tutar decimal(9,2));\nCREATE TABLE kalem (id int NOT NULL PRIMARY KEY, satis_id int NOT NULL, adet int);"),
+ ("CONCAT, şemada boş olabilen ve olamayan", "mysql", "SELECT CONCAT(m.ad, m.soyad) AS x, CONCAT(m.kod, m.no) AS y\nFROM musteri m", dict(bulgu=[("nullConcat", "mid", 1)]), "CREATE TABLE musteri (ad varchar(9), soyad varchar(9), kod varchar(9) NOT NULL, no varchar(9) NOT NULL);"),
+ ("TRIM, EXTRACT, SUBSTRING FROM yazımları", "postgres", "SELECT TRIM(BOTH ' ' FROM s.a) AS x, EXTRACT(YEAR FROM s.g) AS y, SUBSTRING(s.b FROM 2 FOR 3) AS z\nFROM satis s", dict(koken=t(x="satis.a", y="satis.g", z="satis.b"), okunan=["satis"], cozulemeyen=[])),
  # lehçe tahmini: yazımın yalnız o lehçede geçerli olan imi
  *[(f"lehçe tahmini: {ad}", "auto", sql, dict(lehce=l)) for ad, l, sql in [
    ("köşeli ayraç ve TOP", "tsql", "SELECT TOP 5 [s].[Ad] FROM [dbo].[Satis] s WITH (NOLOCK) WHERE s.Tarih < GETDATE()"),
