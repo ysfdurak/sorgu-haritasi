@@ -1,0 +1,119 @@
+{
+ "acik": [
+  {
+   "soru": "zor-039",
+   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor. Bağ kaldırılırsa özyineleme biter."
+  },
+  {
+   "soru": "zor-040",
+   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor. Bağ kaldırılırsa özyineleme biter."
+  },
+  {
+   "soru": "zor-041",
+   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor. Bağ kaldırılırsa özyineleme biter."
+  },
+  {
+   "soru": "zor-042",
+   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor. Bağ kaldırılırsa özyineleme biter."
+  },
+  {
+   "soru": "zor-043",
+   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor. Bağ kaldırılırsa özyineleme biter."
+  },
+  {
+   "soru": "zor-044",
+   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor. Bağ kaldırılırsa özyineleme biter."
+  },
+  {
+   "soru": "zor-045",
+   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor. Bağ kaldırılırsa özyineleme biter."
+  },
+  {
+   "soru": "zor-046",
+   "neden": "Özyinelemeli adımın kendine bağlanması haritada görünmüyor; T-SQL ve Oracle yazımında bu bağ \"kullanılmayan join\" diye de öneriliyor. Bağ kaldırılırsa özyineleme biter."
+  },
+  {
+   "soru": "zor-114",
+   "neden": "T-SQL'de tek satırdaki \"< 5 …, …, … >\" SSMS şablon değişkeni sanılıyor: sorgunun ortası okunmuyor ve yanlış yüksek bulgu çıkıyor. 27 Aralık 2026 birleşmesiyle geldi."
+  },
+  {
+   "soru": "zor-120",
+   "neden": "ORDER BY x, seçilen s.x'in çıktı adıdır; araç \"hangi tablonun olduğu belirsiz\" diyor (bilgi)."
+  },
+  {
+   "soru": "zor-121",
+   "neden": "ORDER BY x, seçilen s.x'in çıktı adıdır; araç \"hangi tablonun olduğu belirsiz\" diyor (bilgi)."
+  },
+  {
+   "soru": "zor-122",
+   "neden": "ORDER BY x, seçilen s.x'in çıktı adıdır; araç \"hangi tablonun olduğu belirsiz\" diyor (bilgi)."
+  },
+  {
+   "soru": "zor-123",
+   "neden": "ORDER BY x, seçilen s.x'in çıktı adıdır; araç \"hangi tablonun olduğu belirsiz\" diyor (bilgi)."
+  },
+  {
+   "soru": "bozuk-037",
+   "neden": "Kapanmayan kesme işareti metnin sonuna kadar her şeyi yutuyor, araç bunu söylemiyor."
+  },
+  {
+   "soru": "bozuk-038",
+   "neden": "Kapanmayan kesme işareti metnin sonuna kadar her şeyi yutuyor, araç bunu söylemiyor."
+  },
+  {
+   "soru": "bozuk-039",
+   "neden": "Kapanmayan kesme işareti metnin sonuna kadar her şeyi yutuyor, araç bunu söylemiyor."
+  },
+  {
+   "soru": "bozuk-040",
+   "neden": "Kapanmayan kesme işareti metnin sonuna kadar her şeyi yutuyor, araç bunu söylemiyor."
+  },
+  {
+   "soru": "zor-229",
+   "neden": "BigQuery'de ters tırnaklı ve tırnaksız sütun aynı sayılmıyor, \"değer değişti\" deniyor."
+  },
+  {
+   "soru": "defterden-062",
+   "neden": "SQLite'ta AVG(tamsayı) kesirlidir; düzeltmesi PR 79'da."
+  },
+  {
+   "soru": "defterden-069",
+   "neden": "\">=\" → \">\" iki değişiklik sayılıyor (hata defterinde, düzeltilmedi)."
+  }
+ ],
+ "kabul": [],
+ "eskiKayit": [
+  {
+   "kayit": "v0.8.0/bigquery",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.0/snowflake",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.0/databricks",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.0/sqlite",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.3/bigquery",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.3/snowflake",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.3/databricks",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.3/sqlite",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  }
+ ]
+}
