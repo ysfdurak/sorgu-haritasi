@@ -259,3 +259,60 @@ test('bulgu sayısı ve puan satır düzenine bağlı değil (sorgu-haritasi-2-0
   // aynı yerin iki kez gezilmesi tek bulgudur: iki kez okunan CTE'nin gövdesi
   assert.equal(run('WITH c AS (SELECT a / b AS x FROM t) SELECT * FROM c k JOIN c l ON k.x = l.x', { dialect: 'postgres' }).findings.filter(f => f.rule === 'divZero').length, 1);
 });
+
+// 27 Aralık 2026, dördüncü tur denetiminin kalanları. Beklenen tablolar ve köken sorgunun kendisinden elle yazıldı.
+const oz = (d, q) => { const h = hepsi(d, q); return { oku: h.oku, yaz: h.yaz, sorun: h.sorun.filter(c => c !== 'procedural') }; };
+const kokenler = (d, q) => { const r = run(q, { dialect: d }), i = r.statements.length - 1; return Object.fromEntries(outputsOf(r, i).map(o => [o.name, [...new Set((o.sources || []).map(s => s.table + '.' + s.column))].sort()])); };
+test('INSERT\'in çakışma yan tümcesi satır sonunda bölünse de ayrı UPDATE sayılmaz (t4-sorgu-01)', () => {
+  const bas = 'INSERT INTO ozet (gun, toplam)\nSELECT gun, SUM(tutar) FROM satis GROUP BY gun\n';
+  for (const [d, son] of [['postgres', 'ON CONFLICT (gun) DO\n  UPDATE SET toplam = EXCLUDED.toplam'], ['postgres', 'ON CONFLICT (gun)\nDO UPDATE\nSET toplam = CASE WHEN EXCLUDED.toplam > 1\nTHEN 1\nELSE 2\nEND,\nad =\nREPLACE(EXCLUDED.ad, 1, 2)\nWHERE ozet.toplam > 1\nRETURNING gun'],
+    ['sqlite', 'ON CONFLICT (gun) DO\nUPDATE SET toplam = 1\nON CONFLICT (kod) DO\nUPDATE SET toplam = 2'], ['mysql', 'ON DUPLICATE KEY\nUPDATE toplam = VALUES(toplam)']]) {
+    const q = bas + son, r = run(q, { dialect: d });
+    assert.deepEqual(hepsi(d, q), { tur: ['insert'], oku: ['satis'], yaz: ['ozet'], cte: [], sorun: [] }, q); assert.deepEqual(r.stats.map(s => s.score), [100]); assert.deepEqual(r.findings.map(f => f.rule), []);
+    assert.deepEqual(hepsi(d, q + ';\nUPDATE stok SET a = 1 WHERE id = 2').yaz, ['ozet', 'stok'], 'ardından gelen gerçek UPDATE okunur');
+  }
+  assert.deepEqual(hepsi('mysql', 'INSERT INTO ozet SET a = 1\nON DUPLICATE KEY\nUPDATE a = 3').yaz, ['ozet']);
+  assert.deepEqual(hepsi('mysql', 'CREATE EVENT e ON SCHEDULE EVERY 1 DAY DO\nUPDATE stok SET a = 1 WHERE id = 2').yaz, ['stok']); // buradaki DO UPDATE gerçek bir UPDATE'tir
+});
+test('SET ve DECLARE atamasındaki alt sorgunun tablosu haritada', () => {
+  for (const [d, q, oku] of [['tsql', 'SET @x = (SELECT MAX(id) FROM t)', ['t']], ['tsql', 'DECLARE @x int = (SELECT MAX(id) FROM t), @y decimal(18, 2) = 3, @z AS int = ISNULL((SELECT MAX(a) FROM v), 0)\nSELECT a FROM u WHERE id = @x', ['t', 'u', 'v']],
+    ['tsql', 'SET @x += (SELECT MAX(id) FROM t) SELECT a FROM u', ['t', 'u']], ['mysql', 'SET @x = (SELECT MAX(id) FROM t), @y := (SELECT MAX(a) FROM v)', ['t', 'v']], ['bigquery', 'DECLARE x INT64 DEFAULT (SELECT MAX(id) FROM t); SET x = (SELECT MAX(a) FROM v)', ['t', 'v']], ['snowflake', 'SET x = (SELECT MAX(id) FROM t)', ['t']]])
+    assert.deepEqual(oz(d, q), { oku, yaz: [], sorun: [] }, q);
+  // alt sorgu yoksa ifade eskisi gibi atlanır; metin değişkeni dinamik SQL'de hâlâ okunur
+  assert.deepEqual(hepsi('tsql', 'DECLARE @a int = 1, @b nvarchar(max) = N\'x\'\nSELECT a FROM t').tur, ['other', 'select']);
+  assert.deepEqual(oz('tsql', "DECLARE @s nvarchar(max) = N'SELECT a FROM t'\nEXEC sp_executesql @s").oku, ['t']);
+});
+test('IF ve WHILE koşulundaki alt sorgunun tablosu haritada (t4-sorgu-03)', () => {
+  for (const [d, q, oku] of [['tsql', 'IF EXISTS (SELECT 1 FROM t) SELECT a FROM u', ['t', 'u']], ['tsql', 'IF NOT EXISTS (SELECT * FROM t WHERE a = 1) AND (SELECT COUNT(*) FROM v) > 3 SELECT a FROM u\nEND\nIF EXISTS (SELECT 1 FROM z) PRINT 1', ['t', 'u', 'v', 'z']],
+    ['tsql', 'WHILE (SELECT COUNT(*) FROM t) > 3 SELECT a FROM u', ['t', 'u']], ['postgres', 'IF v_adet > (SELECT COUNT(*) FROM t) THEN SELECT a FROM u; END IF', ['t', 'u']]]) {
+    assert.deepEqual(oz(d, q), { oku, yaz: [], sorun: [] }, q); assert.deepEqual(run(q, { dialect: d }).findings.map(f => f.rule), [], q);
+  }
+  assert.deepEqual(hepsi('tsql', 'IF @a = 1 SELECT a FROM t').tur, ['select']);
+});
+test('T-SQL: noktalı virgülsüz OPEN, CLOSE, WAITFOR, RAISERROR takma ad sanılmaz (t4-sorgu-02)', () => {
+  for (const s of ['OPEN c', 'CLOSE c', 'DEALLOCATE c', "WAITFOR DELAY '00:00:01'", "RAISERROR('x', 1, 1)", "BACKUP DATABASE d TO DISK = 'x'"])
+    for (const b of ['SELECT a FROM t', 'INSERT INTO h (a) SELECT a FROM t']) { const h = hepsi('tsql', b + '\n' + s); assert.deepEqual([h.tur.length, h.oku, h.sorun], [2, ['t'], []], b + ' ⏎ ' + s); }
+  assert.deepEqual(koken('tsql', 'SELECT open, close FROM fiyat'), { open: ['fiyat.open'], close: ['fiyat.close'] });
+  assert.deepEqual(oz('postgres', 'SELECT open.a FROM t open').oku, ['t']);
+});
+test('sabit yazılan kalıcı tablo sonra okunursa köken tablonun kendi sütunudur (sorgu-haritasi-2-02)', () => {
+  for (const [q, b] of [['UPDATE siparis SET durum = NULL WHERE id = 1;\nSELECT id, durum FROM siparis', { id: ['siparis.id'], durum: ['siparis.durum'] }], ['INSERT INTO siparis (id, tutar) VALUES (1, 2);\nSELECT id, tutar FROM siparis', { id: ['siparis.id'], tutar: ['siparis.tutar'] }],
+    ['INSERT INTO a (x) VALUES (1);\nINSERT INTO b (x) SELECT x FROM a;\nSELECT x FROM b', { x: ['a.x'] }],
+    // belgelenmiş davranış: sorgudan yazılan sütun yazılan kaynağa bağlanır
+    ['INSERT INTO siparis (id, tutar) SELECT id, fiyat FROM kalem;\nSELECT id, tutar FROM siparis', { id: ['kalem.id'], tutar: ['kalem.fiyat'] }],
+    // bu betikte kurulan ya da boşaltılan tabloda önceki satır yoktur: kaynak yalnız yazılan sabittir
+    ['CREATE TABLE s (id int);\nINSERT INTO s (id) VALUES (1);\nSELECT id FROM s', { id: [] }], ['TRUNCATE TABLE s;\nINSERT INTO s (id) VALUES (1);\nSELECT id FROM s', { id: [] }], ['DELETE FROM s;\nINSERT INTO s (id) VALUES (1);\nSELECT id FROM s', { id: [] }]])
+    assert.deepEqual(kokenler('postgres', q), b, q);
+  assert.deepEqual(kokenler('tsql', 'INSERT INTO #g (id) VALUES (1);\nSELECT id FROM #g'), { id: [] });
+  assert.deepEqual(kokenler('databricks', 'INSERT OVERWRITE TABLE s VALUES (1);\nSELECT id FROM s').id.filter(x => x !== 's.id'), []);
+});
+// Denetçinin yakalanmayan iki bilinçli bozması (S5, S6)
+test('"beklenen )" diye bildirilen yer "beklenmeyen parça" diye ikinci kez yazılmaz', () => {
+  for (const q of ['SELECT f(a b) FROM t', 'SELECT a FROM t WHERE x IN (1 2)', 'SELECT a FROM t WHERE (x = 1 y = 2)']) {
+    const yer = run(q, { dialect: 'tsql' }).issues.map(i => i.line + ':' + i.text); assert.ok(yer.length, q); assert.equal(new Set(yer).size, yer.length, q + ' ' + yer);
+  }
+});
+test('FROM … INSERT zincirinde üçüncü ve dördüncü hedef de okunur', () => {
+  const q = 'FROM ham INSERT INTO h1 SELECT a INSERT INTO h2 SELECT b INSERT INTO h3 SELECT c INSERT INTO h4 SELECT d';
+  assert.deepEqual(hepsi('databricks', q), { tur: ['insert', 'insert', 'insert', 'insert'], oku: ['ham'], yaz: ['h1', 'h2', 'h3', 'h4'], cte: [], sorun: [] });
+});
