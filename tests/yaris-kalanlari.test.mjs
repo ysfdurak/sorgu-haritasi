@@ -190,6 +190,9 @@ test('Açık kaynak taraması: Oracle ve Snowflake söz dizimi', () => {
   temiz('oracle', 'SELECT b.v FROM b PARTITION BY (b.p) RIGHT OUTER JOIN h ON h.x = b.x', ['b', 'h']);
   temiz('oracle', 'INSERT INTO h SELECT a FROM t LOG ERRORS INTO err$_h REJECT LIMIT UNLIMITED;\nUPDATE u SET a = 1 LOG ERRORS REJECT LIMIT 5;', ['t', 'u'], ['h', 'u']);
   temiz('oracle', "CREATE OR REPLACE JSON RELATIONAL DUALITY VIEW dv AS SELECT JSON {'_id' : t.id, 'k' : [ SELECT JSON {'a' : k.a} FROM kalem k WHERE k.tid = t.id ]} FROM t", ['kalem', 't'], ['dv']);
+  temiz('oracle', "CREATE JSON RELATIONAL DUALITY VIEW dv AS SELECT JSON {'_id' : t.id, 'k' : [ SELECT JSON {'a' : k.a WITH NOUPDATE} FROM kalem k WITH INSERT UPDATE WHERE k.tid = t.id ], UNNEST (SELECT JSON {'s' : s.ad} FROM sube s WHERE s.id = t.sid)} FROM t WITH NOINSERT UPDATE DELETE", ['kalem', 'sube', 't'], ['dv']);
+  temiz('oracle', 'SELECT a FROM dual\n\nspool x\nSELECT b FROM t WHERE ROWNUM < = 10\n/', ['dual', 't']);
+  temiz('oracle', 'SELECT col.a FROM t\ncol WHERE col.a = 1', ['t']);
   temiz('oracle', 'CREATE OR REPLACE TRIGGER g BEFORE INSERT ON t FOR EACH ROW BEGIN SELECT MAX(x) INTO n FROM k WHERE id = :new.id AND y > 2; END;', ['k']);
   temiz('oracle', 'ALTER TABLE t MOVE ONLINE\nUPDATE INDEXES\n(i1 TABLESPACE ts);', []);
   temiz('snowflake', "CREATE TABLE h (a INT) WITH TAG (x = 'y') AS SELECT c.a, m!PREDICT(c.a, 4) AS p, :v:alan::INT FROM $sema.k AS c SAMPLE (75)", ['$sema.k'], ['h']);

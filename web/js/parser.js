@@ -13,6 +13,7 @@ const NILADIC = new Set('CURRENT_DATE CURRENT_TIME CURRENT_TIMESTAMP CURRENT_USE
 const ORACLE_PSEUDO = new Set('LEVEL ROWID ORA_ROWSCN CONNECT_BY_ISLEAF CONNECT_BY_ISCYCLE UID'.split(' '));
 const DATEPART_FNS = new Set('DATEADD DATEDIFF DATEDIFF_BIG DATEPART DATENAME DATETRUNC DATE_TRUNC DATE_DIFF DATE_ADD DATE_SUB DATETIME_DIFF DATETIME_TRUNC TIMESTAMP_DIFF TIMESTAMP_TRUNC TIMESTAMPDIFF TIMESTAMPADD LAST_DAY EXTRACT DATE_BUCKET DATE_PART TIME_DIFF TIME_TRUNC TIMESTAMP_ADD TIMESTAMP_SUB TIMEADD TIMEDIFF TIME_SLICE NEXT_DAY PREVIOUS_DAY'.split(' '));
 const DATE_UNIT = /^(year|yy|yyyy|quarter|qq|q|month|mm|m|dayofyear|dy|y|day|dd|d|week|wk|ww|isowk|isoww|iso_week|isoweek|isoyear|weekday|dw|w|weekiso|week_iso|weekofyear|weekofyeariso|yearofweek|yearofweekiso|dayofweek|dayofweek_iso|dayofweekiso|dow|doy|yearday|dayofmonth|decade|century|millennium|epoch\w*|hour|hh|minute|mi|n|second|ss|s|milliseconds?|ms|microseconds?|mcs|nanoseconds?|ns|timezone_hour|timezone_minute|timezone|date|time|datetime|tzoffset|tz)$/i;
+const DUALITY = ['INSERT', 'UPDATE', 'DELETE', 'CHECK', 'NOINSERT', 'NOUPDATE', 'NODELETE', 'NOCHECK'];
 const SOFT = new Set('OFFSET OPTION OUTPUT WINDOW QUALIFY PIVOT UNPIVOT'.split(' '));
 const CREATE_KIND = new Set('VIEW TABLE PROCEDURE PROC FUNCTION TRIGGER PACKAGE'.split(' '));
 const CREATE_OTHER = new Set('INDEX SEQUENCE SYNONYM TYPE USER LOGIN ROLE SCHEMA DATABASE STATISTICS EVENT TASK STAGE STREAM PIPE WAREHOUSE SHARE CATALOG VOLUME POLICY RULE EXTENSION OPERATOR CAST COLLATION DOMAIN SERVER PUBLICATION SUBSCRIPTION TABLESPACE DIRECTORY PROFILE LIBRARY CONTEXT CLUSTER DIMENSION ASSEMBLY CERTIFICATE QUEUE SERVICE ROUTE CONTRACT MESSAGE CREDENTIAL ENDPOINT PARTITION MODEL RESERVATION ALERT SECRET CONNECTION INTEGRATION NETWORK TAG FILE KEY AS ON FOR FROM TO WITH IN BY IS USING SET LINK JAVA OUTLINE ACCESS LANGUAGE CONVERSION TEXT GROUP'.split(' '));
@@ -443,6 +444,7 @@ class Parser {
     if (t.u === 'AT' || t.u === 'BEFORE' || t.u === 'CHANGES') return this.d === 'snowflake' && !!n && n.v === '(';
     if (this.d === 'tsql' && TSQL_NO_ALIAS.has(t.u)) return true;
     if (t.u === 'BULK') return this.isW(n, 'COLLECT');
+    if (this.d === 'oracle' && SLASH_CMD.has(t.u) && this.k[t.i - 1] && this.k[t.i - 1].line < t.line && n && n.line === t.line && ['word', 'num', 'param', 'str'].includes(n.t) && !(n.t === 'word' && (CLAUSE_STOP.has(n.u) || n.u === 'WHERE' || n.u === 'PARTITION'))) return true; // FROM dual ⏎ SPOOL dosya
     if (this.d === 'oracle' && t.u === 'PARTITION') return this.isW(n, 'BY');
     if (this.d === 'oracle' && t.u === 'LOG') return this.isW(n, 'ERRORS');
     if (t.u === 'DISTRIBUTE' || t.u === 'CLUSTER' || t.u === 'SORT') return this.d === 'databricks' && this.isW(n, 'BY'); // Spark: FROM t CLUSTER BY x
@@ -1398,6 +1400,7 @@ class Parser {
     // BigQuery: UNNEST(dizi) AS k WITH OFFSET [AS] sira
     if (this.atW('WITH') && this.isW(this.peek(1), 'OFFSET')) { this.next(); this.next(); src.offsetAlias = this.aliasOpt(false) || 'offset'; }
     if (this.d === 'oracle' && this.atW('PARTITION') && this.isW(this.peek(1), 'BY') && this.atOp('(', 2)) { this.next(); this.next(); this.skipBalanced(); } // bölümlü dış birleşim: t PARTITION BY (x) RIGHT OUTER JOIN …
+    this.dualityOpts();
     if (this.d === 'snowflake' && src.alias && this.atW('SAMPLE', 'TABLESAMPLE')) { this.next(); this.eatW('SYSTEM', 'BERNOULLI', 'BLOCK', 'ROW'); if (this.atOp('(')) this.skipBalanced(); if (this.eatW('REPEATABLE', 'SEED')) this.skipBalanced(); }
     if (this.d === 'postgres' && src.alias && this.atW('TABLESAMPLE')) { this.next(); this.eatW('SYSTEM', 'BERNOULLI'); this.skipBalanced(); if (this.eatW('REPEATABLE')) this.skipBalanced(); } // PostgreSQL: örnekleme takma addan sonra yazılır
     this.hints(src);
@@ -1413,6 +1416,11 @@ class Parser {
       src = { type: 'pivot', op: kw, source: src, alias, aliasAt, spec, dyn };
     }
     return this.span(src, st);
+  }
+  // Oracle JSON ilişkisel görünümü: FROM t WITH INSERT NOUPDATE DELETE · 'ad' : t.ad WITH NOUPDATE
+  dualityOpts() {
+    if (this.d !== 'oracle' || !this.atW('WITH') || !this.isW(this.peek(1), ...DUALITY)) return;
+    this.next(); while (this.atW(...DUALITY)) this.next();
   }
   // Dinamik PIVOT: … FOR sütun IN (SELECT …). Sütunlar çalışmadan bilinemez (bildirilir), ama alt sorgunun okuduğu tablo
   // haritada görünmeli. Konum geri alınır; çağıran parantezi eskisi gibi atlar.
@@ -1667,7 +1675,7 @@ class Parser {
       if (st.v === '*') { this.next(); return this.span({ k: 'star', q: null }, st); }
       if (st.v === '[' && this.d === 'oracle' && this.isW(this.peek(1), 'SELECT')) { this.next(); const q = this.query(); this.expectOp(']'); return this.span({ k: 'subq', query: q }, st); } // JSON { 'k' : [ SELECT JSON {…} FROM … ] }
       // Dizi sabiti: ['A', 'B'] (Snowflake, DuckDB, BigQuery) ve nesne sabiti {'a': 1} (Snowflake)
-      if ((st.v === '[' || st.v === '{') && this.d !== 'tsql') { this.next(); const items = []; const close = st.v === '[' ? ']' : '}'; while (!this.eof() && !this.atOp(close) && !this.atOp(';')) { if (this.eatOp(',') || this.eatOp(':')) continue; const p0 = this.i; items.push(this.expr()); if (this.i === p0) this.next(); } this.expectOp(close); return this.span({ k: 'row', items }, st); }
+      if ((st.v === '[' || st.v === '{') && this.d !== 'tsql') { this.next(); const items = []; const close = st.v === '[' ? ']' : '}'; while (!this.eof() && !this.atOp(close) && !this.atOp(';')) { if (this.eatOp(',') || this.eatOp(':')) continue; const p0 = this.i; items.push(this.expr()); this.dualityOpts(); if (this.i === p0) this.next(); } this.expectOp(close); return this.span({ k: 'row', items }, st); }
       if ([')', ',', ';'].includes(st.v)) { this.issue('unexpected', st); return this.span({ k: 'other', empty: true }, st); }
       if (st.v === '{') { this.skipCurly(); return this.span({ k: 'other' }, st); }
       this.issue('unexpected', st); this.next(); return this.span({ k: 'other' }, st);
@@ -1780,6 +1788,7 @@ class Parser {
       if (this.peek() && (this.peek().t === 'word' || this.peek().t === 'qid') && (this.atOp(':=', 1) || this.atOp('=>', 1))) { this.next(); this.next(); }
       // Oracle LISTAGG(… ON OVERFLOW TRUNCATE '…' WITH COUNT)
       if (this.atW('ON') && this.isW(this.peek(1), 'OVERFLOW')) { while (!this.eof() && !this.atOp(')')) this.next(); continue; }
+      if (this.d === 'oracle' && this.atW('SELECT')) { const q0 = this.peek(), q = this.query(); fn.args.push(this.span({ k: 'subq', query: q }, q0)); if (this.eatOp(',')) continue; break; } // UNNEST(SELECT JSON {…} FROM …)
       const lam = this.lambdaAhead();
       const a = lam ? this.lambda(lam) : this.expr(); if (!a.empty) fn.args.push(a);
       // aradaki anahtar sözcükler: FROM, FOR, AS, USING, IGNORE NULLS ORDER BY … LIMIT, HAVING MAX x (BigQuery) …

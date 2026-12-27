@@ -215,6 +215,7 @@ export function tokenize(sql, dialect = 'tsql') {
     }
     const three = sql.slice(i, i + 3);
     if (three === '->>' || three === '<=>' || three === '!~*' || three === '#>>') { push('op', three, s, i + 3); i += 3; continue; }
+    if (dialect === 'oracle' && (c === '<' || c === '>' || c === '!')) { const m = /^[<>!][ \t]+=/.exec(sql.slice(i, i + 8)); if (m) { push('op', c + '=', s, i + m[0].length); i += m[0].length; continue; } } // Oracle: ROWNUM < = 10
     const two = sql.slice(i, i + 2);
     if (two === '==' && (dialect === 'databricks' || dialect === 'sqlite')) { push('op', '=', s, i + 2); i += 2; continue; } // Spark, SQLite: == eşittir
     if (['<=', '>=', '<>', '!=', '||', '::', '->', '=>', '!~', '~*', '*=', '=*', '+=', '-=', '&&', '<<', '>>', '@>', '<@', '#>', ':=', '@@'].includes(two) && !(two === '#>' && dialect === 'tsql') || (dialect === 'tsql' && (two === '!>' || two === '!<'))) { push('op', two, s, i + 2); i += 2; continue; }
