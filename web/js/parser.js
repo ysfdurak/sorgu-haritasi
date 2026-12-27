@@ -356,6 +356,9 @@ class Parser {
     const take = () => {
       const t = this.peek();
       if (this.isNameTok(t)) { this.next(); if (t.t === 'qid' && t.bq && t.v.includes('.')) parts.push(...t.v.split('.')); else parts.push(t.v); return true; }
+      if (t && t.t === 'param' && this.d === 'oracle' && t.v[0] === '&') { // &sema..tablo, &on_ek._tablo
+        this.next(); let v = t.v; const y = this.peek(); if (y && y.t === 'word' && y.s === t.e) { this.next(); v += y.v; } parts.push(v); return true;
+      }
       if (t && t.t === 'param' && (this.d === 'tsql' || this.tplParam(t))) { this.next(); parts.push(t.v); return true; }
       return false;
     };
@@ -436,8 +439,8 @@ class Parser {
     if (!yol && !target) return this.skipStatement(st);
     if (this.atOp('(') && !this.looksQuery(1)) columns = this.nameList();
     if (this.eatW('FROM')) {
-      if (this.atOp('(') && this.looksQuery(1)) { this.next(); query = this.query(); this.expectOp(')'); }
-      else if (yol && this.isNameTok(this.peek())) {
+      if (this.atOp('(') && this.looksQuery(1)) { this.next(); this.inCopy = true; query = this.query(); this.inCopy = false; this.expectOp(')'); }
+      else if (yol && this.isNameTok(this.peek())) { // tablo
         const f0 = this.peek(), src = this.objectName(true);
         const body = this.span({ type: 'select', id: ++this.ids, items: [{ star: { q: null }, expr: { k: 'star' } }], from: [{ type: 'table', ...src, alias: null }], where: null, groupBy: [], having: null }, f0);
         query = this.span({ type: 'query', ctes: [], body, orderBy: [], limit: null }, f0);
@@ -784,7 +787,7 @@ class Parser {
         this.next(); this.eatOp('='); if (this.atOp('(')) this.skipBalanced(); else if (!this.atW('AS')) this.next();
       }
       // BigQuery / Snowflake / Databricks: CREATE TABLE yeni [SHALLOW|DEEP] CLONE kaynak  ·  BigQuery: COPY kaynak → satırlar kaynaktan gelir
-      if (!defs && (this.atW('CLONE', 'COPY') || (this.atW('SHALLOW', 'DEEP') && this.isW(this.peek(1), 'CLONE'))) && this.isNameTok(this.peek(this.atW('SHALLOW', 'DEEP') ? 2 : 1))) {
+      if (!defs && !(this.atW('COPY') && this.isW(this.peek(1), 'GRANTS', 'TAGS')) && (this.atW('CLONE', 'COPY') || (this.atW('SHALLOW', 'DEEP') && this.isW(this.peek(1), 'CLONE'))) && this.isNameTok(this.peek(this.atW('SHALLOW', 'DEEP') ? 2 : 1))) {
         this.eatW('SHALLOW', 'DEEP'); const c0 = this.next(); const src = this.objectName(true);
         const body = this.span({ type: 'select', id: ++this.ids, items: [{ star: { q: null, whole: true }, expr: { k: 'star' } }], from: [{ type: 'table', ...src, alias: null }], where: null, groupBy: [], having: null }, c0);
         query = this.span({ type: 'query', ctes: [], body, orderBy: [], limit: null }, c0);
@@ -1188,7 +1191,7 @@ class Parser {
         if (!dml || !dml.target) return this.span({ type: 'unknown' }, st);
         this.pre.push(dml);
         const tg = dml.target, at = { s: s0.s, end: this.lastEnd, line: s0.line };
-        const body = { type: 'select', id: ++this.ids, items: [{ star: { q: null }, expr: { k: 'star', q: null } }], from: [{ type: 'table', name: tg.name, parts: tg.parts || [tg.name], alias: null, ...at }], where: null, groupBy: [], having: null, ...at };
+        const body = { type: 'select', id: ++this.ids, items: [{ star: { q: null, whole: true }, expr: { k: 'star', q: null } }], from: [{ type: 'table', name: tg.name, parts: tg.parts || [tg.name], alias: null, ...at }], where: null, groupBy: [], having: null, ...at };
         src = { type: 'subquery', query: { type: 'query', ctes: [], body, orderBy: [], limit: null, ...at, returning: dml.kind }, lateral };
       } else if (this.isW(this.peek(1), 'VALUES')) {
         this.next(); const v = this.values(); this.expectOp(')');
@@ -1230,6 +1233,10 @@ class Parser {
       if (this.atW('AS') && this.isW(this.peek(1), 'OF') && this.d !== 'tsql') { this.next(); this.next(); this.eatW('TIMESTAMP', 'SCN', 'SYSTEM'); this.eatW('TIME'); this.expr(); }
       if (this.atW('VERSIONS') && this.isW(this.peek(1), 'BETWEEN')) { this.next(); this.next(); this.eatW('TIMESTAMP', 'SCN'); this.primary(); this.eatW('AND'); this.expr(); }
       if (this.atW('FOR') && this.isW(this.peek(1), 'SYSTEM_TIME') === false && this.isW(this.peek(1), 'SYSTEM') && this.d === 'bigquery') { this.next(); this.next(); this.eatW('TIME'); this.eatW('AS'); this.eatW('OF'); this.expr(); }
+    } else if (this.inCopy && this.peek() && this.peek().t === 'str') { // Databricks: COPY INTO t FROM (SELECT … FROM 's3://…')
+      const t = this.next(); src = { type: 'table', name: t.v, parts: [t.v], tableVar: true };
+    } else if (this.d === 'oracle' && this.peek() && this.peek().t === 'param' && this.peek().v[0] === '&') { // SQL*Plus: FROM &sema..tablo
+      const o = this.objectName(true); src = { type: 'table', name: o.name, parts: o.parts };
     } else if (this.peek() && this.peek().t === 'param') {
       const t = this.next(); src = { type: 'table', name: t.v, parts: [t.v], tableVar: true };
     } else {
@@ -1420,7 +1427,7 @@ class Parser {
         if (this.eatOp('(')) {
           if (this.atW('SELECT', 'WITH') || (this.atOp('(') && this.looksQuery(1)) || this.tableCmd(0)) { const q = this.query(); this.expectOp(')'); left = this.span({ k: 'in', e: left, not, query: q }, st); }
           else { const list = this.exprList(); this.expectOp(')'); left = this.span({ k: 'in', e: left, not, list }, st); }
-        } else if (this.d === 'sqlite' && this.isIdent(this.peek()) && !this.atOp('(', 1)) { // SQLite: x IN tablo_adı = x IN (SELECT * FROM tablo_adı)
+        } else if (this.d === 'sqlite' && this.isIdent(this.peek()) && !this.atOp('(', 1) && !(this.atOp('.', 1) && this.atOp('(', 3))) { // SQLite: x IN tablo_adı = x IN (SELECT * FROM tablo_adı)
           const t0 = this.peek(), o = this.objectName();
           const body = this.span({ type: 'select', id: ++this.ids, items: [{ star: { q: null }, expr: { k: 'star' } }], from: [{ type: 'table', ...o, alias: null }], where: null, groupBy: [], having: null }, t0);
           left = this.span({ k: 'in', e: left, not, query: this.span({ type: 'query', ctes: [], body, orderBy: [], limit: null }, t0) }, st);

@@ -121,7 +121,7 @@ export function tokenize(sql, dialect = 'tsql') {
     if (c === '$' && dialect === 'tsql') { const m = /^\$(PARTITION|ACTION|IDENTITY|ROWGUID)\b/i.exec(sql.slice(i, i + 12)); if (m) { push('word', m[0], s, i + m[0].length, { u: m[0].toUpperCase() }); i += m[0].length; continue; } }
     if (c === '@') {
       let j = i + 1; if (sql[j] === '@') j++;
-      while (j < n && (WORD_CHAR.test(sql[j]) || sql[j] === '#' || (dialect === 'snowflake' && /[.\/~%-]/.test(sql[j]) && /[\w~%]/.test(sql[j + 1] || '')))) j++; // Snowflake aşaması: @RAW.BELGELER/yol
+      while (j < n && (WORD_CHAR.test(sql[j]) || sql[j] === '#' || (dialect === 'snowflake' && (/[.\/~%-]/.test(sql[j]) && /[\w~%]/.test(sql[j + 1] || '') || (sql[j] === '/' && sql[j + 1] !== '*' && sql[j + 1] !== '/'))))) j++; // Snowflake aşaması: @RAW.BELGELER/yol
       if (j === i + 2 && sql[i + 1] === '@') { push('op', '@@', s, j); i = j; continue; } // PostgreSQL metin araması: vektör @@ sorgu
       if (j > i + 1) { push('param', sql.slice(i, j), s, j); i = j; continue; }
     }

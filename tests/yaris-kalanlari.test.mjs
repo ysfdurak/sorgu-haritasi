@@ -94,6 +94,10 @@ test('Güçlendirme: seçim sonu virgülü, ((SELECT …) - x), INTERVAL n + 1 D
   temiz('snowflake', "COPY INTO ham.s FROM @asama/s FILE_FORMAT = (TYPE = CSV)", [], ['ham.s']);
   temiz('snowflake', "COPY INTO @cikis/s FROM gold.s FILE_FORMAT = (TYPE = CSV)", ['gold.s']);
   temiz('snowflake', "COPY INTO 's3://k/x' FROM (SELECT id FROM gold.s JOIN gold.u USING (id))", ['gold.s', 'gold.u']);
+  temiz('snowflake', 'COPY INTO @cikis/s/ FROM (SELECT id FROM gold.s JOIN gold.u USING (id)) OVERWRITE = TRUE', ['gold.s', 'gold.u']);
+  temiz('databricks', "COPY INTO h FROM (SELECT a FROM 's3://k/y') FILEFORMAT = CSV", ['s3://k/y'], ['h']);
+  temiz('snowflake', 'CREATE OR REPLACE TABLE h COPY GRANTS AS SELECT id FROM k', ['k'], ['h']); // COPY GRANTS kopya kaynağı değildir
+  temiz('oracle', 'SELECT a.id FROM &sema..fatura a JOIN cari c ON c.id = a.cid', ['&sema..fatura', 'cari']);
   temiz('sqlite', 'SELECT id FROM t WHERE id NOT IN secili AND k = 2', ['secili', 't']);
   temiz('oracle', "SELECT x.ad FROM belge b, XMLTABLE('/a/b' PASSING b.icerik COLUMNS ad VARCHAR2(20) PATH '@ad', no NUMBER PATH 'no') x JOIN cari c ON c.no = x.no", ['belge', 'cari']);
   temiz('tsql', 'INSERT INTO dbo.Arsiv SELECT * FROM (DELETE FROM dbo.Kuyruk OUTPUT deleted.*) d', ['dbo.kuyruk'], ['dbo.arsiv', 'dbo.kuyruk']);
