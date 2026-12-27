@@ -25,12 +25,15 @@ function slashEnds(a, b) {
 }
 const PG_OPS = new Set(['->>', '#>>', '!~*', '<=', '>=', '<>', '!=', '||', '->', '=>', '!~', '~*', '&&', '<<', '>>', '@>', '<@', '#>', '@@', '<=>']);
 const NAME_BEFORE = new Set('JOIN INTO UPDATE TABLE INDEX VIEW DISTINCT PRIOR EXISTS UNIQUE USER SCHEMA DESC DESCRIBE DEFINE SEQUENCE SYNONYM CONNECT EXEC PURGE LINK OWNER UNION MINUS INTERSECT OVER PARTITION'.split(' '));
+// 1: harf, 2: rakam, _ ya da $ (sözcüğün içinde olabilir, WORD_CHAR ile aynı), 0: öteki. Yalnız ASCII; ötesi düzenli ifadeyle bakılır.
+const HARF = new Uint8Array(128); for (let k = 0; k < 128; k++) { const c = String.fromCharCode(k); HARF[k] = /[A-Za-z]/.test(c) ? 1 : WORD_CHAR.test(c) ? 2 : 0; }
 export function tokenize(sql, dialect = 'tsql') {
   const out = [];
   const n = sql.length;
   let i = 0, line = 1, exec = false, sablon = -1; // exec: MySQL /*!50001 … */ içindeyiz
   const dq = dialect === 'mysql' || dialect === 'bigquery' || dialect === 'databricks' ? 'str' : 'qid'; // Spark/Databricks: "…" metindir
-  const push = (t, v, s, e, extra) => { out.push(Object.assign({ t, v, s, e, line: lineAt(s) }, extra)); };
+  const push = (t, v, s, e, extra) => { const k = { t, v, s, e, line: lineAt(s), u: undefined }; if (extra) Object.assign(k, extra); out.push(k); };
+  const word = (v, s, e) => { out.push({ t: 'word', v, s, e, line: lineAt(s), u: v.toUpperCase() }); };
   // Satır numarası: başlangıç konumuna göre (her belirteçte baştan saymamak için artımlı)
   let lastPos = 0, lastLine = 1;
   function lineAt(pos) {
@@ -43,13 +46,12 @@ export function tokenize(sql, dialect = 'tsql') {
     let j = start + 1, val = '';
     const bs = esc || (dialect === 'snowflake' && q === "'") || dialect === 'mysql' || dialect === 'bigquery' || dialect === 'databricks';
     while (j < n) {
-      const c = sql[j];
-      if (bs && c === '\\' && q !== '`') { val += sql[j + 1] ?? ''; j += 2; continue; }
-      if (c === close) {
-        if (sql[j + 1] === close) { val += close; j += 2; continue; }
-        return { val, end: j + 1, closed: true };
-      }
-      val += c; j++;
+      let k = j, c = '';
+      while (k < n && (c = sql[k]) !== close && !(bs && c === '\\' && q !== '`')) k++;
+      if (k > j) { val += sql.slice(j, k); j = k; continue; }
+      if (c !== close) { val += sql[j + 1] ?? ''; j += 2; continue; } // ters bölü
+      if (sql[j + 1] === close) { val += close; j += 2; continue; }
+      return { val, end: j + 1, closed: true };
     }
     return { val, end: n, closed: false };
   }
@@ -57,6 +59,14 @@ export function tokenize(sql, dialect = 'tsql') {
     const c = sql[i];
     // boşluk
     if (c === ' ' || c === '\t' || c === '\r' || c === '\n' || c === '\f' || c === ' ' || c === '\uFEFF' || c === '\u200B') { i++; continue; } // BOM ve sıfır genişlikli boşluk da
+    // Hızlı yol: sıradan sözcük (özel öneki olmayan harfle başlar; N'…', q'[…]', GO, PROMPT gibi durumlar aşağıda okunur)
+    const cc = sql.charCodeAt(i);
+    if (cc < 128 && HARF[cc] === 1 && sql[i + 1] !== "'" && !(dialect === 'tsql' && (cc === 71 || cc === 103)) && !(dialect === 'oracle' && (cc === 80 || cc === 112 || cc === 82 || cc === 114))) {
+      let j = i + 1;
+      for (let k; j < n && ((k = sql.charCodeAt(j)) < 128 ? HARF[k] !== 0 : WORD_CHAR.test(sql[j])); ) j++;
+      const d = sql.charCodeAt(j); // #, @ ve & bazı lehçelerde adı sürdürür
+      if (!((d === 35 || d === 64 || d === 38) && (dialect === 'oracle' || dialect === 'tsql'))) { word(sql.slice(i, j), i, j); i = j; continue; }
+    }
     // yorumlar
     // Databricks defteri (.sql dışa aktarımı): hücreler ';' yerine bu satırla ayrılır, yani ifade sonudur
     if (c === '-' && sql[i + 1] === '-' && dialect === 'databricks' && /^--\s*COMMAND\s*-{4,}/.test(sql.slice(i, i + 40))) push('op', ';', i, i + 2);

@@ -45,10 +45,11 @@ class Parser {
   peek(o = 0) { return this.k[this.i + o]; }
   next() { const t = this.k[this.i++]; if (t) this.lastEnd = t.e; return t; }
   eof() { return this.i >= this.k.length; }
-  isW(t, ...ws) { return !!t && t.t === 'word' && (ws.length === 0 || ws.includes(t.u)); }
-  atW(...ws) { return this.isW(this.peek(), ...ws); }
-  atOp(v, o = 0) { const t = this.peek(o); return !!t && t.t === 'op' && t.v === v; }
-  eatW(...ws) { if (this.atW(...ws)) return this.next(); return null; }
+  // Bu üçü en çok çağrılan işlevler: arguments, her çağrıda dizi oluşturan ...ws yerine (sonuç aynı)
+  isW(t) { if (!t || t.t !== 'word') return false; const n = arguments.length; if (n === 1) return true; const u = t.u; for (let k = 1; k < n; k++) if (arguments[k] === u) return true; return false; }
+  atW() { const t = this.k[this.i]; if (!t || t.t !== 'word') return false; const n = arguments.length; if (n === 0) return true; const u = t.u; for (let k = 0; k < n; k++) if (arguments[k] === u) return true; return false; }
+  atOp(v, o = 0) { const t = this.k[this.i + o]; return !!t && t.t === 'op' && t.v === v; }
+  eatW() { const t = this.k[this.i]; if (!t || t.t !== 'word') return null; const n = arguments.length, u = t.u; for (let k = 0; k < n; k++) if (arguments[k] === u) return this.next(); return n ? null : this.next(); }
   eatOp(v) { if (this.atOp(v)) return this.next(); return null; }
   expectOp(v) { if (this.eatOp(v)) return true; this.issue('expected', this.peek(), v); return false; }
   issue(code, tok, extra) { if (this.issues.length < 500) this.issues.push({ code, line: tok ? tok.line : this.lineEnd(), text: tok ? this.sql.slice(tok.s, Math.min(tok.e, tok.s + 40)) : '', extra }); this.issueAt = { s: tok ? tok.s : -1, n: this.issues.length }; }
