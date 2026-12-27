@@ -21,7 +21,7 @@ const TABLE_HINTS = new Set('NOLOCK READUNCOMMITTED UPDLOCK HOLDLOCK ROWLOCK PAG
 const NEXT_OK = new Set('GOTO WAITFOR BREAK CONTINUE FETCH SAVE DENY KILL CHECKPOINT RECONFIGURE DBCC BACKUP RESTORE BULK ENABLE DISABLE LOOP ELSIF ELSEIF WHEN EXCEPTION UNTIL REPEAT DO LEAVE ITERATE REVERT RECEIVE'.split(' '));
 // T-SQL'de ayrılmış, noktalı virgülsüz yazılabilen ifade başları: AS'siz takma ad olamazlar (SELECT a FROM t ⏎ OPEN c). Yalnız takma ad
 // yerinde bakılır; "open", "close" sütun adı olarak okunmaya devam eder (diyalekti yanlış seçilmiş borsa tabloları).
-const TSQL_NO_ALIAS = new Set('OPEN CLOSE DEALLOCATE WAITFOR RAISERROR GOTO BREAK CONTINUE SAVE KILL DENY DBCC CHECKPOINT RECONFIGURE BACKUP RESTORE BULK'.split(' '));
+const TSQL_NO_ALIAS = new Set('OPEN CLOSE DEALLOCATE WAITFOR RAISERROR GOTO BREAK CONTINUE SAVE KILL DENY DBCC CHECKPOINT RECONFIGURE BACKUP RESTORE BULK REVERT'.split(' '));
 const ASSIGN_OPS = new Set(['=', ':=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=']);
 const READ_KINDS = new Set(['select', 'select_into', 'insert', 'update', 'delete', 'merge', 'ctas', 'view']);
 
