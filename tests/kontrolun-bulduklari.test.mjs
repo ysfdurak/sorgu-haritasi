@@ -3,7 +3,7 @@
 import './_ortak.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { run } from '../web/js/core.js';
+import { run, outputsOf } from '../web/js/core.js';
 import { diffQueries } from '../web/js/diff.js';
 import { riskText, issueList } from '../web/js/docgen.js';
 import { layoutStmt, mapSvg } from '../web/js/map.js';
@@ -74,4 +74,11 @@ test('Üç yanlış uyarı: COUNT(1) ile sayılan join, COALESCE\'lu NOT IN, ROL
   assert.deepEqual(k('SELECT s.id FROM satis s WHERE s.a NOT IN (SELECT COALESCE(m.x, m.y) FROM musteri m)'), ['notInNull'], 'yedek de boş olabilir');
   assert.deepEqual(k('SELECT DISTINCT s.a, SUM(s.t) AS t FROM satis s GROUP BY ROLLUP(s.a)', 'tsql'), []);
   assert.deepEqual(k('SELECT DISTINCT s.a, SUM(s.t) AS t FROM satis s GROUP BY s.a', 'tsql'), ['distinctGroupBy']);
+});
+
+test('AS yazılmadan tırnaklı takma ad (MySQL, SQLite, SQL Server): sütun ve tablo okunur', () => {
+  for (const dialect of ['mysql', 'sqlite', 'tsql']) {
+    const r = run("SELECT s.a AS 'Ad', s.b 'Soyad' FROM satis s WHERE s.c = 'x'", { dialect });
+    assert.deepEqual([tablo(r), r.issues, outputsOf(r, 0).map(o => o.name)], [['satis'], [], ['Ad', 'Soyad']], dialect);
+  }
 });

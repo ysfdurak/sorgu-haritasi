@@ -475,7 +475,7 @@ class Parser {
     if (this.eatW('AS')) { const t = this.peek(); if (this.isNameTok(t) || (t && t.t === 'str')) return take(t); return null; }
     const t = this.peek();
     if (this.isIdent(t) && !this.notAlias(t)) return take(t);
-    if (allowStr && t && t.t === 'str' && this.d === 'tsql') return take(t);
+    if (allowStr && t && t.t === 'str' && ['tsql', 'mysql', 'sqlite'].includes(this.d)) return take(t); // SELECT s.b 'Soyad'
     return null;
   }
   // AS x(a, b) ya da türleriyle AS x("a" integer, b DECIMAL(12,4))
