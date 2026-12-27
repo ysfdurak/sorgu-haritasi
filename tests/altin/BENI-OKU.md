@@ -27,7 +27,7 @@ node $a/yaris.mjs --uyarlayici $a/uyarlayici.mjs --sorular $a/altin.json --bilin
 | Gündelik | 362 | Sekiz lehçede liste, toplama, CTE, alt sorgu, iki kol, pencere işlevi; tek riskli sorgular; Power BI projesi; SQL ve dbt klasörü; sürüm farkı; öneri |
 | Zor | 231 | Yazan ifadeler, MERGE, özyineleme, APPLY/LATERAL, (+), QUALIFY, yordam gövdesi, Databricks defteri, dbt, altı kaynaklı birleşim, tablo bilgili kurallar, yoksay yorumu, ekip ayarı |
 | Bozuk | 48 | Yarım ve hatalı SQL, çakışma işareti, okunamayan Power BI görseli, sınırı aşan metin |
-| Defterden | 74 | Hata defterindeki sonuç hataları. Konu adı kaydın kısa adıyla başlar |
+| Defterden | 76 | Hata defterindeki sonuç hataları. Konu adı kaydın kısa adıyla başlar |
 
 **Her soruda sorulan:** okunan ve yazılan tablolar, ara adımlar, birleşimler (tür, tablo, koşul), her çıktı sütununun kaynağı, bulgular (kural, satır, düzey), kalite puanı, okunamayan parça, önerilen yazım (üç kural), sütun sayısı cümlesi.
 **Nerelerde:** ekranın hesabı, sorgu belgesi (TR, EN), MCP yanıtı (TR, EN; gerçek sunucu süreci), proje taraması, Excel (TR, EN), Markdown raporu (TR, EN), komut satırı (gerçek süreç).
@@ -38,7 +38,7 @@ node $a/yaris.mjs --uyarlayici $a/uyarlayici.mjs --sorular $a/altin.json --bilin
 2. **Üç dış kaynak** (`dogrula.py`): sqlglot (tablo, hedef, birleşim, köken), SQLite (motorun gerçekten okuduğu sütunlar), PostgreSQL (görünümün katalogdaki bağımlılıkları). Kaynaklardan biri ayrışırsa denetim kırmızıdır; haftalık taze sorularda o soru sayılmaz.
 3. **Veriyle kanıt:** `NOT IN` ve NULL, `= NULL`, INNER'a dönen LEFT JOIN, ALL'sız UNION iddiaları SQLite'ta doldurulmuş tablolarda denenir. GROUP BY eksiğini PostgreSQL kendisi reddeder.
 
-584 SQL sorusunun 561'ini en az bir dış kaynak onaylıyor, 98'ini iki ya da üçü. Kalan 23'ü yalnız elle: dış kaynaklar o yazımı okuyamıyor (dbt, `$$` gövdesi, `(+)`, ölçü görünümü gibi); listeyi `dogrula.py` yazar. Power BI, klasör ve sürüm farkı sorularında ikinci kaynak yok, beklenen yalnız yapıdan.
+586 SQL sorusunun 561'ini en az bir dış kaynak onaylıyor, 98'ini iki ya da üçü. Kalan 25'ü yalnız elle: dış kaynaklar o yazımı okuyamıyor (dbt, `$$` gövdesi, `(+)`, ölçü görünümü gibi); listeyi `dogrula.py` yazar. Power BI, klasör ve sürüm farkı sorularında ikinci kaynak yok, beklenen yalnız yapıdan.
 
 ## Uygulamanın kararı olan yerler
 

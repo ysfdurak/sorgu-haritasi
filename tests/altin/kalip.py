@@ -99,6 +99,8 @@ DEFTER = [
     ("sqlite-avg: tamsayı ortalaması kesirlidir", ["sqlite"], "SELECT AVG(s.adet) AS ort FROM {a} s", dict(oku="{a}", yaz="", sema="CREATE TABLE {a} (adet INTEGER NOT NULL)", bulgu=[])),
     ("sqlite-avg: SQL Server'da kesir atılır", ["tsql"], "SELECT AVG(s.adet) AS ort FROM {a} s", dict(oku="{a}", yaz="", sema="CREATE TABLE {a} (adet int NOT NULL)", bulgu=[("avgInt", "mid", 1)])),
     ("snowflake-yorum: // ve kesme işareti", ["snowflake"], "SELECT s.id // Ali'nin notu\nFROM {a} s;\nSELECT k.id FROM {b} k;", dict(oku="{a} {b}", yaz="", ifade=2)),
+    ("oracle-egik-cizgi: koşulla biten sorgunun ardından DROP", ["oracle"], "SELECT s.id FROM {a} s WHERE s.x > 1\n/\nDROP TABLE eski_yedek\n/\n", dict(oku="{a}", yaz="", kok={"1.id": "{a}.id"}, bulgu=[])),
+    ("oracle-egik-cizgi: koşulla biten iki sorgu", ["oracle"], "SELECT s.id FROM {a} s WHERE s.x > 1\n/\nSELECT k.id FROM {b} k\n/\n", dict(oku="{a} {b}", yaz="", bulgu=[])),
 ]
 
 # Bozuk ya da okunamayan girdi: araç susmamalı (okunamayan=True). saglam: bozuk ifadenin yanındaki sağlam ifadelerin tabloları kaybolmamalı.
