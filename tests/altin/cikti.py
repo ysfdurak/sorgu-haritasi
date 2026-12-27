@@ -3,7 +3,7 @@
 MCP satırı: (konu, araç, argümanlar, {ad: (desen, bulunmalı mı)}[, seçenek]). Komut satırı: (konu, dosyalar, seçenekler, çıkış kodu, {ad: (desen, …)}).
 Desen yalnız bilgiyi arar (ad, sayı, kod), cümlenin yazılışını değil. {k}: sorunun kendi klasörü.
 """
-import random
+import json, random
 from bi import bi_model, bi_dosya
 
 Q = "WITH q AS (\n  SELECT s.durum, s.tutar, s.adet, s.tur FROM dbo.satis s WHERE s.tur = 1\n)\nSELECT q.durum, SUM(q.tutar) AS ciro\nFROM q\nJOIN dbo.musteri m ON m.kod = q.adet\nWHERE m.aktif > 1\nGROUP BY q.durum\nHAVING MAX(q.adet) > 2\nORDER BY q.durum"
@@ -12,6 +12,16 @@ IKI = "SELECT s.a FROM t s;\nSELECT TOP 5 s.b FROM u s;"
 AKIS = {"a.sql": "INSERT INTO dbo.ara (id, tutar) SELECT s.id, s.tutar FROM dbo.ham s", "b.sql": "INSERT INTO dbo.son (id, ciro) SELECT x.id, SUM(x.tutar) FROM dbo.ara x GROUP BY x.id", "alt/c.sql": "SELECT TOP 5 z.id FROM dbo.son z", "d.sql": "SELECT s.id FROM dbo.ham s WHERE s.durum = NULL"}
 SEMA = "CREATE TABLE satis (id int NOT NULL PRIMARY KEY, gun date, tutar decimal(9,2))"
 V, Y = True, False
+# Power BI: elle yazılmış küçük model. Satır numaraları S.tmdl içindedir.
+_g = lambda ad, tur, t, n: json.dumps({"name": ad, "position": {"x": 0, "y": 0, "width": 9, "height": 9}, "visual": {"visualType": "card", "query": {"queryState": {"Values": {"projections": [{"field": {tur: {"Expression": {"SourceRef": {"Entity": t}}, "Property": n}}, "queryRef": f"{t}.{n}"}]}}}}})
+_M, _P = "P/M.SemanticModel/definition/", "P/M.Report/definition/"
+PBI = {_M + "tables/S.tmdl": "table S\n\tcolumn A\n\t\tdataType: int64\n\t\tsourceColumn: a\n\tmeasure M1 = IFERROR([M4], 0)\n\tmeasure M2 = SUM([A])\n\tmeasure M3 = CALCULATE([M4], FILTER(S, S[A] > 5))\n\tmeasure M4 = SUM(S[A])\n\tmeasure M5 = [M4] / [M2]\n\tmeasure M6 = [M4] / 2\n\tmeasure M7 = DIVIDE([M4], [M2])\n\tmeasure M8 = SUM(S[Yok])\n\tmeasure M9 = CALCULATE([M4], FILTER(VALUES(S[A]), S[A] > 5))\n",
+       _M + "tables/T.tmdl": "table T\n\tcolumn A\n\t\tdataType: int64\n\t\tsourceColumn: a\n\tcolumn B\n\t\tdataType: int64\n\t\tsourceColumn: b\n",
+       _M + "relationships.tmdl": "relationship r1\n\tfromColumn: S.A\n\ttoColumn: T.A\n\tfromCardinality: many\n\ttoCardinality: many\n\nrelationship r2\n\tfromColumn: S.A\n\ttoColumn: T.B\n\tcrossFilteringBehavior: bothDirections\n",
+       "P/M.Report/definition.pbir": '{"version":"1.0","datasetReference":{"byPath":{"path":"../M.SemanticModel"}}}', _P + "pages/p1/page.json": '{"name":"p1","displayName":"Ana"}',
+       _P + "pages/p1/visuals/v1/visual.json": _g("v1", "Measure", "S", "M1"), _P + "pages/p1/visuals/v2/visual.json": _g("v2", "Column", "S", "Silinen"), _P + "pages/p1/visuals/v3/visual.json": _g("v3", "Measure", "S", "Rap"),
+       _P + "bookmarks/b1.bookmark.json": '{"name":"b1","displayName":"b","explorationState":{"sections":{"p1":{"visualContainers":{}}}}}', _P + "reportExtensions.json": '{"name":"extension","entities":[{"name":"S","measures":[{"name":"Rap","dataType":"Double","expression":"[M7] * 2"}]}]}'}
+def _b(kural, dz, satir): return f'"line": {satir},\\s*"sev": "{dz}",\\s*"rule": "{kural}"'
 _akis = lambda ad, k, h: f'<DTS:Executable DTS:ObjectName="{ad}"><DTS:ObjectData><pipeline><components><component componentClassID="Microsoft.OLEDBSource" name="K"><properties>{k}</properties></component><component componentClassID="Microsoft.OLEDBDestination" name="H"><properties><property name="OpenRowset">{h}</property></properties></component></components></pipeline></DTS:ObjectData></DTS:Executable>'
 KATMAN = {"Paket.dtsx": '<DTS:Executable DTS:ObjectName="Paket"><DTS:Executable DTS:ObjectName="Iade temizle"><DTS:ObjectData><SQLTask:SqlTaskData SQLTask:SqlStatementSource="DELETE FROM etl.iade WHERE gun &lt; 5;" /></DTS:ObjectData></DTS:Executable>'
                           + _akis("Stok aktar", '<property name="SqlCommand"></property><property name="OpenRowset">[ham].[stok]</property>', "[etl].[stok]") + _akis("Iade aktar", '<property name="SqlCommand">SELECT i.id FROM ham.iade i WHERE i.gun &gt;= ?</property><property name="OpenRowset"></property>', "[etl].[iade]") + "</DTS:Executable>",
@@ -97,7 +107,8 @@ MCP = [
  ("surum_karsilastir: şemayla açılan yıldız", "surum_karsilastir", {"eski_sql": "SELECT * FROM satis", "sql": "SELECT id, gun, tutar FROM satis", "sema": SEMA, "diyalekt": "postgres"}, {"yeni koşul": (r"WHERE|JOIN", Y)}),
  ("powerbi_etkisi: ölçü seçilir", "powerbi_etkisi", {"klasor": "{k}", "oge": "@OLGU[Toplam]", **ts}, {"kullanan ölçü": (r"\[Ortalama\]", V), "sayfa": (r"Ayrıntı", V), "ilgisiz ölçü": (r"Eski", Y)}, {"dosyalar": "BI"}),
  ("powerbi_etkisi: sütun seçilir", "powerbi_etkisi", {"klasor": "{k}", "oge": "@OLGU[Id]", "dil": "en", **ts}, {"kullanan ölçü": (r"\[Satır Sayısı\]", V), "SQL sütunu": (r"\.id\b", V), "ilgisiz ölçü": (r"Eski", Y)}, {"dosyalar": "BI"}),
- ("powerbi_etkisi: olmayan öğe", "powerbi_etkisi", {"klasor": "{k}", "oge": "@OLGU[Yok]", **ts}, {"sayfa": (r"Ayrıntı", Y)}, {"dosyalar": "BI"}),
+ ("powerbi_etkisi: yer imi ve rapor ölçüsüyle kullanılmayanlar", "powerbi_etkisi", {"klasor": "{k}", **ts}, {"kullanılmayan": (r"^Kullanılmayan ölçüler: S\[M3\], S\[M5\], S\[M6\], S\[M8\], S\[M9\]$", V), "rapor ölçüsü bozuk sanılmaz": (r"Rap\]", Y), "silinen alan": (r"S\[Silinen\]", V)}, {"dosyalar": "PBI"}),
+ ("powerbi_etkisi: olmayan öğe", "powerbi_etkisi", {"klasor": "{k}", "oge": "S[Olmayan]", **ts}, {"sayfa": (r"Ana|v1", Y)}, {"dosyalar": "PBI"}),
 ]
 YUK, ORT, BIL, TEM = {"x.sql": "SELECT s.a\nFROM t s\nWHERE s.b = NULL"}, {"x.sql": "SELECT s.a\nFROM t s\nWHERE UPPER(s.b) = 'A'"}, {"x.sql": "SELECT s.a\nFROM t s\nWHERE s.b LIKE '%a'"}, {"x.sql": "SELECT s.a\nFROM t s"}
 def kapi(d, e): return ["--diyalekt", d, *(["--esik", e] if e else [])]
@@ -105,6 +116,9 @@ KOMUT = [
  *[(f"eşik {e or 'yazılmamış'}, {ad} bulgu", f, kapi("tsql", e), kod, {"satır": (r"x\.sql:3\b", ad != "hiç")})
    for e, sinir in (("yuksek", 0), ("orta", 1), ("bilgi", 2), ("yok", -1), ("", 0), ("high", 0), ("medium", 1), ("info", 2)) for ad, f, d in (("yüksek", YUK, 0), ("orta", ORT, 1), ("bilgi", BIL, 2), ("hiç", TEM, 9)) if (e not in ("high", "medium", "info") or ad == "orta") for kod in (int(d <= sinir),)],
  *[(f"GitHub açıklaması, {ad}", f, kapi("tsql", "yok"), 0, {"hata": (r"^::error file=x\.sql,line=3", ad == "yüksek"), "uyarı": (r"^::warning file=x\.sql,line=3", ad == "orta")}, None, {"GITHUB_ACTIONS": "1"}) for ad, f in (("yüksek", YUK), ("orta", ORT), ("bilgi", BIL))],
+ ("Power BI model kuralları", "PBI", ["--diyalekt", "tsql", "--esik", "yok", "--json", "{k}/o.json"], 0, {}, {"o.json": [_b("pbiIferror", "info", 5), _b("pbiUnqualifiedCol", "info", 6), _b("pbiFilterTable", "info", 7), _b("pbiDivide", "mid", 9), _b("pbiBrokenRef", "high", 12), "pbiManyToMany", "pbiBidirectional", "pbiBrokenVisual",
+    "!" + _b("pbiDivide", "mid", 10), "!" + _b("pbiDivide", "mid", 11), "!" + _b("pbiFilterTable", "info", 13), "!" + _b("pbiUnqualifiedCol", "info", 8), "!stepNameMismatch"]}),
+ ("SSIS adım adı başka tabloyu söylüyor", {"P.dtsx": '<DTS:Executable DTS:ObjectName="P"><DTS:Executable DTS:ObjectName="Truncate Stoklar"><SQLTask:SqlTaskData SQLTask:SqlStatementSource="DELETE FROM etl.iadeler WHERE x = 1" /></DTS:Executable><DTS:Executable DTS:ObjectName="Truncate Iadeler"><SQLTask:SqlTaskData SQLTask:SqlStatementSource="DELETE FROM etl.iadeler WHERE x = 2" /></DTS:Executable></DTS:Executable>', "a.sql": "SELECT s.id FROM etl.stoklar s"}, ["--diyalekt", "tsql", "--esik", "yok", "--json", "{k}/o.json"], 0, {}, {"o.json": ['Truncate Stoklar"[^}]*"rule": "stepNameMismatch"', '!Truncate Iadeler"[^}]*"rule": "stepNameMismatch"']}),
  ("bulunmayan dosya", TEM, ["{k}/yok.sql"], 2, {}),
  ("SQL olmayan klasör", {"a.txt": "x"}, [], 2, {}),
  ("bozuk ayar dosyası", {**TEM, ".sorgu-haritasi.json": "{bozuk"}, [], 2, {}),
@@ -125,8 +139,10 @@ def cikti_sorulari(st):
     m = bi_model(random.Random(5)); olgu = next(iter(m["olcu"]))[0]
     for konu, arac, arg, bak, *ek in MCP:
         o = dict(ek[0]) if ek else {}
+        if o.get("dosyalar") == "PBI": o["dosyalar"] = PBI
         if o.get("dosyalar") == "KATMAN": o["dosyalar"] = KATMAN
         if o.get("dosyalar") == "BI": o["dosyalar"] = bi_dosya(m); arg = {k: v.replace("@OLGU", olgu) for k, v in arg.items()}
         st.ekle("zor", "MCP " + konu, "", None, {"hatali": bool(o.get("hata")), **({"bak": {k: v[1] for k, v in bak.items()}} if bak else {}), **({"dosya": "uygun"} if "olmali" in o or "olmamali" in o else {})}, tur="mcpsor", arac=arac, arg=arg, desen={k: v[0] for k, v in bak.items()}, **{k: v for k, v in o.items() if k != "hata"})
     for konu, dosyalar, arg, kod, bak, *ek in KOMUT:
+        if dosyalar == "PBI": dosyalar = PBI
         st.ekle("zor", "Komut satırı " + konu, "", None, {"cikis_kodu": kod, **({"dosya": "uygun"} if ek and ek[0] else {}), **({"bak": {k: v[1] for k, v in bak.items()}} if bak else {})}, tur="komutsor", **({"olmali": ek[0]} if ek and ek[0] else {}), **({"ortam": ek[1]} if len(ek) > 1 else {}), arg=arg, desen={k: v[0] for k, v in bak.items()}, dosyalar=dosyalar)

@@ -119,6 +119,10 @@
   {
    "soru": "zor-948",
    "neden": "MySQL'de AS yazılmadan tırnaklı takma ad okunmuyor, tablo haritadan düşüyor."
+  },
+  {
+   "soru": "zor-1158",
+   "neden": "Sabite bölen ölçü (\"[Toplam] / 2\") boşluk yüzünden DIVIDE uyarısı alıyor."
   }
  ],
  "kabul": [],

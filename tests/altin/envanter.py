@@ -4,7 +4,7 @@ lehçeye bağlı her kuralın öteki lehçelerde "−" örneği; MCP'nin her ara
 
   python3 -B envanter.py          denetler, tabloyu yazar (CI)
 """
-import re, sys
+import json, re, sys
 from pathlib import Path
 from kural import KURAL, SOZ
 from cikti import MCP, KOMUT
@@ -33,6 +33,9 @@ def eksikler():
             if not any(p in a for a in sorulan) and f"{arac}.{p}" not in BASKA_YERDE: f.append(f"MCP {arac}: {p} parametresinin sorusu yok")
     for p in ortak["SRC"] + ortak["PROJ"]:
         if not any(p in x[2] for x in MCP): f.append(f"MCP ortak parametre {p}: soru yok")
+    pbi = set(re.findall(r'"(pbi\w+)":', (KOK / "web/js/i18n.js").read_text(encoding="utf-8"))) | {"stepNameMismatch"}; yazili = json.dumps([x[5:] for x in KOMUT if len(x) > 5])
+    for k in sorted(pbi):
+        if k not in yazili: f.append(f"model kuralı {k}: soru yok")
     komut = (KOK / "mcp/cli.mjs").read_text(encoding="utf-8"); verilen = " ".join(a for x in KOMUT for a in x[2])
     for p in sorted(set(re.findall(r"^//     --([\w-]+)", komut, re.M))):
         if f"--{p}" not in verilen and p not in ("json",): f.append(f"komut satırı --{p}: soru yok")  # --json her SQL sorusunda okunur

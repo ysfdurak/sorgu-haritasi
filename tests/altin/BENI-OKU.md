@@ -8,6 +8,12 @@ Her PR'da aynı sorular iki koda sorulur: PR'ın kodu ve ana daldaki kod. Doğru
 | `kur.py` | Rastgele ama sahici sorgular ve bilerek konan 22 risk |
 | `kalip.py` | Zor yazımlar, hata defterinden sorular, bozuk girdi. Beklenen cevap elle yazıldı |
 | `bi.py` | Power BI projesi, SQL ve dbt klasörü, iki sürüm farkı, öneri uygulama, MCP reddi |
+| `kural.py`, `kural2.py` | Kural envanteri: her kuralın tetikleyen (+) ve tetiklemeyen (−) örnekleri, lehçeye bağlı kuralın öteki lehçelerdeki hâli, açıklamanın yönü (`SOZ`) |
+| `cikti.py` | MCP araçlarının her parametresi, komut satırının eşiği, çıkış kodu, seçenekleri |
+| `birlesik.py`, `yapi.py` | Bir araya gelince karışan yapılar; ekranın öteki alanları; sürüm farkı çiftleri |
+| `yazimlar.json` | Birim testlerindeki ve sürüm notlarındaki gerçek yazımlar. `kaynak`: beklenen elle mi yazıldı, sqlglot'tan mı geldi |
+| `envanter.py` | Sorusu olmayan kural, MCP parametresi ya da komut satırı seçeneği varsa kırmızı (CI) |
+| `mutasyon.mjs` | Çekirdekteki koşulları tek tek ters çevirip setin ne kadarını gördüğünü ölçer (elle koşulur) |
 | `uret.py` | `altin.json`'u yazar (sabit tohum). `--denetle` · `--tohum N --cikti dosya` |
 | `dogrula.py` | Beklenenleri uygulama dışındaki üç kaynakla karşılaştırır |
 | `uyarlayici.mjs` | Bir soruyu uygulamaya sorar |
@@ -24,12 +30,12 @@ node $a/yaris.mjs --uyarlayici $a/uyarlayici.mjs --sorular $a/altin.json --bilin
 
 | Küme | Soru | İçinde |
 |---|---|---|
-| Gündelik | 450 | Sekiz lehçede liste, toplama, CTE, alt sorgu, iki kol, pencere işlevi; tek riskli sorgular; Power BI projesi; SQL ve dbt klasörü; sürüm farkı; öneri |
-| Zor | 231 | Yazan ifadeler, MERGE, özyineleme, APPLY/LATERAL, (+), QUALIFY, yordam gövdesi, Databricks defteri, dbt, altı kaynaklı birleşim, tablo bilgili kurallar, yoksay yorumu, ekip ayarı |
+| Gündelik | 306 | Sekiz lehçede liste, toplama, CTE, alt sorgu, iki kol, pencere; 22 risk her lehçede; Power BI; SQL ve dbt klasörü; sürüm farkı; öneri |
+| Zor | 1458 | Kural envanteri ve dalları, satır numarası, birleşik durumlar, 286 gerçek yazım, sürüm farkı, MCP ve komut satırı soruları, yazan ifadeler, yordamlar, ekip ayarı |
 | Bozuk | 48 | Yarım ve hatalı SQL, çakışma işareti, okunamayan Power BI görseli, sınırı aşan metin |
 | Defterden | 80 | Hata defterindeki sonuç hataları. Konu adı kaydın kısa adıyla başlar |
 
-**Her soruda sorulan:** okunan ve yazılan tablolar, ara adımlar, birleşimler (tür, tablo, koşul), her çıktı sütununun kaynağı, bulgular (kural, satır, düzey), kalite puanı, okunamayan parça, önerilen yazım (üç kural), sütun sayısı cümlesi.
+**Her soruda sorulan:** okunan ve yazılan tablolar, ara adımlar, birleşimler (tür, tablo, koşul), her çıktı sütununun kaynağı, bulgular (kural, satır, düzey), kalite puanı, okunamayan parça, önerilen yazım, sütun sayısı ve hedef cümlesi, "risk yok" cümlesi, bulgu açıklamasının yönü (TR, EN).
 **Nerelerde:** ekranın hesabı, sorgu belgesi (TR, EN), MCP yanıtı (TR, EN; gerçek sunucu süreci), proje taraması, Excel (TR, EN), Markdown raporu (TR, EN), komut satırı (gerçek süreç).
 
 ## Beklenen cevap nereden
@@ -38,7 +44,7 @@ node $a/yaris.mjs --uyarlayici $a/uyarlayici.mjs --sorular $a/altin.json --bilin
 2. **Üç dış kaynak** (`dogrula.py`): sqlglot (tablo, hedef, birleşim, köken), SQLite (motorun gerçekten okuduğu sütunlar), PostgreSQL (görünümün katalogdaki bağımlılıkları). Kaynaklardan biri ayrışırsa denetim kırmızıdır; haftalık taze sorularda o soru sayılmaz.
 3. **Veriyle kanıt:** `NOT IN` ve NULL, `= NULL`, INNER'a dönen LEFT JOIN, ALL'sız UNION iddiaları SQLite'ta doldurulmuş tablolarda denenir. GROUP BY eksiğini PostgreSQL kendisi reddeder.
 
-678 SQL sorusunun 651'ini en az bir dış kaynak onaylıyor, 120'sini iki ya da üçü. Kalan 27'ü yalnız elle: dış kaynaklar o yazımı okuyamıyor (dbt, `$$` gövdesi, `(+)`, ölçü görünümü gibi); listeyi `dogrula.py` yazar. Power BI, klasör ve sürüm farkı sorularında ikinci kaynak yok, beklenen yalnız yapıdan.
+1.577 SQL sorusunun 761'ünde okunan ve yazılan tabloları, birleşimi ya da kökeni en az bir dış kaynak onaylıyor, 49'unda iki ya da üçü. Kalan 816'sinde (çoğu yalnız bulgu soran kural sorusu) beklenen elle yazıldı. Dış kaynakla elle yazılanın ayrıştığı 33 yazım sete alınmadı. Beklenen yalnız sqlglot'tan gelen yazımlarda da uygulamayla ayrışan alan alınmadı (70'i okundu, hepsi sqlglot'un okuyuşundan ya da bozuk girdidendi); orada iki kaynağın birlikte yanıldığı bir yer varsa görünmez. Power BI, klasör, sürüm farkı, MCP ve komut satırı sorularında ikinci kaynak yok.
 
 ## Uygulamanın kararı olan yerler
 
@@ -68,3 +74,7 @@ Haftada bir (pazar 03:47) aynı üreteç yeni sorular kurar; ana dal son sürüm
 ## Bakılmayan
 
 Ekranın kendisi (düğme, harita çizimi, süzgeç), VS Code eklentisi, `.pbix` ve `.pbit` dosyası, SSIS ve SSRS, sürüm farkındaki satır metinleri, kontrol sorgularının metni, önerilen yazımın üç kural dışındakileri. Defterdeki sonuç hatası olmayan kayıtlar (kayma, saat dilimi, yayın, ortak motorun yüklenememesi: `tests/motor-yok.mjs`) ve süre hataları soru yapılmadı.
+
+## Yeni kural, yeni araç
+
+Yeni bulgu türü ya da MCP parametresi eklenince `envanter.py` kırmızı olur: `kural.py`'ye bir + ve bir − satırı, `SOZ`'a açıklamanın yönü, `cikti.py`'ye parametrenin sorusu yazılır. Beklenen bulguyu uygulamayı çalıştırıp kopyalamayın.

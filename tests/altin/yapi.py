@@ -52,6 +52,12 @@ YAPI = [
  ("PIVOT", "tsql", "SELECT p.kod, p.[1] AS bir\nFROM (SELECT s.kod, s.ay, s.t FROM satis s) q\nPIVOT (SUM(t) FOR ay IN ([1], [2])) p", dict(okunan=["satis"], sutunlar=["bir", "kod"])),
  ("birden çok VALUES satırı ve alt sorgu", "postgres tsql mysql", "INSERT INTO h (a, b)\nVALUES ((SELECT MAX(t.x) FROM t), 1), (2, 3)", dict(okunan=["t"], yazilan=["h"], bulgu=[])),
  ("NATURAL ve USING birleşimi", "postgres mysql", "SELECT a.x, b.y\nFROM a\nJOIN b USING (id)\nLEFT JOIN c USING (id)\nWHERE c.z IS NULL", dict(okunan=["a", "b", "c"], bulgu=[])),
+ ("dbt: koşullu ref'in ilk seçeneği", "snowflake", "select t.x\nfrom {{ ref('a') if target.name == 'dev' else ref('b') }} t", dict(okunan_icerir=["a"])),
+ ("dbt: macro ve değişken", "snowflake", "select t.x * {{ var('kur') }} * 1.0 as y, u.z\nfrom {{ source('ham', 't') }} t\njoin {{ ref('u') }} u on u.id = t.id", dict(okunan=["ham.t", "u"], koken=t(y="ham.t.x", z="u.z"))),
+ *[(f"şema listesi ({ad})", "postgres", "SELECT * FROM satis.siparis o", dict(koken=t(id="satis.siparis.id", tutar="satis.siparis.tutar"), sutunlar=["id", "tutar"]), a.join(["TABLE_SCHEMA", "TABLE_NAME", "COLUMN_NAME", "DATA_TYPE", "IS_NULLABLE"]) + "\n" + "\n".join(a.join(["satis", "siparis", c, y, n]) for c, y, n in (("id", "int", "NO"), ("tutar", "numeric", "YES")))) for ad, a in (("sekme", "\t"), ("virgül", ","), ("noktalı virgül", ";"))],
+ ("şema listesinde anahtar: çift sayım kesinleşir", "tsql", "SELECT SUM(s.tutar) AS t, SUM(k.adet) AS a\nFROM satis s\nJOIN kalem k ON k.satis_id = s.id", dict(bulgu=[("fanOut", "high", 3)]), "TABLE_NAME\tCOLUMN_NAME\tDATA_TYPE\tIS_NULLABLE\tIS_KEY\nsatis\tid\tint\tNO\tYES\nsatis\ttutar\tdecimal\tYES\tNO\nkalem\tid\tint\tNO\tYES\nkalem\tsatis_id\tint\tNO\tNO\nkalem\tadet\tint\tYES\tNO"),
+ ("ZEROIFNULL boş satırı tutar", "snowflake", "SELECT s.id, m.ad\nFROM satis s\nLEFT JOIN musteri m ON m.id = s.mid\nWHERE ZEROIFNULL(m.puan) = 0", dict(bulgu=[("nonSargable", "mid", 4)])),
+ ("SELECT INTO tablo değişkeni ve geçici tablo", "tsql", "SELECT t.x INTO #g FROM t;\nSELECT g.x FROM #g g;", dict(okunan=["t"])),
  # lehçe tahmini: yazımın yalnız o lehçede geçerli olan imi
  *[(f"lehçe tahmini: {ad}", "auto", sql, dict(lehce=l)) for ad, l, sql in [
    ("köşeli ayraç ve TOP", "tsql", "SELECT TOP 5 [s].[Ad] FROM [dbo].[Satis] s WITH (NOLOCK) WHERE s.Tarih < GETDATE()"),

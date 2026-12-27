@@ -178,7 +178,7 @@ def kural_sorulari(st, r):
     for i, k in enumerate(arti):
         kural, _, d_, sql, bulgu, *ek = k; o = ek[0] if ek else {}; ad, on, kay, ifade = ONEK[i % 4]; d = d_.split()[i % len(d_.split())]
         if ad == "CRLF": sql = sql.replace("\n", "\r\n")
-        st.ekle("zor", f"Satır numarası, {ad}: {kural}", d, on + sql, {"bulgu": bulgu_yaz([(a, b, s + kay) for a, b, s in bulgu]), "okunamayan": False}, o.get("sema", ""), dar=i % 3 > 0)
+        st.ekle("zor", f"Satır, {ad}: {kural}", d, on + sql, {"bulgu": bulgu_yaz([(a, b, s + kay) for a, b, s in bulgu]), "okunamayan": False}, o.get("sema", ""), dar=i % 3 > 0)
 
 
 # Açıklamada anılması gereken adlar (tablo, sütun)
@@ -193,7 +193,7 @@ def yazim_sorulari(st):
 
 def birlesik_sorulari(st):
     for konu, d_, sql, bek, *sema in BIRLESIK + YAPI:
-        for d in d_.split(): st.ekle("zor", "Birleşik: " + konu, d, sql, {"okunamayan": False, **{a: (bulgu_yaz(b) if a == "bulgu" else b) for a, b in bek.items()}}, sema[0] if sema else "")
+        for d in d_.split(): st.ekle("zor", "Yapı: " + konu, d, sql, {"okunamayan": False, **{a: (bulgu_yaz(b) if a == "bulgu" else b) for a, b in bek.items()}}, sema[0] if sema else "")
         if bek.get("cozulemeyen"): [x["beklenen"].pop("okunamayan_sayisi", 0) for x in st.sorular[-len(d_.split()):]]  # çözülemeyen ad ayrı sayılır
 
 
@@ -208,7 +208,7 @@ def tamamla(st):
         b, g = s["beklenen"], s["girdi"]
         if s["tur"] != "sql" or "hata" in b: continue
         if b.get("okunamayan"): b["temiz"] = False
-        elif "bulgu" in b and b.get("ifade", 1) == 1 and not g.get("ayar") and (s.get("yapi") or s["konu"].startswith(("Kural", "Birleşik"))): b["temiz"] = not b["bulgu"]
+        elif "bulgu" in b and b.get("ifade", 1) == 1 and not g.get("ayar") and (s.get("yapi") or s["konu"].startswith(("Kural", "Yapı"))): b["temiz"] = not b["bulgu"]
         if b.get("yazilan") and not b.get("okunamayan") and len(b["yazilan"]) == 1 and b.get("ifade", 1) == 1 and "{{" not in g["sql"] and ";" not in g["sql"].rstrip().rstrip(";"): b["hedef_cumlede"] = b["yazilan"]
         if s.get("yapi"): b["ozet_tablo"] = len(b["okunan"])
         for x in b.get("bulgu", []): b.setdefault("metin", {})[x.split(" ")[0]] = "uygun"

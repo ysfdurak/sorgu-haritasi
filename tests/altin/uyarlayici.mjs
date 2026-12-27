@@ -287,7 +287,7 @@ async function mcpHata(v, soru) {
 }
 
 const bak = (soru, metin) => Object.fromEntries(Object.entries(soru.girdi.desen).map(([ad, d]) => [ad, new RegExp(d, 'm').test(metin)]));
-const olmali = (l, k) => Object.entries(l).every(([ad, d]) => existsSync(join(k, ad)) && new RegExp(d).test(readFileSync(join(k, ad), 'utf8')));
+const olmali = (l, k) => Object.entries(l).every(([ad, d]) => existsSync(join(k, ad)) && [d].flat().every(x => new RegExp(x.replace(/^!/, '')).test(readFileSync(join(k, ad), 'utf8')) !== x.startsWith('!')));
 /** MCP aracına soru: yanıtta aranan bilgi var mı, istek reddedildi mi, yazması gereken dosyayı yazdı mı. */
 async function mcpSor(v, soru) {
   const g = soru.girdi, k = join(v.gecici, soru.id), cag = await (v.mcp ??= mcpAc(v)), arg = JSON.parse(JSON.stringify(g.arg).replaceAll('{k}', k));
