@@ -15,7 +15,7 @@ const PARAM_BEFORE = new Set(['LIMIT', 'OFFSET', 'THEN', 'ELSE', 'AND', 'OR', 'W
 // 27 Aralık 2026: CREATE INDEX, DROP TABLE … önceki ifadenin devamı sanılıyordu (gereksiz bildirim, silinen tablo "okunan" görünüyordu).
 const SLASH_NEXT = new Set('SELECT WITH INSERT UPDATE DELETE MERGE CREATE ALTER DROP DECLARE BEGIN EXEC EXECUTE TRUNCATE GRANT REVOKE COMMIT ROLLBACK CALL EXPLAIN ASSOCIATE DISASSOCIATE ADMINISTER'.split(' '));
 // Sütun adı da olabilen komutlar: ardından işleç, virgül ya da yan tümce geliyorsa bölmenin sağ tarafıdır
-export const SLASH_CMD = new Set('COMMENT ANALYZE LOCK PURGE FLASHBACK RENAME AUDIT NOAUDIT SAVEPOINT SET PROMPT SPOOL PAUSE WHENEVER DEFINE UNDEFINE UNDEF SHOW SHO HOST COLUMN COL EXIT QUIT REM REMARK ACCEPT VARIABLE VAR PRINT CONNECT CONN DISCONNECT TTITLE BTITLE BREAK COMPUTE CLEAR START DESC DESCRIBE TIMING PRO PROM TTI BTI'.split(' '));
+export const SLASH_CMD = new Set('COMMENT ANALYZE LOCK PURGE FLASHBACK RENAME AUDIT NOAUDIT SAVEPOINT SET PROMPT SPOOL PAUSE WHENEVER DEFINE UNDEFINE UNDEF SHOW SHO HOST COLUMN COL EXIT QUIT REM REMARK ACCEPT VARIABLE VAR PRINT CONNECT CONN DISCONNECT TTITLE BTITLE BREAK COMPUTE CLEAR START DESC DESCRIBE TIMING PRO PROM TTI BTI DEF UNDEF'.split(' '));
 const SLASH_EXPR = new Set('FROM AS AND OR IS IN NOT LIKE BETWEEN WHERE GROUP ORDER HAVING UNION MINUS INTERSECT THEN ELSE END WHEN ASC DESC NULLS FETCH OFFSET JOIN ON'.split(' '));
 function slashEnds(a, b) {
   if (!a || a.t === 'param' && a.v[0] === '@' || a.t === 'op' && (a.v === ';' || a.slash || a.v === '@')) return true;
@@ -163,11 +163,17 @@ export function tokenize(sql, dialect = 'tsql') {
     if (c === '&' && dialect === 'oracle') { const m = /^&&?[A-Za-z0-9_$#]+\.?/.exec(sql.slice(i, i + 140));
       if (m) {
         // Satır başında, ardından bir yan tümce: satırı sürüme göre açıp kapatan anahtar (&_IF_ORA12 union all)
-        if (/^\s+(select|from|where|and|or|with|union|minus|order|group|having|join|left|right|full|inner|cross|when|then|case|else|end|,)(?![\w$#])/i.test(sql.slice(i + m[0].length, i + m[0].length + 80)) && !sql.slice(sql.lastIndexOf('\n', i) + 1, i).trim()) { i += m[0].length; continue; }
+        if (/^[ \t]+(select|from|where|and|or|with|union|minus|order|group|having|join|left|right|full|inner|cross|when|then|case|else|end|,)(?![\w$#])/i.test(sql.slice(i + m[0].length, i + m[0].length + 80)) && !sql.slice(sql.lastIndexOf('\n', i) + 1, i).trim()) { i += m[0].length; continue; }
         const p = out[out.length - 1];
         if (p && p.t === 'op' && p.v === '.' && p.e === s) { push('word', m[0], s, i + m[0].length, { u: m[0].toUpperCase() }); i += m[0].length; continue; } // sys.&tablo
         // Tamamlanmış bir değerin ardındaki değişken (&_IF_ORA11 ,sutun · WHERE x = 1 &kosul): satırı açıp kapatan ya da koşul ekleyen metindir; geçilir
-        if (p && (p.t === 'num' || p.t === 'str' || p.t === 'qid' || p.t === 'param' || (p.t === 'op' && p.v === ')') || (p.t === 'word' && !PARAM_BEFORE.has(p.u) && !NAME_BEFORE.has(p.u)))) { i += m[0].length; continue; } push('param', m[0], s, i + m[0].length); i += m[0].length; continue; } }
+        if (p && (p.t === 'num' || p.t === 'str' || p.t === 'qid' || p.t === 'param' || (p.t === 'op' && p.v === ')') || (p.t === 'word' && !PARAM_BEFORE.has(p.u) && !NAME_BEFORE.has(p.u)))) {
+          i += m[0].length;
+          // İki değerin arasındaki değişken işleçtir: to_number('&1') &2 to_number('&3')
+          const k = /^\s*(['(\d]|[A-Za-z_][\w$#]*\s*\()/.exec(sql.slice(i, i + 80)), ad = k && k[1].replace(/\W+$/, '').toUpperCase();
+          if (k && p.t !== 'word' && !SLASH_EXPR.has(ad) && !SLASH_NEXT.has(ad) && !SLASH_CMD.has(ad)) push('op', '+', s, s + 1);
+          continue;
+        } push('param', m[0], s, i + m[0].length); i += m[0].length; continue; } }
     // Snowflake yarı yapılandırılmış yol: v:musteri.ad::string — bir ifadenin ardından gelen ":" parametre değil yol işlecidir
     if (c === ':' && (dialect === 'snowflake' || dialect === 'databricks') && sql[i + 1] !== ':' && sql[i - 1] !== ':') {
       const pv = out[out.length - 1];

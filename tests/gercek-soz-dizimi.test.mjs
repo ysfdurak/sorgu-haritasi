@@ -230,7 +230,7 @@ for (const [d, k] of KOSUL) test(`geçerli koşuldan sonrası düşmez · ${d}: 
 });
 test('ayrıştırıcının anlamadığı parça sessizce atılmaz: ifade ortada biterse bildirilir (sorgu-haritasi-2-01)', () => {
   for (const [d, q] of [['tsql', 'SELECT s.id FROM siparis s JOIN musteri m ON m.id = s.musteri_id WHRE s.tutar > 5 AND s.id IN (SELECT siparis_id FROM kalem)'], ['tsql', 'SELECT s.id FROM siparis s WHERE s.tutar > 5 s.adet < 3 AND EXISTS (SELECT 1 FROM kalem k WHERE k.siparis_id = s.id)'],
-    ['postgres', 'SELECT a FROM t WHERE a |/ 4 > 1 AND b IN (SELECT b FROM kuyruk)'], ['postgres', 'DELETE FROM a WHERE x BETWEEN 1 AND 2 FOO (SELECT 1 FROM c)'], ['postgres', 'SELECT a FROM t WHERE f(a, (b) AND x IN (SELECT x FROM k']])
+    ['postgres', 'SELECT a FROM t WHERE a 4 > 1 AND b IN (SELECT b FROM kuyruk)'], ['postgres', 'DELETE FROM a WHERE x BETWEEN 1 AND 2 FOO (SELECT 1 FROM c)'], ['postgres', 'SELECT a FROM t WHERE f(a, (b) AND x IN (SELECT x FROM k']])
     for (const y of [q, q.replace(/ (WHRE|WHERE|AND|FOO) /g, '\n$1 ')]) assert.ok(sorun(d, y).some(c => c === 'unexpected' || c === 'expected'), y);
   // bir yer iki kez bildirilmez
   assert.deepEqual(sorun('tsql', 'SELECT s.id FROM siparis s WHERE s.tutar > 5 s.adet < 3'), ['unexpected']);

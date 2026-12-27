@@ -112,6 +112,7 @@ class Parser {
   }
   leftover() {
     const t = this.peek();
+    if (t && this.d === 'oracle' && t.t === 'param' && t.v[0] === '@' && this.k[t.i - 1] && this.k[t.i - 1].line < t.line) return; // SQL*Plus: @betik
     if (!t || t.t === 'go' || (t.t === 'op' && t.v === ';')) return;
     if (t.t === 'word' && !(t.u === 'WITH' && !this.cteAhead()) && (STMT_START.has(t.u) || NEXT_OK.has(t.u) || (this.d === 'tsql' && (this.atOp(':', 1) || (t.u === 'ADD' && this.isW(this.peek(1), 'SIGNATURE')))))) return;
     if (this.d === 'oracle' && t.t === 'word' && SLASH_CMD.has(t.u) && this.k[t.i - 1] && this.k[t.i - 1].line < t.line) return; // satır başındaki SQL*Plus komutu (COL, PROMPT …)
@@ -371,7 +372,7 @@ class Parser {
       if (t.t === 'op' && t.v === '(') depth++;
       else if (t.t === 'op' && t.v === ')') { if (depth === 0 && n > 0) break; depth = Math.max(0, depth - 1); }
       if (depth === 0 && ((t.t === 'op' && t.v === ';') || t.t === 'go')) break;
-      if (depth === 0 && n > 0 && t.t === 'word' && STMT_START.has(t.u) && t.line > prevLine && !(t.u === 'WITH' && !this.cteAhead()) && !(upsert && inUpsert(t)) && !(kase > 0 && (t.u === 'ELSE' || t.u === 'END'))) break;
+      if (depth === 0 && n > 0 && t.t === 'word' && STMT_START.has(t.u) && t.line > prevLine && !(this.k[t.i - 1].t === 'op' && this.k[t.i - 1].v === ',') && !(t.u === 'WITH' && !this.cteAhead()) && !(upsert && inUpsert(t)) && !(kase > 0 && (t.u === 'ELSE' || t.u === 'END'))) break;
       if (t.t === 'word') { if (t.u === 'CASE') kase++; else if (t.u === 'END' && kase) kase--; }
       prevLine = t.line; this.next(); n++;
     }
@@ -403,7 +404,7 @@ class Parser {
         this.next(); let v = t.v; const y = this.peek(); if (y && y.t === 'word' && y.s === t.e) { this.next(); v += y.v; } parts.push(v); return true;
       }
       if (t && t.t === 'param' && this.d === 'postgres' && t.v[0] === ':' && table) { this.next(); parts.push(t.v); return true; } // psql: FROM :sema.tablo
-      if (t && t.t === 'param' && (this.d === 'tsql' || this.tplParam(t))) { this.next(); parts.push(t.v); return true; }
+      if (t && t.t === 'param' && (this.d === 'tsql' || this.tplParam(t) || (table && t.v[0] === '@' && this.d !== 'snowflake' && this.atOp('.', 1)))) { this.next(); parts.push(t.v); return true; }
       return false;
     };
     let sabit = false;
@@ -597,6 +598,8 @@ class Parser {
       const t = this.peek();
       if (t && t.t !== 'go' && !(t.t === 'op' && (t.v === ';' || t.v === ')')) && !(t.t === 'word' && STMT_START.has(t.u) && t.line > st.line)) { this.issue('unsupported', t, 'INSERT'); this.skipStatement(); }
     }
+    if (this.d === 'tsql' && this.atW('OPTION') && this.atOp('(', 1)) { this.next(); this.skipBalanced(); }
+    if (this.d === 'mysql' && this.atW('AS')) { this.next(); this.ident(); if (this.atOp('(')) this.nameList(); } // VALUES (…) AS yeni(a, b) ON DUPLICATE KEY UPDATE …
     if (this.atW('ON')) this.skipStatement(null, true); // ON CONFLICT … DO UPDATE SET · ON DUPLICATE KEY UPDATE: ayrı bir UPDATE değil
     if (this.atW('RETURNING')) this.skipStatement();
     return this.span({ kind: 'insert', target, columns, query, execProc, outputInto, ...(over && over.u === 'OVERWRITE' ? { overwrite: true } : {}), ...(dynamicSource ? { dynamic: true } : {}) }, st);
@@ -1159,7 +1162,7 @@ class Parser {
       this.next(); this.eatW('TEMP', 'TEMPORARY', 'UNLOGGED'); this.eatW('TABLE');
       if (this.plpgsql) this.eatW('STRICT');
       const t = this.peek();
-      if (t && t.t !== 'param' && !sel.plInto && (this.d === 'tsql' || (this.d === 'postgres' && !this.plpgsql) || this.d === 'sqlite')) sel.into = this.objectName();
+      if (t && (t.t !== 'param' || (this.d === 'tsql' && this.atOp('.', 1))) && !sel.plInto && (this.d === 'tsql' || (this.d === 'postgres' && !this.plpgsql) || this.d === 'sqlite')) sel.into = this.objectName();
       else { while (!this.eof() && !this.atW('FROM', 'WHERE', 'GROUP', 'ORDER', 'UNION') && !this.atOp(';') && !this.atOp(')')) this.next(); }
     }
     // Spark: FROM kaynak SELECT … (FROM önde yazılmış). Hive'da her INSERT'in SELECT'i kendi FROM'unu da yazabilir; o zaman geçerli olan odur,
@@ -1298,6 +1301,7 @@ class Parser {
   tablePrimary() {
     const st = this.peek();
     let src;
+    if (this.d === 'tsql') this.eatOp('::'); // FROM ::fn_trace_gettable(…)
     let lateral = !!this.eatW('LATERAL');
     if (this.d === 'postgres' && this.atW('ONLY') && ((this.peek(1) && this.peek(1).t === 'param') || (this.isNameTok(this.peek(1)) && !this.isW(this.peek(1), 'AS') && !(this.peek(1).t === 'word' && CLAUSE_STOP.has(this.peek(1).u))))) this.next(); // PostgreSQL: FROM ONLY tablo (miras alan tablolar hariç)
     const rows0 = this.d === 'postgres' && this.atW('ROWS') && this.isW(this.peek(1), 'FROM') && this.atOp('(', 2) ? this.next() : null; // PostgreSQL: ROWS FROM (f(…), g(…))
@@ -1366,8 +1370,8 @@ class Parser {
       if (this.atW('FOR') && this.isW(this.peek(1), 'SYSTEM_TIME') === false && this.isW(this.peek(1), 'SYSTEM') && this.d === 'bigquery') { this.next(); this.next(); this.eatW('TIME'); this.eatW('AS'); this.eatW('OF'); this.expr(); }
     } else if (this.inCopy && this.peek() && this.peek().t === 'str') { // Databricks: COPY INTO t FROM (SELECT … FROM 's3://…')
       const t = this.next(); src = { type: 'table', name: t.v, parts: [t.v], tableVar: true };
-    } else if (this.peek() && this.peek().t === 'param' && ((this.d === 'oracle' && this.peek().v[0] === '&') || (this.d === 'postgres' && this.atOp('.', 1)))) { // SQL*Plus: FROM &sema..tablo
-      const o = this.objectName(true); src = { type: 'table', name: o.name, parts: o.parts };
+    } else if (this.peek() && this.peek().t === 'param' && ((this.d === 'oracle' && this.peek().v[0] === '&') || (this.d === 'postgres' && this.atOp('.', 1)) || (this.peek().v[0] === '@' && this.d !== 'snowflake' && this.atOp('.', 1) && this.isNameTok(this.peek(2)) && !this.atOp('(', 3)))) { // OHDSI SqlRender: FROM @sema.tablo // SQL*Plus: FROM &sema..tablo
+      const t = this.peek(), o = this.objectName(true) || (this.next(), { name: t.v, parts: [t.v] }); src = { type: 'table', name: o.name, parts: o.parts };
     } else if (this.d === 'tsql' && this.peek() && this.peek().t === 'param' && this.atOp('.', 1) && this.isNameTok(this.peek(2)) && this.atOp('(', 3)) { // T-SQL: FROM @xml.nodes('/a/b') AS x(n)
       const t = this.next(); this.next(); const m = this.next(), nm = t.v + '.' + m.v;
       src = { type: 'func', name: nm, parts: [t.v, m.v], fn: this.call(nm, null, t), lateral };
@@ -1601,6 +1605,7 @@ class Parser {
   }
   unary() {
     const st = this.peek();
+    if (this.peek() && this.peek().ozel) { const op = this.next().v; const e = this.unary(); return this.span({ k: 'un', op, e }, st); } // PostgreSQL önek işleçleri: !! |/ ||/
     if (this.atW('NOT')) { this.next(); const e = this.binary(3); return this.span({ k: 'un', op: 'NOT', e }, st); }
     if (this.atOp('-') || this.atOp('+') || this.atOp('~') || this.atOp('!')) { const op = this.next().v; const e = this.unary(); return this.span({ k: 'un', op, e }, st); }
     // MySQL: BINARY ifade (LIKE BINARY 'A%', WHERE BINARY ad = 'x'): karşılaştırmayı bayt bayt yapan önek
@@ -1706,6 +1711,7 @@ class Parser {
       }
       // Türü önde yazılmış sabit: JSON '1' (BigQuery), jsonb '{}' (PostgreSQL)
       if ((this.d === 'bigquery' || this.d === 'postgres') && ['JSON', 'JSONB', 'NUMERIC', 'BIGNUMERIC', 'DECIMAL', 'UUID', 'INET', 'POINT'].includes(u) && nx && nx.t === 'str') { this.next(); this.next(); return this.span({ k: 'lit', lt: 'str', v: nx.v }, st); }
+      if (this.d === 'postgres' && nx && nx.t === 'str' && !nx.dollar && !RESERVED.has(u) && u !== 'INTERVAL') { this.next(); this.next(); return this.span({ k: 'lit', lt: ['DATE', 'TIMESTAMP', 'TIMESTAMPTZ', 'TIME', 'DATETIME'].includes(u) ? 'date' : 'str', v: nx.v }, st); } // tür 'metin': lseg '[(0,0),(2,0)]'
       // PostgreSQL: timestamp with time zone '…'
       if (this.d === 'postgres' && (u === 'TIMESTAMP' || u === 'TIME') && this.isW(nx, 'WITH', 'WITHOUT') && this.isW(this.peek(2), 'TIME') && this.isW(this.peek(3), 'ZONE') && this.peek(4) && this.peek(4).t === 'str') { for (let g = 0; g < 4; g++) this.next(); const v = this.next(); return this.span({ k: 'lit', lt: 'date', v: v.v }, st); }
       if (u === 'CURRENT' && this.isW(nx, 'OF')) { this.next(); this.next(); this.ident(); return this.span({ k: 'other' }, st); } // WHERE CURRENT OF imleç

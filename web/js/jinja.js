@@ -42,7 +42,7 @@ function expr(inner, ctx, model) {
   if ((m = /^((?:ref|source)\s*\((?:[^()'"]|'[^']*'|"[^"]*")*\))\s+if\s/.exec(s))) s = m[1];
   if ((m = /^ref\s*\(([\s\S]*)\)$/.exec(s))) { const a = args(m[1]); return temizAd(unq(a[a.length - 1] || 'model')); }
   if ((m = /^source\s*\(([\s\S]*)\)$/.exec(s))) { const a = args(m[1]).map(unq); return a.slice(0, 2).join('.'); }
-  if ((m = /^'([^']*)'(\s+if\s[^]*)?$|^"([^"]*)"(\s+if\s[^]*)?$/.exec(s))) return (m[1] ?? m[3]).trim(); // {{ ' as ad' if loop.first else '' }}
+  if ((m = /^'([^']*)'(\s+if\s[^]*)?$|^"([^"]*)"(\s+if\s[^]*)?$/.exec(s))) return /\bnot\s+loop\.last\b/.test(s) ? '' : (m[1] ?? m[3]).trim(); // {{ ' as ad' if loop.first else '' }}
   if (/^config\s*\(/.test(s)) return '';
   if (s === 'this' || /^this\./.test(s)) return model || 'this_model';
   if ((m = /^var\s*\(([\s\S]*)\)$/.exec(s))) return 'NULL';
@@ -70,7 +70,7 @@ function yerlestir(r, out, sql, bas, son, degisken) {
   let once = ''; for (let k = out.length - 1; k >= 0 && once.length < 4000; k--) once = out[k] + once;
   once = once.replace(/--[^\n]*|\/\*[^]*?\*\//g, ' ');
   const bitisik = /\S$/.test(sql.slice(0, bas)) && !/[(,)]$/.test(sql.slice(0, bas)); once = once.replace(/\s+$/, '');
-  const sonra = sql.slice(son, son + 2000).replace(/^(\s+|\{[%#][^]*?[%#]\}|--[^\n]*(\n|$))+/, '');
+  let sonra = sql.slice(son, son + 2000).replace(/^(\s+|\{[%#][^]*?[%#]\}|--[^\n]*(\n|$))+/, x => /\{%-?\s*(elif|else)\b/.test(x) ? ';' : ''); if (sonra[0] === ';') sonra = ''; // ardındaki dal okunmuyor
   const makro = /^([\w]+)\(/.exec(r);
   if (/\.$/.test(once) || (/\bas$/i.test(once) && !bitisik)) { const a = /^\w+\((\w+)[),]/.exec(r); return a && a[1] !== 'NULL' ? a[1] : makro ? makro[1] : r === 'NULL' ? degisken || 'ad' : r; } // takma ad, sütun adı ya da tür
   if (r === 'NULL' && degisken && sql[son] === '.' && sql[bas - 1] !== "'") return degisken; // {{ proje }}.{{ sema }}.tablo

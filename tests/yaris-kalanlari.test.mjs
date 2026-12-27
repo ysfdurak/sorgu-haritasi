@@ -176,10 +176,24 @@ test('Açık kaynak taraması: T-SQL şablonu, grafik tablo, XML', () => {
 test('Açık kaynak taraması: PostgreSQL işleçleri, psql ve uzantı değişkenleri', () => {
   const x = temiz('postgres', "SELECT a.id FROM a JOIN b ON a.v <-> b.v < 5 WHERE a.x=-1 AND a.y @> b.y AND a.k ~* 'x' ORDER BY a.g <#> b.g LIMIT 5", ['a', 'b']);
   assert.equal(x.r.edges.filter(e => (e.conds || []).length).length, 1);
+  temiz('postgres', "SELECT !! 'cat'::tsquery, point '(1,2)' ## lseg '[(0,0),(2,0)]' FROM t", ['t']);
+  temiz('mysql', 'INSERT INTO t1 SET a = 1, b = 2 AS y(m, n) ON DUPLICATE KEY UPDATE b = m + n', [], ['t1']);
+  temiz('oracle', 'GRANT SELECT,\nUPDATE (a, b)\nON hr.emp TO oe', []);
   temiz('postgres', 'SELECT 1-1, -x, a||-1, a<-1, a*-1, 5--yorum\n FROM t', ['t']);
   temiz('postgres', 'SELECT s.id FROM ONLY :CHUNK s JOIN :SEMA.is j ON j.id = s.id JOIN @extschema@.boyut b ON b.id = s.id', [':chunk', ':sema.is', '@extschema@.boyut']);
   temiz('postgres', 'SELECT $1.val1, x.* FROM crosstab(1) AS x ("a" integer, "b" DECIMAL(12, 4)) JOIN t ON (t.*) IS DISTINCT FROM (x.*)', ['t']);
   temiz('postgres', 'CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS $$ BEGIN SELECT a FROM t WHERE k = 1 INTO STRICT r; END $$;', ['t']);
+});
+test('Açık kaynak taraması: parametreli şema adı (OHDSI SqlRender), @betik çağrısı, işleç yerine değişken', () => {
+  for (const d of ['tsql', 'postgres', 'oracle', 'bigquery', 'sqlite']) {
+    temiz(d, 'UPDATE @sema.v SET a = 1 WHERE b = 2', ['@sema.v'], ['@sema.v']);
+    temiz(d, 'INSERT INTO @sema.h (a) SELECT p.a FROM @sema.person p JOIN @sema.death o ON o.id = p.id', ['@sema.death', '@sema.person'], ['@sema.h']);
+  }
+  assert.doesNotThrow(() => run('UPDATE @a SET b = 1; SELECT * FROM @a.; DELETE FROM @a.b.', { dialect: 'postgres' }));
+  temiz('oracle', "SELECT a FROM t WHERE x = '&1'\n@pr\n", ['t']);
+  temiz('oracle', "SELECT TO_NUMBER('&1') &2 TO_NUMBER('&3') c FROM t WHERE a = 1 &k AND b = 2", ['t']);
+  temiz('tsql', 'SELECT f.a FROM ::fn_trace_gettable(@p, 1) f JOIN dbo.t ON t.a = f.a; INSERT INTO dbo.h (a) VALUES (@b) OPTION (QUERYTRACEON 460)', ['dbo.t'], ['dbo.h']);
+  temiz('snowflake', "{% if a() is string %}\nselect x as c from {{ ref('t') }} {{ limit_zero() }}\n{% else %}\nselect 1\n{% endif %}", ['t']);
 });
 test('Açık kaynak taraması: Snowflake ve Databricks görünüm türleri', () => {
   temiz('snowflake', "CREATE OR REPLACE SEMANTIC VIEW s.v TABLES (a AS db.s.t1 PRIMARY KEY (id) COMMENT = 'x', db.s.t2) RELATIONSHIPS (r AS t2 (id) REFERENCES a) METRICS (a.n AS COUNT(id))", ['db.s.t1', 'db.s.t2'], ['s.v']);
