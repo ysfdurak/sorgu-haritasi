@@ -177,7 +177,7 @@ test('Açık kaynak taraması: T-SQL şablonu, grafik tablo, XML', () => {
 test('Açık kaynak taraması: PostgreSQL işleçleri, psql ve uzantı değişkenleri', () => {
   const x = temiz('postgres', "SELECT a.id FROM a JOIN b ON a.v <-> b.v < 5 WHERE a.x=-1 AND a.y @> b.y AND a.k ~* 'x' ORDER BY a.g <#> b.g LIMIT 5", ['a', 'b']);
   assert.equal(x.r.edges.filter(e => (e.conds || []).length).length, 1);
-  temiz('postgres', "SELECT !! 'cat'::tsquery, point '(1,2)' ## lseg '[(0,0),(2,0)]' FROM t", ['t']);
+  temiz('postgres', "SELECT !! 'cat'::tsquery, point '(1,2)' ## lseg '[(0,0),(2,0)]', # path '((1,0),(0,1))', 5 # 3, @ -4 FROM t", ['t']);
   temiz('mysql', 'INSERT INTO t1 SET a = 1, b = 2 AS y(m, n) ON DUPLICATE KEY UPDATE b = m + n', [], ['t1']);
   temiz('oracle', 'GRANT SELECT,\nUPDATE (a, b)\nON hr.emp TO oe', []);
   temiz('postgres', 'SELECT 1-1, -x, a||-1, a<-1, a*-1, 5--yorum\n FROM t', ['t']);

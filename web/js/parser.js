@@ -1517,7 +1517,7 @@ class Parser {
       if ((t.v === '+=' || t.v === '-=') && this.d === 'tsql') return 1; // T-SQL: SELECT @toplam += tutar
       if (t.v === ':=') return 1; // MySQL kullanıcı değişkenine atama: @rn := @rn + 1
       if (t.v === ':' && (this.d === 'snowflake' || this.d === 'databricks')) return 11; // Snowflake yol işleci: v:a.b
-      if (t.ozel) return 5; // PostgreSQL'in kullanıcı tanımlı işleçleri
+      if (t.ozel || (t.v === '#' && this.d === 'postgres')) return 5; // PostgreSQL'in kullanıcı tanımlı işleçleri
       if (COMP_OPS.has(t.v)) return 4;
       if (t.v === '||' || t.v === '|' || t.v === '&' || t.v === '^' || t.v === '<<' || t.v === '>>') return 5;
       if (t.v === '+' || t.v === '-') return 6;
@@ -1612,7 +1612,7 @@ class Parser {
   }
   unary() {
     const st = this.peek();
-    if (this.peek() && this.peek().ozel) { const op = this.next().v; const e = this.unary(); return this.span({ k: 'un', op, e }, st); } // PostgreSQL önek işleçleri: !! |/ ||/
+    if (this.peek() && (this.peek().ozel || (this.d === 'postgres' && (this.atOp('#') || this.atOp('@'))))) { const op = this.next().v; const e = this.unary(); return this.span({ k: 'un', op, e }, st); } // PostgreSQL önek işleçleri: !! |/ # @
     if (this.atW('NOT')) { this.next(); const e = this.binary(3); return this.span({ k: 'un', op: 'NOT', e }, st); }
     if (this.atOp('-') || this.atOp('+') || this.atOp('~') || this.atOp('!')) { const op = this.next().v; const e = this.unary(); return this.span({ k: 'un', op, e }, st); }
     // MySQL: BINARY ifade (LIKE BINARY 'A%', WHERE BINARY ad = 'x'): karşılaştırmayı bayt bayt yapan önek
