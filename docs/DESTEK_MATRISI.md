@@ -29,7 +29,9 @@ Düzelen yazımlar: Snowflake / Databricks `INSERT [OVERWRITE] ALL | FIRST … I
 
 Genel güvence: INSERT tanınıp satırların kaynağı okunamazsa, `CREATE TABLE … AS` ardından okunamayan bir şey gelirse (`AS EXECUTE hazır_sorgu`), FROM ile başlayan ifadenin devamı okunamazsa (boru yazımı `|>`: FROM'daki tablo haritaya girer, devamı bildirilir) ya da tablo adı çalışırken belirleniyorsa (`IDENTIFIER(:ad)`) "okunamayan parça" bildirimi çıkar. 1.643 dosyanın 12'sinde bildirim arttı; hepsi bu dört durumdan biri.
 
-Kalan 19 farkın nedeni:
+**İfade ortasında duran okuma (27 Aralık 2026, ikinci tur):** ifade okunduktan sonra ne `;` ne yeni bir ifade geliyorsa kalan parça `unexpected` diye bildirilir. Bu denetim 1.909 sqlfluff dosyasının 116'sında yeni bildirim çıkardı (oralarda önceden sessizdi); Microsoft örnekleri (WideWorldImporters, AdventureWorks), iki dbt projesi ve TPC-DS / TPC-H sorgularından oluşan 561 temiz dosya ve sorguda yeni bildirim 0. Bildirilen ama okunmayan gerçek yazım örnekleri: PostgreSQL `|/`, `<->`, `^@`, `JOIN … USING (…) AS ad`; Oracle `**`, `MULTISET`, `LOG ERRORS`; MySQL çok tablolu `DELETE t1, t2 FROM …`; Spark `GROUP BY … GROUPING SETS`; T-SQL iç içe `JOIN … ON … ON`.
+
+Kalan 19 farkın nedeni (ikinci turdan sonra da 56/75; bildirimsiz fark 9):
 
 | Dosya (sqlfluff) | Fark | Neden |
 |---|---|---|

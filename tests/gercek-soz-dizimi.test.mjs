@@ -196,3 +196,66 @@ test('güvence gürültü yapmaz, okunmayanı söyler: boru yazımı, T-SQL graf
   assert.deepEqual(sorun('tsql', 'CREATE TABLE begeni AS EDGE;'), []);
   assert.deepEqual(sorun('tsql', "RESTORE DATABASE vt FROM DISK = 'x.bak' WITH\n REPLACE,\n RECOVERY;"), []);
 });
+
+// 27 Aralık 2026, ikinci tur. Beklenen tablo ve hedefler SQL metninden elle okundu (kod çıktısından alınmadı).
+const hepsi = (d, q) => { const r = run(q, { dialect: d }); return { tur: r.statements.map(s => s.kind), oku: [...new Set([...r.nodes.values()].filter(n => n.kind === 'table').map(n => n.name))].sort(), yaz: [...r.nodes.values()].filter(n => ['target', 'view'].includes(n.kind)).map(n => n.name).sort(), cte: [...new Set([...r.nodes.values()].filter(n => n.kind === 'cte').map(n => n.name))].sort(), sorun: r.issues.map(i => i.code) }; };
+const tekSatir = q => q.replace(/\s+/g, ' ');
+
+test('Hive çoklu INSERT: her INSERT kendi FROM\'unu yazsa da iki hedef görünür, tek satırda ve çok satırda aynı (D1)', () => {
+  const q = 'FROM tab1\nINSERT INTO TABLE tab2\nSELECT * FROM tab1 WHERE flag = 2\nINSERT INTO TABLE tab3\nSELECT * FROM tab1 WHERE flag = 3';
+  const beklenen = { tur: ['insert', 'insert'], oku: ['tab1'], yaz: ['tab2', 'tab3'], cte: [], sorun: [] };
+  assert.deepEqual(hepsi('databricks', q), beklenen); assert.deepEqual(hepsi('databricks', tekSatir(q)), beklenen);
+  // öndeki kaynak hiçbir SELECT'e bağlanmıyorsa sessizce düşmez
+  assert.deepEqual(sorun('databricks', 'FROM a INSERT INTO b SELECT x FROM c'), ['unsupported']);
+});
+test('WITH … FROM cte INSERT: CTE adı gerçek tablo sayılmaz, köken CTE\'nin kaynağına iner (sorgu-haritasi-2-05)', () => {
+  assert.deepEqual(hepsi('databricks', 'WITH w AS (SELECT * FROM ham) FROM w INSERT INTO hedef SELECT x'), { tur: ['insert'], oku: ['ham'], yaz: ['hedef'], cte: ['w'], sorun: [] });
+  assert.deepEqual(koken('databricks', 'WITH w AS (SELECT * FROM ham) FROM w INSERT INTO hedef SELECT x'), { x: ['ham.x'] });
+  assert.deepEqual(hepsi('databricks', 'WITH w AS (SELECT * FROM ham) FROM w INSERT INTO h1 SELECT x INSERT INTO h2 SELECT y'), { tur: ['insert', 'insert'], oku: ['ham'], yaz: ['h1', 'h2'], cte: ['w'], sorun: [] });
+  // z yalnız ikinci eklemede kullanılıyor: "kullanılmayan CTE" denmez; k hiçbirinde yok: bir kez denir
+  const r = run('WITH w AS (SELECT * FROM ham), z AS (SELECT a FROM b), k AS (SELECT a FROM c) FROM w INSERT INTO h1 SELECT x INSERT INTO h2 SELECT y WHERE y IN (SELECT a FROM z)', { dialect: 'databricks' });
+  assert.deepEqual(r.findings.filter(f => f.rule === 'unusedCte').map(f => f.params.name), ['k']);
+});
+test('WITH [NO] DATA, WITH READ ONLY, WITH NO SCHEMA BINDING hayalet CTE üretmez', () => {
+  for (const [d, q, yaz] of [['postgres', 'CREATE TABLE x AS SELECT a FROM t WITH NO DATA', 'x'], ['postgres', 'CREATE TABLE x AS (SELECT a FROM t) WITH DATA', 'x'], ['postgres', 'CREATE MATERIALIZED VIEW x AS SELECT a FROM t WITH NO DATA', 'x'],
+    ['postgres', 'CREATE VIEW x AS SELECT a FROM t WITH NO SCHEMA BINDING', 'x'], ['oracle', 'CREATE VIEW x AS SELECT a FROM t WITH READ ONLY', 'x'], ['oracle', 'CREATE VIEW x AS SELECT a FROM t WITH CHECK OPTION CONSTRAINT c1', 'x']]) {
+    const h = hepsi(d, q); assert.deepEqual([h.oku, h.yaz, h.cte, h.sorun], [['t'], [yaz], [], []], q);
+  }
+});
+// Her koşulun ardındaki alt sorgu 'kuyruk' tablosunu okur; önce ifade koşulda bitiyor, kuyruk bildirimsiz düşüyordu.
+const KOSUL = [['tsql', 'a !> 3'], ['tsql', 'a !< 1'], ['postgres', "(a, c) OVERLAPS (DATE '2026-01-01', DATE '2026-02-01')"], ['mysql', 'a SOUNDS LIKE b'], ['mysql', 'c MEMBER OF (j)'], ['oracle', 'a MEMBER OF kol'], ['oracle', 'a NOT MEMBER OF kol'], ['oracle', "c LIKEC 'x'"], ['oracle', 'b IS A SET'],
+  ['bigquery', "j.k.l = JSON '1'"], ['sqlite', 'd = ?1'], ['sqlite', 'd == 1'], ['databricks', 'd == 1'], ['postgres', "v @@ to_tsquery('x')"], ['postgres', "z > timestamp with time zone '2026-01-01 00:00:00+03'"]];
+for (const [d, k] of KOSUL) test(`geçerli koşuldan sonrası düşmez · ${d}: ${k}`, () => {
+  assert.deepEqual(hepsi(d, `SELECT a FROM t1 WHERE ${k} AND b IN (SELECT b FROM kuyruk)`), { tur: ['select'], oku: ['kuyruk', 't1'], yaz: [], cte: [], sorun: [] });
+});
+test('ayrıştırıcının anlamadığı parça sessizce atılmaz: ifade ortada biterse bildirilir (sorgu-haritasi-2-01)', () => {
+  for (const [d, q] of [['tsql', 'SELECT s.id FROM siparis s JOIN musteri m ON m.id = s.musteri_id WHRE s.tutar > 5 AND s.id IN (SELECT siparis_id FROM kalem)'], ['tsql', 'SELECT s.id FROM siparis s WHERE s.tutar > 5 s.adet < 3 AND EXISTS (SELECT 1 FROM kalem k WHERE k.siparis_id = s.id)'],
+    ['postgres', 'SELECT a FROM t WHERE a |/ 4 > 1 AND b IN (SELECT b FROM kuyruk)'], ['postgres', 'DELETE FROM a WHERE x BETWEEN 1 AND 2 FOO (SELECT 1 FROM c)'], ['postgres', 'SELECT a FROM t WHERE f(a, (b) AND x IN (SELECT x FROM k']])
+    for (const y of [q, q.replace(/ (WHRE|WHERE|AND|FOO) /g, '\n$1 ')]) assert.ok(sorun(d, y).some(c => c === 'unexpected' || c === 'expected'), y);
+  // bir yer iki kez bildirilmez
+  assert.deepEqual(sorun('tsql', 'SELECT s.id FROM siparis s WHERE s.tutar > 5 s.adet < 3'), ['unexpected']);
+  assert.deepEqual(sorun('tsql', 'SELECT 1 FROM t WHERE a > 5 b < 3; SELECT 1 FROM t WHERE a > 5 b < 3'), ['unexpected', 'unexpected']); // iki ayrı yer
+});
+test('bildirim geçerli ve sık yazımlarda çıkmaz', () => {
+  const temiz = [['tsql', 'SELECT 1 FROM a SELECT 2 FROM b'], ['tsql', 'BEGIN SELECT 1 FROM a END IF (SELECT COUNT(*) FROM b) < 3 SELECT 2 FROM c'], ['tsql', 'SELECT @t += x FROM a'], ['tsql', 'INSERT INTO h WITH (TABLOCK) (a) SELECT a FROM k'], ['tsql', 'UPDATE h SET a = 1 WHERE CURRENT OF imlec'], ['tsql', 'UPDATE STATISTICS dbo.siparis ist'], ['tsql', 'SELECT 1 FROM a\nGOTO son\nson:\nSELECT 2 FROM b'],
+    ['mysql', 'SELECT a FROM t LOCK IN SHARE MODE'], ['mysql', "SELECT a FROM t INTO OUTFILE 'x.csv'"], ['mysql', 'SELECT a FROM t WHERE id = 1 INTO @a'], ['postgres', 'SELECT a FROM t \\gset'], ['postgres', 'SELECT a FROM t LIMIT 3 OFFSET 5 ROWS'], ['oracle', 'SELECT a FROM t\n/'], ['snowflake', 'SELECT a FROM t ORDER BY ALL DESC NULLS LAST'],
+    ['databricks', 'SELECT a FROM t DISTRIBUTE BY a SORT BY a'], ['databricks', 'SELECT a FROM t CLUSTER BY a'], ['bigquery', 'SELECT a FROM t WHERE a > 1 QUALIFY ROW_NUMBER() OVER w = 1 WINDOW w AS (PARTITION BY a)']];
+  for (const [d, q] of temiz) assert.deepEqual(sorun(d, q).filter(c => c !== 'procedural'), [], d + ': ' + q);
+  assert.deepEqual(hepsi('tsql', 'UPDATE STATISTICS dbo.siparis ist').yaz, []); // "STATISTICS" adlı hedef uydurulmaz
+  assert.deepEqual(tablolar('tsql', 'BEGIN SELECT 1 FROM a END IF (SELECT COUNT(*) FROM b) < 3 SELECT 2 FROM c'), ['a', 'b', 'c']);
+});
+test('Spark LATERAL VIEW: sütun açılan diziden gelir, ardındaki WHERE okunur', () => {
+  const q = 'SELECT s.id, k.urun FROM siparis s LATERAL VIEW explode(s.kalemler) k AS urun WHERE s.id IN (SELECT id FROM kuyruk)';
+  assert.deepEqual(tablolar('databricks', q), ['kuyruk', 'siparis']); assert.deepEqual(sorun('databricks', q), []);
+  assert.deepEqual(koken('databricks', q), { id: ['siparis.id'], urun: ['siparis.kalemler'] });
+});
+test('bulgu sayısı ve puan satır düzenine bağlı değil (sorgu-haritasi-2-07)', () => {
+  // elle sayım: iki UNION iki bulgudur; iki ayrı bölme (aynı metin) iki bulgudur
+  for (const [q, kural, n] of [['SELECT tutar FROM siparis\nUNION\nSELECT fiyat FROM kalem\nUNION\nSELECT tutar FROM iade', 'unionDistinct', 2], ['SELECT a / b AS x,\n a / b AS y\nFROM t', 'divZero', 2], ['SELECT id FROM t\nWHERE id IN (SELECT z FROM (SELECT * FROM a) q)\n AND id IN (SELECT z FROM (SELECT * FROM a) q)', 'selectStar', 2]]) {
+    const c = run(q, { dialect: 'postgres' }), t = run(tekSatir(q), { dialect: 'postgres' });
+    assert.equal(c.findings.filter(f => f.rule === kural).length, n, kural + ' çok satır'); assert.equal(t.findings.filter(f => f.rule === kural).length, n, kural + ' tek satır');
+    assert.deepEqual(t.stats.map(s => s.score), c.stats.map(s => s.score));
+  }
+  // aynı yerin iki kez gezilmesi tek bulgudur: iki kez okunan CTE'nin gövdesi
+  assert.equal(run('WITH c AS (SELECT a / b AS x FROM t) SELECT * FROM c k JOIN c l ON k.x = l.x', { dialect: 'postgres' }).findings.filter(f => f.rule === 'divZero').length, 1);
+});
