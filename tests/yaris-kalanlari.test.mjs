@@ -159,6 +159,44 @@ test('Rövanş: gerçek betik biçimleri (yordam, görev, defter, dbt)', () => {
   temiz('snowflake', "select * from {{ ref('a') if var('k', True) else ref('b') }}", ['a']);
 });
 
+// 30 açık kaynak depodan 6.037 dosyada yayındaki sürümle fark taranarak bulundu: kalıplar kısa yeniden yazımdır
+test('Açık kaynak taraması: SQL*Plus betikleri', () => {
+  temiz('oracle', "PROMPT Don't use data in the table\nSELECT a FROM t ORDER BY a DESC\nprompt it's done\ncol a format a30\nSELECT b FROM u;", ['t', 'u']);
+  temiz('oracle', 'SELECT rem, prompt FROM t WHERE x = 1', ['t']); temiz('oracle', 'SELECT a,\nprompt\nFROM t', ['t']);
+  temiz('oracle', 'SELECT a\n&_IF_ORA11 ,b\nFROM t\n&_IF_X union all\n&_IF_X select c, d from u where x in (0&liste) order by &1', ['t', 'u']);
+  temiz('oracle', "SELECT a.id FROM &owner..emp a, sys.&tab b WHERE a.id = &id &kosul", ['&owner..emp', 'sys.&tab']);
+  temiz('oracle', "SELECT a ||','|| b -\n||','|| c ||','|| -\nd FROM t", ['t']);
+  temiz('oracle', "SELECT x.a FROM t, XMLTABLE('/a' PASSING t.x COLUMNS a NUMBER PATH 'a')(+) x JOIN u ON u.a = x.a", ['t', 'u']);
+});
+test('Açık kaynak taraması: T-SQL şablonu, grafik tablo, XML', () => {
+  temiz('tsql', 'CREATE VIEW <sema, sysname, dbo>.<ad, sysname, vX>_ek AS <sorgu, , SELECT id, count(*) c\nFROM dbo.t GROUP BY id>\nGO', ['dbo.t'], ['dbo.vx_ek']);
+  temiz('tsql', 'SELECT a.x FROM dbo.a WHERE a.x < 5 AND a.y > 3', ['dbo.a']);
+  temiz('tsql', "SELECT p.$node_id, CAST(p.x AS XML).value('(/a)[1]', 'int') AS v FROM dbo.p JOIN dbo.r ON r.k = p.k", ['dbo.p', 'dbo.r']);
+});
+test('Açık kaynak taraması: PostgreSQL işleçleri, psql ve uzantı değişkenleri', () => {
+  const x = temiz('postgres', "SELECT a.id FROM a JOIN b ON a.v <-> b.v < 5 WHERE a.x=-1 AND a.y @> b.y AND a.k ~* 'x' ORDER BY a.g <#> b.g LIMIT 5", ['a', 'b']);
+  assert.equal(x.r.edges.filter(e => (e.conds || []).length).length, 1);
+  temiz('postgres', 'SELECT 1-1, -x, a||-1, a<-1, a*-1, 5--yorum\n FROM t', ['t']);
+  temiz('postgres', 'SELECT s.id FROM ONLY :CHUNK s JOIN :SEMA.is j ON j.id = s.id JOIN @extschema@.boyut b ON b.id = s.id', [':chunk', ':sema.is', '@extschema@.boyut']);
+  temiz('postgres', 'SELECT $1.val1, x.* FROM crosstab(1) AS x ("a" integer, "b" DECIMAL(12, 4)) JOIN t ON (t.*) IS DISTINCT FROM (x.*)', ['t']);
+  temiz('postgres', 'CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS $$ BEGIN SELECT a FROM t WHERE k = 1 INTO STRICT r; END $$;', ['t']);
+});
+test('Açık kaynak taraması: Snowflake ve Databricks görünüm türleri', () => {
+  temiz('snowflake', "CREATE OR REPLACE SEMANTIC VIEW s.v TABLES (a AS db.s.t1 PRIMARY KEY (id) COMMENT = 'x', db.s.t2) RELATIONSHIPS (r AS t2 (id) REFERENCES a) METRICS (a.n AS COUNT(id))", ['db.s.t1', 'db.s.t2'], ['s.v']);
+  temiz('databricks', 'CREATE VIEW v WITH METRICS LANGUAGE YAML AS $$\nversion: 1.0\nsource: k.s.t\n$$', ['k.s.t'], ['v']);
+  temiz('snowflake', 'INSERT INTO h SELECT $1:log_id::VARCHAR, $1:arac.id::INT FROM (SELECT $1 FROM t)', ['t'], ['h']);
+  temiz('databricks', 'SELECT a, b, SUM(c) FROM t GROUP BY a, b GROUPING SETS ((a, b), (a)) ORDER BY a', ['t']);
+});
+test('Açık kaynak taraması: dbt makroları bulunduğu yere uyar', () => {
+  const m = (q, o) => temiz('snowflake', q, o);
+  m("select id, x {{ ek_sutunlar }} from {{ ref('a') }} {{ limit_satiri }}", ['a']);
+  m("select id from {{ ref('a') }} where x = 1 {{ dbt_x.union_distinct() }} select id from {{ ref('b') }}", ['a', 'b']);
+  m("select cast({{ quote_column('plan') }} as {{ dbt.type_string() }}) as {{ quote_column('plan') }}, f.{{ quote_column('y') }} from {{ ref('a') }} f", ['a']);
+  m("select {% for x in y %} {{ f(x['a']) }}{{ ' as ad' if loop.first else '' }} {% endfor %} from {{ ref('t') }}", ['t']);
+  m('{{ log("x") }}\nselect id from {{ eski_vt }}.{{ sema }}.siparis', ['eski_vt.sema.siparis']);
+  assert.deepEqual(temiz('bigquery', 'SELECT id FROM `{{ proje }}.{{ sema }}.t1`', ['proje.sema.t1']).sorun, []);
+});
+
 // Satis dosyası sağlam, Urun dosyasında birleştirme çakışması kalmış
 const dosyalar = bozuk => [{ name: 'R.SemanticModel/definition/tables/Satis.tmdl', sql: `table Satis\n\tmeasure Magazalar = DISTINCTCOUNT(Satis[Magaza])\n\tmeasure Eski = 1\n\tcolumn Magaza\n\t\tsourceColumn: Magaza\n` },
   { name: 'R.SemanticModel/definition/tables/Urun.tmdl', sql: `table Urun\n${bozuk ? '<<<<<<< HEAD\n' : ''}\tcolumn Ad\n\t\tsourceColumn: Ad\n` },

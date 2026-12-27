@@ -398,7 +398,7 @@ class Parser {
     const st = this.peek(); const parts = [];
     const take = () => {
       const t = this.peek();
-      if (this.isNameTok(t)) { this.next(); if (t.t === 'qid' && t.bq && t.v.includes('.')) parts.push(...t.v.split('.')); else parts.push(t.v); return true; }
+      if (this.isNameTok(t)) { this.next(); if (t.t === 'qid' && t.bq && t.v.includes('.')) parts.push(...t.v.split('.').map(x => x.trim())); else parts.push(t.v); return true; }
       if (t && t.t === 'param' && this.d === 'oracle' && t.v[0] === '&') { // &sema..tablo, &on_ek._tablo
         this.next(); let v = t.v; const y = this.peek(); if (y && y.t === 'word' && y.s === t.e) { this.next(); v += y.v; } parts.push(v); return true;
       }
@@ -920,7 +920,7 @@ class Parser {
       if (this.eatW('AS')) {
         if (this.atW('WITH', 'SELECT', 'VALUES') || this.atOp('(') || (this.atW('TABLE') && this.isNameTok(this.peek(1)))) query = this.query(); // AS TABLE t: PostgreSQL
         // Genel güvence (K5): CREATE TABLE … AS tanındı ama kaynağı okunamadı (AS EXECUTE hazır_sorgu …)
-        else if (!defs && this.peek() && !this.atOp(';') && !(this.d === 'tsql' && this.atW('NODE', 'EDGE'))) { this.issue('unsupported', this.peek(), 'CREATE TABLE AS'); this.skipStatement(); return this.span({ kind: 'create_table', target, defs: null, query: null }, st); }
+        else if (!defs && this.peek() && !this.atOp(';') && !(this.d === 'tsql' && this.atW('NODE', 'EDGE', 'FILETABLE'))) { this.issue('unsupported', this.peek(), 'CREATE TABLE AS'); this.skipStatement(); return this.span({ kind: 'create_table', target, defs: null, query: null }, st); }
       }
       else if (this.atW('SELECT', 'WITH') && (this.d === 'mysql' || this.d === 'databricks')) query = this.query(); // AS'siz CTAS yalnız MySQL ve Spark'ta; başkasında yeni ifadedir
       if (query) this.withData();

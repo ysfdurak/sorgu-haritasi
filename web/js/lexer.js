@@ -28,7 +28,7 @@ const NAME_BEFORE = new Set('JOIN INTO UPDATE TABLE INDEX VIEW DISTINCT PRIOR EX
 export function tokenize(sql, dialect = 'tsql') {
   const out = [];
   const n = sql.length;
-  let i = 0, line = 1, exec = false; // exec: MySQL /*!50001 … */ içindeyiz
+  let i = 0, line = 1, exec = false, sablon = -1; // exec: MySQL /*!50001 … */ içindeyiz
   const dq = dialect === 'mysql' || dialect === 'bigquery' || dialect === 'databricks' ? 'str' : 'qid'; // Spark/Databricks: "…" metindir
   const push = (t, v, s, e, extra) => { out.push(Object.assign({ t, v, s, e, line: lineAt(s) }, extra)); };
   // Satır numarası: başlangıç konumuna göre (her belirteçte baştan saymamak için artımlı)
@@ -78,6 +78,12 @@ export function tokenize(sql, dialect = 'tsql') {
       i = j; continue;
     }
     const s = i;
+    // SQL*Plus PROMPT / REM: satırın kalanı düz yazıdır (içindeki kesme işareti metin açmaz, sözcükleri tablo değildir)
+    if (dialect === 'oracle' && /[PpRr]/.test(c) && (!out.length || lineAt(s) > out[out.length - 1].line)) {
+      const m = /^(PROMPT|PROMP|PROM|PRO|REMARK|REM)([ \t]+(?![=.,:)]|NUMBER|VARCHAR|PLS_|INTEGER|BINARY_)[^\n]*|[ \t]*(?=\r?\n|$))/i.exec(sql.slice(i, i + 1000));
+      const p = out[out.length - 1], bas = !p || (p.t === 'op' && p.v === ';');
+      if (m && !sql.slice(sql.lastIndexOf('\n', i - 1) + 1, i).trim() && (bas || (m[2].trim() && !(p.t === 'op' && p.v !== ')')))) { while (i < n && sql[i] !== '\n') i++; continue; }
+    }
     // T-SQL GO: satırda tek başına
     if ((c === 'G' || c === 'g') && dialect === 'tsql' && /^go\b/i.test(sql.slice(i, i + 3))) {
       const before = sql.slice(sql.lastIndexOf('\n', i - 1) + 1, i);
@@ -108,10 +114,19 @@ export function tokenize(sql, dialect = 'tsql') {
     if (c === '[' && (dialect === 'tsql' || dialect === 'sqlite')) {
       const r = readQuoted('[', ']', i); push('qid', r.val, s, r.end); i = r.end; continue;
     }
+    if (i === sablon) { sablon = -1; i++; continue; }
     // SSMS şablon değişkeni: <tablo_adi, sysname, Musteri> → doldurulduğunda varsayılan değerin (yoksa ilk adın) duracağı yer
     if (c === '<' && dialect === 'tsql') {
-      const m = /^<([^<>\n,()=]+),([^<>\n,()=]*(?:\([^()\n]*\))?[^<>\n,()=]*),([^<>\n]*)>/.exec(sql.slice(i, i + 200));
-      if (m) { const v = (/^\s*[\w.#@]+\s*$/.test(m[3]) ? m[3] : m[1]).trim().replace(/\W+/g, '_') || 'x'; if (/^\d+$/.test(v)) push('num', v, s, i + m[0].length); else push('word', v, s, i + m[0].length, { u: v.toUpperCase() }); i += m[0].length; continue; }
+      const m = /^<([^<>\n,()=]+),([^<>\n,()=]*(?:\([^()\n]*\))?[^<>\n,()=]*),([^<>]*)>/.exec(sql.slice(i, i + 1500));
+      if (m && /^\s*(SELECT|WITH)\s/i.test(m[3])) { sablon = i + m[0].length - 1; i = sablon - m[3].length; continue; } // <select_statement, , SELECT … FROM t>: içi okunur
+      if (m) {
+        let v = (/^\s*[\w.#@]+\s*$/.test(m[3]) ? m[3] : m[1]).trim().replace(/\W+/g, '_') || 'x', e = i + m[0].length;
+        if (/^\d+$/.test(v)) { push('num', v, s, e); i = e; continue; }
+        while (e < n && WORD_CHAR.test(sql[e])) v += sql[e++]; // <ad,sysname,x>_eki
+        const p = out[out.length - 1];
+        if (p && p.t === 'word' && p.e === s) { p.v += v; p.u = p.v.toUpperCase(); p.e = e; } else push('word', v, s, e, { u: v.toUpperCase() }); // on_ek_<ad,sysname,x>
+        i = e; continue;
+      }
     }
     // PostgreSQL uzantı betiği: @extschema@.tablo
     if (c === '@' && dialect === 'postgres') { const m = /^@[A-Za-z_]\w*@/.exec(sql.slice(i, i + 70)); if (m) { push('word', m[0], s, i + m[0].length, { u: m[0].toUpperCase() }); i += m[0].length; continue; } }
@@ -147,6 +162,8 @@ export function tokenize(sql, dialect = 'tsql') {
     // SQL*Plus yer değiştirme değişkeni: &sid, &&yil, &1 (sondaki nokta adın bitişidir). Oracle'da & işleci yoktur.
     if (c === '&' && dialect === 'oracle') { const m = /^&&?[A-Za-z0-9_$#]+\.?/.exec(sql.slice(i, i + 140));
       if (m) {
+        // Satır başında, ardından bir yan tümce: satırı sürüme göre açıp kapatan anahtar (&_IF_ORA12 union all)
+        if (/^\s+(select|from|where|and|or|with|union|minus|order|group|having|join|left|right|full|inner|cross|when|then|case|else|end|,)(?![\w$#])/i.test(sql.slice(i + m[0].length, i + m[0].length + 80)) && !sql.slice(sql.lastIndexOf('\n', i) + 1, i).trim()) { i += m[0].length; continue; }
         const p = out[out.length - 1];
         if (p && p.t === 'op' && p.v === '.' && p.e === s) { push('word', m[0], s, i + m[0].length, { u: m[0].toUpperCase() }); i += m[0].length; continue; } // sys.&tablo
         // Tamamlanmış bir değerin ardındaki değişken (&_IF_ORA11 ,sutun · WHERE x = 1 &kosul): satırı açıp kapatan ya da koşul ekleyen metindir; geçilir

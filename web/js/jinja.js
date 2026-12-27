@@ -42,6 +42,7 @@ function expr(inner, ctx, model) {
   if ((m = /^((?:ref|source)\s*\((?:[^()'"]|'[^']*'|"[^"]*")*\))\s+if\s/.exec(s))) s = m[1];
   if ((m = /^ref\s*\(([\s\S]*)\)$/.exec(s))) { const a = args(m[1]); return temizAd(unq(a[a.length - 1] || 'model')); }
   if ((m = /^source\s*\(([\s\S]*)\)$/.exec(s))) { const a = args(m[1]).map(unq); return a.slice(0, 2).join('.'); }
+  if ((m = /^'([^']*)'(\s+if\s[^]*)?$|^"([^"]*)"(\s+if\s[^]*)?$/.exec(s))) return (m[1] ?? m[3]).trim(); // {{ ' as ad' if loop.first else '' }}
   if (/^config\s*\(/.test(s)) return '';
   if (s === 'this' || /^this\./.test(s)) return model || 'this_model';
   if ((m = /^var\s*\(([\s\S]*)\)$/.exec(s))) return 'NULL';
@@ -65,13 +66,14 @@ const YAN = /\b(select|from|where|on|join|having|partition\s+by|group\s+by|order
 const ANAHTAR = /\b(select|distinct|all|as|and|or|not|by|on|when|then|else|case|in|is|like|between|over|from|join|where|union|intersect|except|having|limit|end|desc|asc)$/i;
 // Makronun ya da değişkenin ürettiği metin bilinmez; yerine konan parça bulunduğu yere uymalı, yoksa kalan sorgu okunamaz.
 // Tamamlanmış bir değerin ardından gelen parça sütun değil ek yan tümcedir: seçim listesinde virgüllü makro, iki sorgu arasında UNION, ötekiler boş.
-function yerlestir(r, out, sql, bas, son, ilk) {
+function yerlestir(r, out, sql, bas, son, degisken) {
   let once = ''; for (let k = out.length - 1; k >= 0 && once.length < 4000; k--) once = out[k] + once;
   once = once.replace(/--[^\n]*|\/\*[^]*?\*\//g, ' ');
   const bitisik = /\S$/.test(sql.slice(0, bas)) && !/[(,)]$/.test(sql.slice(0, bas)); once = once.replace(/\s+$/, '');
   const sonra = sql.slice(son, son + 2000).replace(/^(\s+|\{[%#][^]*?[%#]\}|--[^\n]*(\n|$))+/, '');
   const makro = /^([\w]+)\(/.exec(r);
-  if (/\.$/.test(once) || (/\bas$/i.test(once) && !bitisik)) { const a = /^\w+\((\w+)[),]/.exec(r); return a && a[1] !== 'NULL' ? a[1] : makro ? makro[1] : r === 'NULL' ? 'ad' : r; } // takma ad, sütun adı ya da tür
+  if (/\.$/.test(once) || (/\bas$/i.test(once) && !bitisik)) { const a = /^\w+\((\w+)[),]/.exec(r); return a && a[1] !== 'NULL' ? a[1] : makro ? makro[1] : r === 'NULL' ? degisken || 'ad' : r; } // takma ad, sütun adı ya da tür
+  if (r === 'NULL' && degisken && sql[son] === '.' && sql[bas - 1] !== "'") return degisken; // {{ proje }}.{{ sema }}.tablo
   if (bitisik) return r;
   if (!once || /;$/.test(once)) return !sonra || /^[;{]/.test(sonra) ? (makro ? `select * from ${makro[1]}()` : '') : r; // tek başına makro
   if (!/[\w)"`'\]*]$/.test(once) || ANAHTAR.test(once)) return r;
@@ -113,7 +115,7 @@ export function dbtJinja(sql, model) {
     const rm = /^\s*-?\s*ref\s*\(([\s\S]*)\)\s*-?\s*$/.exec(ilk ? ilk[1] : inner); if (rm) { const a = args(rm[1]); refs.push(unq(a[a.length - 1] || '')); }
     const sm = /^\s*-?\s*source\s*\(([\s\S]*)\)\s*-?\s*$/.exec(inner); if (sm) sources.push(args(sm[1]).map(unq).slice(0, 2).join('.'));
     r = expr(inner, ctx, model);
-    if (ctx !== 'body' && !rm && !sm) r = yerlestir(r, out, sql, m.index, i, ilk);
+    if (ctx !== 'body' && !rm && !sm && !/^\s*-?\s*['"]/.test(inner)) r = yerlestir(r, out, sql, m.index, i, (/^\s*-?\s*([A-Za-z_]\w*)\s*-?\s*$/.exec(inner) || [])[1]);
     out.push(fit(tok, r, ctx === 'body' ? 'select * from m()' : 'NULL'));
   }
   const rest = sql.slice(i); out.push(skipping() ? blank(rest) : rest);
