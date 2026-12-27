@@ -51,6 +51,7 @@ function hesap(v, g) {
 
 /** Aynı kaynağa iki kez bağlanan bağda koşullar yan yana gelir; her koşul kendi birleşimiyle yazılır. */
 function birlesimYaz(l) {
+  l = l.map(x => ({ ...x, l: x.l.replace(/^\d+\. dal · /, '') })); // UNION kolunun numarası sorulmaz: tür, tablo ve koşul sorulur
   const gorulen = new Map();
   return l.map(({ l: tur, ad, kosul }) => { const i = gorulen.get(ad) ?? 0; gorulen.set(ad, i + 1); return `${tur} ${ad}${kosul[i] ? ` ON ${kosul[i]}` : ''}`; }).sort();
 }

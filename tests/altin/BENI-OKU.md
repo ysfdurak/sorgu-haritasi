@@ -48,6 +48,7 @@ Soru uygulamanın bu kararı uyguladığını gösterir; kararın iyi olduğunu 
 - Bulguların düzeyi. `kayit_tarihi` gibi adından saat tuttuğu anlaşılan sütunda ay sonu uyarısı orta, ötekinde bilgi.
 - Bulgu satırı: ifadeye ya da birleşime aitse onun satırı; sorgunun bütününe aitse (sırasız TOP, virgüllü FROM, DISTINCT, ORDER BY 2, GROUP BY eksiği) SELECT'in satırı.
 - UPDATE ve DELETE hedefi okunan tablo da sayılır. Betikte kurulan geçici tablo okunan sayılmaz.
+- Birleşimin hangi UNION kolunda olduğu ("2. dal") sorulmaz.
 - En dıştaki `SELECT *` bulgu değildir; görünüm ve ara adımdaki öyledir.
 - Yalnız kullanılmayan ölçünün andığı sütun da kullanılmıyor sayılır.
 
