@@ -109,6 +109,7 @@ export function tokenize(sql, dialect = 'tsql') {
     if (c === '@') {
       let j = i + 1; if (sql[j] === '@') j++;
       while (j < n && (WORD_CHAR.test(sql[j]) || sql[j] === '#' || (dialect === 'snowflake' && /[.\/~%-]/.test(sql[j]) && /[\w~%]/.test(sql[j + 1] || '')))) j++; // Snowflake aşaması: @RAW.BELGELER/yol
+      if (j === i + 2 && sql[i + 1] === '@') { push('op', '@@', s, j); i = j; continue; } // PostgreSQL metin araması: vektör @@ sorgu
       if (j > i + 1) { push('param', sql.slice(i, j), s, j); i = j; continue; }
     }
     // Snowflake yarı yapılandırılmış yol: v:musteri.ad::string — bir ifadenin ardından gelen ":" parametre değil yol işlecidir
@@ -133,6 +134,7 @@ export function tokenize(sql, dialect = 'tsql') {
       // Databricks: ifade?::TÜR hata vermeyen dönüşümdür (try_cast); soru işareti parametre değildir
       if (dialect === 'databricks' && afterExpr && sql[i + 1] === ':' && sql[i + 2] === ':') { i++; continue; }
       if (dialect === 'postgres' && afterExpr) { const op = (sql[i + 1] === '|' || sql[i + 1] === '&') ? sql.slice(i, i + 2) : '?'; push('op', op, s, i + op.length); i += op.length; continue; }
+      if (dialect === 'sqlite') { const m = /^\?\d+/.exec(sql.slice(i, i + 12)); if (m) { push('param', m[0], s, i + m[0].length); i += m[0].length; continue; } } // SQLite: ?1
       push('param', '?', s, i + 1); i++; continue;
     }
     // sözcükler (T-SQL'de #gecici tablolar)
@@ -145,7 +147,8 @@ export function tokenize(sql, dialect = 'tsql') {
     const three = sql.slice(i, i + 3);
     if (three === '->>' || three === '<=>' || three === '!~*' || three === '#>>') { push('op', three, s, i + 3); i += 3; continue; }
     const two = sql.slice(i, i + 2);
-    if (['<=', '>=', '<>', '!=', '||', '::', '->', '=>', '!~', '~*', '*=', '=*', '+=', '-=', '&&', '<<', '>>', '@>', '<@', '#>', ':=', '@@'].includes(two) && !(two === '#>' && dialect === 'tsql')) { push('op', two, s, i + 2); i += 2; continue; }
+    if (two === '==' && (dialect === 'databricks' || dialect === 'sqlite')) { push('op', '=', s, i + 2); i += 2; continue; } // Spark, SQLite: == eşittir
+    if (['<=', '>=', '<>', '!=', '||', '::', '->', '=>', '!~', '~*', '*=', '=*', '+=', '-=', '&&', '<<', '>>', '@>', '<@', '#>', ':=', '@@'].includes(two) && !(two === '#>' && dialect === 'tsql') || (dialect === 'tsql' && (two === '!>' || two === '!<'))) { push('op', two, s, i + 2); i += 2; continue; }
     push('op', c, s, i + 1); i++;
   }
   return out;

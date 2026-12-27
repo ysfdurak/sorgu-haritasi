@@ -128,6 +128,7 @@ class Analyzer {
       try { this.statement(st); }
       catch (e) { if (e && e.code === 'tooDeep') this.issues.push({ code: 'tooDeep', line: st.line }); else throw e; }
     }
+    for (const g of (this.sharedUse || new Map()).values()) if (!g.refs) this.unusedCtes.push({ cte: g.cte, stmt: g.stmt });
   }
   snip(e, max) { return snippet(this.sql, e, max); }
 
@@ -243,7 +244,8 @@ class Analyzer {
       this.edge(info.result, lg.id, 'target', 'OUTPUT INTO', null, st);
       this.produced.set(low(st.outputInto.name), lg.id);
     }
-    if (env.own) for (const c of env.own) if (!c.refs) this.unusedCtes.push({ cte: c, stmt: st.index });
+    // Birden çok eklemenin paylaştığı CTE birinde kullanılmayabilir: hiçbirinde kullanılmıyorsa ilkinde söylenir
+    if (env.own) for (const c of env.own) { if (st.sharedCtes) { const o = this.sharedUse || (this.sharedUse = new Map()); const g = o.get(c.def) || { cte: c, stmt: st.index, refs: 0 }; g.refs += c.refs; o.set(c.def, g); } else if (!c.refs) this.unusedCtes.push({ cte: c, stmt: st.index }); }
     info.nodeCount = info.nodes.length;
     delete info.tables;
   }
@@ -299,7 +301,7 @@ class Analyzer {
         col.deps.push(...sp.deps); if (col.kind !== sp.kind) col.kind = 'calc'; (col.branchExprs = col.branchExprs || []).push(sp.expr || ''); col.union = body.op + (body.all ? ' ALL' : '');
       });
       if (q) this.orderAndLimit(q, null, consumer, role);
-      if (body.op === 'UNION' && !body.all) this.unionDistinct.push({ node: consumer.id, line: body.line, stmt: this.cur.index });
+      if (body.op === 'UNION' && !body.all) this.unionDistinct.push({ node: consumer.id, line: body.line, s: body.opAt.s, stmt: this.cur.index });
       return left;
     }
     if (body.type === 'values') {
@@ -592,7 +594,7 @@ class Analyzer {
           if (!s0) return; r = this.refTo(s0, s0.known && s0.colList[x.pos - 1] || x.parts[0], false, false);
         }
         x.ref = r;
-        if ((r.ambiguous || r.guessed) && !r.outer) this.ambiguous.push({ guessed: !!r.guessed, stmt: this.cur.index, block: scope.block ? scope.block.id : null, node: consumer.id, name: x.parts.join('.'), line: x.line, candidates: r.srcs.map(s => s.alias || s.name) });
+        if ((r.ambiguous || r.guessed) && !r.outer) this.ambiguous.push({ guessed: !!r.guessed, stmt: this.cur.index, block: scope.block ? scope.block.id : null, node: consumer.id, name: x.parts.join('.'), line: x.line, s: x.s, candidates: r.srcs.map(s => s.alias || s.name) });
         if (r.keys) {
           for (const k of r.keys) {
             if (deps) deps.push({ key: k, ambiguous: r.ambiguous, inferred: r.inferred, outer: r.outer });
