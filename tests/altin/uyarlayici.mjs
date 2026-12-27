@@ -130,12 +130,13 @@ export function excelOku(b) {
   return Object.fromEntries(adlar.map((ad, k) => [ad, [...dosya[`xl/worksheets/sheet${k + 1}.xml`].matchAll(/<row [^>]*>(.*?)<\/row>/gs)].map(m => {
     const satir = []; for (const c of m[1].matchAll(/<c r="([A-Z]+)\d+"[^>]*>(?:<v>(.*?)<\/v>|<is><t[^>]*>(.*?)<\/t><\/is>)<\/c>/gs)) satir[[...c[1]].reduce((a, h) => a * 26 + h.charCodeAt(0) - 64, 0) - 1] = c[2] !== undefined ? Number(c[2]) : coz(c[3]); return satir; })]));
 }
-const EXCEL = { tr: ['Dosyalar', 'Bulgular', 'Puan', 'Yazdığı tablolar', 'Okuduğu tablolar', 'Okunamayan', 'Satır', 'Önem', 'Kural'], en: ['Files', 'Findings', 'Score', 'Writes', 'Reads', 'Unreadable', 'Line', 'Severity', 'Rule'] };
+const EXCEL = { tr: ['Dosyalar', 'Bulgular', 'Puan', 'Yazdığı tablolar', 'Okuduğu tablolar', 'Okunamayan', 'Satır', 'Önem', 'Kural', 'Önerilen yazım'], en: ['Files', 'Findings', 'Score', 'Writes', 'Reads', 'Unreadable', 'Line', 'Severity', 'Rule', 'Suggested rewrite'] };
 /** Sütunlar başlık adıyla bulunur; bulunamayan sütun "sütun yok" okunur ve yanlış sayılır. */
 function excel(v, P, dil, sablonlu) {
-  const s = excelOku(v.xlsx.projectXlsx(P, dil, r => v.i18n.ruleLabel(r, dil), f => v.i18n.findingText(f, dil).title)), [D, B, PU, YA, OK, OY, SA, ON, KU] = EXCEL[dil];
+  const s = excelOku(v.xlsx.projectXlsx(P, dil, r => v.i18n.ruleLabel(r, dil), f => v.i18n.findingText(f, dil).title)), [D, B, PU, YA, OK, OY, SA, ON, KU, ON_YAZIM] = EXCEL[dil];
   const oku = (sayfa, satir, ad) => { const i = (s[sayfa]?.[0] ?? []).indexOf(ad); return i < 0 ? 'sütun yok' : satir?.[i]; }, d1 = s[D]?.[1], ayir = x => x === undefined ? [] : tekil(String(x).split(', ').map(kucuk));
-  return { okunan: ayir(oku(D, d1, OK)), ...(sablonlu ? {} : { yazilan: ayir(oku(D, d1, YA)) }), puan: oku(D, d1, PU) ?? null, okunamayan_sayisi: oku(D, d1, OY), bulgu: (s[B] ?? []).slice(1).map(x => `${v.kural[dil].get(oku(B, x, KU)) ?? oku(B, x, KU)} satır ${oku(B, x, SA)} ${DUZEY[oku(B, x, ON)] ?? oku(B, x, ON)}`).sort() };
+  const oneri = Object.fromEntries((s[B] ?? []).slice(1).map(x => [v.kural[dil].get(oku(B, x, KU)), oku(B, x, ON_YAZIM)]).filter(x => x[1]).map(([k, y]) => [k, bosluk(y)]));
+  return { oneri, okunan: ayir(oku(D, d1, OK)), ...(sablonlu ? {} : { yazilan: ayir(oku(D, d1, YA)) }), puan: oku(D, d1, PU) ?? null, okunamayan_sayisi: oku(D, d1, OY), bulgu: (s[B] ?? []).slice(1).map(x => `${v.kural[dil].get(oku(B, x, KU)) ?? oku(B, x, KU)} satır ${oku(B, x, SA)} ${DUZEY[oku(B, x, ON)] ?? oku(B, x, ON)}`).sort() };
 }
 function belge(v, P, dil, sablonlu) {
   const m = v.project.projectMarkdown(P, dil, r => v.i18n.ruleLabel(r, dil)), satir = m.split('\n'), i = satir.findIndex(x => /^\|---\|---:/.test(x)), h = (satir[i + 1] ?? '').split(/(?<!\\)\|/).slice(1, -1).map(x => x.trim());
