@@ -41,7 +41,7 @@ function expr(inner, ctx, model) {
   // ref('a') if kosul else ref('b'): {% if %} gibi ilk dal okunur
   if ((m = /^((?:ref|source)\s*\((?:[^()'"]|'[^']*'|"[^"]*")*\))\s+if\s/.exec(s))) s = m[1];
   if ((m = /^ref\s*\(([\s\S]*)\)$/.exec(s))) { const a = args(m[1]); return temizAd(unq(a[a.length - 1] || 'model')); }
-  if ((m = /^source\s*\(([\s\S]*)\)$/.exec(s))) { const a = args(m[1]).map(unq); return a.slice(0, 2).join('.'); }
+  if ((m = /^source\s*\(([\s\S]*)\)$/.exec(s))) { const a = args(m[1]).map(unq); return a.slice(0, 2).map(x => /^\d/.test(x) ? '`' + x + '`' : x).join('.'); }
   if ((m = /^'([^']*)'(\s+if\s[^]*)?$|^"([^"]*)"(\s+if\s[^]*)?$/.exec(s))) return /\bnot\s+loop\.last\b/.test(s) ? '' : (m[1] ?? m[3]).trim(); // {{ ' as ad' if loop.first else '' }}
   if (/^config\s*\(/.test(s)) return '';
   if (s === 'this' || /^this\./.test(s)) return model || 'this_model';

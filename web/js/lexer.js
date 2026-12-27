@@ -78,6 +78,8 @@ export function tokenize(sql, dialect = 'tsql') {
       i = j; continue;
     }
     const s = i;
+    // SQL*Plus: satır başındaki # komutu (#pause) ifadenin ortasında da çalışır; ifadeye ait değildir
+    if (c === '#' && dialect === 'oracle' && /^#[a-z]/i.test(sql.slice(i, i + 2)) && !sql.slice(sql.lastIndexOf('\n', i) + 1, i).trim()) { while (i < n && sql[i] !== '\n') i++; continue; }
     // SQL*Plus PROMPT / REM: satırın kalanı düz yazıdır (içindeki kesme işareti metin açmaz, sözcükleri tablo değildir)
     if (dialect === 'oracle' && /[PpRr]/.test(c) && (!out.length || lineAt(s) > out[out.length - 1].line)) {
       const m = /^(PROMPT|PROMP|PROM|PRO|REMARK|REM)([ \t]+(?![=.,:)]|NUMBER|VARCHAR|PLS_|INTEGER|BINARY_)[^\n]*|[ \t]*(?=\r?\n|$))/i.exec(sql.slice(i, i + 1000));
@@ -178,7 +180,7 @@ export function tokenize(sql, dialect = 'tsql') {
     if (c === ':' && (dialect === 'snowflake' || dialect === 'databricks') && sql[i + 1] !== ':' && sql[i - 1] !== ':') {
       const pv = out[out.length - 1];
       const yolda = out.length > 1 && out[out.length - 2].t === 'op' && out[out.length - 2].v === ':'; // v:nokta:from:enlem — yol parçası anahtar sözcük olabilir
-      if (pv && ((pv.t === 'param' && pv.e === s && /^\$\d+$/.test(pv.v)) || (pv.t === 'word' && (!PARAM_BEFORE.has(pv.u) || yolda)) || pv.t === 'qid' || (pv.t === 'op' && (pv.v === ')' || pv.v === ']')))) { push('op', ':', s, i + 1); i++; continue; }
+      if (pv && ((pv.t === 'param' && pv.e === s) || (pv.t === 'word' && (!PARAM_BEFORE.has(pv.u) || yolda)) || pv.t === 'qid' || (pv.t === 'op' && (pv.v === ')' || pv.v === ']')))) { push('op', ':', s, i + 1); i++; continue; }
     }
     // Snowflake aşama (stage) başvurusu: @RAW.BELGELER/yol/dosya.csv tek belirteçtir
     if (c === '@' && dialect === 'snowflake' && /[A-Za-z_~%]/.test(sql[i + 1] || '')) { let j = i + 1; while (j < n && /[\w.$\/~%-]/.test(sql[j])) j++; push('param', sql.slice(i, j), s, j); i = j; continue; }
@@ -202,7 +204,7 @@ export function tokenize(sql, dialect = 'tsql') {
     // sözcükler (T-SQL'de #gecici tablolar)
     if (WORD_START.test(c) || (c === '#' && dialect === 'tsql')) {
       let j = i + 1;
-      while (j < n && (WORD_CHAR.test(sql[j]) || (dialect === 'oracle' && (sql[j] === '#' || (sql[j] === '&' && WORD_START.test(sql[j + 1] || '')))) || (dialect === 'tsql' && (sql[j] === '#' || sql[j] === '@')))) j++; // Oracle adında # olur: serial#, file#
+      while (j < n && (WORD_CHAR.test(sql[j]) || (dialect === 'oracle' && (sql[j] === '#' || (sql[j] === '&' && WORD_START.test(sql[j + 1] || '')) || (sql[j] === '.' && /[$\w]/.test(sql[j + 1] || '') && /&\w+$/.test(sql.slice(i, j))))) || (dialect === 'tsql' && (sql[j] === '#' || sql[j] === '@')))) j++; // Oracle adında # olur: serial#, file#
       const v = sql.slice(i, j); push('word', v, s, j, { u: v.toUpperCase() }); i = j; continue;
     }
     // işleçler (uzunlar önce)
