@@ -30,6 +30,20 @@ test('türe dayanan 3 kural: bulmalı / bulmamalı', () => {
   assert.deepEqual(kurallar('SELECT AVG(Adet) FROM dbo.Satis WHERE Kod = 12345', '').filter((x) => /avgInt|implicitConv/.test(x)), []);
 });
 
+// Beklenenler: SQL Server AVG(int) → int (belge). SQLite ve PostgreSQL çalıştırılarak denendi: 2, 3, 3 → 2,667. MySQL DECIMAL, Databricks DOUBLE,
+// Snowflake ve Oracle belge örneğinde kesirli sonuç. BigQuery doğrulanmadı; orada uyarı eskiden de yoktu, davranış değişmedi.
+test('AVG(tamsayı) uyarısı SQL Server\'da çıkar, SQLite\'ta çıkmaz; tamsayı bölme uyarısı kendi lehçelerinde durur', () => {
+  const sema = 'CREATE TABLE siparis (id INTEGER NOT NULL, adet INTEGER NOT NULL, musteri INTEGER NOT NULL)';
+  const cikar = (d, q, kural) => kurallar(q, sema, d).includes(kural);
+  const LEHCE = ['tsql', 'postgres', 'mysql', 'oracle', 'bigquery', 'sqlite', 'snowflake', 'databricks'];
+  for (const q of ['SELECT AVG(adet) AS ort FROM siparis', 'SELECT musteri, AVG(s.adet) AS ort FROM siparis s GROUP BY musteri', 'SELECT musteri FROM siparis GROUP BY musteri HAVING AVG(adet) > 2'])
+    assert.deepEqual(LEHCE.filter((d) => cikar(d, q, 'avgInt:mid')), ['tsql'], q);
+  for (const q of ['SELECT SUM(adet) / COUNT(*) AS oran FROM siparis', 'SELECT adet / musteri AS oran FROM siparis'])
+    assert.deepEqual(LEHCE.filter((d) => cikar(d, q, 'intDivision:mid')), ['tsql', 'postgres', 'sqlite'], q);
+  const f = run('SELECT AVG(adet) AS ort FROM siparis', { dialect: 'tsql', schema: sema }).findings.find((x) => x.rule === 'avgInt');
+  for (const dil of ['tr', 'en']) assert.doesNotMatch(JSON.stringify(findingText(f, dil)), /SQLite/, 'metin de yanlış lehçeyi anmaz: ' + dil);
+});
+
 test('şema belirsiz notları kesinleştirir: NOT NULL susar, NULL olabilen orta riske çıkar', () => {
   assert.ok(!kurallar("SELECT Ad + ' ' + Soyad AS Tam FROM dbo.Musteri").some((x) => x.startsWith('nullConcat')));
   assert.ok(kurallar("SELECT Ad + ' ' + IkinciAd + ' ' + Soyad AS Tam FROM dbo.Musteri").includes('nullConcat:mid'));

@@ -2,6 +2,7 @@
 
 ## Sıradaki sürüm (yayımlanmadı)
 
+- **Yanlış uyarı kaldırıldı: tamsayı ortalaması.** SQLite'ta `AVG(tamsayı)` için "kesir atılır" deniyordu; SQLite kesirli sonuç verir. Uyarı artık yalnız SQL Server'da çıkar. Tamsayı bölme uyarısı değişmedi. *English: the integer-average warning no longer appears for SQLite, only for SQL Server.*
 - **dbt şablonları her konumda okunur.** `tutar * {{ var('kur') }} * 1.0`, `where a {{ islec }} b`, `stg_{{ m() }}_x`, `k_{% if g %}yeni{% endif %}.tablo` gibi yazımlarda tablolar ve birleşimler artık düşmez.
 - **Databricks ölçü görünümleri.** `source:` altındaki SELECT'in tabloları ve `joins:` kaynakları, koşullarıyla haritada görünür; kaynak okunamazsa söylenir. `${a}_${b}` biçimindeki bitişik değişkenler adı bölmez.
 - **Snowflake `//` yorumu** tanınır; içindeki kesme işareti sonraki ifadeleri yutmaz. Oracle `MODEL`, satırlara bölünmüş `GRANT SELECT (sütun)`, T-SQL `UPDATETEXT` ve `JSON_OBJECT('a': x)`, SQLite `UPDATE OR REPLACE`, "top" adlı takma ad gereksiz bildirim vermez.
