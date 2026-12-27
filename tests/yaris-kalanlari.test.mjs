@@ -196,6 +196,7 @@ test('Açık kaynak taraması: Oracle ve Snowflake söz dizimi', () => {
   temiz('oracle', 'CREATE OR REPLACE TRIGGER g BEFORE INSERT ON t FOR EACH ROW BEGIN SELECT MAX(x) INTO n FROM k WHERE id = :new.id AND y > 2; END;', ['k']);
   temiz('oracle', 'ALTER TABLE t MOVE ONLINE\nUPDATE INDEXES\n(i1 TABLESPACE ts);', []);
   temiz('snowflake', "CREATE TABLE h (a INT) WITH TAG (x = 'y') AS SELECT c.a, m!PREDICT(c.a, 4) AS p, :v:alan::INT FROM $sema.k AS c SAMPLE (75)", ['$sema.k'], ['h']);
+  temiz('databricks', "CREATE EXTERNAL TABLE h STORED AS PARQUET LOCATION '/x'", []);
   temiz('databricks', 'CREATE EXTERNAL TABLE h STORED AS PARQUET AS SELECT a FROM k', ['k'], ['h']);
   temiz('snowflake', "select a, {{ dbt_utils.star(source('s', '0x')) }} from {{ source('s', '0x') }}", ['s.0x']);
 });
