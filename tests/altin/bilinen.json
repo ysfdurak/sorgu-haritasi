@@ -79,6 +79,22 @@
   {
    "soru": "defterden-072",
    "neden": "SQLite'ta AVG(tamsayı) kesirlidir; düzeltmesi PR 79'da."
+  },
+  {
+   "soru": "bozuk-001",
+   "neden": "Metnin sonunda kapanmayan parantez okunamayan parça sayılıyor ama cümlede \"Risk bulunmadı\" yazıyor."
+  },
+  {
+   "soru": "bozuk-002",
+   "neden": "Metnin sonunda kapanmayan parantez okunamayan parça sayılıyor ama cümlede \"Risk bulunmadı\" yazıyor."
+  },
+  {
+   "soru": "bozuk-003",
+   "neden": "Metnin sonunda kapanmayan parantez okunamayan parça sayılıyor ama cümlede \"Risk bulunmadı\" yazıyor."
+  },
+  {
+   "soru": "bozuk-004",
+   "neden": "Metnin sonunda kapanmayan parantez okunamayan parça sayılıyor ama cümlede \"Risk bulunmadı\" yazıyor."
   }
  ],
  "kabul": [],

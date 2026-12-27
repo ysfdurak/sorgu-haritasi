@@ -3,7 +3,7 @@
 
   python3 -B uret.py                       altin.json'u yazar (sabit tohum)
   python3 -B uret.py --denetle             depodaki altin.json üretecin çıktısı mı (CI)
-  python3 -B uret.py --tohum 7 --cikti x   taze sorular (haftalık koşu); defter ve elle yazılan kalıplar girmez
+  python3 -B uret.py --tohum 7 --cikti x --bilinen y   taze sorular (haftalık koşu); defter ve elle yazılan kalıplar girmez. y: bilinen açıklar taze kimliklerle
 """
 import json, random, sys
 from pathlib import Path
@@ -214,6 +214,14 @@ def metin(sorular):
     return '{\n"tolerans": {"goreli": 0},\n"adlar": ' + json.dumps(ADLAR, ensure_ascii=False) + ',\n"sorular": [\n' + ",\n".join(json.dumps(s, ensure_ascii=False, separators=(",", ":")) for s in sorular) + "\n]\n}\n"
 
 
+def taze_acik(taze):
+    """Bilinen açık, taze soruda kimliğiyle değil konusuyla tanınır: aynı konu birden çok lehçede açıksa bütün lehçelerde, tek lehçedeyse yalnız onda."""
+    depo = {s["id"]: s["konu"] for s in json.loads((BURASI / "altin.json").read_text(encoding="utf-8"))["sorular"]}; kok = lambda k: k.rsplit(" (", 1)[0]
+    acik = {depo[x["soru"]]: x["neden"] for x in json.loads((BURASI / "bilinen.json").read_text(encoding="utf-8"))["acik"] if x["soru"] in depo}; konular = [kok(k) for k in acik]
+    genis = {kok(k): n for k, n in acik.items() if konular.count(kok(k)) > 1}
+    return [{"soru": s["id"], "neden": acik.get(s["konu"]) or genis[kok(s["konu"])]} for s in taze if s["konu"] in acik or kok(s["konu"]) in genis]
+
+
 def soz(): return json.dumps(SOZ, ensure_ascii=False, indent=0) + "\n"
 
 
@@ -224,4 +232,5 @@ if __name__ == "__main__":
         print("altin.json üreteçle aynı" if ok else "altin.json üretecin çıktısı değil: python3 -B uret.py koşup dosyayı ekleyin"); sys.exit(0 if ok else 1)
     (BURASI / "soz.json").write_text(soz(), encoding="utf-8")
     s = uret(int(a.get("--tohum", TOHUM)), "--tohum" in a); c = Path(a.get("--cikti", BURASI / "altin.json")); c.write_text(metin(s), encoding="utf-8")
+    if "--bilinen" in a: Path(a["--bilinen"]).write_text(json.dumps({"acik": taze_acik(s)}, ensure_ascii=False), encoding="utf-8")
     print({k: sum(x["kume"] == k for x in s) for k in dict.fromkeys(x["kume"] for x in s)}, c.stat().st_size)

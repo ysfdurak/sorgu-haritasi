@@ -28,6 +28,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # PR'ın hangi dosyaları değiştirdiğini görmek için
       - name: Yayındaki kod (main)
         if: github.event_name != 'schedule' && inputs.tohum == ''
         uses: actions/checkout@v7
@@ -53,12 +55,20 @@ jobs:
           sudo systemctl start postgresql
           sudo -u postgres createuser --superuser "$USER" && createdb altin
           python3 -B "$ALTIN/dogrula.py" --pg "dbname=altin"
+      # PR uygulama kodunu değiştiriyor ama iki klasör aynıysa karşı sürüm yanlış alınmıştır: yarış hiçbir şey ölçmez
+      - name: İki sürümün kodu gerçekten farklı mı
+        if: github.event_name == 'pull_request'
+        run: |
+          degisen="$(git diff --name-only HEAD^1 HEAD -- web mcp | wc -l)"
+          if [ "$degisen" -gt 0 ] && diff -rq -x node_modules web .yayinda/web && diff -rq -x node_modules mcp .yayinda/mcp; then
+            echo "⚠️ **İKİ SÜRÜMÜN KODU AYNI: PR $degisen uygulama dosyası değiştiriyor ama karşı sürüm de bu kod. Yarış bir şey ölçmedi; iş akışındaki ref'e bakın.**" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Yarış (depodaki sorular, ana dala karşı)
         if: github.event_name != 'schedule' && inputs.tohum == ''
         run: |
           set -- --uyarlayici "$ALTIN/$UYARLAYICI" --sorular "$ALTIN/altin.json" --bilinen "$ALTIN/bilinen.json" --yayindaki ".yayinda/$ALTIN" --yeni . --eski .yayinda
           if [ -d "$ALTIN/eski-kayit" ]; then set -- "$@" --eski-kayit "$ALTIN/eski-kayit"; fi
-          node "$ALTIN/yaris.mjs" "$@" --ozet "$GITHUB_STEP_SUMMARY" --yakalanan "$RUNNER_TEMP/yakalanan.json"
+          node "$ALTIN/yaris.mjs" "$@" --saniye 90 --ozet "$GITHUB_STEP_SUMMARY" --yakalanan "$RUNNER_TEMP/yakalanan.json"
       - name: Yarış (taze sorular, son sürüm etiketine karşı)
         if: github.event_name == 'schedule' || inputs.tohum != ''
         env:
@@ -70,10 +80,10 @@ jobs:
           etiket="${etiket:-HEAD}"   # hiç sürüm etiketi yoksa ana dalın kendisi: yalnız sessiz yanlış aranır
           git worktree add --quiet --detach .yayinda "$etiket"
           echo "Taze sorular: tohum $tohum, karşı sürüm $etiket" | tee -a "$GITHUB_STEP_SUMMARY"
-          python3 -B "$ALTIN/uret.py" --tohum "$tohum" --cikti "$RUNNER_TEMP/taze.json"
+          python3 -B "$ALTIN/uret.py" --tohum "$tohum" --cikti "$RUNNER_TEMP/taze.json" --bilinen "$RUNNER_TEMP/taze-bilinen.json"   # bilinen açık konusuyla tanınır
           pip install --quiet sqlglot==30.41.0
           python3 -B "$ALTIN/dogrula.py" "$RUNNER_TEMP/taze.json" --ele "$RUNNER_TEMP/taze.json"   # kaynaklar ayrışırsa soru sayılmaz
-          node "$ALTIN/yaris.mjs" --uyarlayici "$ALTIN/$UYARLAYICI" --sorular "$RUNNER_TEMP/taze.json" --sessiz-kirmizi 1 --yeni . --eski .yayinda --ozet "$GITHUB_STEP_SUMMARY" --yakalanan "$RUNNER_TEMP/yakalanan.json"
+          node "$ALTIN/yaris.mjs" --uyarlayici "$ALTIN/$UYARLAYICI" --sorular "$RUNNER_TEMP/taze.json" --bilinen "$RUNNER_TEMP/taze-bilinen.json" --sessiz-kirmizi 1 --yeni . --eski .yayinda --saniye 90 --ozet "$GITHUB_STEP_SUMMARY" --yakalanan "$RUNNER_TEMP/yakalanan.json"
       - name: Yakalanan sorular
         if: always()
         uses: actions/upload-artifact@v7
