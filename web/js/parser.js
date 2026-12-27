@@ -89,6 +89,8 @@ class Parser {
   // --- betik ---
   script() {
     const stmts = [];
+    // Kapanmayan kesme işareti sonrasını yutar; içindeki tablolar görünmez, bu yüzden söylenir
+    if (!this.subDepth) for (const t of this.k) if (t.open) this.issue('expected', { ...t, e: Math.min(t.e, t.s + 30) }, "'");
     while (!this.eof()) {
       const t = this.peek();
       if ((t.t === 'op' && t.v === ';') || t.t === 'go') { this.next(); continue; }

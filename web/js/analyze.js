@@ -412,6 +412,7 @@ class Analyzer {
       if (names && names[specs.length]) name = names[specs.length];
       specs.push({ name, kind, deps, expr: this.snip(it.expr, 240), line: it.line, unnamed: !it.alias && it.expr.k !== 'col' && !it.expr.pseudo });
       if (it.alias) scope.outAliases.set(low(it.alias), it.expr);
+      else if (it.expr.k === 'col') { const ad = low(name), once = (scope.outNames = scope.outNames || new Map()).get(ad); scope.outNames.set(ad, scope.outNames.has(ad) && once !== it.expr ? null : it.expr); }
     });
     for (const sp of specs) this.writeSpec(consumer, sp);
     if (sel.where) this.refs(sel.where, scope, 'WHERE', consumerReal);
@@ -682,6 +683,8 @@ class Analyzer {
       }
       return { unresolved: true, name, qualifier: q };
     }
+    // ORDER BY tutar: seçilen s.tutar'ın çıktı adıdır (AS yazılmasa da); hangi tablonun olduğu bellidir
+    { const o = role === 'ORDER BY' && scope.outNames && !scope.outAliases.has(ln) && scope.outNames.get(ln); if (o && o.parts.length > 1) return this.resolve(o.parts, scope, role); }
     let depth = 0;
     for (let sc = scope; sc; sc = sc.parent, depth++) {
       if (depth === 0 && (role === 'ORDER BY' || role === 'GROUP BY' || role === 'HAVING' || role === 'QUALIFY') && sc.outAliases.has(ln)) {

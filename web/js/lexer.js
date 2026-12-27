@@ -27,6 +27,8 @@ const PG_OPS = new Set(['->>', '#>>', '!~*', '<=', '>=', '<>', '!=', '||', '->',
 const NAME_BEFORE = new Set('JOIN INTO UPDATE TABLE INDEX VIEW DISTINCT PRIOR EXISTS UNIQUE USER SCHEMA DESC DESCRIBE DEFINE SEQUENCE SYNONYM CONNECT EXEC PURGE LINK OWNER UNION MINUS INTERSECT OVER PARTITION'.split(' '));
 // 1: harf, 2: rakam, _ ya da $ (sözcüğün içinde olabilir, WORD_CHAR ile aynı), 0: öteki. Yalnız ASCII; ötesi düzenli ifadeyle bakılır.
 const HARF = new Uint8Array(128); for (let k = 0; k < 128; k++) { const c = String.fromCharCode(k); HARF[k] = /[A-Za-z]/.test(c) ? 1 : WORD_CHAR.test(c) ? 2 : 0; }
+// Belirteç tamamlanmış bir değer mi (ardından araya boşluk girerek gelen "<" karşılaştırma işlecidir)?
+const islenen = (p, s) => !!p && p.e < s && (p.t === 'num' || p.t === 'str' || p.t === 'qid' || p.t === 'param' || (p.t === 'op' && p.v === ')') || (p.t === 'word' && !PARAM_BEFORE.has(p.u) && !NAME_BEFORE.has(p.u)));
 export function tokenize(sql, dialect = 'tsql') {
   const out = [];
   const n = sql.length;
@@ -140,7 +142,10 @@ export function tokenize(sql, dialect = 'tsql') {
     if (i === sablon) { sablon = -1; i++; continue; }
     // SSMS şablon değişkeni: <tablo_adi, sysname, Musteri> → doldurulduğunda varsayılan değerin (yoksa ilk adın) duracağı yer
     if (c === '<' && dialect === 'tsql') {
-      const m = /^<([^<>\n,()=]+),([^<>\n,()=]*(?:\([^()\n]*\))?[^<>\n,()=]*),([^<>]*)>/.exec(sql.slice(i, i + 1500));
+      let m = /^<([^<>\n,()=]+),([^<>\n,()=]*(?:\([^()\n]*\))?[^<>\n,()=]*),([^<>]*)>/.exec(sql.slice(i, i + 1500));
+      // Bir değerin ardındaki "<" karşılaştırmadır: WHERE t < '2026' GROUP BY a, b HAVING x > 1 tek satırda şablona benzer. Orada yalnız açık
+      // şablon biçimi (@p <tur_adi, , int>) kabul edilir: ad yalın, ikinci bölüm boş ya da tek tür adı.
+      if (m && islenen(out[out.length - 1], s) && !(/^[A-Za-z_][\w ]*$/.test(m[1]) && !/\b(and|or|group|order|having|where|then|else|end|from|union|on|as)\b/i.test(m[1]) && /^\s*(\w+(\(\d+\))?)?\s*$/.test(m[2]) && /^\s*[^\s(]*\s*$/.test(m[3]))) m = null;
       if (m && /^\s*(SELECT|WITH)\s/i.test(m[3])) { sablon = i + m[0].length - 1; i = sablon - m[3].length; continue; } // <select_statement, , SELECT … FROM t>: içi okunur
       if (m) {
         let v = (/^\s*[\w.#@]+\s*$/.test(m[3]) ? m[3] : m[1]).trim().replace(/\W+/g, '_') || 'x', e = i + m[0].length;

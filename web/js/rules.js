@@ -287,7 +287,7 @@ export function runRules(res) {
       if (j.kind === 'CROSS' || /APPLY/.test(j.kind)) continue;
       for (const s of j.right) {
         const otherJoins = s.joinUses ? [...s.joinUses].filter(x => x !== j) : [];
-        if (s.otherUse || s.starUsed || otherJoins.length) continue;
+        if (s.otherUse || s.starUsed || otherJoins.length || s.node.id === b.consumer) continue; // özyinelemeli adımın kendine bağı: kaldırılırsa özyineleme biter
         add('unusedJoin', 'mid', { ...at, line: j.line, s: j.s, node: s.node.id }, { table: name(s), join: `${j.kind} JOIN` });
       }
     }
