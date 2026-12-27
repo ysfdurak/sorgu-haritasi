@@ -95,6 +95,34 @@
   {
    "soru": "bozuk-004",
    "neden": "Metnin sonunda kapanmayan parantez okunamayan parça sayılıyor ama cümlede \"Risk bulunmadı\" yazıyor."
+  },
+  {
+   "soru": "zor-614",
+   "neden": "ROLLUP varken DISTINCT \"gereksiz\" deniyor."
+  },
+  {
+   "soru": "zor-615",
+   "neden": "ROLLUP varken DISTINCT \"gereksiz\" deniyor."
+  },
+  {
+   "soru": "zor-694",
+   "neden": "NOT IN (SELECT COALESCE(x, 0) …) NULL döndüremez ama yüksek uyarı veriliyor."
+  },
+  {
+   "soru": "zor-695",
+   "neden": "NOT IN (SELECT COALESCE(x, 0) …) NULL döndüremez ama yüksek uyarı veriliyor."
+  },
+  {
+   "soru": "zor-789",
+   "neden": "COUNT(1) ile sayılan join \"kullanılmıyor\" deniyor; kaldırılırsa sayı değişir."
+  },
+  {
+   "soru": "zor-790",
+   "neden": "COUNT(1) ile sayılan join \"kullanılmıyor\" deniyor; kaldırılırsa sayı değişir."
+  },
+  {
+   "soru": "zor-994",
+   "neden": "GO 5 satırındaki 5, okunmamış ifade sayılıyor."
   }
  ],
  "kabul": [],

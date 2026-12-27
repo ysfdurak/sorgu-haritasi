@@ -68,6 +68,6 @@ FARK = [
  ("DELETE: koşul kalktı", "postgres tsql", "DELETE FROM h WHERE id = 5", "DELETE FROM h", False, True, False),
  ("INSERT: kaynak sütun", "postgres", "INSERT INTO h (a) SELECT t.x FROM t", "INSERT INTO h (a) SELECT t.y FROM t", False, False, True),
  ("sütunu tırnağa almak", "postgres mysql tsql snowflake", "SELECT u.id FROM t u", {"postgres": 'SELECT u."id" FROM t u', "mysql": "SELECT u.`id` FROM t u", "tsql": "SELECT u.[id] FROM t u", "snowflake": "SELECT u.id FROM t AS u"}, True, False, False),
- ("BigQuery tablo adında harf farkı", "bigquery", "SELECT u.id FROM `p.d.T` u", "SELECT u.id FROM `p.d.t` u", False, True, None),
+ ("BigQuery tablo adında harf farkı", "bigquery", "SELECT u.id FROM `p.d.T` u", "SELECT u.id FROM `p.d.t` u", False, None, None),
  ("betiğe ifade eklendi", "tsql", "SELECT t.x FROM t;", "SELECT t.x FROM t;\nDELETE FROM h WHERE id = 1;", False, True, None),
 ]

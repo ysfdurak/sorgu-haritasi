@@ -89,6 +89,7 @@ function ekAlan(sonuc, soru) {
   const b = soru.beklenen;
   if (b.okunan_icerir && sonuc.okunan) sonuc.okunan_icerir = b.okunan_icerir.filter(x => sonuc.okunan.includes(x));
   if (b.bulgu_icerir && sonuc.bulgu) sonuc.bulgu_icerir = b.bulgu_icerir.filter(x => sonuc.bulgu.some(y => y.startsWith(x + ' ')));
+  if (b.bulgu_yok && sonuc.bulgu) sonuc.bulgu_yok = b.bulgu_yok.filter(x => !sonuc.bulgu.some(y => y.startsWith(x + ' ')));
   if (sonuc.okunan) sonuc.okunan_sayisi = sonuc.okunan.length;
   return sonuc;
 }

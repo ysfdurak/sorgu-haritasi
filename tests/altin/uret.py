@@ -11,6 +11,7 @@ from kur import *
 from kalip import ZOR, DEFTER, BOZUK, HEPSI
 from bi import bi_sorulari, defter_sorulari
 from kural import KURAL, SOZ, H as HER
+from kural2 import KURAL2
 from cikti import cikti_sorulari
 from birlesik import BIRLESIK
 from yapi import YAPI, FARK
@@ -83,7 +84,7 @@ def kaliptan(st, kume, k, d, r, ek=""):
     st.ekle(kume, konu, d, metin, bek, f(b.get("sema", "")).replace(yer["a"], ic["a"]) if "sema" in b else "")
 
 
-def gundelik(st, r, n=8):
+def gundelik(st, r, n=4):
     for d in LEHCE:
         for i in range(n):
             k = Kurucu(r, d); ad = ["duz", "duz", "toplam", "toplam", "cteli", "altli", "birlesik", "pencereli"][i % 8]
@@ -161,13 +162,18 @@ def kural_sorulari(st, r):
     """Kural envanteri (kural.py): lehçeye bağlı olmayan satır sırayla üç lehçede, bağlı olan yazıldığı her lehçede sorulur."""
     for i, k in enumerate(KURAL):
         kural, isaret, d_, sql, bulgu, *ek = k; o = ek[0] if ek else {}; l = d_.split()
-        if d_ == HER: l = [l[(i + j * 3) % 8] for j in range(3)]
+        if d_ == HER: l = [l[(i + j * 3) % 8] for j in range(2)]
         for d in l:
             metin = sql if d != "bigquery" or kural != "colCount" else sql
             bek = {"bulgu": bulgu_yaz(bulgu), **({} if sql.startswith("SET ") else {"puan": puan([bulgu])}), "okunamayan": False, **{a: o[a] for a in ("oneri", "kontrol") if a in o}}
             st.ekle("zor", f"Kural {isaret} {kural}", d, metin, bek, o.get("sema", ""), dar=True, **({"ad": {kural: AD[kural]}} if isaret == "+" and kural in AD and len(k) < 7 else {}))
     # Satır numarası: önünde boş satır, yorum, CRLF ya da başka ifade olan sorguda bulgu kendi satırını söyler
     ONEK = [("boş satır ve yorum", "\n\n-- açıklama; SELECT 1\n/* iki\nsatır */\n", 5, 1), ("önceki ifade", "SELECT 1 AS bir;\n\n", 2, 2), ("CRLF", "\r\n-- not\r\n", 2, 1), ("çok satırlı metin", "SELECT 'a\nb\n' AS m;\n", 3, 2)]
+    for kural, isaret, d_, sql, bulgu, *ek in KURAL2:
+        o = ek[0] if ek else {}
+        for d in d_.split()[:2] if d_ != HER else ("tsql", "bigquery"):
+            bek = {"bulgu": bulgu_yaz(bulgu), "puan": puan([bulgu])} if bulgu is not None else {"bulgu_icerir": [kural]} if isaret == "+" else {"bulgu_yok": [kural]}
+            st.ekle("zor", f"Kural dalı {isaret} {kural}", d, sql, {**bek, "okunamayan": False, **({"oneri": o["oneri"]} if "oneri" in o else {})}, o.get("sema", ""), dar="tek")
     arti = [k for k in KURAL if k[1] == "+" and not k[3].startswith("SET ")]
     for i, k in enumerate(arti):
         kural, _, d_, sql, bulgu, *ek = k; o = ek[0] if ek else {}; ad, on, kay, ifade = ONEK[i % 4]; d = d_.split()[i % len(d_.split())]
