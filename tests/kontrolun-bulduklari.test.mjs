@@ -66,3 +66,12 @@ test('GO 5: tekrar sayısı ayrı ifade sayılmaz, "okunmadı" bildirimi çıkma
   const r = run('SELECT t.a FROM t\nGO 5\nSELECT u.a FROM u\nGO 2 -- iki kez\n', { dialect: 'tsql' });
   assert.deepEqual([r.statements.map(s => s.line), issueList(r, 'tr'), riskText(r, null, 'tr')], [[1, 3], [], 'Risk bulunmadı.']);
 });
+
+test('Üç yanlış uyarı: COUNT(1) ile sayılan join, COALESCE\'lu NOT IN, ROLLUP ile DISTINCT', () => {
+  const k = (q, dialect = 'postgres') => kural(run(q, { dialect })).sort(), say = n => `SELECT m.id, ${n} AS n FROM musteri m LEFT JOIN satis s ON s.musteri_id = m.id GROUP BY m.id`;
+  assert.deepEqual(k(say('COUNT(1)')), k(say('COUNT(*)')), 'join kaldırılırsa sayı değişir: kullanılmıyor denmez');
+  assert.deepEqual(k('SELECT s.id FROM satis s WHERE s.a NOT IN (SELECT COALESCE(m.x, 0) FROM musteri m)'), []);
+  assert.deepEqual(k('SELECT s.id FROM satis s WHERE s.a NOT IN (SELECT COALESCE(m.x, m.y) FROM musteri m)'), ['notInNull'], 'yedek de boş olabilir');
+  assert.deepEqual(k('SELECT DISTINCT s.a, SUM(s.t) AS t FROM satis s GROUP BY ROLLUP(s.a)', 'tsql'), []);
+  assert.deepEqual(k('SELECT DISTINCT s.a, SUM(s.t) AS t FROM satis s GROUP BY s.a', 'tsql'), ['distinctGroupBy']);
+});

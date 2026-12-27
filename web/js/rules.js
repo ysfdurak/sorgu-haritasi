@@ -439,7 +439,7 @@ export function runRules(res) {
     }
     if (sel && dialect === 'tsql') for (const g of sel.groupBy || []) walk(g, x => { if (x.k === 'fn' && x.u === 'FORMAT') add('formatSlow', 'mid', { ...at, line: x.line, s: x.s }, { expr: snip(x), where: 'GROUP BY' }); });
     // 22. DISTINCT + GROUP BY: DISTINCT bir şey değiştirmez
-    if (sel && sel.distinct && !sel.distinctOn && sel.groupBy && sel.groupBy.length && !sel.rollupOnly && !sel.groupBy.some(g => g.k === 'fn' && /^(ROLLUP|CUBE|GROUPING SETS)$/i.test(g.u || ''))) add('distinctGroupBy', 'info', at, {});
+    if (sel && sel.distinct && !sel.distinctOn && sel.groupBy && sel.groupBy.length && !sel.rollup && !sel.groupBy.some(g => g.k === 'fn' && /^(ROLLUP|CUBE|GROUPING SETS)$/i.test(g.u || ''))) add('distinctGroupBy', 'info', at, {});
     // 23. ORDER BY 2: sütun sırası değişince sessizce başka sütuna göre sıralar (yalnız en dış sorgu)
     if (b.orderBy && b.orderBy.length && (b.role === 'top' || b.role === 'insert' || b.role === 'view') && b.orderBy.some(o => isIntLit(o.e))) {
       const byText = orderByName(b, sel, src);
@@ -700,6 +700,8 @@ function subqueryExcludesNull(q) {
   const sel = q && q.body && q.body.type === 'select' ? q.body : null;
   if (!sel || sel.items.length !== 1 || !sel.items[0].expr) return false;
   const e = sel.items[0].expr;
+  // COALESCE(m.x, 0): yedek değer sabitse alt sorgu NULL döndüremez
+  if (e.k === 'fn' && ['COALESCE', 'IFNULL', 'ISNULL', 'NVL'].includes(e.u) && e.args.length > 1 && e.args.some(a => a.k === 'lit' && !isNullLit(a))) return true;
   const target = e.k === 'col' ? e.parts[e.parts.length - 1].toLowerCase().replace(TR_FOLD, trFold) : null;
   if (!target) return false;
   return conjuncts(sel.where).some(c => c.k === 'is' && c.not && c.what === 'NULL' && c.e.k === 'col' && c.e.parts[c.e.parts.length - 1].toLowerCase().replace(TR_FOLD, trFold) === target);

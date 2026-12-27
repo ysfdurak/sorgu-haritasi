@@ -630,8 +630,8 @@ class Analyzer {
         } else if (!r.keys && !(r.qualifier && this.parsed.plVars && this.parsed.plVars.has(r.qualifier)) && !(x.parts.length === 1 && this.parsed.scriptVars && this.parsed.scriptVars.has(low(x.parts[0])))) this.issues.push({ code: 'unresolved', line: x.line, text: x.parts.join('.') });
         return;
       }
-      // COUNT(*): değer, bloktaki kaynakların satırlarından gelir
-      if (x.k === 'fn' && x.args.length === 1 && x.args[0].k === 'star' && x.args[0].count && deps) {
+      // COUNT(*) ve COUNT(1): değer, bloktaki kaynakların satırlarından gelir
+      if (x.k === 'fn' && x.args.length === 1 && ((x.args[0].k === 'star' && x.args[0].count) || (/^COUNT(_BIG)?$/.test(x.u) && x.args[0].k === 'lit' && x.args[0].lt === 'num')) && deps) {
         for (const s of scope.sources) { s.used = true; this.use(s); deps.push({ key: this.srcCol(s, '*').key, rows: true }); }
       }
       const qs = subqueries(x);
