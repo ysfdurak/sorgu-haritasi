@@ -61,7 +61,7 @@ async function tek(kok, sorular, temel, hizli) {
     set.sorular = set.sorular.map((s, i) => [sira(s), (i * 7919) % set.sorular.length, s]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(x => x[2]);
     for (const s of set.sorular) {
       if (hizli === '1' && !['sql', 'fark'].includes(s.tur)) continue;
-      const c = await kostur(v, s), y = denetle(s.beklenen, c, set.tolerans).yanlis.filter(x => hizli !== '1' || x.gelen !== 'alan yok').map(x => x.alan);
+      const c = await kostur(v, s), y = denetle(s.beklenen, c, set.tolerans).yanlis.map(x => x.alan);
       if (!once) { cikti[s.id] = y; continue; }
       const yeni = y.find(x => !(once[s.id] ?? []).includes(x)); if (yeni) { process.stdout.write(JSON.stringify({ soru: s.id, konu: s.konu, alan: yeni })); process.exit(1); }
     }
