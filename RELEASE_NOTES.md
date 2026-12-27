@@ -2,6 +2,11 @@
 
 ## Sıradaki sürüm (yayımlanmadı)
 
+- **Özyinelemeli CTE'nin kendine bağı görünür.** `JOIN agac g ON g.id = c.ust_id` bağı haritada kendine dönen ok, belgede koşuluyla yazılır. Bu bağ artık "kullanılmayan join" diye önerilmez; silinirse özyineleme biterdi.
+- **SQL Server'da tek satırlık sorgu doğru okunur.** `WHERE x < 5 GROUP BY a, b, c HAVING SUM(x) > 10` yazımında `<` ile `>` arası SSMS şablon değişkeni sanılıyor, sorgunun ortası okunmadan yanlış yüksek bulgu çıkıyordu.
+- **Kapanmayan kesme işareti söylenir.** Sonrasındaki tablolar bildirimsiz kayboluyordu; artık işaretin satırıyla "okunamayan parça" yazılır.
+- **Daha az yanlış uyarı ve fark.** `SELECT s.tutar … ORDER BY tutar` belirsiz sütun sayılmaz. BigQuery'de küçük harfli sütunu tırnağa almak sürüm farkında değişiklik sayılmaz.
+- **English.** The self-join of a recursive CTE is shown on the map and no longer reported as unused; one-line T-SQL queries with `<` and `>` are read correctly; an unclosed quote is reported; `ORDER BY` on an unaliased output column is not ambiguous; backticks around a lower-case BigQuery column are not a change.
 - **dbt şablonları her konumda okunur.** `tutar * {{ var('kur') }} * 1.0`, `where a {{ islec }} b`, `stg_{{ m() }}_x`, `k_{% if g %}yeni{% endif %}.tablo` gibi yazımlarda tablolar ve birleşimler artık düşmez.
 - **Databricks ölçü görünümleri.** `source:` altındaki SELECT'in tabloları ve `joins:` kaynakları, koşullarıyla haritada görünür; kaynak okunamazsa söylenir. `${a}_${b}` biçimindeki bitişik değişkenler adı bölmez.
 - **Snowflake `//` yorumu** tanınır; içindeki kesme işareti sonraki ifadeleri yutmaz. Oracle `MODEL`, satırlara bölünmüş `GRANT SELECT (sütun)`, T-SQL `UPDATETEXT` ve `JSON_OBJECT('a': x)`, SQLite `UPDATE OR REPLACE`, "top" adlı takma ad gereksiz bildirim vermez.

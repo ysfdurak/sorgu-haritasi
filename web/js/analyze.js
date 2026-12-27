@@ -208,7 +208,8 @@ class Analyzer {
   }
   srcCol(src, name, g = 0) { return this.colOf(src.node, name, g); }
   edge(from, to, kind, label, cond, at) {
-    if (!from || !to || from === to) return;
+    // Kendine bağ yalnız özyinelemeli CTE'de anlamlıdır (JOIN agac g ON g.id = c.ust_id): koşulu haritada ve belgede görünür
+    if (!from || !to || (from === to && kind !== 'cte')) return;
     const ex = this.edges.find(e => e.from === from && e.to === to);
     if (ex) { ex.count++; if (label && !ex.labels.includes(label)) ex.labels.push(label); if (cond) ex.conds.push(cond); return; }
     this.edges.push({ stmt: this.cur.index, from, to, kind, labels: label ? [label] : [], conds: cond ? [cond] : [], line: at ? at.line : null, count: 1 });
