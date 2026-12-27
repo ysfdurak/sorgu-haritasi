@@ -209,6 +209,7 @@ test('Açık kaynak taraması: Spark, sqlite3 komutu, PostgreSQL mirası', () =>
   temiz('databricks', 'SELECT t.id FROM t LEFT ASOF JOIN k MATCH_CONDITION (t.z >= k.z) ON t.s = k.s', ['k', 't']);
   temiz('databricks', 'SELECT * FROM (a CROSS JOIN b) AS x (s1, s2)', ['a', 'b']);
   temiz('databricks', 'SELECT * FROM t BIN BY (RANGE a TO b BIN WIDTH INTERVAL 5 MINUTE)', ['t']);
+  temiz('sqlite', "SELECT id FROM t;\n.print Don't\nSELECT id FROM u;", ['t', 'u']);
   temiz('sqlite', '.mode csv\n.headers on\nSELECT id FROM t;\n.quit', ['t']);
   temiz('postgres', 'SELECT p.ad FROM kisi* p', ['kisi']);
   temiz('postgres', 'MERGE INTO t USING s ON t.a = s.a WHEN NOT MATCHED THEN INSERT (a) OVERRIDING USER VALUE VALUES (s.a)', ['s', 't'], ['t']);

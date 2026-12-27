@@ -1428,7 +1428,7 @@ class Parser {
   }
   // Oracle JSON ilişkisel görünümü: FROM t WITH INSERT NOUPDATE DELETE · 'ad' : t.ad WITH NOUPDATE
   dualityOpts() {
-    if (this.d !== 'oracle' || !this.atW('WITH') || !this.isW(this.peek(1), ...DUALITY)) return;
+    if (this.d !== 'oracle' || !this.atW('WITH') || !this.isW(this.peek(1), ...DUALITY) || this.isW(this.peek(2), 'OPTION')) return; // WITH CHECK OPTION görünüm kısıtıdır
     this.next(); while (this.atW(...DUALITY)) this.next();
   }
   // Dinamik PIVOT: … FOR sütun IN (SELECT …). Sütunlar çalışmadan bilinemez (bildirilir), ama alt sorgunun okuduğu tablo
