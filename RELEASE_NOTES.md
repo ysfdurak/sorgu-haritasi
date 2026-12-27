@@ -1,5 +1,10 @@
 # Sürüm notları
 
+## Sıradaki sürüm
+
+- **Power BI modeli tam okunamadığında artık söyleniyor.** TMDL dosyasında çözülmemiş birleştirme çakışması, boş ya da yarım içerik varsa hangi dosya ve satırın okunamadığı yazılır ve hiçbir ölçü ya da sütun "kullanılmıyor" sayılmaz. Okuyucu Ölçü Eleği ile eşitlendi (yanlış "kullanılmıyor" düzeltmeleri).
+- **English.** When a Power BI model cannot be read in full (merge conflict, empty or truncated TMDL), the file and line are listed and nothing is marked unused. The shared reader is in sync with Measure Sieve.
+
 ## 0.8.6 · 27 Aralık 2026
 
 - **Tablo düşüren dokuz yazım düzeldi.** Aşağıdaki yazımlarda kaynak tablo haritada görünmüyordu; BigQuery örneğinde bir sütun tablo sanılıyordu:

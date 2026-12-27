@@ -22,5 +22,5 @@ export function msUsage(raw, name) {
   if (!reports.length) return null;
   const res = analyze({ label: name, model, reports });
   const pick = kind => res.items.filter(n => n.kind === kind && CANDIDATE(n.status)).map(n => ({ table: n.table, name: n.name, status: n.status, reason: n.reason, hidden: !!n.hidden, calculated: !!n.calculated }));
-  return { measures: pick('measure'), columns: pick('column'), unread: [...new Set(reports.flatMap(r => r.unread || []))] };
+  return { measures: pick('measure'), columns: pick('column'), unread: [...new Set([...(res.modelUnread || []), ...reports.flatMap(r => r.unread || [])])] };
 }
