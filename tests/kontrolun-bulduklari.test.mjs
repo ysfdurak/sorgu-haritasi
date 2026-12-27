@@ -61,3 +61,8 @@ test('Kapanmayan parantez: "Risk bulunmadı" denmez, eksik işaret iki dilde yaz
   assert.equal(issueList(r, 'tr').length, 1); assert.match(issueList(r, 'tr')[0].label, /\)/);
   assert.match(riskText(r, null, 'tr'), /1 parça okunamadı/); assert.match(riskText(r, null, 'en'), /1 parts? skipped/);
 });
+
+test('GO 5: tekrar sayısı ayrı ifade sayılmaz, "okunmadı" bildirimi çıkmaz', () => {
+  const r = run('SELECT t.a FROM t\nGO 5\nSELECT u.a FROM u\nGO 2 -- iki kez\n', { dialect: 'tsql' });
+  assert.deepEqual([r.statements.map(s => s.line), issueList(r, 'tr'), riskText(r, null, 'tr')], [[1, 3], [], 'Risk bulunmadı.']);
+});

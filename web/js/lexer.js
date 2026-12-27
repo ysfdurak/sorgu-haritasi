@@ -113,7 +113,7 @@ export function tokenize(sql, dialect = 'tsql') {
     if ((c === 'G' || c === 'g') && dialect === 'tsql' && /^go\b/i.test(sql.slice(i, i + 3))) {
       const before = sql.slice(sql.lastIndexOf('\n', i - 1) + 1, i);
       const lineEnd = sql.indexOf('\n', i); const after = sql.slice(i + 2, lineEnd < 0 ? n : lineEnd);
-      if (!before.trim() && /^\s*(\d+)?\s*(--.*)?$/.test(after)) { push('go', 'GO', s, i + 2); i += 2; continue; }
+      if (!before.trim() && /^\s*(\d+)?\s*(--.*)?$/.test(after)) { const kez = /^\s*\d+/.exec(after); i += 2 + (kez ? kez[0].length : 0); push('go', 'GO', s, i); continue; } // GO 5: sayı ayrı ifade değildir
     }
     // metinler: N'..', E'..', B'..', X'..', q'[..]' (Oracle), r'..' (BigQuery)
     if (c === "'" ) { const r = readQuoted("'", "'", i); push('str', r.val, s, r.end, r.closed ? undefined : { open: true }); i = r.end; continue; }
