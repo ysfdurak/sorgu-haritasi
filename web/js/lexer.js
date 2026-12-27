@@ -81,7 +81,7 @@ export function tokenize(sql, dialect = 'tsql') {
     // SQL*Plus PROMPT / REM: satırın kalanı düz yazıdır (içindeki kesme işareti metin açmaz, sözcükleri tablo değildir)
     if (dialect === 'oracle' && /[PpRr]/.test(c) && (!out.length || lineAt(s) > out[out.length - 1].line)) {
       const m = /^(PROMPT|PROMP|PROM|PRO|REMARK|REM)([ \t]+(?![=.,:)]|NUMBER|VARCHAR|PLS_|INTEGER|BINARY_)[^\n]*|[ \t]*(?=\r?\n|$))/i.exec(sql.slice(i, i + 1000));
-      const p = out[out.length - 1], bas = !p || (p.t === 'op' && p.v === ';');
+      const p = out[out.length - 1], bas = !p || (p.t === 'op' && (p.v === ';' || p.slash));
       if (m && !sql.slice(sql.lastIndexOf('\n', i - 1) + 1, i).trim() && (bas || (m[2].trim() && !(p.t === 'op' && p.v !== ')')))) { while (i < n && sql[i] !== '\n') i++; continue; }
     }
     // T-SQL GO: satırda tek başına
