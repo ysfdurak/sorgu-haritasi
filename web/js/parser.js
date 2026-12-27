@@ -42,7 +42,7 @@ export function parse(sql, dialect = 'tsql') {
 
 class Parser {
   constructor(toks, dialect, sql) {
-    this.k = toks; toks.forEach((t, i) => { t.i = i; }); this.i = 0; this.d = dialect; this.sql = sql; this.issues = []; this.lastEnd = 0; this.ids = 0; this.guard = 0; this.pre = []; this.post = []; this.namedOvers = []; this.subDepth = 0; this.plVars = new Set(); this.strVars = new Map(); this.scriptVars = new Set();
+    this.k = toks; for (let i = 0; i < toks.length; i++) toks[i].i = i; this.i = 0; this.d = dialect; this.sql = sql; this.issues = []; this.lastEnd = 0; this.ids = 0; this.guard = 0; this.pre = []; this.post = []; this.namedOvers = []; this.subDepth = 0; this.plVars = new Set(); this.strVars = new Map(); this.scriptVars = new Set();
   }
   // --- belirteç yardımcıları ---
   peek(o = 0) { return this.k[this.i + o]; }

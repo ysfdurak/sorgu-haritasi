@@ -32,8 +32,8 @@ export function tokenize(sql, dialect = 'tsql') {
   const n = sql.length;
   let i = 0, line = 1, exec = false, sablon = -1; // exec: MySQL /*!50001 … */ içindeyiz
   const dq = dialect === 'mysql' || dialect === 'bigquery' || dialect === 'databricks' ? 'str' : 'qid'; // Spark/Databricks: "…" metindir
-  const push = (t, v, s, e, extra) => { const k = { t, v, s, e, line: lineAt(s), u: undefined }; if (extra) Object.assign(k, extra); out.push(k); };
-  const word = (v, s, e) => { out.push({ t: 'word', v, s, e, line: lineAt(s), u: v.toUpperCase() }); };
+  const push = (t, v, s, e, extra) => { const k = { t, v, s, e, line: lineAt(s), u: undefined, i: 0 }; if (extra) Object.assign(k, extra); out.push(k); };
+  const word = (v, s, e) => { out.push({ t: 'word', v, s, e, line: lineAt(s), u: v.toUpperCase(), i: 0 }); }; // i: ayrıştırıcının yazacağı sıra; baştan yer ayrılmazsa her belirteç yeniden boyutlanır
   // Satır numarası: başlangıç konumuna göre (her belirteçte baştan saymamak için artımlı)
   let lastPos = 0, lastLine = 1;
   function lineAt(pos) {
@@ -69,10 +69,10 @@ export function tokenize(sql, dialect = 'tsql') {
       if (!((d === 35 || d === 64 || d === 38) && (dialect === 'oracle' || dialect === 'tsql'))) { word(sql.slice(i, j), i, j); i = j; continue; }
     }
     // Hızlı yol: tek başına okunan noktalama ( ) , ; ve ardından boşluk, harf ya da kesme işareti gelen nokta, eşittir
-    if (cc === 44 || cc === 40 || cc === 41 || cc === 59) { out.push({ t: 'op', v: c, s: i, e: i + 1, line: lineAt(i), u: undefined }); i++; continue; }
+    if (cc === 44 || cc === 40 || cc === 41 || cc === 59) { out.push({ t: 'op', v: c, s: i, e: i + 1, line: lineAt(i), u: undefined, i: 0 }); i++; continue; }
     if ((cc === 46 && dialect !== 'oracle' && dialect !== 'sqlite') || cc === 61) {
       const d = sql.charCodeAt(i + 1);
-      if ((d < 128 && HARF[d] === 1) || d === 32) { out.push({ t: 'op', v: c, s: i, e: i + 1, line: lineAt(i), u: undefined }); i++; continue; }
+      if ((d < 128 && HARF[d] === 1) || d === 32) { out.push({ t: 'op', v: c, s: i, e: i + 1, line: lineAt(i), u: undefined, i: 0 }); i++; continue; }
     }
     // yorumlar
     // Databricks defteri (.sql dışa aktarımı): hücreler ';' yerine bu satırla ayrılır, yani ifade sonudur
