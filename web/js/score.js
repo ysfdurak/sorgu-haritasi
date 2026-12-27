@@ -5,7 +5,7 @@
 export const SCORE_WEIGHTS = { high: 20, mid: 7, info: 2, issue: 2, issueCap: 20, highCap: 50 };
 const cap = (n, high) => Math.max(0, high ? Math.min(SCORE_WEIGHTS.highCap, n) : n);
 export function stmtScore(st) { return cap(100 - SCORE_WEIGHTS.high * st.high - SCORE_WEIGHTS.mid * st.mid - SCORE_WEIGHTS.info * st.info, st.high); }
-export const COUNTED_ISSUES = new Set(['unexpected', 'expected', 'unsupported', 'unresolved', 'unknownAlias', 'dynamicSql', 'dollarBody', 'tooDeep', 'pivot']);
+export const COUNTED_ISSUES = new Set(['unexpected', 'expected', 'unsupported', 'unresolved', 'unknownAlias', 'dynamicSql', 'dynamicTable', 'dollarBody', 'tooDeep', 'pivot']);
 export function fileScore(res) {
   const m = res.stats.filter(s => s.mappable);
   if (!m.length) return null;

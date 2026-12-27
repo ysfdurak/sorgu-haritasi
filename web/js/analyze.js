@@ -121,13 +121,26 @@ class Analyzer {
   constructor(sql, parsed, schema, dialect) {
     this.sql = sql; this.parsed = parsed; this.schema = schema; this.d = dialect;
     this.nodes = new Map(); this.cols = new Map(); this.edges = []; this.blocks = []; this.condUses = []; this.issues = [];
-    this.stmts = []; this.produced = new Map(); this.n = 0;
+    this.stmts = []; this.produced = new Map(); this.emptied = new Set(); this.n = 0;
   }
   run() {
     for (const st of this.parsed.statements) {
-      try { this.statement(st); }
+      try { this.statement(st); this.markEmptied(st); }
       catch (e) { if (e && e.code === 'tooDeep') this.issues.push({ code: 'tooDeep', line: st.line }); else throw e; }
     }
+    for (const g of (this.sharedUse || new Map()).values()) if (!g.refs) this.unusedCtes.push({ cte: g.cte, stmt: g.stmt });
+  }
+  // Önceki satırları olmayan (bu betikte kurulan ya da boşaltılan) tablolar: sütunun kaynağı yalnız betikte yazılan değerdir
+  markEmptied(st) {
+    const names = st.kind === 'other' && (st.keyword === 'TRUNCATE' || st.keyword === 'DROP') ? st.objects || [] : st.kind === 'delete' ? (st.target && !st.where && !(st.from || []).length ? [st.target.name] : [])
+      : st.target && (['create_table', 'ctas', 'select_into'].includes(st.kind) || st.overwrite) ? [st.target.name] : [];
+    for (const n of names) if (n) this.emptied.add(low(n));
+  }
+  // Sütun en az bir tablo sütununa bağlanıyor mu? (yalnız sabit yazılmışsa hayır)
+  rooted(key, seen = new Set()) {
+    if (seen.has(key)) return false; seen.add(key);
+    const c = this.cols.get(key); if (!c) return false;
+    return c.deps.length ? c.deps.some(d => this.rooted(d.key, seen)) : this.nodes.get(c.node).kind === 'table';
   }
   snip(e, max) { return snippet(this.sql, e, max); }
 
@@ -176,7 +189,10 @@ class Analyzer {
       const col = this.addCol(node, name, { kind: 'base', inSchema: node.schema ? node.schema.some(c => low(c) === l) : null });
       if (node.producedBy) {
         const pn = this.nodes.get(node.producedBy);
-        if (pn && depthGuard < 30) { const pc = pn.cols.has(l) ? this.cols.get(pn.cols.get(l)) : (pn.unknownStars.length ? this.colOf(pn, name, depthGuard + 1) : null); if (pc) { col.kind = 'stage'; col.deps.push({ key: pc.key }); } }
+        if (pn && depthGuard < 30) { const pc = pn.cols.has(l) ? this.cols.get(pn.cols.get(l)) : (pn.unknownStars.length ? this.colOf(pn, name, depthGuard + 1) : null); 
+          // Var olan kalıcı tabloya sabit yazıldıysa (INSERT … VALUES, UPDATE … SET x = NULL) öteki satırlar durur: köken tablonun kendi sütunudur (sorgu-haritasi-2-02)
+          const own = pc && !/^[#@]/.test(node.name) && !this.emptied.has(low(node.name)) && ['INSERT', 'UPDATE', 'MERGE', 'OUTPUT INTO'].includes(pn.op) && !this.rooted(pc.key);
+          if (pc && !own) { col.kind = 'stage'; col.deps.push({ key: pc.key }); } }
       }
       return col;
     }
@@ -243,7 +259,8 @@ class Analyzer {
       this.edge(info.result, lg.id, 'target', 'OUTPUT INTO', null, st);
       this.produced.set(low(st.outputInto.name), lg.id);
     }
-    if (env.own) for (const c of env.own) if (!c.refs) this.unusedCtes.push({ cte: c, stmt: st.index });
+    // Birden çok eklemenin paylaştığı CTE birinde kullanılmayabilir: hiçbirinde kullanılmıyorsa ilkinde söylenir
+    if (env.own) for (const c of env.own) { if (st.sharedCtes) { const o = this.sharedUse || (this.sharedUse = new Map()); const g = o.get(c.def) || { cte: c, stmt: st.index, refs: 0 }; g.refs += c.refs; o.set(c.def, g); } else if (!c.refs) this.unusedCtes.push({ cte: c, stmt: st.index }); }
     info.nodeCount = info.nodes.length;
     delete info.tables;
   }
@@ -299,7 +316,7 @@ class Analyzer {
         col.deps.push(...sp.deps); if (col.kind !== sp.kind) col.kind = 'calc'; (col.branchExprs = col.branchExprs || []).push(sp.expr || ''); col.union = body.op + (body.all ? ' ALL' : '');
       });
       if (q) this.orderAndLimit(q, null, consumer, role);
-      if (body.op === 'UNION' && !body.all) this.unionDistinct.push({ node: consumer.id, line: body.line, stmt: this.cur.index });
+      if (body.op === 'UNION' && !body.all) this.unionDistinct.push({ node: consumer.id, line: body.line, s: body.opAt.s, stmt: this.cur.index });
       return left;
     }
     if (body.type === 'values') {
@@ -467,7 +484,7 @@ class Analyzer {
       return src;
     };
     const leaf = (it, edgeLabel, cond, lateral) => {
-      if (it.type === 'join') return join(it);
+      if (it.type === 'join') return join(it, edgeLabel, cond);
       if (it.type === 'table') {
         const parts = it.parts;
         let cte = parts.length === 1 ? env.ctes.get(low(parts[0])) : null;
@@ -565,8 +582,9 @@ class Analyzer {
     const sourcesOf = (it) => {
       const before = scope.sources.length; return () => scope.sources.slice(before);
     };
-    const join = (j) => {
-      const lAt = sourcesOf(); leaf(j.left, label, null); const left = lAt();
+    // lab, dis: a LEFT JOIN (b JOIN c ON …) ON k yazımında dış birleşimin türü ve koşulu parantezin ilk kaynağının bağına yazılır (sessizce düşüyordu)
+    const join = (j, lab = label, dis = null) => {
+      const lAt = sourcesOf(); leaf(j.left, lab, dis); const left = lAt();
       const rAt = sourcesOf();
       const apply = /APPLY/.test(j.kind);
       const jl = j.kind === 'CROSS' || apply ? j.kind.replace('CROSS', 'CROSS JOIN').replace('CROSS JOIN APPLY', 'CROSS APPLY') : `${j.kind} JOIN`;
@@ -592,7 +610,7 @@ class Analyzer {
           if (!s0) return; r = this.refTo(s0, s0.known && s0.colList[x.pos - 1] || x.parts[0], false, false);
         }
         x.ref = r;
-        if ((r.ambiguous || r.guessed) && !r.outer) this.ambiguous.push({ guessed: !!r.guessed, stmt: this.cur.index, block: scope.block ? scope.block.id : null, node: consumer.id, name: x.parts.join('.'), line: x.line, candidates: r.srcs.map(s => s.alias || s.name) });
+        if ((r.ambiguous || r.guessed) && !r.outer) this.ambiguous.push({ guessed: !!r.guessed, stmt: this.cur.index, block: scope.block ? scope.block.id : null, node: consumer.id, name: x.parts.join('.'), line: x.line, s: x.s, candidates: r.srcs.map(s => s.alias || s.name) });
         if (r.keys) {
           for (const k of r.keys) {
             if (deps) deps.push({ key: k, ambiguous: r.ambiguous, inferred: r.inferred, outer: r.outer });
@@ -600,6 +618,8 @@ class Analyzer {
           }
         } else if (r.alias) {
           // çıktı takma adına başvuru (ORDER BY toplam)
+        } else if (r.unresolved && scope.block && scope.block.sel && scope.block.sel.synth) {
+          // IF v_adet > (SELECT …): FROM'u olmayan koşuldaki ad sütun değil betik değişkenidir, "çözülemedi" denmez
         } else if (!r.keys && !(r.qualifier && this.parsed.plVars && this.parsed.plVars.has(r.qualifier)) && !(x.parts.length === 1 && this.parsed.scriptVars && this.parsed.scriptVars.has(low(x.parts[0])))) this.issues.push({ code: 'unresolved', line: x.line, text: x.parts.join('.') });
         return;
       }
