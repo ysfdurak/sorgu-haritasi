@@ -136,13 +136,13 @@ def bozuk(st, r):
 
 def uret(tohum=TOHUM, taze=False):
     st = Set()
-    gundelik(st, random.Random(tohum)); zor(st, random.Random(tohum + 1), not taze); istisna(st, random.Random(tohum + 5)); bozuk(st, random.Random(tohum + 2))
-    bi_sorulari(st, random.Random(tohum + 4))
+    gundelik(st, random.Random(f"gundelik-{tohum}")); zor(st, random.Random(f"zor-{tohum}"), not taze); istisna(st, random.Random(f"istisna-{tohum}")); bozuk(st, random.Random(f"bozuk-{tohum}"))
+    bi_sorulari(st, random.Random(f"bi-{tohum}"))
     if not taze:
-        r = random.Random(tohum + 3)
-        for k in DEFTER:
+        r = random.Random(f"defterden-{tohum}")
+        defter_sorulari(st, random.Random(f"defter-bi-{tohum}"))
+        for k in DEFTER:  # sona eklenen kalıp öteki soruların kimliğini kaydırmaz
             for d in k[1]: kaliptan(st, "defterden", k, d, r)
-        defter_sorulari(st, r)
     return st.sorular
 
 

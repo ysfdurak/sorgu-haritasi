@@ -1,0 +1,69 @@
+# Sürekli kontrol: altın sorular
+
+Her PR'da aynı sorular iki koda sorulur: PR'ın kodu ve ana daldaki kod. Doğru cevap uygulamadan **bağımsız** bulunur. Doğru yapılan bir soru yanlışa dönerse iş akışı kırmızı olur (`.github/workflows/surekli-kontrol.yml`).
+
+| Dosya | İş |
+|---|---|
+| `model.py` | Sorguyu yapı olarak kurar; SQL metnini de beklenen cevabı da bu yapıdan çıkarır |
+| `kur.py` | Rastgele ama sahici sorgular ve bilerek konan 22 risk |
+| `kalip.py` | Zor yazımlar, hata defterinden sorular, bozuk girdi. Beklenen cevap elle yazıldı |
+| `bi.py` | Power BI projesi, SQL ve dbt klasörü, iki sürüm farkı, öneri uygulama, MCP reddi |
+| `uret.py` | `altin.json`'u yazar (sabit tohum). `--denetle` · `--tohum N --cikti dosya` |
+| `dogrula.py` | Beklenenleri uygulama dışındaki üç kaynakla karşılaştırır |
+| `uyarlayici.mjs` | Bir soruyu uygulamaya sorar |
+| `yaris.mjs` | Karşılaştırma, karar, özet. Ortak dosya (`ysfdurak.com/sablonlar/surekli-kontrol`), burada değişmez |
+| `bilinen.json` | `acik`: iki sürümün de yanlış yaptığı sorular. `kabul`: gerekçeli gerileme (gündelikte geçmez). `eskiKayit`: gerekçeli eski kayıt farkı |
+| `eski-kayit/` | v0.8.0, v0.8.3, v0.8.5, v0.8.6 kodunun yazdığı komut satırı temelleri (`eski-kayit-uret.mjs`) |
+
+```bash
+a=tests/altin   # ana dalın kodu ../ana klasöründeyse; iki kopyada da mcp/node_modules kurulu olmalı
+node $a/yaris.mjs --uyarlayici $a/uyarlayici.mjs --sorular $a/altin.json --bilinen $a/bilinen.json --eski-kayit $a/eski-kayit --yeni . --eski ../ana --ayrintili 1
+```
+
+## Sorular
+
+| Küme | Soru | İçinde |
+|---|---|---|
+| Gündelik | 362 | Sekiz lehçede liste, toplama, CTE, alt sorgu, iki kol, pencere işlevi; tek riskli sorgular; Power BI projesi; SQL ve dbt klasörü; sürüm farkı; öneri |
+| Zor | 231 | Yazan ifadeler, MERGE, özyineleme, APPLY/LATERAL, (+), QUALIFY, yordam gövdesi, Databricks defteri, dbt, altı kaynaklı birleşim, tablo bilgili kurallar, yoksay yorumu, ekip ayarı |
+| Bozuk | 48 | Yarım ve hatalı SQL, çakışma işareti, okunamayan Power BI görseli, sınırı aşan metin |
+| Defterden | 74 | Hata defterindeki sonuç hataları. Konu adı kaydın kısa adıyla başlar |
+
+**Her soruda sorulan:** okunan ve yazılan tablolar, ara adımlar, birleşimler (tür, tablo, koşul), her çıktı sütununun kaynağı, bulgular (kural, satır, düzey), kalite puanı, okunamayan parça, önerilen yazım (üç kural), sütun sayısı cümlesi.
+**Nerelerde:** ekranın hesabı, sorgu belgesi (TR, EN), MCP yanıtı (TR, EN; gerçek sunucu süreci), proje taraması, Excel (TR, EN), Markdown raporu (TR, EN), komut satırı (gerçek süreç).
+
+## Beklenen cevap nereden
+
+1. **Yapı.** Üreteç hangi tabloyu nereye bağladığını bilir. Köken: ifadede adı geçen her sütun, ara adımlardan geçerek tabloya kadar izlenir. `COUNT(*)` ve sabit için kaynak sütun yoktur.
+2. **Üç dış kaynak** (`dogrula.py`): sqlglot (tablo, hedef, birleşim, köken), SQLite (motorun gerçekten okuduğu sütunlar), PostgreSQL (görünümün katalogdaki bağımlılıkları). Kaynaklardan biri ayrışırsa denetim kırmızıdır; haftalık taze sorularda o soru sayılmaz.
+3. **Veriyle kanıt:** `NOT IN` ve NULL, `= NULL`, INNER'a dönen LEFT JOIN, ALL'sız UNION iddiaları SQLite'ta doldurulmuş tablolarda denenir. GROUP BY eksiğini PostgreSQL kendisi reddeder.
+
+584 SQL sorusunun 561'ini en az bir dış kaynak onaylıyor, 98'ini iki ya da üçü. Kalan 23'ü yalnız elle: dış kaynaklar o yazımı okuyamıyor (dbt, `$$` gövdesi, `(+)`, ölçü görünümü gibi); listeyi `dogrula.py` yazar. Power BI, klasör ve sürüm farkı sorularında ikinci kaynak yok, beklenen yalnız yapıdan.
+
+## Uygulamanın kararı olan yerler
+
+Soru uygulamanın bu kararı uyguladığını gösterir; kararın iyi olduğunu göstermez.
+
+- Puan: ifade = 100 − 20 · yüksek − 7 · orta − 2 · bilgi, yüksek varsa en çok 50; dosya = ortalama − 2 · okunamayan parça (en çok 20).
+- Bulguların düzeyi. `kayit_tarihi` gibi adından saat tuttuğu anlaşılan sütunda ay sonu uyarısı orta, ötekinde bilgi.
+- Bulgu satırı: ifadeye ya da birleşime aitse onun satırı; sorgunun bütününe aitse (sırasız TOP, virgüllü FROM, DISTINCT, ORDER BY 2, GROUP BY eksiği) SELECT'in satırı.
+- UPDATE ve DELETE hedefi okunan tablo da sayılır. Betikte kurulan geçici tablo okunan sayılmaz.
+- En dıştaki `SELECT *` bulgu değildir; görünüm ve ara adımdaki öyledir.
+- Yalnız kullanılmayan ölçünün andığı sütun da kullanılmıyor sayılır.
+
+## Eski kayıtlar
+
+Uygulama sorgu ya da sonuç saklamaz. Yeniden açtığı tek dosya, ekibin depoda tuttuğu komut satırı temelidir (`--json` çıktısı, sonra `--temel`). Dosyalar değişmediği hâlde yeni sürüm "yeni bulgu" derse ekibin kapısı nedensiz kapanır. 32 temelin 8'inde bu var: 0.8.5'te eklenen kural; bulgu doğru, ama komut satırı "yeni kural" diye ayırmıyor. Excel ve Markdown raporunu uygulama açmaz; onların eski biçimi sorulmaz.
+
+## Kırmızı olunca
+
+1. Hata sizdeyse düzeltin.
+2. Davranış bilerek değiştiyse beklenen kuralı (`model.py`, `kur.py`, `kalip.py`, `bi.py`) değiştirip `python3 -B uret.py` koşun. PR özeti bunu büyük yazar. `altin.json` elle düzenlenmez.
+3. Gündelik dışı bir soruda gerileme kabul edildiyse `bilinen.json` → `kabul`: `{"soru": "zor-012", "neden": "..."}`.
+4. Yeni hata düzeltildiyse sorusunu `kalip.py` → `DEFTER` listesinin sonuna ekleyin (kimlik sıra numarasıdır).
+
+Haftada bir (pazar 03:47) aynı üreteç yeni sorular kurar; ana dal son sürüm etiketiyle yarışır.
+
+## Bakılmayan
+
+Ekranın kendisi (düğme, harita çizimi, süzgeç), VS Code eklentisi, `.pbix` ve `.pbit` dosyası, SSIS ve SSRS, sürüm farkındaki satır metinleri, kontrol sorgularının metni, önerilen yazımın üç kural dışındakileri. Defterdeki sonuç hatası olmayan kayıtlar (kayma, saat dilimi, yayın, ortak motorun yüklenememesi: `tests/motor-yok.mjs`) ve süre hataları soru yapılmadı.

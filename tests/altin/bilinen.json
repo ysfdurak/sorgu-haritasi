@@ -73,12 +73,12 @@
    "neden": "BigQuery'de ters tırnaklı ve tırnaksız sütun aynı sayılmıyor, \"değer değişti\" deniyor."
   },
   {
-   "soru": "defterden-062",
-   "neden": "SQLite'ta AVG(tamsayı) kesirlidir; düzeltmesi PR 79'da."
+   "soru": "defterden-013",
+   "neden": "\">=\" → \">\" iki değişiklik sayılıyor (hata defterinde, düzeltilmedi)."
   },
   {
-   "soru": "defterden-069",
-   "neden": "\">=\" → \">\" iki değişiklik sayılıyor (hata defterinde, düzeltilmedi)."
+   "soru": "defterden-072",
+   "neden": "SQLite'ta AVG(tamsayı) kesirlidir; düzeltmesi PR 79'da."
   }
  ],
  "kabul": [],
