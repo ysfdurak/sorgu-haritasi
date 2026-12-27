@@ -58,6 +58,18 @@ YAPI = [
  ("şema listesinde anahtar: çift sayım kesinleşir", "tsql", "SELECT SUM(s.tutar) AS t, SUM(k.adet) AS a\nFROM satis s\nJOIN kalem k ON k.satis_id = s.id", dict(bulgu=[("fanOut", "high", 3)]), "TABLE_NAME\tCOLUMN_NAME\tDATA_TYPE\tIS_NULLABLE\tIS_KEY\nsatis\tid\tint\tNO\tYES\nsatis\ttutar\tdecimal\tYES\tNO\nkalem\tid\tint\tNO\tYES\nkalem\tsatis_id\tint\tNO\tNO\nkalem\tadet\tint\tYES\tNO"),
  ("ZEROIFNULL boş satırı tutar", "snowflake", "SELECT s.id, m.ad\nFROM satis s\nLEFT JOIN musteri m ON m.id = s.mid\nWHERE ZEROIFNULL(m.puan) = 0", dict(bulgu=[("nonSargable", "mid", 4)])),
  ("SELECT INTO tablo değişkeni ve geçici tablo", "tsql", "SELECT t.x INTO #g FROM t;\nSELECT g.x FROM #g g;", dict(okunan=["t"])),
+ ("imleç, MySQL", "mysql", "CREATE PROCEDURE p()\nBEGIN\n  DECLARE v INT;\n  DECLARE c CURSOR FOR SELECT t.x FROM t;\n  OPEN c;\n  FETCH c INTO v;\n  UPDATE h SET a = v WHERE id = 1;\n  CLOSE c;\nEND", dict(okunan=["h", "t"], yazilan=["h"])),
+ ("imleç, Oracle", "oracle", "DECLARE\n  CURSOR c IS SELECT t.x FROM t;\n  v NUMBER;\nBEGIN\n  SELECT MAX(u.y) INTO v FROM u WHERE u.z = v;\nEND;\n/", dict(okunan=["t", "u"], cozulemeyen=[])),
+ ("betik değişkeni sütun değildir", "postgres", "CREATE FUNCTION f(p_id int, p_ad text) RETURNS void LANGUAGE plpgsql AS $$\nDECLARE v_n int; v_m int;\nBEGIN\n  SELECT COUNT(*) INTO v_n FROM t JOIN u ON u.id = t.id WHERE t.a = p_id AND u.b = p_ad AND t.c = v_m;\nEND $$;", dict(okunan=["t", "u"], cozulemeyen=[], bulgu=[])),
+ ("SQL gövdeli işlev", "postgres", "CREATE FUNCTION f() RETURNS int LANGUAGE sql AS $$ SELECT MAX(t.x) FROM t $$;", dict(okunan=["t"])),
+ ("gruplanan ifadeye yarım öneri verilmez", "tsql postgres", "SELECT s.a / s.b AS o, COUNT(*) AS n\nFROM satis s\nGROUP BY s.a / s.b", dict(oneri_sayisi=0, bulgu=[("divZero", "info", 1)])),
+ ("gruplanmayan ifadeye öneri verilir", "tsql postgres", "SELECT s.a / s.b AS o\nFROM satis s", dict(oneri_sayisi=1)),
+ ("görünümde ORDER BY 2", "postgres mysql", "INSERT INTO h (a, b)\nSELECT s.a, s.b FROM satis s ORDER BY 2", dict(bulgu=[("orderByOrdinal", "info", 2)])),
+ ("dıştaki sütunda işlev, içteki dizini bozmaz", "tsql postgres", "SELECT s.id\nFROM satis s\nWHERE EXISTS (SELECT 1 FROM kalem k WHERE k.sid = s.id AND UPPER(s.kod) = 'A')", dict(bulgu=[])),
+ ("oturum değişkeni", "snowflake", "SELECT s.a FROM satis s WHERE s.b = $esik AND s.c > $1", dict(okunan=["satis"], cozulemeyen=[], koken=t(a="satis.a"))),
+ ("aralık hesabı", "mysql bigquery", "SELECT DATE_SUB(s.gun, INTERVAL s.n + 1 DAY) AS g\nFROM satis s", dict(okunan=["satis"], koken=t(g="satis.gun, satis.n"))),
+ ("iki sözcüklü tür ve varsayılan değer", "postgres", "SELECT * FROM o", dict(sutunlar=["ad", "id", "tutar"], koken=t(tutar="o.tutar")), "CREATE TABLE o (id int DEFAULT 5 NOT NULL, tutar double precision DEFAULT 0, ad character varying(9) CHECK (ad <> ''), CONSTRAINT k PRIMARY KEY (id));"),
+ ("iki bölümlü pencere", "postgres tsql", "SELECT ROW_NUMBER() OVER (PARTITION BY s.a, s.b ORDER BY s.c, s.d) AS r\nFROM satis s", dict(sutun_turu=t(r="window"), koken=t(r="satis.a, satis.b, satis.c, satis.d"))),
  # lehçe tahmini: yazımın yalnız o lehçede geçerli olan imi
  *[(f"lehçe tahmini: {ad}", "auto", sql, dict(lehce=l)) for ad, l, sql in [
    ("köşeli ayraç ve TOP", "tsql", "SELECT TOP 5 [s].[Ad] FROM [dbo].[Satis] s WITH (NOLOCK) WHERE s.Tarih < GETDATE()"),
@@ -109,5 +121,7 @@ FARK = [
  ("koşul başka kola taşındı", "postgres", "SELECT a.x FROM a WHERE a.y = 1 UNION ALL SELECT a.x FROM a", "SELECT a.x FROM a UNION ALL SELECT a.x FROM a WHERE a.y = 1", False, None, None),
  ("yeni bulgu ve giderilen bulgu sayısı", "postgres tsql", "SELECT s.a FROM satis s WHERE s.b = NULL AND s.c > 1", "SELECT s.a FROM satis s WHERE s.b IS NULL AND s.c > 1 AND s.d LIKE '%x' AND UPPER(s.e) = 'A'", False, True, False, {"yeni_bulgu": 2, "giderilen": 1}),
  ("aynı bulgu ne yeni ne giderilmiş", "postgres", "SELECT s.a FROM satis s WHERE s.b = NULL", "SELECT s.a, s.f FROM satis s WHERE s.b = NULL", False, False, True, {"yeni_bulgu": 0, "giderilen": 0}),
+ ("adsız sütunun formülü", "postgres tsql", "SELECT s.a + 1, s.b FROM satis s", "SELECT s.a + 2, s.b FROM satis s", False, False, True),
+ ("aynı adlı iki tabloda takma ad", "postgres", "SELECT x.a FROM p x JOIN p y ON y.id = x.ust", "SELECT y.a FROM p x JOIN p y ON y.id = x.ust", False, None, None),
  ("betiğe ifade eklendi", "tsql", "SELECT t.x FROM t;", "SELECT t.x FROM t;\nDELETE FROM h WHERE id = 1;", False, True, None),
 ]

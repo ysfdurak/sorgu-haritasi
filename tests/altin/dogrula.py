@@ -23,6 +23,8 @@ SG = {"tsql": "tsql", "postgres": "postgres", "mysql": "mysql", "oracle": "oracl
 GEREKCE = {
     "Oracle (+)": "sqlglot (+) imini birleşime çevirmez; Oracle belgesinde (+) yazılan taraf boş kalabilen taraftır: LEFT JOIN",
     "PL/pgSQL gövdesi": "sqlglot $$ gövdesini metin sayar",
+    "Yapı: betik değişkeni sütun değildir": "sqlglot $$ gövdesini metin sayar",
+    "Yapı: SQL gövdeli işlev": "sqlglot $$ gövdesini metin sayar",
     "betik-bicimi: mysqldump sürüm yorumu": "sqlglot /*!50001 … */ içini yorum sayar; MySQL sunucusu çalıştırır",
     "insert-kaynak: FROM … INSERT": "sqlglot hedefi okunan tablo sayıyor",
     "kalite-puani: EXEC metni okunamaz, temiz denmez": "sqlglot değişkeni tablo sayıyor",

@@ -31,7 +31,7 @@ node $a/yaris.mjs --uyarlayici $a/uyarlayici.mjs --sorular $a/altin.json --bilin
 | Küme | Soru | İçinde |
 |---|---|---|
 | Gündelik | 306 | Sekiz lehçede liste, toplama, CTE, alt sorgu, iki kol, pencere; 22 risk her lehçede; Power BI; SQL ve dbt klasörü; sürüm farkı; öneri |
-| Zor | 1458 | Kural envanteri ve dalları, satır numarası, birleşik durumlar, 286 gerçek yazım, sürüm farkı, MCP ve komut satırı soruları, yazan ifadeler, yordamlar, ekip ayarı |
+| Zor | 1462 | Kural envanteri ve dalları, satır numarası, birleşik durumlar, 269 gerçek yazım, sürüm farkı, MCP ve komut satırı soruları, yazan ifadeler, yordamlar, ekip ayarı |
 | Bozuk | 48 | Yarım ve hatalı SQL, çakışma işareti, okunamayan Power BI görseli, sınırı aşan metin |
 | Defterden | 80 | Hata defterindeki sonuç hataları. Konu adı kaydın kısa adıyla başlar |
 
@@ -44,7 +44,7 @@ node $a/yaris.mjs --uyarlayici $a/uyarlayici.mjs --sorular $a/altin.json --bilin
 2. **Üç dış kaynak** (`dogrula.py`): sqlglot (tablo, hedef, birleşim, köken), SQLite (motorun gerçekten okuduğu sütunlar), PostgreSQL (görünümün katalogdaki bağımlılıkları). Kaynaklardan biri ayrışırsa denetim kırmızıdır; haftalık taze sorularda o soru sayılmaz.
 3. **Veriyle kanıt:** `NOT IN` ve NULL, `= NULL`, INNER'a dönen LEFT JOIN, ALL'sız UNION iddiaları SQLite'ta doldurulmuş tablolarda denenir. GROUP BY eksiğini PostgreSQL kendisi reddeder.
 
-1.577 SQL sorusunun 761'ünde okunan ve yazılan tabloları, birleşimi ya da kökeni en az bir dış kaynak onaylıyor, 49'unda iki ya da üçü. Kalan 816'sinde (çoğu yalnız bulgu soran kural sorusu) beklenen elle yazıldı. Dış kaynakla elle yazılanın ayrıştığı 33 yazım sete alınmadı. Beklenen yalnız sqlglot'tan gelen yazımlarda da uygulamayla ayrışan alan alınmadı (70'i okundu, hepsi sqlglot'un okuyuşundan ya da bozuk girdidendi); orada iki kaynağın birlikte yanıldığı bir yer varsa görünmez. Power BI, klasör, sürüm farkı, MCP ve komut satırı sorularında ikinci kaynak yok.
+1.578 SQL sorusunun 750'ünde okunan ve yazılan tabloları, birleşimi ya da kökeni en az bir dış kaynak onaylıyor, 49'unda iki ya da üçü. Kalan 828'sinde (çoğu yalnız bulgu soran kural sorusu) beklenen elle yazıldı. Dış kaynakla elle yazılanın ayrıştığı 33 yazım sete alınmadı. Beklenen yalnız sqlglot'tan gelen yazımlarda da uygulamayla ayrışan alan alınmadı (70'i okundu, hepsi sqlglot'un okuyuşundan ya da bozuk girdidendi); orada iki kaynağın birlikte yanıldığı bir yer varsa görünmez. Power BI, klasör, sürüm farkı, MCP ve komut satırı sorularında ikinci kaynak yok.
 
 ## Uygulamanın kararı olan yerler
 

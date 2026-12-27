@@ -105,8 +105,8 @@ MCP = [
  ("surum_karsilastir: DISTINCT ve LIMIT", "surum_karsilastir", {"eski_sql": "SELECT s.a FROM t s ORDER BY s.a LIMIT 5", "sql": "SELECT DISTINCT s.a FROM t s ORDER BY s.a LIMIT 9", "diyalekt": "postgres"}, {"DISTINCT": (r"DISTINCT", V), "eski sınır": (r"\b5\b", V), "yeni sınır": (r"\b9\b", V)}),
  ("surum_karsilastir: yeni bulgu ve giderilen bulgu", "surum_karsilastir", {"eski_sql": "SELECT s.a FROM t s WHERE s.a = NULL", "sql": "SELECT s.a FROM t s WHERE s.a IS NULL AND s.b LIKE '%x'", "diyalekt": "postgres"}, {"1 yeni": (r"\b1 yeni bulgu", V), "1 giderilen": (r"\b1 giderilen", V)}),
  ("surum_karsilastir: şemayla açılan yıldız", "surum_karsilastir", {"eski_sql": "SELECT * FROM satis", "sql": "SELECT id, gun, tutar FROM satis", "sema": SEMA, "diyalekt": "postgres"}, {"yeni koşul": (r"WHERE|JOIN", Y)}),
- ("powerbi_etkisi: ölçü seçilir", "powerbi_etkisi", {"klasor": "{k}", "oge": "@OLGU[Toplam]", **ts}, {"kullanan ölçü": (r"\[Ortalama\]", V), "sayfa": (r"Ayrıntı", V), "ilgisiz ölçü": (r"Eski", Y)}, {"dosyalar": "BI"}),
- ("powerbi_etkisi: sütun seçilir", "powerbi_etkisi", {"klasor": "{k}", "oge": "@OLGU[Id]", "dil": "en", **ts}, {"kullanan ölçü": (r"\[Satır Sayısı\]", V), "SQL sütunu": (r"\.id\b", V), "ilgisiz ölçü": (r"Eski", Y)}, {"dosyalar": "BI"}),
+ ("powerbi_etkisi: ölçü seçilir", "powerbi_etkisi", {"klasor": "{k}", "oge": "S[M4]", **ts}, {"kullanan ölçü": (r"S\[M1\]", V), "zincirle kullanan": (r"S\[M7\]", V), "sayfa": (r"Ana", V), "ilgisiz ölçü": (r"M2\]", Y)}, {"dosyalar": "PBI"}),
+ ("powerbi_etkisi: sütun seçilir", "powerbi_etkisi", {"klasor": "{k}", "oge": "T[B]", "dil": "en", **ts}, {"ölçü yok": (r"M\d\]", Y), "sayfa yok": (r"Ana", Y)}, {"dosyalar": "PBI"}),
  ("powerbi_etkisi: yer imi ve rapor ölçüsüyle kullanılmayanlar", "powerbi_etkisi", {"klasor": "{k}", **ts}, {"kullanılmayan": (r"^Kullanılmayan ölçüler: S\[M3\], S\[M5\], S\[M6\], S\[M8\], S\[M9\]$", V), "rapor ölçüsü bozuk sanılmaz": (r"Rap\]", Y), "silinen alan": (r"S\[Silinen\]", V)}, {"dosyalar": "PBI"}),
  ("powerbi_etkisi: olmayan öğe", "powerbi_etkisi", {"klasor": "{k}", "oge": "S[Olmayan]", **ts}, {"sayfa": (r"Ana|v1", Y)}, {"dosyalar": "PBI"}),
 ]
