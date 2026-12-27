@@ -28,18 +28,19 @@ export function run(sql, opts = {}) {
   // 0.6.0: ekip kural ayarı (.sorgu-haritasi.json ya da web'deki Kural ayarları): kapalı kural düşer, önem değişir
   if (opts.config) { const cfg = opts.config.rules instanceof Map ? opts.config : parseConfig(opts.config); const ac = applyConfig(res.findings, cfg); res.findings = ac.kept; res.configOff = ac.dropped.length; }
   res.suppressed = all.filter(f => isSuppressed(f, sup)).map(f => ({ rule: f.rule, line: f.line, sev: f.sev }));
-  res.stats = res.statements.map(st => stmtStats(res, st.index));
+  const bulgular = new Map(); for (const f of res.findings) { const l = bulgular.get(f.stmt); if (l) l.push(f); else bulgular.set(f.stmt, [f]); }
+  res.stats = res.statements.map(st => stmtStats(res, st.index, bulgular.get(st.index) || []));
   res.ms = Date.now() - t0;
   return res;
 }
 
-export function stmtStats(res, i) {
+export function stmtStats(res, i, bulgu) {
   const st = res.statements[i];
   const ids = st.nodes;
   const nodes = ids.map(id => res.nodes.get(id));
   const tables = nodes.filter(n => n.kind === 'table');
   const out = st.result ? res.nodes.get(st.result) : null;
-  const f = res.findings.filter(x => x.stmt === i);
+  const f = bulgu || res.findings.filter(x => x.stmt === i);
   return {
     index: i, kind: st.kind, line: st.line, mappable: MAPPABLE.has(st.kind) && !!st.result, dynamic: !!st.dynamic, cursor: !!st.cursor,
     tables: tables.length, ctes: nodes.filter(n => n.kind === 'cte').length, subs: nodes.filter(n => n.kind === 'derived').length,

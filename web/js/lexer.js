@@ -68,6 +68,12 @@ export function tokenize(sql, dialect = 'tsql') {
       const d = sql.charCodeAt(j); // #, @ ve & bazı lehçelerde adı sürdürür
       if (!((d === 35 || d === 64 || d === 38) && (dialect === 'oracle' || dialect === 'tsql'))) { word(sql.slice(i, j), i, j); i = j; continue; }
     }
+    // Hızlı yol: tek başına okunan noktalama ( ) , ; ve ardından boşluk, harf ya da kesme işareti gelen nokta, eşittir
+    if (cc === 44 || cc === 40 || cc === 41 || cc === 59) { out.push({ t: 'op', v: c, s: i, e: i + 1, line: lineAt(i), u: undefined }); i++; continue; }
+    if ((cc === 46 && dialect !== 'oracle' && dialect !== 'sqlite') || cc === 61) {
+      const d = sql.charCodeAt(i + 1);
+      if ((d < 128 && HARF[d] === 1) || d === 32) { out.push({ t: 'op', v: c, s: i, e: i + 1, line: lineAt(i), u: undefined }); i++; continue; }
+    }
     // yorumlar
     // Databricks defteri (.sql dışa aktarımı): hücreler ';' yerine bu satırla ayrılır, yani ifade sonudur
     if (c === '-' && sql[i + 1] === '-' && dialect === 'databricks' && /^--\s*COMMAND\s*-{4,}/.test(sql.slice(i, i + 40))) push('op', ';', i, i + 2);

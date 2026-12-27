@@ -28,6 +28,7 @@ const NEXT_OK = new Set('GOTO WAITFOR BREAK CONTINUE FETCH SAVE DENY KILL CHECKP
 const TSQL_NO_ALIAS = new Set('OPEN CLOSE DEALLOCATE WAITFOR RAISERROR GOTO BREAK CONTINUE SAVE KILL DENY DBCC CHECKPOINT RECONFIGURE BACKUP RESTORE BULK UPDATETEXT WRITETEXT READTEXT REVERT'.split(' '));
 // Gövdede bunlardan biri varsa ve ifade çıkmadıysa okunamayan bir sorgu olabilir
 const BODY_SQL = new Set('SELECT INSERT UPDATE DELETE MERGE EXECUTE PERFORM CALL COPY TRUNCATE TABLE FROM INTO WITH'.split(' '));
+const SONEK = new Set(['::', '(', '[', '.', '!']), ONEK = new Set(['NOT', 'BINARY', 'PRIOR', 'CONNECT_BY_ROOT', 'DISTINCT']);
 const ASSIGN_OPS = new Set(['=', ':=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=']);
 const READ_KINDS = new Set(['select', 'select_into', 'insert', 'update', 'delete', 'merge', 'ctas', 'view']);
 
@@ -1695,14 +1696,17 @@ class Parser {
   }
   unary() {
     const st = this.peek();
+    if (st && (st.t === 'op' || (st.t === 'word' && ONEK.has(st.u)))) { // sıradan ad ve değerlerde önek işleci aranmaz
     if (this.peek() && (this.peek().ozel || (this.d === 'postgres' && (this.atOp('#') || this.atOp('@'))))) { const op = this.next().v; const e = this.unary(); return this.span({ k: 'un', op, e }, st); } // PostgreSQL önek işleçleri: !! |/ # @
     if (this.atW('NOT')) { this.next(); const e = this.binary(3); return this.span({ k: 'un', op: 'NOT', e }, st); }
     if (this.atOp('-') || this.atOp('+') || this.atOp('~') || this.atOp('!')) { const op = this.next().v; const e = this.unary(); return this.span({ k: 'un', op, e }, st); }
     // MySQL: BINARY ifade (LIKE BINARY 'A%', WHERE BINARY ad = 'x'): karşılaştırmayı bayt bayt yapan önek
     if (this.d === 'mysql' && this.atW('BINARY') && this.peek(1) && (this.isIdent(this.peek(1)) || ['str', 'num', 'param'].includes(this.peek(1).t))) { this.next(); return this.unary(); }
     if (this.atW('PRIOR', 'CONNECT_BY_ROOT', 'DISTINCT') && !this.atOp('.', 1)) { this.next(); return this.unary(); }
+    }
     let e = this.primary();
     for (let guard = 0; guard < 100; guard++) {
+      const son = this.k[this.i]; if (!son || son.t !== 'op' || !SONEK.has(son.v)) break; // değerlerin çoğunun ardında bunlardan biri yoktur
       if (this.atOp('::')) { this.next(); const type = this.type(); e = this.span({ k: 'cast', fn: '::', e, type }, st); continue; }
       if (this.atOp('(') && this.atOp('+', 1) && this.atOp(')', 2)) { this.next(); this.next(); this.next(); e.outerPlus = true; e.end = this.lastEnd; continue; }
       if (this.atOp('[') && this.d !== 'tsql') { this.skipBalanced(); e = this.span({ k: 'other', items: [e] }, st); continue; }
@@ -1916,6 +1920,7 @@ class Parser {
     walk(body); return this.span({ k: 'other', items: [body] }, st);
   }
   afterCall(fn, st) {
+    { const t = this.k[this.i]; if (!t || t.t !== 'word') return this.span(fn, st); } // aşağıdaki eklerin hepsi sözcükle başlar
     if (this.d === 'databricks' && fn.u === 'TRANSFORM' && (this.atW('USING') || (this.atW('ROW') && this.isW(this.peek(1), 'FORMAT')))) {
       // Satırları dış betikten geçirir: çıkan sütunların kökeni girdi sütunlarının hepsidir. Betik ve çıktı adları sütun değildir.
       for (let g = 0; g < 400 && !this.eof() && !this.atOp(';') && !this.atW('FROM'); g++) { if (this.atOp('(')) this.skipBalanced(); else this.next(); }
