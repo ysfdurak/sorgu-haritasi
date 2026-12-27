@@ -101,6 +101,8 @@ DEFTER = [
     ("snowflake-yorum: // ve kesme işareti", ["snowflake"], "SELECT s.id // Ali'nin notu\nFROM {a} s;\nSELECT k.id FROM {b} k;", dict(oku="{a} {b}", yaz="", ifade=2)),
     ("oracle-egik-cizgi: koşulla biten sorgunun ardından DROP", ["oracle"], "SELECT s.id FROM {a} s WHERE s.x > 1\n/\nDROP TABLE eski_yedek\n/\n", dict(oku="{a}", kok={"1.id": "{a}.id"}, bulgu=[])),
     ("oracle-egik-cizgi: koşulla biten iki sorgu", ["oracle"], "SELECT s.id FROM {a} s WHERE s.x > 1\n/\nSELECT k.id FROM {b} k\n/\n", dict(oku="{a} {b}", yaz="", bulgu=[])),
+    # 98, 98 ve 100'ün ortalaması 98,67: aşağı kesilmez
+    ("kalite-puani: ortalama yuvarlanır", ["tsql", "postgres"], "SELECT s.x / s.y AS oran FROM {a} s;\nSELECT k.x / k.y AS oran FROM {b} k;\nSELECT m.id FROM {c} m;", dict(oku="{a} {b} {c}", yaz="", ifade=3, puan=99, bulgu=[("divZero", "info", 1), ("divZero", "info", 2)])),
 ]
 
 # Bozuk ya da okunamayan girdi: araç susmamalı (okunamayan=True). saglam: bozuk ifadenin yanındaki sağlam ifadelerin tabloları kaybolmamalı.
