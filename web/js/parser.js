@@ -444,6 +444,8 @@ class Parser {
     if (t.u === 'AT' || t.u === 'BEFORE' || t.u === 'CHANGES') return this.d === 'snowflake' && !!n && n.v === '(';
     if (this.d === 'tsql' && TSQL_NO_ALIAS.has(t.u)) return true;
     if (t.u === 'BULK') return this.isW(n, 'COLLECT');
+    if (t.u === 'BIN') return this.d === 'databricks' && this.isW(n, 'BY');
+    if (t.u === 'WATERMARK') return this.d === 'databricks' && !!n2 && this.isW(n2, 'DELAY');
     if (this.d === 'oracle' && SLASH_CMD.has(t.u) && this.k[t.i - 1] && this.k[t.i - 1].line < t.line && n && n.line === t.line && ['word', 'num', 'param', 'str'].includes(n.t) && !(n.t === 'word' && (CLAUSE_STOP.has(n.u) || n.u === 'WHERE' || n.u === 'PARTITION'))) return true; // FROM dual ⏎ SPOOL dosya
     if (this.d === 'oracle' && t.u === 'PARTITION') return this.isW(n, 'BY');
     if (this.d === 'oracle' && t.u === 'LOG') return this.isW(n, 'ERRORS');
@@ -714,6 +716,7 @@ class Parser {
         this.next(); actions.push('INSERT');
         if (this.atOp('*')) { this.next(); sets.push({ star: true }); continue; }
         const cols = this.atOp('(') ? this.nameList() : null;
+        if (this.atW('OVERRIDING')) { this.next(); this.eatW('SYSTEM', 'USER'); this.eatW('VALUE'); }
         if (this.eatW('VALUES')) {
           const s0 = this.peek();
           this.expectOp('(');
@@ -894,7 +897,7 @@ class Parser {
         const y = this.next(), m = /^\s*source\s*:\s*([\w`.-]+)\s*$/m.exec(y.v), src = m ? m[1].replace(/`/g, '').split('.') : null;
         return this.span({ kind: 'view', target, columns, query: src ? this.starOf([{ type: 'table', parts: src, name: src.join('.'), alias: null, s: y.s, end: y.e, line: y.line }], y) : null }, st);
       }
-      const query = (this.atW('WITH', 'SELECT') || this.atOp('(') || this.tableCmd(0)) ? this.query() : null;
+      const query = (this.atW('WITH', 'SELECT', 'VALUES') || this.atOp('(') || this.tableCmd(0)) ? this.query() : null;
       this.withData();
       if (this.atW('WITH') && this.isW(this.peek(1), 'CHECK', 'CASCADED', 'LOCAL')) { this.next(); this.eatW('CASCADED', 'LOCAL'); this.eatW('CHECK'); this.eatW('OPTION'); if (this.eatW('CONSTRAINT')) this.ident(); }
       return this.span({ kind: 'view', target, columns, query }, st);
@@ -1127,7 +1130,7 @@ class Parser {
       return q;
     }
     if (this.atW('SELECT')) return this.select();
-    if (this.atW('VALUES')) return this.values();
+    if (this.atW('VALUES')) { const v = this.values(); if (this.d === 'databricks' && (this.atW('AS') || (this.isIdent(this.peek()) && this.atOp('(', 1)))) { this.aliasOpt(false); if (this.atOp('(')) v.names = this.nameList(); } return v; } // Spark: VALUES (1, 2) AS t(a, b)
     if (this.atW('TABLE')) { const st = this.next(); this.eatW('ONLY'); const name = this.objectName(); if (this.d === 'postgres') this.eatOp('*'); return this.span({ type: 'select', id: ++this.ids, items: [{ star: { q: null }, expr: { k: 'star' } }], from: [{ type: 'table', ...name, alias: null }], where: null, groupBy: [], having: null }, st); }
     this.issue('expected', this.peek(), 'SELECT');
     return { type: 'select', id: ++this.ids, items: [], from: [], where: null, groupBy: [], having: null, empty: true, s: this.lastEnd, end: this.lastEnd, line: this.peek() ? this.peek().line : 1 };
@@ -1161,7 +1164,9 @@ class Parser {
       do {
         // BigQuery ve Snowflake seçim listesinin sonundaki virgüle izin verir: SELECT a, b, FROM t
         if ((this.d === 'bigquery' || this.d === 'snowflake') && sel.items.length && (this.atW('FROM', 'WHERE', 'GROUP', 'ORDER', 'LIMIT', 'WINDOW', 'QUALIFY', 'HAVING', 'UNION', 'EXCEPT', 'INTERSECT') || this.atOp(')') || this.atOp(';') || this.eof())) break;
-        sel.items.push(this.selectItem());
+        const it = this.selectItem(); sel.items.push(it);
+        // Spark: posexplode(x) AS (sira, deger): aynı ifadeden birden çok sütun
+        if (this.d === 'databricks' && !it.star && !it.alias && this.k[this.i - 1] && this.isW(this.k[this.i - 1], 'AS') && this.atOp('(')) { const ns = this.nameList(); it.alias = ns[0] || null; for (const n of ns.slice(1)) sel.items.push({ ...it, alias: n }); }
       } while (this.eatOp(','));
     }
     if (this.atW('BULK') && this.isW(this.peek(1), 'COLLECT')) { this.next(); this.next(); sel.plInto = true; } // PL/SQL
@@ -1251,6 +1256,7 @@ class Parser {
     // Snowflake ASOF JOIN soldaki her satırı tutar (LEFT gibi). Spark SEMI/ANTI JOIN, LEFT SEMI/ANTI ile aynıdır. DIRECTED yalnız işlem sırasını belirler.
     if (this.atW('ASOF', 'SEMI', 'ANTI') && this.isW(this.peek(1), 'JOIN')) { this.next(); this.next(); return { kind: 'LEFT', natural }; }
     if (this.atW('DIRECTED') && this.isW(this.peek(1), 'JOIN')) this.next();
+    if (this.d === 'databricks' && this.atW('LEFT', 'INNER') && this.isW(this.peek(1), 'ASOF') && this.isW(this.peek(2), 'JOIN')) { const k = this.next().u; this.next(); this.next(); return { kind: k, natural }; }
     if (this.atW('JOIN')) { this.next(); kind = 'INNER'; }
     else if (this.atW('STRAIGHT_JOIN')) { this.next(); kind = 'INNER'; }
     else if (this.atW('INNER')) { this.next(); while (this.atW(...JOIN_HINT)) this.next(); if (this.eatW('JOIN')) kind = 'INNER'; }
@@ -1315,7 +1321,7 @@ class Parser {
     if (this.d === 'databricks' && this.atW('STREAM') && this.isNameTok(this.peek(1)) && this.atOp('(', 2)) this.next(); // FROM STREAM read_files(…)
     // Snowflake / Databricks / PostgreSQL: FROM VALUES (…), (…) — parantezsiz satır listesi (sütunlar column1, column2…)
     if (rows0) { this.next(); this.next(); const args = this.exprList(); this.expectOp(')'); src = { type: 'func', name: 'ROWS FROM', parts: ['ROWS FROM'], fn: this.span({ k: 'fn', name: 'ROWS FROM', u: 'ROWS FROM', args }, rows0), lateral }; if (this.atW('WITH') && this.isW(this.peek(1), 'ORDINALITY')) { this.next(); this.next(); src.ordinality = true; } }
-    else if (this.atW('VALUES') && this.atOp('(', 1)) { const v = this.values(); src = { type: 'values', values: v, implicitNames: true }; }
+    else if (this.atW('VALUES') && (this.atOp('(', 1) || (this.d === 'databricks' && this.peek(1) && ['num', 'str'].includes(this.peek(1).t)))) { const v = this.values(); src = { type: 'values', values: v, implicitNames: true }; }
     else if (this.atOp('(')) {
       // ((SELECT …) AS x LEFT JOIN …): ilk parantez sorguyu değil join'i sarar; iç parantezin ardından takma ad ya da JOIN geliyorsa böyledir
       if (this.isW(this.peek(1), 'SELECT', 'WITH') || this.tableCmd(1) || (this.atOp('(', 1) && this.looksQuery(1) && !this.wrapsJoin())) {
@@ -1337,7 +1343,7 @@ class Parser {
         // MySQL: a LEFT JOIN (b, c) ON …: parantez içindeki virgül çapraz birleşimdir
         while (this.atOp(',')) { const c0 = this.next(), right = this.joinTree(), s0 = inner.s; inner = this.span({ type: 'join', kind: 'CROSS', natural: false, left: inner, right, on: null, using: null }, c0); inner.s = s0; }
         this.expectOp(')');
-        src = inner; if (src.type === 'join') { this.span(src, st); return src; }
+        src = inner; if (src.type === 'join') { this.span(src, st); if (this.d !== 'tsql' && this.atW('AS')) { this.aliasOpt(false); if (this.atOp('(')) this.colDefNames(); } return src; } // (a CROSS JOIN b) AS x (s1, s2)
       }
     } else if (this.tplParam(this.peek()) || (this.isNameTok(this.peek()) && !(this.peek().t === 'word' && CLAUSE_STOP.has(this.peek().u) && !this.atOp('(', 1)))) {
       const name = this.objectName(true);
@@ -1361,6 +1367,7 @@ class Parser {
         if (this.atW('WITH') && this.isW(this.peek(1), 'ORDINALITY')) { this.next(); this.next(); src.ordinality = true; } // PostgreSQL
       } else { const pp = this.d === 'databricks' && name.parts.length === 2 && /^live$/i.test(name.parts[0]) ? name.parts.slice(1) : name.parts; src = { type: 'table', name: pp.join('.'), parts: pp }; } // live.tablo = aynı hattaki tablo
       if (this.atW('PARTITION', 'SUBPARTITION') && (this.atOp('(', 1) || (this.isW(this.peek(1), 'FOR') && this.atOp('(', 2)))) { this.next(); this.eatW('FOR'); this.skipBalanced(); } // Oracle, MySQL: FROM satis PARTITION (p1) s
+      if (this.d === 'postgres') this.eatOp('*'); // FROM ust*: miras alanlar dahil
       // zaman yolculuğu / örnekleme
       if (this.atW('FOR') && this.isW(this.peek(1), 'SYSTEM_TIME', 'SYSTEM_VERSIONING')) {
         this.next(); this.next();
@@ -1401,6 +1408,8 @@ class Parser {
     if (this.atW('WITH') && this.isW(this.peek(1), 'OFFSET')) { this.next(); this.next(); src.offsetAlias = this.aliasOpt(false) || 'offset'; }
     if (this.d === 'oracle' && this.atW('PARTITION') && this.isW(this.peek(1), 'BY') && this.atOp('(', 2)) { this.next(); this.next(); this.skipBalanced(); } // bölümlü dış birleşim: t PARTITION BY (x) RIGHT OUTER JOIN …
     this.dualityOpts();
+    if (this.d === 'databricks' && this.atW('BIN') && this.isW(this.peek(1), 'BY') && this.atOp('(', 2)) { this.next(); this.next(); this.skipBalanced(); if (!src.alias) { src.alias = this.aliasOpt(false); src.aliasAt = this.aliasAt; } }
+    if (this.d === 'databricks' && this.atW('WATERMARK') && this.isW(this.peek(2), 'DELAY')) { this.next(); this.next(); this.next(); this.eatW('OF'); this.expr(); if (!src.alias) { src.alias = this.aliasOpt(false); src.aliasAt = this.aliasAt; } } // akış: t WATERMARK zaman DELAY OF INTERVAL 10 SECONDS
     if (this.d === 'snowflake' && src.alias && this.atW('SAMPLE', 'TABLESAMPLE')) { this.next(); this.eatW('SYSTEM', 'BERNOULLI', 'BLOCK', 'ROW'); if (this.atOp('(')) this.skipBalanced(); if (this.eatW('REPEATABLE', 'SEED')) this.skipBalanced(); }
     if (this.d === 'postgres' && src.alias && this.atW('TABLESAMPLE')) { this.next(); this.eatW('SYSTEM', 'BERNOULLI'); this.skipBalanced(); if (this.eatW('REPEATABLE')) this.skipBalanced(); } // PostgreSQL: örnekleme takma addan sonra yazılır
     this.hints(src);

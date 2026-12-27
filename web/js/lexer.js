@@ -78,6 +78,8 @@ export function tokenize(sql, dialect = 'tsql') {
       i = j; continue;
     }
     const s = i;
+    // sqlite3 komutu (.mode csv, .testcase 1): ifade dışında, satır başında
+    if (c === '.' && dialect === 'sqlite' && /[a-z]/i.test(sql[i + 1] || '') && (!out.length || out[out.length - 1].v === ';') && !sql.slice(sql.lastIndexOf('\n', i) + 1, i).trim()) { while (i < n && sql[i] !== '\n') i++; continue; }
     // SQL*Plus: satır başındaki # komutu (#pause) ifadenin ortasında da çalışır; ifadeye ait değildir
     if (c === '#' && dialect === 'oracle' && /^#[a-z]/i.test(sql.slice(i, i + 2)) && !sql.slice(sql.lastIndexOf('\n', i) + 1, i).trim()) { while (i < n && sql[i] !== '\n') i++; continue; }
     // SQL*Plus PROMPT / REM: satırın kalanı düz yazıdır (içindeki kesme işareti metin açmaz, sözcükleri tablo değildir)

@@ -200,6 +200,20 @@ test('Açık kaynak taraması: Oracle ve Snowflake söz dizimi', () => {
   temiz('databricks', 'CREATE EXTERNAL TABLE h STORED AS PARQUET AS SELECT a FROM k', ['k'], ['h']);
   temiz('snowflake', "select a, {{ dbt_utils.star(source('s', '0x')) }} from {{ source('s', '0x') }}", ['s.0x']);
 });
+test('Açık kaynak taraması: Spark, sqlite3 komutu, PostgreSQL mirası', () => {
+  temiz('databricks', "CREATE TEMPORARY VIEW v AS VALUES (1, 'a'), (2, 'b') AS t(x, y);\nCREATE TABLE h USING JSON AS VALUES (0), (1) tab(c);", [], ['h', 'v']);
+  temiz('databricks', 'SELECT COUNT(x) FROM VALUES 1, 2, 3 AS t(x) JOIN k ON k.x = t.x', ['k']);
+  const p = temiz('databricks', 'SELECT posexplode(t.d) AS (sira, deger), t.k FROM t', ['t']);
+  assert.deepEqual(outputsOf(p.r, 0).map(o => o.name), ['sira', 'deger', 'k']);
+  temiz('databricks', "SELECT COUNT(*) FROM STREAM(olay) WATERMARK zaman DELAY OF INTERVAL 10 SECONDS GROUP BY window(zaman, '1 minute')", ['olay']);
+  temiz('databricks', 'SELECT t.id FROM t LEFT ASOF JOIN k MATCH_CONDITION (t.z >= k.z) ON t.s = k.s', ['k', 't']);
+  temiz('databricks', 'SELECT * FROM (a CROSS JOIN b) AS x (s1, s2)', ['a', 'b']);
+  temiz('databricks', 'SELECT * FROM t BIN BY (RANGE a TO b BIN WIDTH INTERVAL 5 MINUTE)', ['t']);
+  temiz('sqlite', '.mode csv\n.headers on\nSELECT id FROM t;\n.quit', ['t']);
+  temiz('postgres', 'SELECT p.ad FROM kisi* p', ['kisi']);
+  temiz('postgres', 'MERGE INTO t USING s ON t.a = s.a WHEN NOT MATCHED THEN INSERT (a) OVERRIDING USER VALUE VALUES (s.a)', ['s', 't'], ['t']);
+  temiz('tsql', "select id, {%- for y in yontem %}\nsum(case when k = '{{ y }}' then t end) as {{ y }}_tutar {%- if not loop.last %},{% endif -%}\n{% endfor %}\nfrom {{ ref('odeme') }}", ['odeme']);
+});
 test('Açık kaynak taraması: parametreli şema adı (OHDSI SqlRender), @betik çağrısı, işleç yerine değişken', () => {
   for (const d of ['tsql', 'postgres', 'oracle', 'bigquery', 'sqlite']) {
     temiz(d, 'UPDATE @sema.v SET a = 1 WHERE b = 2', ['@sema.v'], ['@sema.v']);

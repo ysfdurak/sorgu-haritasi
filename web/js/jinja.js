@@ -100,9 +100,9 @@ export function dbtJinja(sql, model) {
     if (tok.startsWith('{%')) {
       const body = tok.slice(2, -2).replace(/^-|-$/g, '').trim();
       const kw = (/^(\w+)/.exec(body) || [])[1] || '';
-      if (['if', 'for', 'call', 'filter', 'raw'].includes(kw)) stack.push({ kind: kw, skip: false });
+      if (['if', 'for', 'call', 'filter', 'raw'].includes(kw)) { const son = kw === 'if' && /^if\s+not\s+loop\.last\s*$/.test(body); stack.push({ kind: kw, skip: son, ters: son }); } // döngü gövdesi bir kez okunur: son tur, ayraçsız
       else if (['macro', 'test', 'materialization', 'docs', 'snapshot'].includes(kw)) stack.push({ kind: kw, skip: kw !== 'snapshot' });
-      else if (kw === 'elif' || kw === 'else') { const f = stack[stack.length - 1]; if (f && f.kind === 'if') f.skip = true; }
+      else if (kw === 'elif' || kw === 'else') { const f = stack[stack.length - 1]; if (f && f.kind === 'if') f.skip = !f.ters || kw === 'elif'; }
       else if (/^end/.test(kw)) stack.pop();
       out.push(blank(tok)); continue;
     }
@@ -116,6 +116,8 @@ export function dbtJinja(sql, model) {
     const sm = /^\s*-?\s*source\s*\(([\s\S]*)\)\s*-?\s*$/.exec(inner); if (sm) sources.push(args(sm[1]).map(unq).slice(0, 2).join('.'));
     r = expr(inner, ctx, model);
     if (ctx !== 'body' && !rm && !sm && !/^\s*-?\s*['"]/.test(inner)) r = yerlestir(r, out, sql, m.index, i, (/^\s*-?\s*([A-Za-z_]\w*)\s*-?\s*$/.exec(inner) || [])[1]);
+    // Ardına bitişik ek varsa (as {{ yontem }}_tutar) ad ile ek arasında boşluk kalmaz
+    if (/\w/.test(sql[i] || '') && /^\w+$/.test(r) && !tok.includes('\n') && r.length < tok.length) { out.push(/\w/.test(sql[m.index - 1] || '') ? r.padEnd(tok.length, '_') : r.padStart(tok.length)); continue; }
     out.push(fit(tok, r, ctx === 'body' ? 'select * from m()' : 'NULL'));
   }
   const rest = sql.slice(i); out.push(skipping() ? blank(rest) : rest);
