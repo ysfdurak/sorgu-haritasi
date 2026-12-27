@@ -143,6 +143,11 @@ def uret(tohum=TOHUM, taze=False):
         defter_sorulari(st, random.Random(f"defter-bi-{tohum}"))
         for k in DEFTER:  # sona eklenen kalıp öteki soruların kimliğini kaydırmaz
             for d in k[1]: kaliptan(st, "defterden", k, d, r)
+    r = random.Random(f"tamam-{tohum}"); var = {x["konu"] for x in st.sorular if x["kume"] == "gundelik"}
+    for d in LEHCE:  # rastgele seçimde düşmeyen risk × lehçe çiftleri: her kural her lehçede en az bir kez sorulur
+        for ad in RISK:
+            if f"Risk: {ad.replace('_', ' ')} ({d})" in var: continue
+            q, risk = RISK[ad](Kurucu(r, d)); yapidan(st, "gundelik", "Risk: " + ad.replace("_", " "), d, q, risk, r)
     return st.sorular
 
 

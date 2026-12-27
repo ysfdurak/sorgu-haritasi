@@ -210,7 +210,7 @@ async function powerbi(v, soru) {
   for (const [dil, ad, hayir, olcu] of [['tr', 'excel TR', 'hayır', 'ölçü'], ['en', 'excel EN', 'no', 'measure']]) {
     const s = excelOku(v.xlsx.projectXlsx(P, dil, r => v.i18n.ruleLabel(r, dil), f => v.i18n.findingText(f, dil).title)), [bas, ...satir] = s['Power BI'], y = Object.fromEntries(bas.map((x, i) => [x, i])), K = y[dil === 'tr' ? 'Kullanılıyor mu' : 'Used'], T = y[dil === 'tr' ? 'Tür' : 'Type'], TB = y[dil === 'tr' ? 'Tablo' : 'Table'], A = y[dil === 'tr' ? 'Ad' : 'Name'], D = y[dil === 'tr' ? 'DAX / kaynak' : 'DAX / source'];
     const bos = f => satir.filter(x => f(x[T]) && x[K] === hayir).map(x => `${x[TB]}[${x[A]}]`).sort();
-    gorunum[ad] = { kullanilmayan_olcu: bos(t => t === olcu), kullanilmayan_sutun: bos(t => t !== olcu), hesaplanamadi: satir.some(x => /hesaplanamadı|could not/.test(x[K] ?? '')), sutun_kaynagi: Object.fromEntries(satir.filter(x => x[T] !== olcu).map(x => [`${x[TB]}[${x[A]}]`, x[D] ?? ''])),
+    gorunum[ad] = { kullanilmayan_olcu: bos(t => t === olcu), kullanilmayan_sutun: bos(t => t !== olcu), hesaplanamadi: (l => l.every(Boolean) ? l.length > 0 : l.some(Boolean) ? 'yalnız bazı satırlarda' : false)(satir.map(x => /hesaplanamadı|could not/.test(x[K] ?? ''))), sutun_kaynagi: Object.fromEntries(satir.filter(x => x[T] !== olcu).map(x => [`${x[TB]}[${x[A]}]`, x[D] ?? ''])),
       model_bulgu: s[EXCEL[dil][1]].slice(1).map(x => v.kural[dil].get(x[3]) ?? x[3]).filter(x => x.startsWith('pbi')).sort() };
   }
   const k = komutKos(v, soru), n = /kullanılmayan (\d+) ölçü, (\d+) sütun/.exec(k.yazi);
