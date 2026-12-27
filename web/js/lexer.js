@@ -64,6 +64,7 @@ export function tokenize(sql, dialect = 'tsql') {
     if (cc < 128 && HARF[cc] === 1 && sql[i + 1] !== "'" && !(dialect === 'tsql' && (cc === 71 || cc === 103)) && !(dialect === 'oracle' && (cc === 80 || cc === 112 || cc === 82 || cc === 114))) {
       let j = i + 1;
       for (let k; j < n && ((k = sql.charCodeAt(j)) < 128 ? HARF[k] !== 0 : WORD_CHAR.test(sql[j])); ) j++;
+      if (dialect === 'databricks' && sql[j] === '{' && sql[j - 1] === '$' && j > i + 1) j--; // stg_${ortam}: $ değişkene aittir
       const d = sql.charCodeAt(j); // #, @ ve & bazı lehçelerde adı sürdürür
       if (!((d === 35 || d === 64 || d === 38) && (dialect === 'oracle' || dialect === 'tsql'))) { word(sql.slice(i, j), i, j); i = j; continue; }
     }
@@ -71,6 +72,8 @@ export function tokenize(sql, dialect = 'tsql') {
     // Databricks defteri (.sql dışa aktarımı): hücreler ';' yerine bu satırla ayrılır, yani ifade sonudur
     if (c === '-' && sql[i + 1] === '-' && dialect === 'databricks' && /^--\s*COMMAND\s*-{4,}/.test(sql.slice(i, i + 40))) push('op', ';', i, i + 2);
     if (c === '-' && sql[i + 1] === '-') { while (i < n && sql[i] !== '\n') i++; continue; }
+    // Snowflake: // da satır yorumudur (bölme işleci değildir). PUT file:///yol ve @asama//yol yorum açmaz.
+    if (c === '/' && sql[i + 1] === '/' && dialect === 'snowflake' && sql[i - 1] !== ':') { while (i < n && sql[i] !== '\n') i++; continue; }
     if (c === '#' && (dialect === 'mysql' || dialect === 'bigquery')) { while (i < n && sql[i] !== '\n') i++; continue; }
     // MySQL sürüm yorumu: /*!50001 CREATE VIEW … */ sunucuda çalışır (mysqldump çıktısı); içi okunur
     if (c === '/' && dialect === 'mysql' && sql[i + 1] === '*' && sql[i + 2] === '!') { i += 3; while (/[0-9]/.test(sql[i] || '')) i++; exec = true; continue; }
@@ -169,7 +172,7 @@ export function tokenize(sql, dialect = 'tsql') {
     if (c === '@') {
       let j = i + 1; if (sql[j] === '@') j++;
       if (dialect === 'mysql' && j === i + 1 && (sql[j] === '`' || sql[j] === "'" || sql[j] === '"') && !/[\w`'"]/.test(sql[i - 1] || ' ')) { const r = readQuoted(sql[j], sql[j], j); push('param', '@' + r.val, s, r.end); i = r.end; continue; } // MySQL: @`ad`, @'ad'
-      while (j < n && (WORD_CHAR.test(sql[j]) || sql[j] === '#' || (dialect === 'mysql' && sql[j] === '.' && WORD_CHAR.test(sql[j + 1] || '')) || (dialect === 'snowflake' && (/[.\/~%-]/.test(sql[j]) && /[\w~%]/.test(sql[j + 1] || '') || (sql[j] === '/' && sql[j + 1] !== '*' && sql[j + 1] !== '/'))))) j++; // Snowflake aşaması: @RAW.BELGELER/yol
+      while (j < n && (WORD_CHAR.test(sql[j]) || sql[j] === '#' || (dialect === 'mysql' && sql[j] === '.' && WORD_CHAR.test(sql[j + 1] || '')) || (dialect === 'snowflake' && (/[.\/~%-]/.test(sql[j]) && /[\w~%]/.test(sql[j + 1] || '') || (sql[j] === '/' && sql[j + 1] !== '*' && (sql[j + 1] !== '/' || /\w/.test(sql[j + 2] || ''))))))) j++; // Snowflake aşaması: @RAW.BELGELER/yol
       if (j === i + 2 && sql[i + 1] === '@') { push('op', '@@', s, j); i = j; continue; } // PostgreSQL metin araması: vektör @@ sorgu
       if (j > i + 1) { push('param', sql.slice(i, j), s, j); i = j; continue; }
     }
@@ -198,9 +201,17 @@ export function tokenize(sql, dialect = 'tsql') {
     if (c === '@' && dialect === 'snowflake' && /[A-Za-z_~%]/.test(sql[i + 1] || '')) { let j = i + 1; while (j < n && /[\w.$\/~%-]/.test(sql[j])) j++; push('param', sql.slice(i, j), s, j); i = j; continue; }
     // Snowflake: $1, $degisken (aşama dosyası sütunu, oturum değişkeni)
     // Databricks pencere öğesi / değişken: ${ortam} ve {{parametre}}
-    if (dialect === 'databricks' && ((c === '$' && sql[i + 1] === '{') || (c === '{' && sql[i + 1] === '{'))) { const close = c === '$' ? '}' : '}}'; const j = sql.indexOf(close, i + 2); if (j > 0 && j - i < 200) { push('param', sql.slice(i, j + close.length), s, j + close.length); i = j + close.length; continue; } }
+    if (dialect === 'databricks' && ((c === '$' && sql[i + 1] === '{') || (c === '{' && sql[i + 1] === '{'))) { const close = c === '$' ? '}' : '}}'; const j = sql.indexOf(close, i + 2);
+      if (j > 0 && j - i < 200) {
+        // Bitişik parçalar tek addır: ${b}_${c}_x, stg_${ortam}
+        let e = j + close.length;
+        for (;;) { const m = /^(?:\w+|\$\{[^{}\n]{1,200}\}|\{\{[^{}\n]{1,200}\}\})/.exec(sql.slice(e, e + 210)); if (!m) break; e += m[0].length; }
+        const p = out[out.length - 1];
+        if (p && p.t === 'word' && p.e === s) { p.v += sql.slice(s, e); p.u = p.v.toUpperCase(); p.e = e; } else push('param', sql.slice(i, e), s, e);
+        i = e; continue;
+      } }
     if (c === '$' && dialect === 'snowflake' && /[A-Za-z0-9_]/.test(sql[i + 1] || '') && sql[i + 1] !== '$') { let j = i + 1; while (j < n && /[A-Za-z0-9_]/.test(sql[j])) j++; push('param', sql.slice(i, j), s, j); i = j; continue; }
-    if (c === ':' && WORD_START.test(sql[i + 1] || '') && sql[i - 1] !== ':') {
+    if (c === ':' && WORD_START.test(sql[i + 1] || '') && sql[i - 1] !== ':' && !(dialect === 'tsql' && /['\w\])]/.test(sql[i - 1] || ''))) { // T-SQL JSON_OBJECT('a':x): iki nokta anahtarı değerden ayırır
       let j = i + 1; while (j < n && WORD_CHAR.test(sql[j])) j++; push('param', sql.slice(i, j), s, j); i = j; continue;
     }
     if (c === '?') {

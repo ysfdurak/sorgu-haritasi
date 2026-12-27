@@ -54,7 +54,7 @@ function expr(inner, ctx, model) {
     const a = args(m[2]).map(x => {
       const v = unq(x);
       if (/^['"]/.test(x) && /^[A-Za-z_][\w.]*$/.test(v) && !DATE_PARTS.has(v.toLowerCase().replace(TR_FOLD, trFold))) return v; // 'sutun' → sutun (soy kaybolmasın)
-      return /[[{~|]/.test(x) ? 'NULL' : x.replace(/"/g, "'");
+      return /[[{~|]/.test(x) || /^".*'.*"$/.test(x) ? 'NULL' : x.replace(/"/g, "'");
     });
     return `${name}(${a.join(', ')})`;
   }
@@ -63,7 +63,13 @@ function expr(inner, ctx, model) {
 }
 
 const YAN = /\b(select|from|where|on|join|having|partition\s+by|group\s+by|order\s+by|when|then|else)\b/gi;
-const ANAHTAR = /\b(select|distinct|all|as|and|or|not|by|on|when|then|else|case|in|is|like|between|over|from|join|where|union|intersect|except|having|limit|end|desc|asc)$/i;
+const ANAHTAR = /\b(select|distinct|all|as|and|or|not|by|on|when|then|else|case|in|is|like|between|over|from|join|where|union|intersect|except|having|limit|offset|interval|ilike|rlike|regexp|exists|any|some|using|set|values|into|minus|div|qualify|top|fetch\s+(?:first|next)|end|desc|asc)$/i;
+// Bir değerin ardında yeni bir işlenen başlatmayan sözcükler: ardından bunlar geliyorsa aradaki parça işleç değil, ek yan tümcedir
+const SURDUREN = /^(?:as|and|or|not|in|is|like|ilike|rlike|regexp|similar|between|over|from|join|inner|left|right|full|cross|natural|outer|lateral|on|using|where|group|order|having|union|intersect|except|minus|limit|offset|fetch|qualify|window|when|then|else|end|asc|desc|nulls|with|select|partition|rows|range|filter|within|collate|escape|at|for|option|returning|set|values|tablesample|pivot|unpivot|connect|start|sort|cluster|distribute)\b/i;
+// Sondaki * seçim listesinin yıldızı mı (select *, t.*, a, *), yoksa çarpma mı?
+const YILDIZ = /(?:^|[,.(]|\b(?:select|distinct|all|top\s+\d+|top\s*\(\s*\d+\s*\)))\s*\*$/i;
+// Adın yanına ya da içine yazılan parça: makronun ürettiği ad bilinmez; ilk değişmez değeri, o yoksa makro adı yazılır
+const adParca = (r, degisken) => { const m = /^(\w+)\((?:(\w+)[),])?/.exec(r); return m ? (m[2] && m[2] !== 'NULL' ? m[2] : m[1]) : r === 'NULL' ? degisken || 'ad' : r; };
 // Makronun ya da değişkenin ürettiği metin bilinmez; yerine konan parça bulunduğu yere uymalı, yoksa kalan sorgu okunamaz.
 // Tamamlanmış bir değerin ardından gelen parça sütun değil ek yan tümcedir: seçim listesinde virgüllü makro, iki sorgu arasında UNION, ötekiler boş.
 function yerlestir(r, out, sql, bas, son, degisken) {
@@ -72,14 +78,22 @@ function yerlestir(r, out, sql, bas, son, degisken) {
   const bitisik = /\S$/.test(sql.slice(0, bas)) && !/[(,)]$/.test(sql.slice(0, bas)); once = once.replace(/\s+$/, '');
   let sonra = sql.slice(son, son + 2000).replace(/^(\s+|\{[%#][^]*?[%#]\}|--[^\n]*(\n|$))+/, x => /\{%-?\s*(elif|else)\b/.test(x) ? ';' : ''); if (sonra[0] === ';') sonra = ''; // ardındaki dal okunmuyor
   const makro = /^([\w]+)\(/.exec(r);
-  if (/\.$/.test(once) || (/\bas$/i.test(once) && !bitisik)) { const a = /^\w+\((\w+)[),]/.exec(r); return a && a[1] !== 'NULL' ? a[1] : makro ? makro[1] : r === 'NULL' ? degisken || 'ad' : r; } // takma ad, sütun adı ya da tür
+  if (/\.$/.test(once) || (/\bas$/i.test(once) && !bitisik)) return adParca(r, degisken); // takma ad, sütun adı ya da tür
   if (r === 'NULL' && degisken && sql[son] === '.' && sql[bas - 1] !== "'") return degisken; // {{ proje }}.{{ sema }}.tablo
+  if (makro && (/\w/.test(sql[bas - 1] || '') || /[\w.(]/.test(sql[son] || ''))) return adParca(r); // s_{{ m() }}_t, {{ m('x') }}.tablo, {{ m() }}(sutun)
+  if (r === 'NULL' && sql[son] === '(') return degisken || 'ad'; // {{ islev }}(sutun)
+  if (r === 'NULL' && sql[son] === '.' && !/['"`\[]/.test(sql[bas - 1] || '')) { const y = once.match(YAN); if (y && !/^(from|join)$/i.test(y[y.length - 1])) return 'ad'; } // {{ var('takma') }}.sutun
   if (bitisik) return r;
   if (!once || /;$/.test(once)) return !sonra || /^[;{]/.test(sonra) ? (makro ? `select * from ${makro[1]}()` : '') : r; // tek başına makro
-  if (!/[\w)"`'\]*]$/.test(once) || ANAHTAR.test(once)) return r;
+  if (!/[\w)"`'\]*]$/.test(once) || ANAHTAR.test(once) || (/\*$/.test(once) && !YILDIZ.test(once))) return r; // * çarpmaysa parça işlenendir
   if (makro && /^(select|with)\b/i.test(sonra)) return /except|minus/i.test(makro[1]) ? 'EXCEPT' : /intersect/i.test(makro[1]) ? 'INTERSECT' : 'UNION';
   if (/^['"\d]/.test(sonra)) return '=';
-  const y = once.match(YAN);
+  const y = once.match(YAN), yan = y ? y[y.length - 1].toLowerCase() : '';
+  // İki işlenenin arasındaki parça işleçtir: where a {{ islec }} b · koşul tamamsa VE yerine geçer: a > 1 {{ baglac }} b > 2
+  if (/^[\w"`(]/.test(sonra) && !SURDUREN.test(sonra) && !/\*$/.test(once)) {
+    if (/^(where|on|having|when)$/.test(yan)) return /[<>=]|\b(?:is|in|like|between)\b/i.test(once.slice(Math.max(once.toLowerCase().lastIndexOf(yan), once.search(/\b(?:and|or)\b(?![^]*\b(?:and|or)\b)/i)))) ? 'AND' : '=';
+    if (/^(select|then|else)$/.test(yan) && (sonra[0] === '(' || /^[\w"`]+\s*(?:\.|\(|as\b|[-+*\/%<>=|])/i.test(sonra))) return '+';
+  }
   return makro && y && /^(select|partition|group)/i.test(y[y.length - 1]) ? ',' + r : '';
 }
 
@@ -87,29 +101,32 @@ function yerlestir(r, out, sql, bas, son, degisken) {
 export function dbtJinja(sql, model) {
   if (!JINJA_RE.test(sql)) return { sql, jinja: false, refs: [], sources: [] };
   const refs = [], sources = [];
-  const out = []; let i = 0;
+  const out = []; let i = 0, bekleyen = 0;
+  const bosluk = []; // etiket, yorum ve okunmayan dalların yerleri: [baş, son]
+  const bos = (metin, bas) => { const b = bosluk[bosluk.length - 1]; if (metin) { if (b && b[1] === bas) b[1] += metin.length; else bosluk.push([bas, bas + metin.length]); } return blank(metin); };
   const stack = []; // {kind, skip} — if: ilk dal tutulur, else/elif dalları boşaltılır; macro/test gövdeleri boşaltılır
   const listeler = new Set();
   const skipping = () => stack.some(f => f.skip);
   const re = /\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}|\{#[\s\S]*?#\}/g;
   let m;
   while ((m = re.exec(sql))) {
-    const before = sql.slice(i, m.index);
-    out.push(skipping() ? blank(before) : before);
+    let before = sql.slice(i, m.index);
+    if (bekleyen) before = before.replace(/[ \t]/g, x => (bekleyen > 0 ? (bekleyen--, '\n') : x));
+    out.push(skipping() ? bos(before, i) : before);
     const tok = m[0]; i = m.index + tok.length;
-    if (tok.startsWith('{#')) { out.push(blank(tok)); continue; }
+    if (tok.startsWith('{#')) { out.push(bos(tok, m.index)); continue; }
     if (tok.startsWith('{%')) {
       const body = tok.slice(2, -2).replace(/^-|-$/g, '').trim();
       const kw = (/^(\w+)/.exec(body) || [])[1] || '';
       if (['if', 'for', 'call', 'filter', 'raw'].includes(kw)) { const l = kw === 'for' ? /\bin\s+([\w.]+)\s*$/.exec(body) : null; if (l) listeler.add(l[1]);
-        const bos = kw === 'if' ? /^if\s+(?:not\s+([\w.]+)|([\w.]+)\s*\|\s*length\s*==\s*0)\s*$/.exec(body) : null; // liste boşsa: gövdesi okunan döngünün öteki seçeneği
-        const son = !!bos && ((bos[1] || bos[2]) === 'loop.last' || listeler.has(bos[1] || bos[2])); stack.push({ kind: kw, skip: son, ters: son }); } // döngü gövdesi bir kez okunur: son tur, ayraçsız
+        const dolu = kw === 'if' ? /^if\s+(?:not\s+([\w.]+)|([\w.]+)\s*\|\s*length\s*==\s*0)\s*$/.exec(body) : null; // liste boşsa: gövdesi okunan döngünün öteki seçeneği
+        const son = !!dolu && ((dolu[1] || dolu[2]) === 'loop.last' || listeler.has(dolu[1] || dolu[2])); stack.push({ kind: kw, skip: son, ters: son }); } // döngü gövdesi bir kez okunur: son tur, ayraçsız
       else if (['macro', 'test', 'materialization', 'docs', 'snapshot'].includes(kw)) stack.push({ kind: kw, skip: kw !== 'snapshot' });
       else if (kw === 'elif' || kw === 'else') { const f = stack[stack.length - 1]; if (f && f.kind === 'if') f.skip = !f.ters || kw === 'elif'; else if (f && f.kind === 'for') f.skip = true; } // for … else: liste boşsa çalışan dal
       else if (/^end/.test(kw)) stack.pop();
-      out.push(blank(tok)); continue;
+      out.push(bos(tok, m.index)); continue;
     }
-    if (skipping()) { out.push(blank(tok)); continue; }
+    if (skipping()) { out.push(bos(tok, m.index)); continue; }
     const inner = tok.slice(2, -2);
     const prev = sql.slice(0, m.index).replace(/\s+$/, '').slice(-1), next = sql.slice(i).replace(/^\s+/, '')[0];
     const ctx = prev === '(' && next === ')' && /\bas\s*\($/i.test(sql.slice(0, m.index).replace(/\s+$/, '')) ? 'body' : 'expr';
@@ -118,13 +135,22 @@ export function dbtJinja(sql, model) {
     const rm = /^\s*-?\s*ref\s*\(([\s\S]*)\)\s*-?\s*$/.exec(ilk ? ilk[1] : inner); if (rm) { const a = args(rm[1]); refs.push(unq(a[a.length - 1] || '')); }
     const sm = /^\s*-?\s*source\s*\(([\s\S]*)\)\s*-?\s*$/.exec(inner); if (sm) sources.push(args(sm[1]).map(unq).slice(0, 2).join('.'));
     r = expr(inner, ctx, model);
-    if (ctx !== 'body' && !rm && !sm && !/^\s*-?\s*['"]/.test(inner)) r = yerlestir(r, out, sql, m.index, i, (/^\s*-?\s*([A-Za-z_]\w*)\s*-?\s*$/.exec(inner) || [])[1]);
+    if (ctx !== 'body' && !rm && !sm && !/^\s*-?\s*(?:'[^']*'|"[^"]*")\s*(?:-?\s*$|if\s)/.test(inner)) r = yerlestir(r, out, sql, m.index, i, (/^\s*-?\s*([A-Za-z_]\w*)\s*-?\s*$/.exec(inner) || [])[1]);
     // Ardına bitişik ek varsa (as {{ yontem }}_tutar) ad ile ek arasında boşluk kalmaz
-    if (/\w/.test(sql[i] || '') && /^\w+$/.test(r) && !tok.includes('\n') && r.length < tok.length) { out.push(/\w/.test(sql[m.index - 1] || '') ? r.padEnd(tok.length, '_') : r.padStart(tok.length)); continue; }
+    if (/\w/.test(sql[i] || '') && /^\w+$/.test(r) && r.length < tok.length) {
+      const nl = (tok.match(/\n/g) || []).length;
+      if (!/\w/.test(sql[m.index - 1] || '')) { out.push('\n'.repeat(nl) + r.padStart(tok.length - nl)); continue; }
+      bekleyen += nl; out.push(r.padEnd(tok.length, '_')); continue; // adın ortasında satır sonu olamaz; ardındaki ilk boşluğa taşınır
+    }
     out.push(fit(tok, r, ctx === 'body' ? 'select * from m()' : 'NULL'));
   }
-  const rest = sql.slice(i); out.push(skipping() ? blank(rest) : rest);
-  return { sql: out.join(''), jinja: true, refs, sources };
+  let rest = sql.slice(i); if (bekleyen) rest = rest.replace(/[ \t]/g, x => (bekleyen > 0 ? (bekleyen--, '\n') : x)); out.push(skipping() ? bos(rest, i) : rest);
+  let metin = out.join('');
+  // Adın ortasındaki etiket boşluk bırakırsa ad ikiye bölünür (stg_{% if x %}yeni{% endif %}_satis): iki yanı da ad harfiyse alt çizgiyle doldurulur
+  const par = []; let son = 0;
+  for (const [a, b] of bosluk) if (/\w/.test(metin[a - 1] || '') && /\w/.test(metin[b] || '') && !metin.slice(a, b).includes('\n')) { par.push(metin.slice(son, a), '_'.repeat(b - a)); son = b; }
+  if (son) metin = par.join('') + metin.slice(son);
+  return { sql: metin, jinja: true, refs, sources };
 }
 
 // dbt model dosyası mı? (models/ altında ya da Jinja içeren, tek SELECT/WITH gövdeli dosya)

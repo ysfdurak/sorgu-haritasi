@@ -2,6 +2,10 @@
 
 ## Sıradaki sürüm (yayımlanmadı)
 
+- **dbt şablonları her konumda okunur.** `tutar * {{ var('kur') }} * 1.0`, `where a {{ islec }} b`, `stg_{{ m() }}_x`, `k_{% if g %}yeni{% endif %}.tablo` gibi yazımlarda tablolar ve birleşimler artık düşmez.
+- **Databricks ölçü görünümleri.** `source:` altındaki SELECT'in tabloları ve `joins:` kaynakları, koşullarıyla haritada görünür; kaynak okunamazsa söylenir. `${a}_${b}` biçimindeki bitişik değişkenler adı bölmez.
+- **Snowflake `//` yorumu** tanınır; içindeki kesme işareti sonraki ifadeleri yutmaz. Oracle `MODEL`, satırlara bölünmüş `GRANT SELECT (sütun)`, T-SQL `UPDATETEXT` ve `JSON_OBJECT('a': x)`, SQLite `UPDATE OR REPLACE`, "top" adlı takma ad gereksiz bildirim vermez.
+- **English.** Jinja expressions are read in any position (operand, operator, part of a name), Databricks metric views show the tables behind `source:` and `joins:`, and Snowflake `//` comments are recognised.
 - **Oracle betikleri.** Satırda tek başına `/` artık ifade sonudur: ardından gelen `CREATE INDEX`, `DROP TABLE`, `GRANT`, `PROMPT` önceki ifadeye karışmaz, silinen tablo "okunan" görünmez. Satırlara bölünmüş bölme (`a ⏎ / ⏎ b`) bölme olarak kalır. `serial#`, `file#` gibi `#` içeren adlar, `&degisken`, SQL*Plus satır devamı (`-`), `INSERT INTO hedef t SELECT …` ve `INSERT INTO (SELECT … FROM hedef) SELECT …` okunur.
 - **Gereksiz bildirimler ve bulgular azaldı.** MySQL `LIKE BINARY`, T-SQL `(SELECT … FOR XML …).value(…)` ve `WITH XMLNAMESPACES`, PostgreSQL `TABLESAMPLE`, Databricks `MERGE WITH SCHEMA EVOLUTION` ve `VERSION AS OF`, BigQuery `#` yorumu okunur; `EXPLAIN SELECT …` içindeki tablolar haritaya girer. `CLONE`, `COPY` ve sütunları yazılmış `INSERT ALL` için "SELECT *" bulgusu verilmez.
 - **Eksik kalan bağlar.** `a LEFT JOIN (b JOIN c ON …) ON …` ve `a JOIN b JOIN c ON … ON …` yazımında dış birleşimin türü ve koşulu haritada görünür. Snowflake `COPY INTO`, T-SQL `FROM (DELETE … OUTPUT …)`, SQLite `x IN tablo`, `INTERVAL n + 1 DAY`, `((SELECT …) - x)` ve Snowflake'te FROM'dan önceki virgül okunur.

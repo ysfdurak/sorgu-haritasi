@@ -273,3 +273,64 @@ test('Power BI modeli tam okunamadıysa komut satırı söyler; sağlam modelde 
     }
   } finally { rmSync(kok, { recursive: true, force: true }); }
 });
+
+// 27 Aralık 2026, üçüncü tur: şablon ifadesi bulunduğu konumda ne ise (işlenen, işleç, ad parçası) onun yerine geçer.
+test('dbt: şablon ifadesi hiçbir konumda deyimi bozmaz; iki tablo ve birleşim okunur', () => {
+  const F = "from {{ ref('a') }} t join {{ ref('b') }} u on t.id = u.id";
+  const DEGER = ["{{ var('g') }}", '{{ g }}', '{{ m() }}', "{{ m('x') }}", '{{- g -}}', '{{ g | upper }}', "{{ cfg['k'] }}", "{{ m(\n 'x'\n) }}", "{{ '%s' % g }}"];
+  const YER = [
+    v => `select t.p * ${v} * 1.0 / t.q as o ${F}`, v => `select round(100.0 * ${v}, 1) as o, t.p ${F}`, v => `select count(*) * ${v} as o ${F}`, v => `select t.k ${F} where t.x * ${v} > 100 and t.y = 1`,
+    v => `select cast(t.p * ${v} as int) as o ${F}`, v => `select t.k ${F} group by t.k having sum(t.p) * ${v} > 10`, v => `select t.*, ${v} as o ${F}`, v => `select t.k ${F} limit 5 offset ${v}`,
+    v => `select t.p_${v} as o ${F}`, v => `select t.${v}_p as o ${F}`, v => `select t.a_${v}_b * 2 as o ${F}`, v => `select t.p as o_${v} ${F}`, v => `select ${v}(t.p) as o ${F}`, v => `select f_${v}(t.p) as o ${F}`,
+  ];
+  for (const y of YER) for (const v of DEGER) { const x = temiz('postgres', y(v), ['a', 'b']); assert.equal(x.r.statements.length, 1, y(v)); assert.ok(x.r.edges.some(e => e.labels.join().includes('JOIN')), y(v)); }
+  // işlecin kendisi değişken
+  for (const q of [`select t.p ${F} where t.x {{ islec }} t.y and t.z > 1`, `select t.p {{ islec }} t.q as o ${F}`, `select t.p ${F} where t.x > 1 {{ bag }} t.y > 2`, `select t.p ${F} where t.x {{ islec }} (select max(id) from {{ ref('b') }})`]) temiz('postgres', q, ['a', 'b']);
+  // tablo adının parçası: iki tablo da görünür
+  for (const v of ['{{ s }}', '{{ m() }}', "{{ m('x') }}", '{% if g %}x{% endif %}', '{# not #}x']) for (const ad of [`s_${v}`, `k_${v}.s`, `s_${v}_t`]) {
+    const x = oku('postgres', `select t.p from ${ad} t join {{ ref('b') }} u on t.id = u.id`); assert.deepEqual([x.sorun, x.oku.length, x.oku.includes('b'), x.r.statements.length], [[], 2, true, 1], ad);
+  }
+  for (const q of [`select t.p {% if g %} * 2 {% endif %} as o ${F}`, `select t.p * {# iki # ' #} 2 as o ${F}`, `select t.p ${F} where t.x{% if g %}_y{% endif %} = 1`]) temiz('postgres', q, ['a', 'b']);
+});
+
+test('dbt: değişmemesi gerekenler: yıldızın ardındaki makro sütun listesidir; satır numaraları korunur', () => {
+  temiz('snowflake', "select * {{ gunler() }} from {{ ref('a') }}", ['a']);
+  temiz('snowflake', "select t.*, sum(x) {{ kosul }} as s from {{ ref('a') }} t {{ ek }} group by 1", ['a']);
+  const r = run("select t.a_{{ m(\n'x'\n) }}_b\nfrom {{ ref('a') }} t\nwhere t.x = = 1", { dialect: 'postgres' });
+  assert.deepEqual([...new Set(r.issues.filter(i => i.code === 'unexpected').map(i => i.line))], [5]);
+});
+
+test('Databricks ölçü görünümü: source SELECT ise tabloları okunur, joins kaynakları görünür, okunamayan söylenir', () => {
+  const g = y => 'CREATE OR REPLACE VIEW k.v WITH METRICS LANGUAGE YAML AS $$\n' + y + '\n$$;\nSELECT x FROM son';
+  for (const s of ['source: |\n  SELECT x\n  FROM a JOIN b ON a.i = b.i', 'source: >-\n  SELECT x FROM a\n  JOIN b ON a.i = b.i\nfilter: x > 1', 'source: SELECT x FROM a JOIN b ON a.i = b.i', 'source: "SELECT x FROM a JOIN b ON a.i = b.i"  # not', 'source: SELECT x\n  FROM a\n  JOIN b ON a.i = b.i',
+    'version: 1.1\r\nsource: |\r\n  WITH c AS (SELECT * FROM a)\r\n  SELECT x FROM c JOIN b ON c.i = b.i\r\ndimensions:\r\n  - name: x\r\n    expr: x'])
+    temiz('databricks', g(s), ['a', 'b', 'son'], ['k.v']);
+  const x = temiz('databricks', g('source: k.a\njoins:\n  - name: m\n    source: k.m\n    on: source.i = m.i\n  - name: n\n    source: SELECT * FROM k.n\n    using: [i, j]'), ['k.a', 'k.m', 'k.n', 'son'], ['k.v']);
+  assert.ok(x.r.edges.some(e => e.conds.includes('source.i = m.i')) && x.r.edges.some(e => e.conds.includes('USING (i, j)')));
+  assert.equal(oku('databricks', g('source: |\n  SELECT x\n  FROM a\n  WHERE = 1')).sorun[0].split(':')[1], '5', 'satır numarası dosyadaki satırdır');
+  for (const y of ['dimensions:\n  - name: a', 'source: |\n  FROMM a']) assert.equal(oku('databricks', g(y)).sorun.length, 1, y);
+});
+
+test('Snowflake: // satır yorumudur; dosya yolu ve aşama yolu yorum değildir', () => {
+  for (const y of ["// Ali'nin notu", '//SELECT * FROM eski;', '// a /* b']) temiz('snowflake', `SELECT a ${y}\nFROM t ${y}\nWHERE b = 'x//y';\n${y}\nSELECT c FROM u`, ['t', 'u']);
+  assert.deepEqual(oku('snowflake', 'PUT file:///tmp/a.csv @asama;\nSELECT c FROM u').oku, ['u']);
+  assert.equal(temiz('snowflake', 'COPY INTO t FROM @asama//gun/a.csv;\nSELECT c FROM u', ['u'], ['t']).r.statements.length, 2);
+  assert.ok(oku('postgres', 'SELECT a // b FROM t').r.statements.length >= 1);
+});
+
+test('Gereksiz bildirim yok: hesap yapan $$ gövdesi, sütun yetkisi, MODEL, UPDATETEXT, top adı, bitişik değişken, JSON_OBJECT', () => {
+  temiz('postgres', "CREATE FUNCTION f(y text) RETURNS int LANGUAGE plpgsql AS $$ BEGIN IF y <> '$[#]' THEN RAISE EXCEPTION 'olmaz'; END IF; RETURN 1; END $$;", []);
+  temiz('databricks', "CREATE FUNCTION f() RETURNS STRING LANGUAGE PYTHON AS $$\nimport x\nfrom x import y\nreturn y()\n$$;\nSELECT a FROM t", ['t']);
+  assert.equal(oku('postgres', 'CREATE FUNCTION f() RETURNS int AS $$ return 1 $$ LANGUAGE plpython3u;').sorun.length, 1, 'plpython tablo okuyabilir: söylenir');
+  assert.equal(oku('postgres', 'CREATE FUNCTION f() RETURNS int LANGUAGE plpgsql AS $$ SELEC INTO x $$;').sorun.length >= 1, true);
+  for (const d of ['postgres', 'mysql', 'tsql']) temiz(d, 'GRANT\nSELECT\n  (a, b),\nUPDATE (c) ON t TO rol;\nSELECT a FROM k', ['k']);
+  temiz('oracle', "SELECT u, y, s FROM satis MODEL PARTITION BY (u) DIMENSION BY (y) MEASURES (s) RULES (s[2001] = s[2000]) ORDER BY 1", ['satis']);
+  temiz('oracle', 'SELECT * FROM satis MODEL REFERENCE r ON (SELECT k, o FROM kur) DIMENSION BY (k) MEASURES (o) MAIN a DIMENSION BY (y) MEASURES (s) (s[1] = 2)', ['kur', 'satis']);
+  temiz('oracle', 'SELECT model.id FROM satis model WHERE model.id = 1', ['satis']);
+  temiz('tsql', "SELECT @p = TEXTPTR(m) FROM t\nUPDATETEXT t.m @p 1 1 'b'\nSELECT a FROM k", ['k', 't']);
+  for (const d of ['oracle', 'snowflake', 'postgres', 'sqlite']) temiz(d, 'SELECT top.id FROM (SELECT id FROM a) top JOIN b ON b.id = top.id', ['a', 'b']);
+  temiz('tsql', 'SELECT TOP 10 id FROM a', ['a']); temiz('snowflake', 'SELECT TOP 10 id FROM a', ['a']);
+  temiz('databricks', 'SELECT * FROM ${a}.${b}_${c}_x.tablo t JOIN stg_${o}.k k ON t.i = k.i', ['${a}.${b}_${c}_x.tablo', 'stg_${o}.k']);
+  temiz('tsql', "SELECT JSON_OBJECT('a': x, 'b':y NULL ON NULL) AS j FROM t", ['t']);
+  assert.deepEqual(oku('sqlite', 'UPDATE OR REPLACE t SET a = 1').yaz, ['t']);
+});
