@@ -13,7 +13,7 @@ const PARAM_BEFORE = new Set(['LIMIT', 'OFFSET', 'THEN', 'ELSE', 'AND', 'OR', 'W
 // SQL*Plus: satırda tek başına "/" ifadeyi bitirir ve çalıştırır. Aynı yazım satırlara bölünmüş bir bölme de olabilir (a ⏎ / ⏎ b),
 // bu yüzden yalnız metin bittiğinde ya da ardından bir ifade / SQL*Plus komutu başladığında ifade sonu sayılır.
 // 27 Aralık 2026: CREATE INDEX, DROP TABLE … önceki ifadenin devamı sanılıyordu (gereksiz bildirim, silinen tablo "okunan" görünüyordu).
-const SLASH_NEXT = new Set('SELECT WITH INSERT UPDATE DELETE MERGE CREATE ALTER DROP DECLARE BEGIN EXEC EXECUTE TRUNCATE GRANT REVOKE COMMIT ROLLBACK CALL EXPLAIN'.split(' '));
+const SLASH_NEXT = new Set('SELECT WITH INSERT UPDATE DELETE MERGE CREATE ALTER DROP DECLARE BEGIN EXEC EXECUTE TRUNCATE GRANT REVOKE COMMIT ROLLBACK CALL EXPLAIN ASSOCIATE DISASSOCIATE ADMINISTER'.split(' '));
 // Sütun adı da olabilen komutlar: ardından işleç, virgül ya da yan tümce geliyorsa bölmenin sağ tarafıdır
 const SLASH_CMD = new Set('COMMENT ANALYZE LOCK PURGE FLASHBACK RENAME AUDIT NOAUDIT SAVEPOINT SET PROMPT SPOOL PAUSE WHENEVER DEFINE UNDEFINE UNDEF SHOW SHO HOST COLUMN COL EXIT QUIT REM REMARK ACCEPT VARIABLE VAR PRINT CONNECT CONN DISCONNECT TTITLE BTITLE BREAK COMPUTE CLEAR START DESC DESCRIBE TIMING'.split(' '));
 const SLASH_EXPR = new Set('FROM AS AND OR IS IN NOT LIKE BETWEEN WHERE GROUP ORDER HAVING UNION MINUS INTERSECT THEN ELSE END WHEN ASC DESC NULLS FETCH OFFSET JOIN ON'.split(' '));
@@ -26,7 +26,7 @@ function slashEnds(a, b) {
 export function tokenize(sql, dialect = 'tsql') {
   const out = [];
   const n = sql.length;
-  let i = 0, line = 1;
+  let i = 0, line = 1, exec = false; // exec: MySQL /*!50001 … */ içindeyiz
   const dq = dialect === 'mysql' || dialect === 'bigquery' || dialect === 'databricks' ? 'str' : 'qid'; // Spark/Databricks: "…" metindir
   const push = (t, v, s, e, extra) => { out.push(Object.assign({ t, v, s, e, line: lineAt(s) }, extra)); };
   // Satır numarası: başlangıç konumuna göre (her belirteçte baştan saymamak için artımlı)
@@ -56,16 +56,23 @@ export function tokenize(sql, dialect = 'tsql') {
     // boşluk
     if (c === ' ' || c === '\t' || c === '\r' || c === '\n' || c === '\f' || c === ' ' || c === '\uFEFF' || c === '\u200B') { i++; continue; } // BOM ve sıfır genişlikli boşluk da
     // yorumlar
+    // Databricks defteri (.sql dışa aktarımı): hücreler ';' yerine bu satırla ayrılır, yani ifade sonudur
+    if (c === '-' && sql[i + 1] === '-' && dialect === 'databricks' && /^--\s*COMMAND\s*-{4,}/.test(sql.slice(i, i + 40))) push('op', ';', i, i + 2);
     if (c === '-' && sql[i + 1] === '-') { while (i < n && sql[i] !== '\n') i++; continue; }
     if (c === '#' && (dialect === 'mysql' || dialect === 'bigquery')) { while (i < n && sql[i] !== '\n') i++; continue; }
+    // MySQL sürüm yorumu: /*!50001 CREATE VIEW … */ sunucuda çalışır (mysqldump çıktısı); içi okunur
+    if (c === '/' && dialect === 'mysql' && sql[i + 1] === '*' && sql[i + 2] === '!') { i += 3; while (/[0-9]/.test(sql[i] || '')) i++; exec = true; continue; }
+    if (exec && c === '*' && sql[i + 1] === '/') { exec = false; i += 2; continue; }
     if (c === '/' && sql[i + 1] === '*') {
       let depth = 1, j = i + 2;
-      const nest = dialect === 'postgres';
+      // İç içe yorum: SQL Server, PostgreSQL ve Spark'ta geçerli. Hiç kapanmıyorsa ilk kapanışta biter (metnin kalanı sessizce yutulmaz).
+      const nest = dialect === 'postgres' || dialect === 'tsql' || dialect === 'databricks';
       while (j < n && depth > 0) {
         if (sql[j] === '*' && sql[j + 1] === '/') { depth--; j += 2; }
         else if (nest && sql[j] === '/' && sql[j + 1] === '*') { depth++; j += 2; }
         else j++;
       }
+      if (depth > 0 && nest) { const k = sql.indexOf('*/', i + 2); if (k >= 0) j = k + 2; }
       i = j; continue;
     }
     const s = i;
@@ -121,7 +128,8 @@ export function tokenize(sql, dialect = 'tsql') {
     if (c === '$' && dialect === 'tsql') { const m = /^\$(PARTITION|ACTION|IDENTITY|ROWGUID)\b/i.exec(sql.slice(i, i + 12)); if (m) { push('word', m[0], s, i + m[0].length, { u: m[0].toUpperCase() }); i += m[0].length; continue; } }
     if (c === '@') {
       let j = i + 1; if (sql[j] === '@') j++;
-      while (j < n && (WORD_CHAR.test(sql[j]) || sql[j] === '#' || (dialect === 'snowflake' && (/[.\/~%-]/.test(sql[j]) && /[\w~%]/.test(sql[j + 1] || '') || (sql[j] === '/' && sql[j + 1] !== '*' && sql[j + 1] !== '/'))))) j++; // Snowflake aşaması: @RAW.BELGELER/yol
+      if (dialect === 'mysql' && j === i + 1 && (sql[j] === '`' || sql[j] === "'" || sql[j] === '"') && !/[\w`'"]/.test(sql[i - 1] || ' ')) { const r = readQuoted(sql[j], sql[j], j); push('param', '@' + r.val, s, r.end); i = r.end; continue; } // MySQL: @`ad`, @'ad'
+      while (j < n && (WORD_CHAR.test(sql[j]) || sql[j] === '#' || (dialect === 'mysql' && sql[j] === '.' && WORD_CHAR.test(sql[j + 1] || '')) || (dialect === 'snowflake' && (/[.\/~%-]/.test(sql[j]) && /[\w~%]/.test(sql[j + 1] || '') || (sql[j] === '/' && sql[j + 1] !== '*' && sql[j + 1] !== '/'))))) j++; // Snowflake aşaması: @RAW.BELGELER/yol
       if (j === i + 2 && sql[i + 1] === '@') { push('op', '@@', s, j); i = j; continue; } // PostgreSQL metin araması: vektör @@ sorgu
       if (j > i + 1) { push('param', sql.slice(i, j), s, j); i = j; continue; }
     }

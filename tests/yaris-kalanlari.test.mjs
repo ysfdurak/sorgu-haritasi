@@ -113,6 +113,52 @@ test('İç içe birleşimde dış koşul düşmez: a JOIN b JOIN c ON … ON …
   assert.equal(m.r.edges.filter(e => (e.conds || []).length).length, 1);
 });
 
+test('Rövanş: Databricks defteri hücre satırı ifade sonudur', () => {
+  for (const son of ['DESCRIBE EXTENDED h.s.t2', 'DESCRIBE TABLE t2', 'SHOW TABLES IN gold', 'OPTIMIZE t2 ZORDER BY (x)', 'REFRESH TABLE t2', 'CACHE TABLE t2', 'VACUUM t2', 'USE CATALOG c', '-- MAGIC %md\n-- MAGIC ## Başlık'])
+    for (const bas of ['SELECT * FROM a.b.users', 'SELECT id FROM a.b.users WHERE k = 1', 'SELECT id FROM a.b.users ORDER BY id'])
+      temiz('databricks', `-- Databricks notebook source\n${bas}\n\n-- COMMAND ----------\n\n${son}\n`, ['a.b.users']);
+  temiz('databricks', 'SELECT 1 FROM a -- COMMAND listesi\nJOIN b ON a.id = b.id', ['a', 'b']); // sıradan yorum
+  temiz('databricks', "CREATE STREAMING TABLE h AS SELECT offset, value FROM STREAM(read_files('/v/x', format => 'json'))", [], ['h']);
+});
+
+test('Rövanş: iç içe yorum, @@global, CHANGES … AT, DISASSOCIATE', () => {
+  for (const d of ['tsql', 'postgres', 'databricks']) temiz(d, 'SELECT id FROM a /* x (1 /* n */, 2 /* k */) */ JOIN b ON b.id = a.id', ['a', 'b']);
+  temiz('mysql', 'SELECT id FROM a /* x /* y */ WHERE id > 1', ['a']); // MySQL ilk kapanışta biter
+  temiz('tsql', 'SELECT id FROM a /* yol /* x */ JOIN b ON b.id = a.id', ['a', 'b']); // hiç kapanmayan iç içe yorum metni yutmaz
+  temiz('mysql', "SELECT @@global.max_connections AS m, @`x y`, id FROM a WHERE k > @@session.x AND id IN (SELECT id FROM b)", ['a', 'b']);
+  temiz('mysql', '/*!50001 CREATE VIEW v AS SELECT id FROM t */;', ['t'], ['v']);
+  temiz('snowflake', 'SELECT * FROM a CHANGES (INFORMATION => DEFAULT) AT (OFFSET => -60) JOIN b USING (id)', ['a', 'b']);
+  temiz('oracle', 'DELETE FROM f WHERE y < 2020\n/\nDISASSOCIATE STATISTICS FROM COLUMNS a.b\n/', ['f'], ['f']); // DELETE hedefi süzülürken okunur da
+});
+
+test('Rövanş: CREATE ile nesne türü arasındaki her önek atlanır', () => {
+  const ON = { mysql: ['SQL SECURITY INVOKER', 'SQL SECURITY DEFINER', "ALGORITHM = MERGE DEFINER = 'root'@'localhost' SQL SECURITY INVOKER", 'DEFINER = `a`@`%`', 'DEFINER = CURRENT_USER()'], oracle: ['FORCE', 'NO FORCE', 'NOFORCE EDITIONABLE', 'EDITIONING', 'NONEDITIONABLE', 'FORCE EDITIONABLE EDITIONING'], snowflake: ['SECURE', 'SECURE RECURSIVE', 'LOCAL TEMPORARY SECURE', 'SECURE MATERIALIZED'], postgres: ['TEMP', 'TEMPORARY RECURSIVE', 'MATERIALIZED'], databricks: ['GLOBAL TEMPORARY', 'TEMP', 'MATERIALIZED'] };
+  for (const [d, l] of Object.entries(ON)) for (const o of l) for (const r of ['', 'OR REPLACE ']) temiz(d, `CREATE ${r}${o} VIEW v AS SELECT id FROM t`, ['t'], ['v']);
+  for (const [d, o] of [['oracle', 'GLOBAL TEMPORARY'], ['oracle', 'PRIVATE TEMPORARY'], ['oracle', 'IMMUTABLE BLOCKCHAIN'], ['snowflake', 'TRANSIENT'], ['snowflake', 'LOCAL TEMP'], ['postgres', 'UNLOGGED'], ['bigquery', 'EXTERNAL']]) temiz(d, `CREATE ${o} TABLE h AS SELECT id FROM t`, ['t'], ['h']);
+  for (const [d, q] of [['oracle', 'CREATE UNIQUE INDEX i ON t (view_id)'], ['oracle', 'CREATE MATERIALIZED VIEW LOG ON t'], ['oracle', 'CREATE TYPE ty AS TABLE OF NUMBER'], ['mysql', "CREATE USER table_u IDENTIFIED BY 'x'"], ['postgres', 'CREATE PUBLICATION p FOR TABLE t'], ['tsql', 'CREATE STATISTICS s ON t (a)']]) temiz(d, q, []);
+  const p = temiz('mysql', 'CREATE DEFINER = `a`@`%` PROCEDURE p() SQL SECURITY INVOKER BEGIN INSERT INTO h SELECT id FROM t; END', ['t'], ['h']); assert.ok(p);
+});
+
+test('Rövanş: gerçek betik biçimleri (yordam, görev, defter, dbt)', () => {
+  temiz('oracle', 'CREATE OR REPLACE PACKAGE BODY pk AS\n  PROCEDURE a (p IN NUMBER) IS BEGIN INSERT INTO h1 SELECT * FROM k1; END a;\n  FUNCTION b RETURN NUMBER IS n NUMBER; BEGIN SELECT COUNT(*) INTO n FROM k2; RETURN n; END;\nEND pk;\n/', ['k1', 'k2'], ['h1']);
+  temiz('tsql', 'CREATE OR ALTER FUNCTION dbo.f(@m int) RETURNS TABLE AS RETURN (SELECT SUM(s.T) AS t FROM dbo.S s WHERE s.M = @m)', ['dbo.s']);
+  temiz('postgres', "CREATE FUNCTION g() RETURNS void LANGUAGE plpgsql AS $$ BEGIN PERFORM 1 FROM ayar WHERE k = 'x'; DELETE FROM kuyruk; END $$;", ['ayar', 'kuyruk'], ['kuyruk']);
+  temiz('snowflake', "CREATE OR REPLACE TASK t WAREHOUSE = wh SCHEDULE = '5 MINUTE' AS INSERT INTO gold.o SELECT * FROM silver.a", ['silver.a'], ['gold.o']);
+  temiz('bigquery', "ASSERT (SELECT COUNT(*) FROM ds.f) > 0 AS 'boş'; EXPORT DATA OPTIONS (uri = 'gs://k/*.csv') AS SELECT * FROM ds.g", ['ds.f', 'ds.g']);
+  temiz('oracle', 'UPDATE (SELECT s.adet, h.fark FROM hareket h JOIN stok s ON h.uid = s.uid) SET adet = adet + fark', ['hareket', 'stok'], ['stok']);
+  temiz('oracle', 'DELETE FROM (SELECT * FROM log_t WHERE tarih < SYSDATE - 30)', ['log_t'], ['log_t']);
+  temiz('oracle', "SELECT * FROM a PARTITION (p1) x, b SUBPARTITION FOR (5) y, TABLE(XMLSEQUENCE(EXTRACT(XMLTYPE(x.c), '/a/b'))) t WHERE x.id = y.id", ['a', 'b']);
+  temiz('oracle', 'SELECT CURSOR(SELECT id FROM b WHERE b.aid = a.id) AS c, a.k offset, a.z FROM a', ['a', 'b']);
+  temiz('mysql', 'INSERT INTO t SET a = 1, b = (SELECT MAX(b) FROM u) ON DUPLICATE KEY UPDATE b = b + 1', ['u'], ['t']);
+  temiz('mysql', 'SELECT a.id FROM a LEFT JOIN (b, c) ON (b.id = a.id AND c.id = a.id)', ['a', 'b', 'c']);
+  temiz('postgres', 'SELECT size, option, id FROM ROWS FROM (generate_series(1, 3)) AS r(x) JOIN t ON t.id = r.x', ['t']);
+  temiz('postgres', 'SELECT id FROM t ORDER BY id LIMIT 5 OFFSET 10', ['t']);
+  temiz('sqlite', 'SELECT a.id FROM a LEFT JOIN b ON b.id IS a.id AND b.v IS NOT NULL', ['a', 'b']);
+  temiz('tsql', "SELECT x.n.value('.', 'int') AS v FROM @b.nodes('//*') AS x(n) WHERE x.n IN (SELECT o.n FROM sys.objects o)", ['sys.objects']);
+  temiz('snowflake', "with base as (select * from {{ ref('x_tmp') }}), f as (select\n {{ fivetran_utils.fill_staging_columns(source_columns=a(ref('x_tmp')), staging_columns=b()) }}\n\n {{ fivetran_utils.apply_source_relation(package_name='x') }}\n from base),\nfinal as (select id, upper(k) as k,\n source_relation\n\n {{ fivetran_utils.fill_pass_through_columns('p') }}\n from f)\nselect * from final", ['x_tmp']);
+  temiz('snowflake', "select * from {{ ref('a') if var('k', True) else ref('b') }}", ['a']);
+});
+
 // Satis dosyası sağlam, Urun dosyasında birleştirme çakışması kalmış
 const dosyalar = bozuk => [{ name: 'R.SemanticModel/definition/tables/Satis.tmdl', sql: `table Satis\n\tmeasure Magazalar = DISTINCTCOUNT(Satis[Magaza])\n\tmeasure Eski = 1\n\tcolumn Magaza\n\t\tsourceColumn: Magaza\n` },
   { name: 'R.SemanticModel/definition/tables/Urun.tmdl', sql: `table Urun\n${bozuk ? '<<<<<<< HEAD\n' : ''}\tcolumn Ad\n\t\tsourceColumn: Ad\n` },
