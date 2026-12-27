@@ -176,7 +176,7 @@ export async function kostur(v, soru) {
   if (g.uzat) g = { ...g, sql: g.sql.replace('/*UZAT*/', g.uzat.parca.repeat(g.uzat.kez)) };
   try {
     const { r, sonuc, okunamayan } = hesap(v, g), sablonlu = /\{\{|\{%/.test(g.sql), P = v.project.runProject([{ name: 'sorgu.sql', sql: g.sql }], { dialect: g.lehce, schema: g.sema ?? '', config: g.ayar ? JSON.stringify(g.ayar) : null });
-    const gorunum = { hesap: sonuc, 'belgesi TR': sorguBelgesi(v, r, 'tr'), 'belgesi EN': sorguBelgesi(v, r, 'en'), ...(g.ayar || g.uzat ? {} : { mcp: await mcp(v, soru, r), 'mcp EN': v.mcpEn, 'mcp sütun': v.mcpTek }), proje: projeSonuc(P, sablonlu), 'excel TR': excel(v, P, 'tr', sablonlu), 'excel EN': excel(v, P, 'en', sablonlu), 'belge TR': belge(v, P, 'tr', sablonlu), 'belge EN': belge(v, P, 'en', sablonlu) };
+    const gorunum = { hesap: sonuc, 'belgesi TR': sorguBelgesi(v, r, 'tr'), 'belgesi EN': sorguBelgesi(v, r, 'en'), ...(g.ayar || g.uzat || process.env.ALTIN_HIZLI ? {} : { mcp: await mcp(v, soru, r), 'mcp EN': v.mcpEn, 'mcp sütun': v.mcpTek }), proje: projeSonuc(P, sablonlu), 'excel TR': excel(v, P, 'tr', sablonlu), 'excel EN': excel(v, P, 'en', sablonlu), 'belge TR': belge(v, P, 'tr', sablonlu), 'belge EN': belge(v, P, 'en', sablonlu) };
     if (v.komut.has(soru.id)) gorunum.komut = v.komut.get(soru.id);
     for (const s of Object.values(gorunum)) ekAlan(s, soru);
     return { gorunum, uyari: okunamayan };
@@ -235,8 +235,9 @@ async function klasor(v, soru) {
 }
 
 async function surumFarki(v, soru) {
-  const g = soru.girdi, D = await import(pathToFileURL(join(v.kok, 'web', 'js', 'diff.js')).href), d = D.diffQueries(g.eski, g.sql, { dialect: g.lehce, schema: '' }), cag = await (v.mcp ??= mcpAc(v));
-  const { metin } = await cag('surum_karsilastir', { eski_sql: g.eski, sql: g.sql, diyalekt: g.lehce }), var_ = k => metin.includes('### ' + v.i18n.t('tr', 'df.' + k));
+  const hizli = process.env.ALTIN_HIZLI, g = soru.girdi, D = await import(pathToFileURL(join(v.kok, 'web', 'js', 'diff.js')).href), d = D.diffQueries(g.eski, g.sql, { dialect: g.lehce, schema: '' });
+  if (hizli) return { hesap: { ayni: d.same, satir_degisir: d.totals.rows > 0, deger_degisir: d.totals.values > 0, degisiklik_sayisi: d.totals.rows + d.totals.values } };
+  const cag = await (v.mcp ??= mcpAc(v)), { metin } = await cag('surum_karsilastir', { eski_sql: g.eski, sql: g.sql, diyalekt: g.lehce }), var_ = k => metin.includes('### ' + v.i18n.t('tr', 'df.' + k));
   return { hesap: { ayni: d.same, satir_degisir: d.totals.rows > 0, deger_degisir: d.totals.values > 0, degisiklik_sayisi: d.totals.rows + d.totals.values }, mcp: { ayni: !/^### /m.test(metin), satir_degisir: var_('rows'), deger_degisir: var_('values') } };
 }
 
