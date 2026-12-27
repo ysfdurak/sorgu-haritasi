@@ -44,7 +44,7 @@ jobs:
       - name: MCP sunucusunun paketleri
         run: npm ci --prefix mcp --no-audit --no-fund && mv mcp/node_modules node_modules
       - name: Soru seti üreteçle aynı mı
-        run: python3 -B "$ALTIN/uret.py" --denetle
+        run: python3 -B "$ALTIN/uret.py" --denetle && python3 -B "$ALTIN/envanter.py"
       # Beklenen cevaplar sqlglot, SQLite ve PostgreSQL ile de karşılaştırılır (PostgreSQL koşucuda kurulu, kapalı gelir)
       - name: Beklenenler ayrı kaynaklarla aynı mı
         if: github.event_name != 'schedule' && inputs.tohum == ''

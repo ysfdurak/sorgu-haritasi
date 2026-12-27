@@ -1,0 +1,116 @@
+"""Çıktı envanteri: MCP araçlarının her parametresi ve cümlesi, komut satırının eşiği, çıkış kodu ve seçenekleri. Beklenenler elle yazıldı.
+
+MCP satırı: (konu, araç, argümanlar, {ad: (desen, bulunmalı mı)}[, seçenek]). Komut satırı: (konu, dosyalar, seçenekler, çıkış kodu, {ad: (desen, …)}).
+Desen yalnız bilgiyi arar (ad, sayı, kod), cümlenin yazılışını değil. {k}: sorunun kendi klasörü.
+"""
+import random
+from bi import bi_model, bi_dosya
+
+Q = "WITH q AS (\n  SELECT s.durum, s.tutar, s.adet, s.tur FROM dbo.satis s WHERE s.tur = 1\n)\nSELECT q.durum, SUM(q.tutar) AS ciro\nFROM q\nJOIN dbo.musteri m ON m.kod = q.adet\nWHERE m.aktif > 1\nGROUP BY q.durum\nHAVING MAX(q.adet) > 2\nORDER BY q.durum"
+KARISIK = "SELECT s.a / s.b AS x\nFROM t s\nWHERE s.a = NULL AND s.c LIKE '%x' AND UPPER(s.d) = 'A'"  # 1 yüksek, 1 orta, 2 bilgi
+IKI = "SELECT s.a FROM t s;\nSELECT TOP 5 s.b FROM u s;"
+AKIS = {"a.sql": "INSERT INTO dbo.ara (id, tutar) SELECT s.id, s.tutar FROM dbo.ham s", "b.sql": "INSERT INTO dbo.son (id, ciro) SELECT x.id, SUM(x.tutar) FROM dbo.ara x GROUP BY x.id", "alt/c.sql": "SELECT TOP 5 z.id FROM dbo.son z", "d.sql": "SELECT s.id FROM dbo.ham s WHERE s.durum = NULL"}
+SEMA = "CREATE TABLE satis (id int NOT NULL PRIMARY KEY, gun date, tutar decimal(9,2))"
+V, Y = True, False
+ts = {"diyalekt": "tsql"}
+MCP = [
+ # sorgu_haritasi
+ ("sorgu_haritasi: ifade seçilir", "sorgu_haritasi", {"sql": IKI, "ifade": 2, **ts}, {"ikinci tablo": (r"\bu\b", V), "birinci tablonun sütunu": (r"← t\.a\b", Y), "ikincinin sütunu": (r"u\.b\b", V)}),
+ ("sorgu_haritasi: olmayan ifade reddedilir", "sorgu_haritasi", {"sql": IKI, "ifade": 5, **ts}, {}, {"hata": True}),
+ ("sorgu_haritasi: sql ve dosya yoksa reddedilir", "sorgu_haritasi", {**ts}, {}, {"hata": True}),
+ ("sorgu_haritasi: dosyadan okur", "sorgu_haritasi", {"dosya": "{k}/a.sql", **ts}, {"hedef": (r"dbo\.ara", V), "kaynak": (r"dbo\.ham\.tutar", V)}, {"dosyalar": AKIS}),
+ ("sorgu_haritasi: klasör dışındaki dosya okunmaz", "sorgu_haritasi", {"dosya": "/etc/passwd", **ts}, {}, {"hata": True}),
+ ("sorgu_haritasi: şema dosyası yıldızı açar", "sorgu_haritasi", {"sql": "SELECT * FROM satis", "sema_dosyasi": "{k}/sema.sql", **ts}, {"gun": (r"satis\.gun", V), "tutar": (r"satis\.tutar", V)}, {"dosyalar": {"sema.sql": SEMA}}),
+ ("sorgu_haritasi: şema metni yıldızı açar", "sorgu_haritasi", {"sql": "SELECT * FROM satis", "sema": SEMA, **ts}, {"gun": (r"satis\.gun", V)}),
+ ("sorgu_haritasi: okunamayan metin", "sorgu_haritasi", {"sql": "SELEC a FROMM t", **ts}, {}, {"hata": True}),
+ ("sorgu_haritasi: CTE'ye giren ve çıkan", "sorgu_haritasi", {"sql": Q, **ts}, {"adım": (r"\*\*q\*\* \(CTE[^\n]*← dbo\.satis", V), "bağ koşulu": (r"m\.kod = q\.adet", V)}),
+ # sutun_kokeni
+ ("sutun_kokeni yukarı: ara adımdan tabloya", "sutun_kokeni", {"sql": Q, "sutun": "ciro", **ts}, {"kaynak": (r"dbo\.satis\.tutar", V), "ara adım": (r"q\.tutar", V), "ilgisiz sütun": (r"\badet\b", Y)}),
+ ("sutun_kokeni aşağı: GROUP BY ve ORDER BY", "sutun_kokeni", {"sql": Q, "sutun": "dbo.satis.durum", "yon": "asagi", **ts}, {"çıktı": (r"^- durum", V), "GROUP BY": (r"GROUP BY", V), "ORDER BY": (r"ORDER BY", V), "WHERE": (r"WHERE", Y), "satır": (r"GROUP BY[^\n]*\b8\b|GROUP BY[^\n]*\b4\b", V)}),
+ ("sutun_kokeni aşağı: JOIN ve HAVING", "sutun_kokeni", {"sql": Q, "sutun": "dbo.satis.adet", "yon": "asagi", **ts}, {"JOIN": (r"JOIN", V), "HAVING": (r"HAVING", V), "GROUP BY": (r"GROUP BY", Y), "çıktı ciro": (r"^- ciro", Y)}),
+ ("sutun_kokeni aşağı: adımın içindeki WHERE", "sutun_kokeni", {"sql": Q, "sutun": "dbo.satis.tur", "yon": "asagi", **ts}, {"WHERE": (r"WHERE · q", V), "HAVING": (r"HAVING", Y)}),
+ ("sutun_kokeni aşağı: dıştaki WHERE", "sutun_kokeni", {"sql": Q, "sutun": "dbo.musteri.aktif", "yon": "asagi", "dil": "en", **ts}, {"WHERE": (r"WHERE", V), "JOIN": (r"JOIN", Y)}),
+ ("sutun_kokeni aşağı: değer olarak", "sutun_kokeni", {"sql": Q, "sutun": "dbo.satis.tutar", "yon": "asagi", **ts}, {"çıktı": (r"^- ciro", V), "çıktı durum": (r"^- durum", Y), "koşul": (r"WHERE|JOIN ·|HAVING|GROUP BY", Y)}),
+ ("sutun_kokeni aşağı: QUALIFY ve pencere", "sutun_kokeni", {"sql": "SELECT s.id FROM t s QUALIFY ROW_NUMBER() OVER (PARTITION BY s.grup ORDER BY s.gun) = 1", "sutun": "t.grup", "yon": "asagi", "diyalekt": "snowflake"}, {"QUALIFY": (r"QUALIFY", V)}),
+ ("sutun_kokeni: olmayan sütun", "sutun_kokeni", {"sql": Q, "sutun": "yokboyle", **ts}, {}, {"hata": True}),
+ ("sutun_kokeni aşağı: olmayan sütun", "sutun_kokeni", {"sql": Q, "sutun": "dbo.satis.yok", "yon": "asagi", **ts}, {}, {"hata": True}),
+ ("sutun_kokeni: ifade seçilir", "sutun_kokeni", {"sql": IKI, "sutun": "b", "ifade": 2, **ts}, {"kaynak": (r"\bu\.b\b", V)}),
+ ("sutun_kokeni: öteki ifadenin sütunu", "sutun_kokeni", {"sql": IKI, "sutun": "a", "ifade": 2, **ts}, {}, {"hata": True}),
+ # riskleri_listele
+ ("riskleri_listele: hepsi", "riskleri_listele", {"sql": KARISIK, **ts}, {"yüksek": (r"^- \*\*Yüksek\*\*", V), "orta": (r"^- \*\*Orta\*\*", V), "bilgi": (r"^- \*\*Bilgi\*\*", V)}),
+ ("riskleri_listele en_az mid", "riskleri_listele", {"sql": KARISIK, "en_az": "mid", **ts}, {"yüksek": (r"^- \*\*Yüksek\*\*", V), "orta": (r"^- \*\*Orta\*\*", V), "bilgi": (r"^- \*\*Bilgi\*\*", Y)}),
+ ("riskleri_listele en_az high", "riskleri_listele", {"sql": KARISIK, "en_az": "high", "dil": "en", **ts}, {"yüksek": (r"^- \*\*High\*\*", V), "orta": (r"^- \*\*Medium\*\*", Y), "bilgi": (r"^- \*\*(Info|Note)\*\*", Y)}),
+ ("riskleri_listele en_az info", "riskleri_listele", {"sql": KARISIK, "en_az": "info", "dil": "en", **ts}, {"yüksek": (r"^- \*\*High\*\*", V), "bilgi": (r"^- \*\*(Info|Note)\*\*", V)}),
+ ("riskleri_listele: ifade seçilir", "riskleri_listele", {"sql": IKI, "ifade": 2, **ts}, {"TOP": (r"TOP", V), "satır 2": (r"satır 2\b", V)}),
+ ("riskleri_listele: temiz ifade seçilir", "riskleri_listele", {"sql": IKI, "ifade": 1, **ts}, {"TOP": (r"TOP", Y), "risk yok": (r"risk (bulunmadı|yok)", V)}),
+ ("riskleri_listele: olmayan ifade", "riskleri_listele", {"sql": IKI, "ifade": 9, **ts}, {}, {"hata": True}),
+ ("riskleri_listele: okunamayan SQL temiz değildir", "riskleri_listele", {"sql": "SELEC a FROMM t", **ts}, {"risk yok": (r"risk bulunmadı", Y)}, {"hata": True}),
+ ("riskleri_listele: yalnız dinamik SQL", "riskleri_listele", {"sql": "EXEC(@x)", **ts}, {"risk yok": (r"risk bulunmadı", Y)}, {"hata": True}),
+ ("riskleri_listele: bir parça okunamadı", "riskleri_listele", {"sql": "SELECT s.a FROM t s;\nEXEC(@x)", **ts}, {"düz risk yok": (r"kural tabanlı bir risk bulunmadı", Y), "satırı": (r"satır 2", V)}),
+ ("riskleri_listele: bir parça okunamadı (İngilizce)", "riskleri_listele", {"sql": "SELECT s.a FROM t s;\nEXEC(@x)", "dil": "en", **ts}, {"satırı": (r"line 2", V), "Türkçe kalmış": (r"[ğşıİ]", Y)}),
+ ("riskleri_listele: koşulda okunamayan parça", "riskleri_listele", {"sql": "SELECT s.a FROM t s WHERE s.b = = 1", "diyalekt": "postgres"}, {"düz risk yok": (r"kural tabanlı bir risk bulunmadı", Y)}),
+ ("riskleri_listele: önerilen yazım ve sonucu değiştirme notu", "riskleri_listele", {"sql": KARISIK, **ts}, {"yazım": (r"s\.a = NULL` → `s\.a IS NULL", V), "NULLIF": (r"s\.a / NULLIF\(s\.b, 0\)", V)}),
+ ("riskleri_listele: İngilizcede Türkçe kalmaz", "riskleri_listele", {"sql": KARISIK, "dil": "en", **ts}, {"Türkçe harf": (r"[ğşıİ]", Y)}),
+ # duzeltilmis_sql
+ ("duzeltilmis_sql: ifade seçilir", "duzeltilmis_sql", {"sql": "SELECT s.a / s.b AS x FROM t s;\nSELECT s.a / s.c AS y FROM t s;", "ifade": 2, **ts}, {"ikinci": (r"s\.a / NULLIF\(s\.c, 0\)", V), "birinci": (r"NULLIF\(s\.b", Y)}),
+ ("duzeltilmis_sql: sonucu değiştiren öneri uygulanmaz", "duzeltilmis_sql", {"sql": "SELECT s.a FROM t s WHERE s.a = NULL", **ts}, {"uygulandı": (r"```sql", Y), "listelenir": (r"s\.a IS NULL", V)}),
+ ("duzeltilmis_sql: şemayla tarih aralığı", "duzeltilmis_sql", {"sql": "SELECT s.id FROM satis s WHERE YEAR(s.gun) = 2025", "sema": SEMA, **ts}, {"aralık": (r"s\.gun >= '2025-01-01' AND s\.gun < '2026-01-01'", V), "YEAR kaldı": (r"```sql[^`]*YEAR", Y)}),
+ ("duzeltilmis_sql: ORDER BY 2", "duzeltilmis_sql", {"sql": "SELECT s.id, s.tutar AS t FROM satis s ORDER BY 2 DESC", **ts}, {"ad": (r"ORDER BY t DESC", V)}),
+ # belge_kaydet
+ ("belge_kaydet: .md dışına yazmaz", "belge_kaydet", {"sql": IKI, "hedef": "{k}/x.sql", **ts}, {"kaydedildi": (r"Kaydedildi", Y)}, {"dosyalar": {"b.txt": "x"}, "olmamali": "x.sql"}),
+ ("belge_kaydet: var olanın üzerine yazmaz", "belge_kaydet", {"sql": IKI, "hedef": "{k}/var.md", **ts}, {}, {"dosyalar": {"var.md": "eski"}, "hata": True}),
+ ("belge_kaydet: klasör dışına yazmaz", "belge_kaydet", {"sql": IKI, "hedef": "/tmp/altin-disari-olmamali.md", **ts}, {}, {"hata": True}),
+ ("belge_kaydet: yazar", "belge_kaydet", {"sql": Q, "hedef": "{k}/yeni.md", **ts}, {"kaydedildi": (r"yeni\.md", V)}, {"dosyalar": {"b.txt": "x"}, "olmali": {"yeni.md": r"dbo\.satis\.tutar"}}),
+ # proje araçları
+ ("proje_tara: sayılar", "proje_tara", {"klasor": "{k}", **ts}, {"dosya": (r"\b4 dosya", V), "ham okuyan 2": (r"dbo\.ham: [^\n]*\b0, [^\n]*\b2", V), "en düşük": (r"d\.sql: 50", V), "bağ": (r"\b2 bağ", V)}, {"dosyalar": AKIS}),
+ ("proje_tara: desen süzer", "proje_tara", {"klasor": "{k}", "desen": "^alt", **ts}, {"dosya": (r"\b1 dosya", V), "c": (r"c\.sql", V), "a": (r"\ba\.sql", Y)}, {"dosyalar": AKIS}),
+ ("proje_tara: değişen dosyanın etkisi", "proje_tara", {"klasor": "{k}", "degisen": ["a.sql"], "dil": "en", **ts}, {"doğrudan": (r"b\.sql", V), "yazdığı": (r"dbo\.ara", V)}, {"dosyalar": AKIS}),
+ ("proje_tara: rapor yazar", "proje_tara", {"klasor": "{k}", "rapor": "{k}/r.md", **ts}, {"yol": (r"r\.md", V)}, {"dosyalar": AKIS, "olmali": {"r.md": r"dbo\.ham"}}),
+ ("proje_tara: klasör yok", "proje_tara", {"klasor": "{k}/yok", **ts}, {}, {"dosyalar": AKIS, "hata": True}),
+ ("proje_tara: ekip ayarı uygulanır", "proje_tara", {"klasor": "{k}", **ts}, {"= NULL kapalı": (r"= NULL", Y), "dosya": (r"\b3 dosya", V)}, {"dosyalar": {**AKIS, ".sorgu-haritasi.json": '{"kurallar":{"eqNull":"kapali"},"yoksay":["alt/**"]}'}}),
+ ("tablo_etkisi: halkalar", "tablo_etkisi", {"klasor": "{k}", "tablo": "dbo.ham", **ts}, {"a okur": (r"^- a\.sql", V), "d okur": (r"^- d\.sql", V), "b 2. halka": (r"^- b\.sql[^\n]*\b2", V), "c 3. halka": (r"^- alt/c\.sql[^\n]*\b3", V)}, {"dosyalar": AKIS}),
+ ("tablo_etkisi: yazan dosya", "tablo_etkisi", {"klasor": "{k}", "tablo": "[dbo].[son]", "dil": "en", **ts}, {"yazan b": (r"^- b\.sql[^\n]*INSERT", V), "okuyan c": (r"^- alt/c\.sql", V), "a": (r"^- a\.sql", Y)}, {"dosyalar": AKIS}),
+ ("tablo_etkisi: olmayan tablo", "tablo_etkisi", {"klasor": "{k}", "tablo": "dbo.yok", **ts}, {"a": (r"a\.sql", Y)}, {"dosyalar": AKIS}),
+ ("powerbi_etkisi: model yok", "powerbi_etkisi", {"klasor": "{k}", **ts}, {"ölçü sayısı": (r"\d+ ölçü", Y)}, {"dosyalar": AKIS}),
+ *[(f"sema_sorgusu {d}", "sema_sorgusu", {"diyalekt": d, "dil": "en"}, {"katalog": (r, V), "yalnız okur": (r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE)\s", Y), "Türkçe kalmış": (r"şema sorgusu", Y)}) for d, r in {"tsql": "sys\\.|INFORMATION_SCHEMA", "postgres": "pg_|information_schema", "mysql": "[Ii][Nn][Ff][Oo][Rr][Mm]\\w+_[Ss]", "oracle": "ALL_TAB_COLUMNS", "bigquery": "INFORMATION_SCHEMA", "snowflake": "information_schema|INFORMATION_SCHEMA", "databricks": "information_schema|INFORMATION_SCHEMA", "sqlite": "pragma_table_info"}.items()],
+ # surum_karsilastir
+ ("surum_karsilastir: dosyadan", "surum_karsilastir", {"eski_dosya": "{k}/a.sql", "dosya": "{k}/a2.sql", **ts}, {"yeni koşul": (r"s\.tutar > 5", V)}, {"dosyalar": {"a.sql": AKIS["a.sql"], "a2.sql": AKIS["a.sql"] + " WHERE s.tutar > 5"}}),
+ ("surum_karsilastir: eski yoksa reddeder", "surum_karsilastir", {"sql": Q, **ts}, {}, {"hata": True}),
+ ("surum_karsilastir: birleşim türü", "surum_karsilastir", {"eski_sql": "SELECT s.a, u.b FROM t s JOIN u ON u.id = s.uid", "sql": "SELECT s.a, u.b FROM t s LEFT JOIN u ON u.id = s.uid", "diyalekt": "postgres"}, {"eski tür": (r"INNER", V), "yeni tür": (r"LEFT", V)}),
+ ("surum_karsilastir: UNION → UNION ALL", "surum_karsilastir", {"eski_sql": "SELECT s.a FROM t s UNION SELECT u.a FROM u", "sql": "SELECT s.a FROM t s UNION ALL SELECT u.a FROM u", "diyalekt": "postgres", "dil": "en"}, {"yeni": (r"UNION ALL", V)}),
+ ("surum_karsilastir: DISTINCT ve LIMIT", "surum_karsilastir", {"eski_sql": "SELECT s.a FROM t s ORDER BY s.a LIMIT 5", "sql": "SELECT DISTINCT s.a FROM t s ORDER BY s.a LIMIT 9", "diyalekt": "postgres"}, {"DISTINCT": (r"DISTINCT", V), "eski sınır": (r"\b5\b", V), "yeni sınır": (r"\b9\b", V)}),
+ ("surum_karsilastir: yeni bulgu ve giderilen bulgu", "surum_karsilastir", {"eski_sql": "SELECT s.a FROM t s WHERE s.a = NULL", "sql": "SELECT s.a FROM t s WHERE s.a IS NULL AND s.b LIKE '%x'", "diyalekt": "postgres"}, {"1 yeni": (r"\b1 yeni bulgu", V), "1 giderilen": (r"\b1 giderilen", V)}),
+ ("surum_karsilastir: şemayla açılan yıldız", "surum_karsilastir", {"eski_sql": "SELECT * FROM satis", "sql": "SELECT id, gun, tutar FROM satis", "sema": SEMA, "diyalekt": "postgres"}, {"yeni koşul": (r"WHERE|JOIN", Y)}),
+ ("powerbi_etkisi: ölçü seçilir", "powerbi_etkisi", {"klasor": "{k}", "oge": "@OLGU[Toplam]", **ts}, {"kullanan ölçü": (r"\[Ortalama\]", V), "sayfa": (r"Ayrıntı", V), "ilgisiz ölçü": (r"Eski", Y)}, {"dosyalar": "BI"}),
+ ("powerbi_etkisi: sütun seçilir", "powerbi_etkisi", {"klasor": "{k}", "oge": "@OLGU[Id]", "dil": "en", **ts}, {"kullanan ölçü": (r"\[Satır Sayısı\]", V), "SQL sütunu": (r"\.id\b", V), "ilgisiz ölçü": (r"Eski", Y)}, {"dosyalar": "BI"}),
+ ("powerbi_etkisi: olmayan öğe", "powerbi_etkisi", {"klasor": "{k}", "oge": "@OLGU[Yok]", **ts}, {"sayfa": (r"Ayrıntı", Y)}, {"dosyalar": "BI"}),
+]
+YUK, ORT, BIL, TEM = {"x.sql": "SELECT s.a\nFROM t s\nWHERE s.b = NULL"}, {"x.sql": "SELECT s.a\nFROM t s\nWHERE UPPER(s.b) = 'A'"}, {"x.sql": "SELECT s.a\nFROM t s\nWHERE s.b LIKE '%a'"}, {"x.sql": "SELECT s.a\nFROM t s"}
+def kapi(d, e): return ["--diyalekt", d, *(["--esik", e] if e else [])]
+KOMUT = [
+ *[(f"eşik {e or 'yazılmamış'}, {ad} bulgu", f, kapi("tsql", e), kod, {"satır": (r"x\.sql:3\b", ad != "hiç")})
+   for e, sinir in (("yuksek", 0), ("orta", 1), ("bilgi", 2), ("yok", -1), ("", 0), ("high", 0), ("medium", 1), ("info", 2)) for ad, f, d in (("yüksek", YUK, 0), ("orta", ORT, 1), ("bilgi", BIL, 2), ("hiç", TEM, 9)) if (e not in ("high", "medium", "info") or ad == "orta") for kod in (int(d <= sinir),)],
+ ("bulunmayan dosya", TEM, ["{k}/yok.sql"], 2, {}),
+ ("SQL olmayan klasör", {"a.txt": "x"}, [], 2, {}),
+ ("bozuk ayar dosyası", {**TEM, ".sorgu-haritasi.json": "{bozuk"}, [], 2, {}),
+ ("ayarda eşik", {**ORT, ".sorgu-haritasi.json": '{"esik":"orta"}'}, ["--diyalekt", "tsql"], 1, {}),
+ ("ayarda kural kapalı", {**YUK, ".sorgu-haritasi.json": '{"kurallar":{"eqNull":"kapali"}}'}, ["--diyalekt", "tsql"], 0, {"satır": (r"x\.sql:3", Y)}),
+ ("ayarda dosya yoksayılır", {**YUK, "y.sql": "SELECT s.a FROM t s", ".sorgu-haritasi.json": '{"yoksay":["x.sql"]}'}, ["--diyalekt", "tsql"], 0, {"satır": (r"x\.sql:3", Y)}),
+ ("--ayar ayrı dosyadan", {**BIL, "alt/ayar.json": '{"rules":{"leadingWildcard":"high"}}'}, ["--diyalekt", "tsql", "--ayar", "{k}/alt/ayar.json"], 1, {}),
+ ("--dil en", YUK, [*kapi("tsql", "yok"), "--dil", "en"], 0, {"düzey": (r"x\.sql:3 \[([Hh]igh|HIGH)\]", V), "Türkçe harf": (r"[ğşıİ]", Y)}),
+ ("--sema tür kuralını açar", {"x.sql": "SELECT s.id\nFROM satis s\nWHERE s.kod = 5", "alt/sema.txt": "CREATE TABLE satis (id int, kod varchar(9))"}, [*kapi("tsql", "orta"), "--sema", "{k}/alt/sema.txt"], 1, {"satır": (r"x\.sql:3", V)}),
+ ("--degisen etkiyi yazar", AKIS, [*kapi("tsql", "yok"), "--degisen", "a.sql"], 0, {"okuyan": (r"b\.sql", V), "yazdığı": (r"dbo\.ara", V)}),
+ ("--md ve --pr-yorum dosya yazar", AKIS, [*kapi("tsql", "yok"), "--degisen", "a.sql", "--md", "{k}/r.md", "--pr-yorum", "{k}/p.md"], 0, {}, {"r.md": r"dbo\.ham", "p.md": r"b\.sql"}),
+ ("--temel: eski bulgu kapıya takılmaz", {**YUK, "alt/t.json": '{"findings":[]}'}, [*kapi("tsql", "yuksek"), "--temel", "{k}/alt/t.json"], 1, {}),
+ ("sayılar", {**YUK, "y.sql": BIL["x.sql"], "z.sql": TEM["x.sql"]}, kapi("tsql", "yok"), 0, {"3 dosya": (r"\b3 dosya", V), "1 yüksek": (r"\b1 yüksek", V), "1 bilgi": (r"\b1 bilgi", V), "0 orta": (r"\b0 orta", V)}),
+]
+
+
+def cikti_sorulari(st):
+    m = bi_model(random.Random(5)); olgu = next(iter(m["olcu"]))[0]
+    for konu, arac, arg, bak, *ek in MCP:
+        o = dict(ek[0]) if ek else {}
+        if o.get("dosyalar") == "BI": o["dosyalar"] = bi_dosya(m); arg = {k: v.replace("@OLGU", olgu) for k, v in arg.items()}
+        st.ekle("zor", "MCP " + konu, "", None, {"hatali": bool(o.get("hata")), **({"bak": {k: v[1] for k, v in bak.items()}} if bak else {}), **({"dosya": "uygun"} if "olmali" in o or "olmamali" in o else {})}, tur="mcpsor", arac=arac, arg=arg, desen={k: v[0] for k, v in bak.items()}, **{k: v for k, v in o.items() if k != "hata"})
+    for konu, dosyalar, arg, kod, bak, *ek in KOMUT:
+        st.ekle("zor", "Komut satırı " + konu, "", None, {"cikis_kodu": kod, **({"dosya": "uygun"} if ek else {}), **({"bak": {k: v[1] for k, v in bak.items()}} if bak else {})}, tur="komutsor", **({"olmali": ek[0]} if ek else {}), arg=arg, desen={k: v[0] for k, v in bak.items()}, dosyalar=dosyalar)

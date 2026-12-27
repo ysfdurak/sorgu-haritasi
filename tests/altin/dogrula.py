@@ -170,7 +170,7 @@ if __name__ == "__main__":
             if r:
                 f = ayrilik(s, b, r[0], None, r[2], r[3], r[1] if r[1] or b.get("yazilan") == [] else None)
                 if f: ayri.setdefault(s["id"], []).append(("sqlglot", f))
-                else: k.append("sqlglot")
+                elif {"okunan", "okunan_icerir", "yazilan", "birlesim", "koken"} & set(b): k.append("sqlglot")  # yalnız bulgusu yazılan soruda karşılaştırılacak bir şey yok
             if g["lehce"] == "sqlite" and s.get("yapi"):
                 r = sqlite_oku(v, g["sql"])
                 if r is None: ayri.setdefault(s["id"], []).append(("sqlite", "sorguyu kabul etmedi"))
