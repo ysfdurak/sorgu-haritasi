@@ -89,6 +89,7 @@ export function dbtJinja(sql, model) {
   const refs = [], sources = [];
   const out = []; let i = 0;
   const stack = []; // {kind, skip} — if: ilk dal tutulur, else/elif dalları boşaltılır; macro/test gövdeleri boşaltılır
+  const listeler = new Set();
   const skipping = () => stack.some(f => f.skip);
   const re = /\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}|\{#[\s\S]*?#\}/g;
   let m;
@@ -100,7 +101,9 @@ export function dbtJinja(sql, model) {
     if (tok.startsWith('{%')) {
       const body = tok.slice(2, -2).replace(/^-|-$/g, '').trim();
       const kw = (/^(\w+)/.exec(body) || [])[1] || '';
-      if (['if', 'for', 'call', 'filter', 'raw'].includes(kw)) { const son = kw === 'if' && /^if\s+not\s+loop\.last\s*$/.test(body); stack.push({ kind: kw, skip: son, ters: son }); } // döngü gövdesi bir kez okunur: son tur, ayraçsız
+      if (['if', 'for', 'call', 'filter', 'raw'].includes(kw)) { const l = kw === 'for' ? /\bin\s+([\w.]+)\s*$/.exec(body) : null; if (l) listeler.add(l[1]);
+        const bos = kw === 'if' ? /^if\s+(?:not\s+([\w.]+)|([\w.]+)\s*\|\s*length\s*==\s*0)\s*$/.exec(body) : null; // liste boşsa: gövdesi okunan döngünün öteki seçeneği
+        const son = !!bos && ((bos[1] || bos[2]) === 'loop.last' || listeler.has(bos[1] || bos[2])); stack.push({ kind: kw, skip: son, ters: son }); } // döngü gövdesi bir kez okunur: son tur, ayraçsız
       else if (['macro', 'test', 'materialization', 'docs', 'snapshot'].includes(kw)) stack.push({ kind: kw, skip: kw !== 'snapshot' });
       else if (kw === 'elif' || kw === 'else') { const f = stack[stack.length - 1]; if (f && f.kind === 'if') f.skip = !f.ters || kw === 'elif'; else if (f && f.kind === 'for') f.skip = true; } // for … else: liste boşsa çalışan dal
       else if (/^end/.test(kw)) stack.pop();

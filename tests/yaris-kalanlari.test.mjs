@@ -239,6 +239,7 @@ test('Açık kaynak taraması: dbt makroları bulunduğu yere uyar', () => {
   m("select cast({{ quote_column('plan') }} as {{ dbt.type_string() }}) as {{ quote_column('plan') }}, f.{{ quote_column('y') }} from {{ ref('a') }} f", ['a']);
   m("select {% for x in y %} {{ f(x['a']) }}{{ ' as ad' if loop.first else '' }} {% endfor %} from {{ ref('t') }}", ['t']);
   m("with u as ({% for x in y %} select '{{ x }}' as a from {{ ref('a') }} {% if not loop.last %} union all {% endif %} {% else %} select 1 as a {% endfor %}) select a from u", ['a']);
+  m("with u as ({% for x in y %} select 1 as a from {{ ref('a') }} {% if not loop.last %} union all {% endif %} {% endfor %} {% if y | length == 0 %} select 2 as a {% endif %}) select a from u {% if not z %} where a = 1 {% endif %}", ['a']);
   m('{{ log("x") }}\nselect id from {{ eski_vt }}.{{ sema }}.siparis', ['eski_vt.sema.siparis']);
   assert.deepEqual(temiz('bigquery', 'SELECT id FROM `{{ proje }}.{{ sema }}.t1`', ['proje.sema.t1']).sorun, []);
 });
