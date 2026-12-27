@@ -163,6 +163,7 @@ test('Rövanş: gerçek betik biçimleri (yordam, görev, defter, dbt)', () => {
 test('Açık kaynak taraması: SQL*Plus betikleri', () => {
   temiz('oracle', "PROMPT Don't use data in the table\nSELECT a FROM t ORDER BY a DESC\nprompt it's done\ncol a format a30\nSELECT b FROM u;", ['t', 'u']);
   temiz('oracle', "SELECT a FROM t\n/\n\nPRO ####\nPROMPT Don't stop\nBREAK ON REPORT\nSELECT b FROM u\n/", ['t', 'u']);
+  temiz('oracle', 'SELECT a FROM t ORDER BY a, b\n/\nBREAK ON REPORT\n', ['t']);
   temiz('oracle', 'SELECT rem, prompt FROM t WHERE x = 1', ['t']); temiz('oracle', 'SELECT a,\nprompt\nFROM t', ['t']);
   temiz('oracle', 'SELECT a\n&_IF_ORA11 ,b\nFROM t\n&_IF_X union all\n&_IF_X select c, d from u where x in (0&liste) order by &1', ['t', 'u']);
   temiz('oracle', "SELECT a.id FROM &owner..emp a, sys.&tab b WHERE a.id = &id &kosul", ['&owner..emp', 'sys.&tab']);
