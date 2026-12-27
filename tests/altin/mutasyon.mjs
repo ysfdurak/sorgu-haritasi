@@ -56,7 +56,7 @@ async function tek(kok, sorular, temel, hizli) {
     const v = await yukle(kok); await hazirla(v, hizli === '1' ? [] : set.sorular); if (hizli === '1') v.kural ??= {};
     const cikti = {};
     for (const s of set.sorular) {
-      if (hizli === '1' && s.tur !== 'sql' && s.tur !== 'fark') continue;
+      if (hizli === '1' && !['sql', 'fark'].includes(s.tur)) continue;
       const c = await kostur(v, s), y = denetle(s.beklenen, c, set.tolerans).yanlis.filter(x => hizli !== '1' || x.gelen !== 'alan yok').map(x => x.alan);
       if (!once) { cikti[s.id] = y; continue; }
       const yeni = y.find(x => !(once[s.id] ?? []).includes(x)); if (yeni) { process.stdout.write(JSON.stringify({ soru: s.id, konu: s.konu, alan: yeni })); process.exit(1); }
@@ -83,6 +83,7 @@ async function ana(a) {
       let r = m.d.startsWith('mcp/') ? { kod: 0 } : await kos(k, temel['1'], '1'); if (!r.kod) r = await kos(k, temel['0'], '0');
       writeFileSync(yol, asil); const s = (dosyada[m.d] ??= [0, 0]); if (r.kod === 2) { gecersiz++; continue; } s[1]++;
       if (r.kod) { yakalanan++; s[0]++; } else { const bas = asil.lastIndexOf('\n', m.p) + 1; kacan.push({ ...m, satir: asil.slice(0, m.p).split('\n').length, cevre: asil.slice(Math.max(bas, m.p - 110), m.p) + '⟦' + m.a.slice(0, 60) + '→' + m.b.slice(0, 20) + '⟧' + asil.slice(m.p + m.a.length, m.p + m.a.length + 90).split('\n')[0] }); }
+      if ((yakalanan + kacan.length) % 20 === 0) console.error(`${yakalanan + kacan.length} denendi, ${kacan.length} kaçtı`);
       if (a.cikti) writeFileSync(a.cikti, JSON.stringify(kacan, null, 1));
     }
   }));

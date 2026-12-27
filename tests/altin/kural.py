@@ -132,6 +132,7 @@ KURAL = [
  ("topNoOrder", "+", "postgres mysql bigquery snowflake databricks sqlite", "SELECT s.id\nFROM satis s\nLIMIT 5", [("topNoOrder", "mid", 1)]),
  ("topNoOrder", "+", "oracle", "SELECT s.id\nFROM satis s\nWHERE ROWNUM <= 5\nORDER BY s.tutar DESC", [("topNoOrder", "mid", 3)]),
  ("topNoOrder", "-", "oracle", "SELECT q.id\nFROM (SELECT s.id FROM satis s ORDER BY s.tutar DESC) q\nWHERE ROWNUM <= 5", []),
+ ("topNoOrder", "-", "oracle", "SELECT s.id\nFROM satis s\nWHERE s.gun < SYSDATE", []),
  ("topNoOrder", "-", "tsql", "SELECT TOP 5 s.id\nFROM satis s\nORDER BY s.tutar DESC", []),
  ("topNoOrder", "-", "postgres mysql bigquery snowflake databricks sqlite", "SELECT s.id\nFROM satis s\nORDER BY s.tutar DESC\nLIMIT 5", []),
  ("topNoOrder", "-", "postgres mysql", "SELECT COUNT(*) AS n\nFROM satis s\nLIMIT 1", []),

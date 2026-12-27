@@ -45,11 +45,19 @@ function hesap(v, g) {
   }
   const okunamayan = r.issues.some(i => v.score.COUNTED_ISSUES.has(i.code) && !['unresolved', 'unknownAlias'].includes(i.code));
   const ozet = dil => Number((dil === 'tr' ? /(\d+) sütun/ : /(\d+) columns?/).exec(v.docgen.summaryText(r, 0, dil))?.[1]);
-  return { r, okunamayan, sonuc: { sutun_sayisi: ozet('tr') === ozet('en') ? ozet('tr') : `Türkçe ${ozet('tr')}, İngilizce ${ozet('en')}`, oneri: Object.fromEntries(r.findings.filter(f => f.params.fix).map(f => [f.rule, bosluk(f.params.fix.to)])), kontrol: Object.fromEntries(r.findings.filter(f => f.params.check).map(f => [f.rule, bosluk(f.params.check)])), cozulemeyen: tekil(r.issues.filter(i => ['unresolved', 'unknownAlias'].includes(i.code)).map(i => kucuk(i.text))), hedef_cumlede: cumledeHedef(v, r), ozet_tablo: Number(/(\d+) (?:tablodan|tables?)/.exec(ozet('tr') === undefined ? '' : v.docgen.summaryText(r, 0, 'tr'))?.[1] ?? NaN) || 0, temiz: temizCumle(v.docgen.riskText(r, null, 'tr'), v.docgen.riskText(r, null, 'en')), okunan: ad('table'), yazilan: ad('target', 'view'), cte: ad('cte'), birlesim: birlesimYaz(birlesim), koken, sutunlar: tekil(sutunlar), bulgu: r.findings.map(f => `${f.rule} satır ${f.line} ${f.sev}`).sort(),
+  return { r, okunamayan, sonuc: { sutun_sayisi: ozet('tr') === ozet('en') ? ozet('tr') : `Türkçe ${ozet('tr')}, İngilizce ${ozet('en')}`, oneri: Object.fromEntries(r.findings.filter(f => f.params.fix).map(f => [f.rule, bosluk(f.params.fix.to)])), kontrol: Object.fromEntries(r.findings.filter(f => f.params.check).map(f => [f.rule, bosluk(f.params.check)])), ...yapi(v, r), cozulemeyen: tekil(r.issues.filter(i => ['unresolved', 'unknownAlias'].includes(i.code)).map(i => kucuk(i.text))), hedef_cumlede: cumledeHedef(v, r), ozet_tablo: Number(/(\d+) (?:tablodan|tables?)/.exec(ozet('tr') === undefined ? '' : v.docgen.summaryText(r, 0, 'tr'))?.[1] ?? NaN) || 0, temiz: temizCumle(v.docgen.riskText(r, null, 'tr'), v.docgen.riskText(r, null, 'en')), okunan: ad('table'), yazilan: ad('target', 'view'), cte: ad('cte'), birlesim: birlesimYaz(birlesim), koken, sutunlar: tekil(sutunlar), bulgu: r.findings.map(f => `${f.rule} satır ${f.line} ${f.sev}`).sort(),
     puan: v.score.fileScore(r), okunamayan, ifade: r.stats.filter(s => s.mappable).length } };
 }
 
 /** Aynı kaynağa iki kez bağlanan bağda koşullar yan yana gelir; her koşul kendi birleşimiyle yazılır. */
+/** Ekranın gösterdiği öteki alanlar: ifadeler, sütun türü, koşulda kullanım, açıklama, güvenli öneri, susturulan bulgu. */
+function yapi(v, r) {
+  const turu = {}, st = r.stats[0]; let n = 0;
+  for (const s of r.statements) if (s.result) { n++; for (const o of v.core.outputsOf(r, s.index)) turu[`${n}.${kucuk(o.name)}`] = o.kind; }
+  const ad = k => { const c = r.cols.get(k), d = c && r.nodes.get(c.node); return c ? `${kucuk(d?.name)}.${kucuk(c.name)}` : '?'; };
+  return { lehce: r.dialect, sutun_turu: turu, ifade_turu: r.statements.map(s => s.kind), ifade_satiri: r.statements.map(s => s.line), sayac: st ? `${st.tables} tablo, ${st.ctes} CTE, ${st.subs} alt sorgu` : '', kosulda: tekil(r.condUses.flatMap(u => (u.keys ?? [u.key]).map(k => `${u.role} ${ad(k)}`))),
+    aciklamalar: Object.fromEntries(Object.entries(r.descriptions ?? {}).map(([k, x]) => [kucuk(k), x.text])), guvenli: Object.fromEntries(r.findings.filter(f => f.params.fix).map(f => [f.rule, Boolean(f.params.fix.safe)])), susturulan: (r.suppressed ?? []).length };
+}
 /** Yazan ifadenin iki dildeki özet cümlesi hedef tabloyu adıyla söylüyor mu (takma adla değil). */
 function cumledeHedef(v, r) {
   const l = r.statements.flatMap((s, i) => { const h = kucuk(s.target ?? ''); return h ? ['tr', 'en'].map(d => { const c = kucuk(v.docgen.summaryText(r, i, d)); return [h, c]; }) : []; });

@@ -152,7 +152,7 @@ def ayrilik(s, b, okunan, sutunlar=None, bag=None, kok=None, yazilan=None):
 if __name__ == "__main__":
     ar = sys.argv[1:]; pg = ar[ar.index("--pg") + 1] if "--pg" in ar else None; ele = ar[ar.index("--ele") + 1] if "--ele" in ar else None
     yol = Path(ar[0]) if ar and not ar[0].startswith("--") else Path(__file__).with_name("altin.json"); veri = json.loads(yol.read_text(encoding="utf-8"))
-    sql = [s for s in veri["sorular"] if s["tur"] == "sql" and not s["girdi"].get("tekrar")]; v = sqlite_ac()
+    sql = [s for s in veri["sorular"] if s["tur"] == "sql" and s["girdi"]["lehce"] != "auto" and not s["girdi"].get("tekrar")]; v = sqlite_ac()
     pgs = [s for s in sql if s["girdi"]["lehce"] == "postgres" and s.get("yapi")]
     pgc = pg_oku(pg, pgs) if pg else {}
     onay, elle, ayri = {}, [], {}

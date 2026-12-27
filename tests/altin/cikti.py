@@ -12,6 +12,11 @@ IKI = "SELECT s.a FROM t s;\nSELECT TOP 5 s.b FROM u s;"
 AKIS = {"a.sql": "INSERT INTO dbo.ara (id, tutar) SELECT s.id, s.tutar FROM dbo.ham s", "b.sql": "INSERT INTO dbo.son (id, ciro) SELECT x.id, SUM(x.tutar) FROM dbo.ara x GROUP BY x.id", "alt/c.sql": "SELECT TOP 5 z.id FROM dbo.son z", "d.sql": "SELECT s.id FROM dbo.ham s WHERE s.durum = NULL"}
 SEMA = "CREATE TABLE satis (id int NOT NULL PRIMARY KEY, gun date, tutar decimal(9,2))"
 V, Y = True, False
+_akis = lambda ad, k, h: f'<DTS:Executable DTS:ObjectName="{ad}"><DTS:ObjectData><pipeline><components><component componentClassID="Microsoft.OLEDBSource" name="K"><properties>{k}</properties></component><component componentClassID="Microsoft.OLEDBDestination" name="H"><properties><property name="OpenRowset">{h}</property></properties></component></components></pipeline></DTS:ObjectData></DTS:Executable>'
+KATMAN = {"Paket.dtsx": '<DTS:Executable DTS:ObjectName="Paket"><DTS:Executable DTS:ObjectName="Iade temizle"><DTS:ObjectData><SQLTask:SqlTaskData SQLTask:SqlStatementSource="DELETE FROM etl.iade WHERE gun &lt; 5;" /></DTS:ObjectData></DTS:Executable>'
+                          + _akis("Stok aktar", '<property name="SqlCommand"></property><property name="OpenRowset">[ham].[stok]</property>', "[etl].[stok]") + _akis("Iade aktar", '<property name="SqlCommand">SELECT i.id FROM ham.iade i WHERE i.gun &gt;= ?</property><property name="OpenRowset"></property>', "[etl].[iade]") + "</DTS:Executable>",
+          "Rapor.rdl": '<Report><DataSets><DataSet Name="Ozet"><Query><CommandText>SELECT s.id FROM etl.stok s WHERE s.adet &gt; 0</CommandText></Query></DataSet><DataSet Name="Iadeler"><Query><CommandType>TableDirect</CommandType><CommandText>etl.iade</CommandText></Query></DataSet></DataSets></Report>',
+          "Model.bim": '{"model":{"tables":[{"name":"Satislar","columns":[],"partitions":[{"source":{"type":"query","query":"SELECT s.id FROM dbo.satislar s"}}]},{"name":"Takvim","columns":[],"partitions":[{"source":{"type":"m","expression":"let k = Sql.Database(\\"s\\", \\"d\\"), t = k{[Schema=\\"dbo\\",Item=\\"takvim\\"]}[Data] in t"}}]}]}}'}
 ts = {"diyalekt": "tsql"}
 MCP = [
  # sorgu_haritasi
@@ -71,6 +76,12 @@ MCP = [
  ("tablo_etkisi: halkalar", "tablo_etkisi", {"klasor": "{k}", "tablo": "dbo.ham", **ts}, {"a okur": (r"^- a\.sql", V), "d okur": (r"^- d\.sql", V), "b 2. halka": (r"^- b\.sql[^\n]*\b2", V), "c 3. halka": (r"^- alt/c\.sql[^\n]*\b3", V)}, {"dosyalar": AKIS}),
  ("tablo_etkisi: yazan dosya", "tablo_etkisi", {"klasor": "{k}", "tablo": "[dbo].[son]", "dil": "en", **ts}, {"yazan b": (r"^- b\.sql[^\n]*INSERT", V), "okuyan c": (r"^- alt/c\.sql", V), "a": (r"^- a\.sql", Y)}, {"dosyalar": AKIS}),
  ("tablo_etkisi: olmayan tablo", "tablo_etkisi", {"klasor": "{k}", "tablo": "dbo.yok", **ts}, {"a": (r"a\.sql", Y)}, {"dosyalar": AKIS}),
+ ("tablo_etkisi: SSIS paketi, tablo kaynağı ve hedefi", "tablo_etkisi", {"klasor": "{k}", "tablo": "ham.stok", **ts}, {"paket okur": (r"^- Paket\.dtsx › Stok aktar", V), "rapor 2. halka": (r"^- Rapor\.rdl › Ozet[^\n]*\b2", V), "öteki akış": (r"Iade aktar", Y)}, {"dosyalar": "KATMAN"}),
+ ("tablo_etkisi: SSIS paketi, SQL kaynağı", "tablo_etkisi", {"klasor": "{k}", "tablo": "ham.iade", **ts}, {"paket okur": (r"^- Paket\.dtsx › Iade aktar", V), "Stok akışı": (r"Stok aktar", Y)}, {"dosyalar": "KATMAN"}),
+ ("tablo_etkisi: SSIS hedefi yazar, SSRS okur", "tablo_etkisi", {"klasor": "{k}", "tablo": "etl.stok", **ts}, {"yazan": (r"^- Paket\.dtsx › Stok aktar[^\n]*INSERT", V), "okuyan": (r"^- Rapor\.rdl › Ozet", V)}, {"dosyalar": "KATMAN"}),
+ ("tablo_etkisi: SSIS görevi ve SSRS doğrudan tablo", "tablo_etkisi", {"klasor": "{k}", "tablo": "etl.iade", **ts}, {"temizleyen": (r"^- Paket\.dtsx › Iade temizle", V), "yazan": (r"^- Paket\.dtsx › Iade aktar", V), "doğrudan tablo okuyan": (r"^- Rapor\.rdl › Iadeler", V)}, {"dosyalar": "KATMAN"}),
+ ("tablo_etkisi: model.bim SQL ve M kaynağı", "tablo_etkisi", {"klasor": "{k}", "tablo": "dbo.takvim", **ts}, {"model okur": (r"^- Model\.bim › Takvim", V), "öteki tablo": (r"Satislar", Y)}, {"dosyalar": "KATMAN"}),
+ ("tablo_etkisi: model.bim SQL sorgusu", "tablo_etkisi", {"klasor": "{k}", "tablo": "dbo.satislar", **ts}, {"model okur": (r"^- Model\.bim › Satislar", V), "öteki tablo": (r"Takvim", Y)}, {"dosyalar": "KATMAN"}),
  ("powerbi_etkisi: model yok", "powerbi_etkisi", {"klasor": "{k}", **ts}, {"ölçü sayısı": (r"\d+ ölçü", Y)}, {"dosyalar": AKIS}),
  *[(f"sema_sorgusu {d}", "sema_sorgusu", {"diyalekt": d, "dil": "en"}, {"katalog": (r, V), "yalnız okur": (r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE)\s", Y), "Türkçe kalmış": (r"şema sorgusu", Y)}) for d, r in {"tsql": "sys\\.|INFORMATION_SCHEMA", "postgres": "pg_|information_schema", "mysql": "[Ii][Nn][Ff][Oo][Rr][Mm]\\w+_[Ss]", "oracle": "ALL_TAB_COLUMNS", "bigquery": "INFORMATION_SCHEMA", "snowflake": "information_schema|INFORMATION_SCHEMA", "databricks": "information_schema|INFORMATION_SCHEMA", "sqlite": "pragma_table_info"}.items()],
  # surum_karsilastir
@@ -110,6 +121,7 @@ def cikti_sorulari(st):
     m = bi_model(random.Random(5)); olgu = next(iter(m["olcu"]))[0]
     for konu, arac, arg, bak, *ek in MCP:
         o = dict(ek[0]) if ek else {}
+        if o.get("dosyalar") == "KATMAN": o["dosyalar"] = KATMAN
         if o.get("dosyalar") == "BI": o["dosyalar"] = bi_dosya(m); arg = {k: v.replace("@OLGU", olgu) for k, v in arg.items()}
         st.ekle("zor", "MCP " + konu, "", None, {"hatali": bool(o.get("hata")), **({"bak": {k: v[1] for k, v in bak.items()}} if bak else {}), **({"dosya": "uygun"} if "olmali" in o or "olmamali" in o else {})}, tur="mcpsor", arac=arac, arg=arg, desen={k: v[0] for k, v in bak.items()}, **{k: v for k, v in o.items() if k != "hata"})
     for konu, dosyalar, arg, kod, bak, *ek in KOMUT:

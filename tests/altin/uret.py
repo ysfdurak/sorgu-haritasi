@@ -13,6 +13,7 @@ from bi import bi_sorulari, defter_sorulari
 from kural import KURAL, SOZ, H as HER
 from cikti import cikti_sorulari
 from birlesik import BIRLESIK
+from yapi import YAPI, FARK
 
 BURASI = Path(__file__).resolve().parent
 TOHUM = 20261227
@@ -82,7 +83,7 @@ def kaliptan(st, kume, k, d, r, ek=""):
     st.ekle(kume, konu, d, metin, bek, f(b.get("sema", "")).replace(yer["a"], ic["a"]) if "sema" in b else "")
 
 
-def gundelik(st, r, n=11):
+def gundelik(st, r, n=8):
     for d in LEHCE:
         for i in range(n):
             k = Kurucu(r, d); ad = ["duz", "duz", "toplam", "toplam", "cteli", "altli", "birlesik", "pencereli"][i % 8]
@@ -146,7 +147,7 @@ def uret(tohum=TOHUM, taze=False):
         defter_sorulari(st, random.Random(f"defter-bi-{tohum}"))
         for k in DEFTER:  # sona eklenen kalıp öteki soruların kimliğini kaydırmaz
             for d in k[1]: kaliptan(st, "defterden", k, d, r)
-        kural_sorulari(st, r); birlesik_sorulari(st); cikti_sorulari(st); yazim_sorulari(st)
+        kural_sorulari(st, r); birlesik_sorulari(st); fark_sorulari(st); cikti_sorulari(st); yazim_sorulari(st)
     r = random.Random(f"tamam-{tohum}"); var = {x["konu"] for x in st.sorular if x["kume"] == "gundelik"}
     for d in LEHCE:  # rastgele seçimde düşmeyen risk × lehçe çiftleri: her kural her lehçede en az bir kez sorulur
         for ad in RISK:
@@ -185,9 +186,14 @@ def yazim_sorulari(st):
 
 
 def birlesik_sorulari(st):
-    for konu, d_, sql, bek, *sema in BIRLESIK:
+    for konu, d_, sql, bek, *sema in BIRLESIK + YAPI:
         for d in d_.split(): st.ekle("zor", "Birleşik: " + konu, d, sql, {"okunamayan": False, **{a: (bulgu_yaz(b) if a == "bulgu" else b) for a, b in bek.items()}}, sema[0] if sema else "")
         if bek.get("cozulemeyen"): [x["beklenen"].pop("okunamayan_sayisi", 0) for x in st.sorular[-len(d_.split()):]]  # çözülemeyen ad ayrı sayılır
+
+
+def fark_sorulari(st):
+    for konu, d_, eski, yeni, ayni, satir, deger in FARK:
+        for d in d_.split(): st.ekle("zor", "Sürüm farkı: " + konu, d, yeni[d] if isinstance(yeni, dict) else yeni, {"ayni": ayni, **({} if satir is None else {"satir_degisir": satir}), **({} if deger is None else {"deger_degisir": deger})}, tur="fark", eski=eski)
 
 
 def tamamla(st):
