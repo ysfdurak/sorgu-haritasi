@@ -31,7 +31,7 @@ const TUREV = {
 const TABLO = /(\bCREATE\s+TABLE\s+)(?:\w+\.)*(\w+)(?=\s*\()/gi;
 const SEMA = {
   'tanım başka şemada': s => s.replace(TABLO, '$1zqs.$2'),
-  'aynı ad iki şemada': s => { const t = [...s.matchAll(TABLO)].map(m => `CREATE TABLE zqs.${m[2]} (zq_a int);`); return t.length ? `${s.replace(/;?\s*$/, ';')}\n${t.join('\n')}` : s; }
+  'aynı ad iki şemada': s => { const t = [...s.matchAll(TABLO)].map(m => `CREATE TABLE zqt.${m[2]} (zq_a int);`); return t.length ? `${s.replace(TABLO, '$1zqs.$2').replace(/;?\s*$/, ';')}\n${t.join('\n')}` : s; }
 };
 const ADLAR = Object.keys(TUREV);
 
