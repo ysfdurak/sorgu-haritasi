@@ -54,7 +54,7 @@ jobs:
           python3 -B "$ALTIN/uret.py" --denetle | tee "$RUNNER_TEMP/uret.txt"; tail -n 1 "$RUNNER_TEMP/uret.txt" | grep -qx 'altin.json üreteçle aynı'
           python3 -B "$ALTIN/envanter.py" | tee "$RUNNER_TEMP/envanter.txt"; grep -qE '^[1-9][0-9]* kural, .* Eksik: 0$' "$RUNNER_TEMP/envanter.txt"
           n="$(node -p "JSON.parse(require('fs').readFileSync('$ALTIN/altin.json', 'utf8')).sorular.length")"; echo "$n soru"; [ "$n" -ge 1000 ]
-          node --test "$ALTIN/fark-karar.test.mjs"
+          node --test "$ALTIN/anlam.test.mjs" "$ALTIN/fark-karar.test.mjs"
       # Beklenen cevaplar sqlglot, SQLite ve PostgreSQL ile de karşılaştırılır (PostgreSQL koşucuda kurulu, kapalı gelir)
       - name: Beklenenler ayrı kaynaklarla aynı mı
         if: github.event_name != 'schedule' && inputs.tohum == ''

@@ -8,11 +8,16 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync
 import { pathToFileURL } from 'node:url';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
+import { bolumler, tekBicim, arindir } from './anlam.mjs';
 
 const kucuk = x => String(x ?? '').toLowerCase().normalize('NFC').replace(/i̇/g, 'i').replace(/[`"[\]]/g, '').replace(/\s+/g, ' ').trim();
 const tekil = l => [...new Set(l)].sort();
 const bosluk = x => x.toLowerCase().normalize('NFC').split(/\s+/).filter(Boolean).join(' ');
-const KOLON = x => x.replace(/ ?\n ?/g, ' ');
+/** Yazılı çıktının bölümü, başlığıyla: { maddeler, tablo, yazi }. Metin yalnız anlam.mjs'ten geçerek okunur. */
+const bolum = (B, bas) => B.find(b => bas.test(b.baslik)) ?? { baslik: '', maddeler: [], tablo: [], kod: '', yazi: '' };
+const DUZEYLI = /^(Yüksek|Orta|Bilgi|High|Medium|Info|Note) (?:\d+\. ifade |statement \d+ )?(?:satır|line) (\d+)(?!\d)/;
+const bulguYeri = B => B.flatMap(b => b.maddeler).map(x => DUZEYLI.exec(x)).filter(Boolean).map(m => `satır ${m[2]} ${DUZEY[m[1].toLowerCase()]}`).sort();
+const kokenOku = (B, no) => Object.fromEntries(bolum(B, /^(Çıktı sütunları|Output columns)/).maddeler.map(x => /^(.+?) \([^()]*\) ← (.*)$/.exec(x)).filter(Boolean).map(m => [`${no}.${kucuk(m[1])}`, kaynaklar(m[2])]));
 // Kaynakların kullanıcının dilindeki karşılığı → tek ad. Bulgu düzeyi raporlarda sözcükle yazılır.
 const DUZEY = { yüksek: 'high', orta: 'mid', bilgi: 'info', high: 'high', medium: 'mid', info: 'info', note: 'info' };
 
@@ -79,7 +84,7 @@ function aciklama(v, r, dil, adlar = {}) {
 }
 
 function birlesimYaz(l) {
-  l = l.map(x => ({ ...x, l: x.l.replace(/^\d+\. dal · /, '') })); // UNION kolunun numarası sorulmaz: tür, tablo ve koşul sorulur
+  l = l.map(x => ({ ...x, l: x.l.replace(/^\d+\. dal (· )?/, '') })); // UNION kolunun numarası sorulmaz: tür, tablo ve koşul sorulur
   const gorulen = new Map();
   return l.map(({ l: tur, ad, kosul }) => { const i = gorulen.get(ad) ?? 0; gorulen.set(ad, i + 1); return `${tur} ${ad}${kosul[i] ? ` ON ${kosul[i]}` : ''}`; }).sort();
 }
@@ -113,37 +118,35 @@ export function mcpAc(v) {
 const kaynaklar = x => /^(Kaynak sütunu yok|No source column)/.test(x) ? '' : tekil(x.split(', ').map(y => y.replace(/ (\[[^\]]*\]|\((tahmini|inferred)\))$/, '')).filter(y => /\./.test(y) && !/(satır sayımı|row count)\)$/.test(y)).map(kucuk)).join(', ');
 /** Sorgu belgesi (Markdown): kaynak tablolar, köken tablosu, bulgular ve önerilen yazım. */
 function sorguBelgesi(v, r, dil) {
-  const m = v.docgen.docMarkdown(r, dil), bolum = b => (m.split(/^## /m).find(x => b.test(x)) ?? '').split('\n').filter(x => /^\|/.test(x)).slice(2).map(x => x.split(/(?<!\\)\|/).slice(1, -1).map(y => y.trim().replace(/\\\|/g, '|')));
-  return { ...(r.statements.length === 1 && r.statements[0].result ? { koken: Object.fromEntries(bolum(/^(Çıktı sütunları|Output columns)/).map(h => [`1.${kucuk(h[0])}`, kaynaklar(h[3])])), okunan: tekil(bolum(/^(Kaynak tablolar|Source tables)/).map(h => kucuk(h[0]))) } : {}),
-    bulgu_yeri: [...m.matchAll(/^- \*\*(\S+)\*\* · (?:satır|line) (\d+)/gm)].map(x => `satır ${x[2]} ${DUZEY[x[1].toLowerCase()] ?? x[1]}`).sort() };
+  const B = bolumler(v.docgen.docMarkdown(r, dil)), satir = b => bolum(B, b).tablo.slice(1);
+  return { ...(r.statements.length === 1 && r.statements[0].result ? { koken: Object.fromEntries(satir(/^(Çıktı sütunları|Output columns)/).map(h => [`1.${kucuk(h[0])}`, kaynaklar(h[3])])), okunan: tekil(satir(/^(Kaynak tablolar|Source tables)/).map(h => kucuk(h[0]))) } : {}), bulgu_yeri: bulguYeri(B) };
 }
 
 async function mcp(v, soru, r) {
   const g = soru.girdi, ortak = { sql: g.sql, diyalekt: g.lehce, ...(g.sema ? { sema: g.sema } : {}) }, cag = await (v.mcp ??= mcpAc(v));
   const koken = {}, birlesim = [], yazilan = [], cte = [];
-  let sira = 0, okunamayan = false;
+  let sira = 0;
   for (const s of r.statements) {
     if (!s.result) continue;
     sira++;
-    const { metin } = await cag('sorgu_haritasi', { ...ortak, ifade: s.index + 1 }), [ust, alt = ''] = KOLON(metin).split('### Çıktı sütunları ve kökeni');
-    for (const satir of metin.slice(metin.indexOf('### Harita')).split(/\n(?=- |###|$)/)) {
-      const m = /^- \*\*([^*]+)\*\* \(([^,]+), satır \d+\)(?: ← ([^]*))?$/.exec(satir.trim()); if (!m) continue;
+    const B = bolumler((await cag('sorgu_haritasi', { ...ortak, ifade: s.index + 1 })).metin);
+    for (const x of bolum(B, /^Harita$/).maddeler) {
+      const m = /^(.+?) \(([^(),]+), satır \d+\)(?: ← ([^]*))?$/.exec(x); if (!m) continue;
       if (/^(hedef|view|görünüm)$/.test(m[2])) yazilan.push(kucuk(m[1]));
       if (m[2] === 'CTE') cte.push(kucuk(m[1]));
       for (const x of (m[3] ?? '').matchAll(/(?:^|; )((?:(?!; |\[).)+?) \[([^\]]*JOIN[^:\]]*)(?:: ((?:[^\]]|\](?!; |$))*))?\]/gs)) { const tur = x[2].split(', ').filter(t => /JOIN/.test(t)), kosul = (x[3] ?? '').split(' / ').map(kucuk); for (let i = 0; i < tur.length; i++) birlesim.push({ l: tur[i], ad: kucuk(x[1]), kosul: kosul.filter(Boolean) }); }
     }
-    for (const m of metin.slice(metin.indexOf('### Çıktı')).matchAll(/^- (.+?) \([^()]*\) ← (.*)$/gm)) koken[`${sira}.${kucuk(m[1])}`] = kaynaklar(m[2]);
-    okunamayan ||= /^### Okunamayan/m.test(metin);
+    Object.assign(koken, kokenOku(B, sira));
   }
-  const { metin: risk } = await cag('riskleri_listele', { ...ortak, dil: 'tr' });
+  const R = bolumler((await cag('riskleri_listele', { ...ortak, dil: 'tr' })).metin), risk = R.map(b => [b.yazi, ...b.maddeler].join(' ')).join(' ');
   const puan = /Kalite puanı (\d+)\/100/.exec(risk), temiz = /kural tabanlı bir risk bulunmadı|risk (çıkmadı|yok)\./i.test(risk) && !/okunan kısımda/i.test(risk);
   // Tek sütunun kökeni ayrı araçtır; İngilizce yanıt aynı sayıları vermeli
   const son = Object.keys(koken).at(-1), tek = {};
-  if (sira === 1 && son && son !== '1.*') { const { metin } = await cag('sutun_kokeni', { ...ortak, sutun: son.slice(2) }); tek[son] = kaynaklar(/\*\*Kaynağı:\*\* (.*)/.exec(metin)?.[1] ?? ''); }
-  v.mcpEn = { koken: {}, bulgu_yeri: [...(await cag('riskleri_listele', { ...ortak, dil: 'en' })).metin.matchAll(/^- \*\*(\S+)\*\* · (?:statement \d+ · |\d+\. statement · )?line (\d+)/gm)].map(m => `satır ${m[2]} ${DUZEY[m[1].toLowerCase()] ?? m[1]}`).sort() };
-  if (sira === 1) for (const m of ((await cag('sorgu_haritasi', { ...ortak, dil: 'en' })).metin.split('### Output columns')[1] ?? '').matchAll(/^- (.+?) \([^()]*\) ← (.*)$/gm)) v.mcpEn.koken[`1.${kucuk(m[1])}`] = kaynaklar(m[2]);
+  if (sira === 1 && son && son !== '1.*') { const { metin } = await cag('sutun_kokeni', { ...ortak, sutun: son.slice(2) }); tek[son] = kaynaklar(/(?:^| )Kaynağı: (.*?)(?= Açıklama: |$)/.exec(bolumler(metin).map(b => b.yazi).find(y => /(^| )Kaynağı: /.test(y)) ?? '')?.[1] ?? ''); }
+  v.mcpEn = { koken: {}, bulgu_yeri: bulguYeri(bolumler((await cag('riskleri_listele', { ...ortak, dil: 'en' })).metin)) };
+  if (sira === 1) v.mcpEn.koken = kokenOku(bolumler((await cag('sorgu_haritasi', { ...ortak, dil: 'en' })).metin), 1);
   v.mcpTek = { koken: tek };
-  return { ...(sira ? { koken, yazilan: tekil(yazilan), cte: tekil(cte), birlesim: birlesimYaz(birlesim) } : {}), bulgu_yeri: [...risk.matchAll(/^- \*\*(\S+)\*\* · (?:\d+\. ifade · )?satır (\d+)/gm)].map(m => `satır ${m[2]} ${DUZEY[m[1].toLowerCase()] ?? m[1]}`).sort(), temiz, ...(puan ? { puan: Number(puan[1]) } : {}) };
+  return { ...(sira ? { koken, yazilan: tekil(yazilan), cte: tekil(cte), birlesim: birlesimYaz(birlesim) } : {}), bulgu_yeri: bulguYeri(R), temiz, ...(puan ? { puan: Number(puan[1]) } : {}) };
 }
 
 // ---------------------------------------------------------------- proje taraması, Excel, Markdown
@@ -170,7 +173,7 @@ function excel(v, P, dil, sablonlu) {
   return { oneri, okunan: ayir(oku(D, d1, OK)), ...(sablonlu ? {} : { yazilan: ayir(oku(D, d1, YA)) }), puan: oku(D, d1, PU) ?? null, okunamayan_sayisi: oku(D, d1, OY), bulgu: (s[B] ?? []).slice(1).map(x => `${v.kural[dil].get(oku(B, x, KU)) ?? oku(B, x, KU)} satır ${oku(B, x, SA)} ${DUZEY[oku(B, x, ON)] ?? oku(B, x, ON)}`).sort() };
 }
 function belge(v, P, dil, sablonlu) {
-  const m = v.project.projectMarkdown(P, dil, r => v.i18n.ruleLabel(r, dil)), satir = m.split('\n'), i = satir.findIndex(x => /^\|---\|---:/.test(x)), h = (satir[i + 1] ?? '').split(/(?<!\\)\|/).slice(1, -1).map(x => x.trim());
+  const h = bolum(bolumler(v.project.projectMarkdown(P, dil, r => v.i18n.ruleLabel(r, dil))), /^(Dosyalar|Files) \(/).tablo[1] ?? [];
   const say = n => Number(h[n]);
   return { puan: h[1] === '—' ? null : say(1), bulgu_sayisi: `yüksek ${say(2)}, orta ${say(3)}, bilgi ${say(4)}`, okunamayan_sayisi: say(5), ...(sablonlu ? {} : { yazilan: tekil((h[6] ?? '').split(', ').map(kucuk).filter(Boolean)) }) };
 }
@@ -231,6 +234,8 @@ function komutKos(v, soru) {
   const k = join(v.gecici, soru.id), md = join(v.gecici, soru.id + '.md'), r = spawnSync(process.execPath, [join(v.kok, 'mcp', 'cli.mjs'), k, '--diyalekt', soru.girdi.lehce, '--md', md, '--esik', 'yok'], { encoding: 'utf8' });
   return { yazi: r.stdout, md: existsSync(md) ? readFileSync(md, 'utf8') : '' };
 }
+/** Maddesiz yazı, bölüm başına bir satır. */
+const yazi = m => bolumler(m).map(b => b.yazi).join('\n'), KULLANILMAYAN = /Kullanılmayan ölçüler: ((?:[^[\]]+\[[^\]]*\](?:, )?)+)/;
 const alanlar = l => l.map(u => `${u.table}[${u.name}]`).sort(), listele = x => (x ? x.split(', ').sort() : []);
 
 async function powerbi(v, soru) {
@@ -239,11 +244,11 @@ async function powerbi(v, soru) {
   gorunum.proje = { kullanilmayan_olcu: alanlar(m.unusedMeasures), kullanilmayan_sutun: alanlar(m.unusedColumns), kullanilmayan_sayisi: `${m.unusedMeasures.length} ölçü, ${m.unusedColumns.length} sütun`, hesaplanamadi: Boolean(m.noUsage || m.usageUnknown || m.unreadParts?.length),
     sutun_kaynagi: Object.fromEntries(m.columns.map(c => [`${c.table}[${c.name}]`, c.sql.join(', ')])), model_bulgu: m.findings.map(f => f.rule).sort(), okunan: tekil(P.tables.filter(t => t.readers.length).map(t => t.name)),
     ...(g.sutun ? { etkilenen_olcu: tekil(etki?.measures ?? []), etkilenen_sayfa: tekil(etki?.pages ?? []) } : {}) };
-  const { metin } = await cag('powerbi_etkisi', { klasor: klasoru, diyalekt: g.lehce }), kul = /kullanılmayan: (\d+) ölçü, (\d+) sütun/.exec(metin);
-  gorunum.mcp = { kullanilmayan_olcu: listele(/^Kullanılmayan ölçüler: (.*)$/m.exec(metin)?.[1]), ...(kul ? { kullanilmayan_sayisi: `${kul[1]} ölçü, ${kul[2]} sütun` } : {}), hesaplanamadi: /okunamadı|hesaplanamadı/.test(metin) };
+  const metin = yazi((await cag('powerbi_etkisi', { klasor: klasoru, diyalekt: g.lehce })).metin), kul = /kullanılmayan: (\d+) ölçü, (\d+) sütun/.exec(metin);
+  gorunum.mcp = { kullanilmayan_olcu: listele(KULLANILMAYAN.exec(metin)?.[1]), ...(kul ? { kullanilmayan_sayisi: `${kul[1]} ölçü, ${kul[2]} sütun` } : {}), hesaplanamadi: /okunamadı|hesaplanamadı/.test(metin) };
   if (g.sutun) {
-    const t = (await cag('tablo_etkisi', { klasor: klasoru, diyalekt: g.lehce, tablo: g.sutun })).metin;
-    gorunum.mcp.etkilenen_olcu = listele(/^\d+ ölçü: (.*)$/m.exec(t)?.[1]); gorunum.mcp.etkilenen_sayfa = tekil([...(/^\d+ görsel: (.*)$/m.exec(t)?.[1] ?? '').matchAll(/(?:^|; )([^(;]+) \(/g)].map(x => x[1]));
+    const t = yazi((await cag('tablo_etkisi', { klasor: klasoru, diyalekt: g.lehce, tablo: g.sutun })).metin);
+    gorunum.mcp.etkilenen_olcu = listele(/(?:^| )\d+ ölçü: (.*?)(?= \d+ görsel: | Bu alanı|$)/m.exec(t)?.[1]); gorunum.mcp.etkilenen_sayfa = tekil([...(/(?:^| )\d+ görsel: (.*)$/m.exec(t)?.[1] ?? '').matchAll(/(?:^|; )([^(;]+) \(/g)].map(x => x[1]));
   }
   for (const [dil, ad, hayir, olcu] of [['tr', 'excel TR', 'hayır', 'ölçü'], ['en', 'excel EN', 'no', 'measure']]) {
     const s = excelOku(v.xlsx.projectXlsx(P, dil, r => v.i18n.ruleLabel(r, dil), f => v.i18n.findingText(f, dil).title)), [bas, ...satir] = s['Power BI'], y = Object.fromEntries(bas.map((x, i) => [x, i])), K = y[dil === 'tr' ? 'Kullanılıyor mu' : 'Used'], T = y[dil === 'tr' ? 'Tür' : 'Type'], TB = y[dil === 'tr' ? 'Tablo' : 'Table'], A = y[dil === 'tr' ? 'Ad' : 'Name'], D = y[dil === 'tr' ? 'DAX / kaynak' : 'DAX / source'];
@@ -251,8 +256,8 @@ async function powerbi(v, soru) {
     gorunum[ad] = { kullanilmayan_olcu: bos(t => t === olcu), kullanilmayan_sutun: bos(t => t !== olcu), hesaplanamadi: (l => l.every(Boolean) ? l.length > 0 : l.some(Boolean) ? 'yalnız bazı satırlarda' : false)(satir.map(x => /hesaplanamadı|could not/.test(x[K] ?? ''))), sutun_kaynagi: Object.fromEntries(satir.filter(x => x[T] !== olcu).map(x => [`${x[TB]}[${x[A]}]`, x[D] ?? ''])),
       model_bulgu: s[EXCEL[dil][1]].slice(1).map(x => v.kural[dil].get(x[3]) ?? x[3]).filter(x => x.startsWith('pbi')).sort() };
   }
-  const k = komutKos(v, soru), n = /kullanılmayan (\d+) ölçü, (\d+) sütun/.exec(k.yazi);
-  gorunum.komut = { ...(n ? { kullanilmayan_sayisi: `${n[1]} ölçü, ${n[2]} sütun` } : {}), hesaplanamadi: /hesaplanamadı/.test(k.yazi), kullanilmayan_olcu: listele(/\*\*Kullanılmayan ölçüler:\*\* *\n*(.*)/.exec(k.md)?.[1]) };
+  const k = komutKos(v, soru), n = /kullanılmayan (\d+) ölçü, (\d+) sütun/.exec(yazi(k.yazi));
+  gorunum.komut = { ...(n ? { kullanilmayan_sayisi: `${n[1]} ölçü, ${n[2]} sütun` } : {}), hesaplanamadi: /hesaplanamadı/.test(k.yazi), kullanilmayan_olcu: listele(KULLANILMAYAN.exec(yazi(k.md))?.[1]) };
   return gorunum;
 }
 
@@ -260,12 +265,12 @@ async function klasor(v, soru) {
   const g = soru.girdi, P = await projeKur(v, g), cag = await (v.mcp ??= mcpAc(v)), ortak = { klasor: join(v.gecici, soru.id), diyalekt: g.lehce }, ad = i => P.files[i].name, im = v.project.impactOf(P, g.tablo), co = v.project.impactOf(P, g.sutun);
   const dosya = alan => Object.fromEntries(P.files.map(f => [f.name, tekil((f[alan] ?? []).map(x => kucuk(x.name))).join(', ')]));
   const gorunum = { proje: { dosya_okur: dosya('reads'), dosya_yazar: dosya('writes'), etki: Object.fromEntries(im.chain.map(c => [ad(c.file), c.depth])), turetilen: tekil((co?.derived ?? []).map(x => kucuk(x.col))) } };
-  const t = (await cag('tablo_etkisi', { ...ortak, tablo: g.tablo })).metin, c = (await cag('tablo_etkisi', { ...ortak, tablo: g.sutun })).metin, bolum = (m, bas) => (m.split('### ').find(x => bas.test(x)) ?? '').split('\n').slice(1).filter(x => x.startsWith('- '));
-  const etki = {}; for (const x of bolum(t, /^(Doğrudan|Bu tabloyu|Okuyan)/)) etki[/^- (.+?)(?: \(|$)/.exec(x)[1]] = 1; for (const x of bolum(t, /^Dolaylı/)) { const m = /^- (.+?) · (\d+)/.exec(x); if (m) etki[m[1]] = Number(m[2]); else etki[x] = 0; }
-  gorunum.mcp = { etki, turetilen: tekil([...c.matchAll(/^- (\S+) ← /gm)].map(m => kucuk(m[1]))) };
-  const m = /\| Tablo \| Yazan dosyalar \| Okuyan dosyalar \|\n[^\n]*\n((?:\|.*\n?)*)/.exec(komutKos(v, soru).md)?.[1] ?? '', okur = {}, yazar = {};
+  const t = bolumler((await cag('tablo_etkisi', { ...ortak, tablo: g.tablo })).metin), c = bolumler((await cag('tablo_etkisi', { ...ortak, tablo: g.sutun })).metin);
+  const etki = {}; for (const x of bolum(t, /^(Doğrudan|Bu tabloyu|Okuyan)/).maddeler) etki[/^(.+?)(?: \(|$)/.exec(x)[1]] = 1; for (const x of bolum(t, /^Dolaylı/).maddeler) { const m = /^(.+?) (\d+)\. halka/.exec(x); if (m) etki[m[1]] = Number(m[2]); else etki[x] = 0; }
+  gorunum.mcp = { etki, turetilen: tekil(c.flatMap(b => b.maddeler).map(x => /^(\S+) ← /.exec(x)).filter(Boolean).map(m => kucuk(m[1]))) };
+  const m = bolum(bolumler(komutKos(v, soru).md), /^Tablolar: /).tablo.slice(1), okur = {}, yazar = {};
   for (const f of Object.keys(gorunum.proje.dosya_okur)) { okur[f] = []; yazar[f] = []; }
-  for (const x of m.trim().split('\n')) { const h = x.split('|').map(y => y.trim()); if (h.length < 5) continue; for (const f of h[2].split(', ')) yazar[f]?.push(kucuk(h[1])); for (const f of h[3].split(', ')) okur[f]?.push(kucuk(h[1])); }
+  for (const h of m) { for (const f of h[1].split(', ')) yazar[f]?.push(kucuk(h[0])); for (const f of h[2].split(', ')) okur[f]?.push(kucuk(h[0])); }
   gorunum.komut = { dosya_okur: Object.fromEntries(Object.entries(okur).map(([k, l]) => [k, tekil(l).join(', ')])), dosya_yazar: Object.fromEntries(Object.entries(yazar).map(([k, l]) => [k, tekil(l).join(', ')])) };
   return gorunum;
 }
@@ -273,8 +278,8 @@ async function klasor(v, soru) {
 async function surumFarki(v, soru) {
   const hizli = process.env.ALTIN_HIZLI, g = soru.girdi, D = await import(pathToFileURL(join(v.kok, 'web', 'js', 'diff.js')).href), d = D.diffQueries(g.eski, g.sql, { dialect: g.lehce, schema: '' });
   if (hizli) return { hesap: { ayni: d.same, satir_degisir: d.totals.rows > 0, deger_degisir: d.totals.values > 0, degisiklik_sayisi: d.totals.rows + d.totals.values, yeni_bulgu: d.totals.newFindings, giderilen: d.totals.resolved } };
-  const cag = await (v.mcp ??= mcpAc(v)), { metin } = await cag('surum_karsilastir', { eski_sql: g.eski, sql: g.sql, diyalekt: g.lehce }), var_ = k => metin.includes('### ' + v.i18n.t('tr', 'df.' + k));
-  return { hesap: { ayni: d.same, satir_degisir: d.totals.rows > 0, deger_degisir: d.totals.values > 0, degisiklik_sayisi: d.totals.rows + d.totals.values, yeni_bulgu: d.totals.newFindings, giderilen: d.totals.resolved }, mcp: { ayni: !/^### /m.test(metin), satir_degisir: var_('rows'), deger_degisir: var_('values') } };
+  const cag = await (v.mcp ??= mcpAc(v)), { metin } = await cag('surum_karsilastir', { eski_sql: g.eski, sql: g.sql, diyalekt: g.lehce }), B = bolumler(metin).filter(b => b.maddeler.length), var_ = k => B.some(b => b.baslik === arindir(v.i18n.t('tr', 'df.' + k)));
+  return { hesap: { ayni: d.same, satir_degisir: d.totals.rows > 0, deger_degisir: d.totals.values > 0, degisiklik_sayisi: d.totals.rows + d.totals.values, yeni_bulgu: d.totals.newFindings, giderilen: d.totals.resolved }, mcp: { ayni: !B.length, satir_degisir: var_('rows'), deger_degisir: var_('values') } };
 }
 
 /** Reddedilmesi gereken MCP çağrısı. bag: klasörün içinde, dışarıyı gösteren ve hedefi olmayan bir bağlantı kurulur. */
@@ -286,10 +291,15 @@ async function mcpHata(v, soru) {
   return r.hata && !kacti ? { hata: 'red' } : { sonuc: 'reddedilmedi' };
 }
 
-const bak = (soru, metin) => Object.fromEntries(Object.entries(soru.girdi.desen).map(([ad, d]) => [ad, new RegExp(d, 'm').test(metin)]));
-/** JSON dosyası ayrıştırılıp tek biçimde yazılır: girinti ve boşluk sonucu etkilemez. */
-const dosyaMetni = y => { const m = readFileSync(y, 'utf8'); if (!y.endsWith('.json')) return m; try { return JSON.stringify(JSON.parse(m), null, 1); } catch { return 'bozuk JSON'; } };
-const olmali = (l, k) => Object.entries(l).every(([ad, d]) => existsSync(join(k, ad)) && [d].flat().every(x => new RegExp(x.replace(/^!/, '')).test(dosyaMetni(join(k, ad))) !== x.startsWith('!')));
+/** Desen tek biçime getirilmiş metinde aranır (anlam.mjs → tekBicim). Komut satırında satır başı da anlamlı olabilir (GitHub'ın "::error" satırı): kendi satırlarına da bakılır. */
+const bak = (soru, metin) => { const tek = tekBicim(metin) + (soru.tur === 'komutsor' ? '\n' + metin.split('\n').map(arindir).join('\n') : ''); return Object.fromEntries(Object.entries(soru.girdi.desen).map(([ad, d]) => [ad, new RegExp(d, 'm').test(tek)])); };
+/** JSON'un içinde, verilen alanları taşıyan bir nesne var mı (alan sırası ve yazılışı önemsiz). */
+const tasir = (j, p) => j !== null && typeof j === 'object' && ((!Array.isArray(j) && Object.entries(p).every(([k, x]) => (typeof x === 'string' && x.startsWith('~') ? String(j[k] ?? '').includes(x.slice(1)) : j[k] === x))) || Object.values(j).some(y => tasir(y, p)));
+const olmali = (l, k) => Object.entries(l).every(([ad, d]) => {
+  const y = join(k, ad); if (!existsSync(y)) return false; const m = readFileSync(y, 'utf8');
+  if (ad.endsWith('.json')) { let j; try { j = JSON.parse(m); } catch { return false; } return d.every(({ yok, ...p }) => (yok ? !tasir(j, yok) : tasir(j, p))); }
+  return [d].flat().every(x => new RegExp(x, 'm').test(tekBicim(m)));
+});
 /** MCP aracına soru: yanıtta aranan bilgi var mı, istek reddedildi mi, yazması gereken dosyayı yazdı mı. */
 async function mcpSor(v, soru) {
   const g = soru.girdi, k = join(v.gecici, soru.id), cag = await (v.mcp ??= mcpAc(v)), arg = JSON.parse(JSON.stringify(g.arg).replaceAll('{k}', k));
@@ -300,7 +310,7 @@ async function mcpSor(v, soru) {
 async function oneri(v, soru) {
   const g = soru.girdi, r = v.core.run(g.sql, { dialect: g.lehce }), f = v.core.applyFixes(g.sql, r.findings, { dialect: g.lehce, schema: '' }), cag = await (v.mcp ??= mcpAc(v)), { metin } = await cag('duzeltilmis_sql', { sql: g.sql, diyalekt: g.lehce });
   const duz = x => x.toLowerCase().normalize('NFC').split(/\s+/).filter(Boolean).join(' ');
-  return { hesap: { duzeltilmis: duz(f.sql ?? g.sql) }, mcp: { duzeltilmis: duz(/```sql\n([^]*?)\n```/.exec(metin)?.[1] ?? g.sql) } };
+  return { hesap: { duzeltilmis: duz(f.sql ?? g.sql) }, mcp: { duzeltilmis: duz(bolumler(metin).map(b => b.kod).find(Boolean) ?? g.sql) } };
 }
 
 /** Eski sürümün "--json" çıktısı bugünkü koda "--temel" olarak verilir; dosyalar aynı olduğu için yeni ya da giderilen bulgu çıkmamalıdır. */
@@ -308,7 +318,7 @@ export function eskiKayit(v, k) {
   const d = join(v.gecici, 'eski-' + k.id.replace('/', '-')), t = d + '.json'; mkdirSync(d);
   for (const [ad, sql] of Object.entries(k.dosyalar)) writeFileSync(join(d, ad), sql);
   writeFileSync(t, JSON.stringify(k.temel));
-  const r = spawnSync(process.execPath, [join(v.kok, 'mcp', 'cli.mjs'), d, '--diyalekt', k.lehce, '--temel', t, '--esik', 'yok'], { encoding: 'utf8' }), m = /Yeni bulgu: (\d+), giderilen: (\d+)/.exec(r.stdout);
+  const r = spawnSync(process.execPath, [join(v.kok, 'mcp', 'cli.mjs'), d, '--diyalekt', k.lehce, '--temel', t, '--esik', 'yok'], { encoding: 'utf8' }), m = /Yeni bulgu: (\d+), giderilen: (\d+)/.exec(yazi(r.stdout));
   return m ? { gorunum: { komut: { yeni_bulgu: Number(m[1]), giderilen: Number(m[2]) } }, uyari: false } : { hata: 'temel okunmadı' };
 }
 

@@ -1,7 +1,7 @@
 // Fark taramasının kararı ve türevler. Koşma: node --test tests/altin/fark-karar.test.mjs (sürekli kontrol iş akışında)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { karar, fark, satirlar, temizle, GORUNMEZ } from './fark.mjs';
+import { karar } from './fark.mjs';
 import { turevler } from './fark-turev.mjs';
 
 const girdi = [{ sql: 'SELECT 1', lehce: 'tsql' }, { sql: 'SELECT 2', lehce: 'postgres' }], f = (tur, i = 0) => ({ tur, i, eski: 'a', yeni: 'b' });
@@ -33,13 +33,6 @@ test('Girdi kümesi ana dala göre %2den çok azalırsa kırmızı; kanca giriş
   assert.equal(s(3104, 3042).kirmizi, false); assert.equal(s(3104, 3041).kirmizi, true); assert.match(s(3104, 89).metin, /GİRDİ AZALDI, testlerden: ana dalda 3104, bu PR'da 89/); assert.equal(s(100, 500).kirmizi, false);
   assert.equal(k([], [], { uyari: ['core.js içinde giriş noktası bulunamadı'] }).kirmizi, true);
   const d = k([], [], { degisen: ['fark-turev.mjs'] }); assert.equal(d.kirmizi, false); assert.match(d.metin, /## ⚠️ DENETİMİN KENDİSİ DEĞİŞTİ: fark-turev\.mjs/);
-});
-test('Satırı bölmek ve görünmeyen alan fark değildir; sözcük, sayı ve yer değişikliği farktır', () => {
-  const y = (a, b) => fark(satirlar(a), satirlar(b)).flat().length > 0, M = '- Yüksek 3, orta 1\n- Tablo satis okunur';
-  assert.equal(y(M, '- Yüksek 3,\n  orta 1\n\n- Tablo satis\nokunur'), false); assert.equal(y(M, '- Tablo satis okunur\n- Yüksek 3, orta 1'), false);
-  for (const b of ['- Yüksek 1,\norta 3\n- Tablo satis okunur', '- Yüksek 3,\norta 1\n- Tablo satis', '- Yüksek 3, orta 1\n- Tablo musteri\nokunur']) assert.equal(y(M, b), true, b);
-  assert.deepEqual(temizle({ nodes: ['s0:table:2'], id: 'f0', line: 3, title: 'x' }), ['line=3', 'title=x']);
-  for (const g of ['line', 'title', 'text', 'rule', 'sev', 'name', 'cond', 'from', 'to']) assert.ok(!(g in GORUNMEZ), g + ' kullanıcıya görünür');
 });
 test('Türevler her koşuda aynı, özgün girdi hep içinde, metin sabiti değişmez', () => {
   const l = [{ tur: 'sql', sql: "SELECT s.a FROM t s WHERE s.b = 'Ali s.b'", lehce: 'tsql', sema: '' }, { tur: 'sql', sql: 'SELECT k.x, m.y FROM k JOIN m ON m.i = k.i', lehce: 'mysql', sema: '' }];

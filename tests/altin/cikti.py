@@ -1,7 +1,7 @@
 """Çıktı envanteri: MCP araçlarının her parametresi ve cümlesi, komut satırının eşiği, çıkış kodu ve seçenekleri. Beklenenler elle yazıldı.
 
 MCP satırı: (konu, araç, argümanlar, {ad: (desen, bulunmalı mı)}[, seçenek]). Komut satırı: (konu, dosyalar, seçenekler, çıkış kodu, {ad: (desen, …)}).
-Desen yalnız bilgiyi arar (ad, sayı, kod), cümlenin yazılışını değil. {k}: sorunun kendi klasörü.
+Desen yalnız bilgiyi arar (ad, sayı, kod), cümlenin yazılışını değil; anlam.mjs'in tek biçimine bakar: başlık "# ", madde "- ", kod "kod: ", kalın yazı ve "·" yok. {k}: sorunun kendi klasörü.
 """
 import json, random
 from bi import bi_model, bi_dosya
@@ -21,7 +21,8 @@ PBI = {_M + "tables/S.tmdl": "table S\n\tcolumn A\n\t\tdataType: int64\n\t\tsour
        "P/M.Report/definition.pbir": '{"version":"1.0","datasetReference":{"byPath":{"path":"../M.SemanticModel"}}}', _P + "pages/p1/page.json": '{"name":"p1","displayName":"Ana"}',
        _P + "pages/p1/visuals/v1/visual.json": _g("v1", "Measure", "S", "M1"), _P + "pages/p1/visuals/v2/visual.json": _g("v2", "Column", "S", "Silinen"), _P + "pages/p1/visuals/v3/visual.json": _g("v3", "Measure", "S", "Rap"),
        _P + "bookmarks/b1.bookmark.json": '{"name":"b1","displayName":"b","explorationState":{"sections":{"p1":{"visualContainers":{}}}}}', _P + "reportExtensions.json": '{"name":"extension","entities":[{"name":"S","measures":[{"name":"Rap","dataType":"Double","expression":"[M7] * 2"}]}]}'}
-def _b(kural, dz, satir): return f'"line": {satir},\\s*"sev": "{dz}",\\s*"rule": "{kural}"'
+def _b(kural, dz, satir): return {"rule": kural, "sev": dz, "line": satir}  # JSON'da bu alanları taşıyan nesne
+def _yok(x): return {"yok": x if isinstance(x, dict) else {"rule": x}}
 _akis = lambda ad, k, h: f'<DTS:Executable DTS:ObjectName="{ad}"><DTS:ObjectData><pipeline><components><component componentClassID="Microsoft.OLEDBSource" name="K"><properties>{k}</properties></component><component componentClassID="Microsoft.OLEDBDestination" name="H"><properties><property name="OpenRowset">{h}</property></properties></component></components></pipeline></DTS:ObjectData></DTS:Executable>'
 KATMAN = {"Paket.dtsx": '<DTS:Executable DTS:ObjectName="Paket"><DTS:Executable DTS:ObjectName="Iade temizle"><DTS:ObjectData><SQLTask:SqlTaskData SQLTask:SqlStatementSource="DELETE FROM etl.iade WHERE gun &lt; 5;" /></DTS:ObjectData></DTS:Executable>'
                           + _akis("Stok aktar", '<property name="SqlCommand"></property><property name="OpenRowset">[ham].[stok]</property>', "[etl].[stok]") + _akis("Iade aktar", '<property name="SqlCommand">SELECT i.id FROM ham.iade i WHERE i.gun &gt;= ?</property><property name="OpenRowset"></property>', "[etl].[iade]") + "</DTS:Executable>",
@@ -38,24 +39,24 @@ MCP = [
  ("sorgu_haritasi: şema dosyası yıldızı açar", "sorgu_haritasi", {"sql": "SELECT * FROM satis", "sema_dosyasi": "{k}/sema.sql", **ts}, {"gun": (r"satis\.gun", V), "tutar": (r"satis\.tutar", V)}, {"dosyalar": {"sema.sql": SEMA}}),
  ("sorgu_haritasi: şema metni yıldızı açar", "sorgu_haritasi", {"sql": "SELECT * FROM satis", "sema": SEMA, **ts}, {"gun": (r"satis\.gun", V)}),
  ("sorgu_haritasi: okunamayan metin", "sorgu_haritasi", {"sql": "SELEC a FROMM t", **ts}, {}, {"hata": True}),
- ("sorgu_haritasi: CTE'ye giren ve çıkan", "sorgu_haritasi", {"sql": Q, **ts}, {"adım": (r"\*\*q\*\* \(CTE[^\n]*← dbo\.satis", V), "bağ koşulu": (r"m\.kod = q\.adet", V)}),
+ ("sorgu_haritasi: CTE'ye giren ve çıkan", "sorgu_haritasi", {"sql": Q, **ts}, {"adım": (r"^- q \(CTE[^\n]*← dbo\.satis", V), "bağ koşulu": (r"m\.kod = q\.adet", V)}),
  # sutun_kokeni
  ("sutun_kokeni yukarı: ara adımdan tabloya", "sutun_kokeni", {"sql": Q, "sutun": "ciro", **ts}, {"kaynak": (r"dbo\.satis\.tutar", V), "ara adım": (r"q\.tutar", V), "ilgisiz sütun": (r"\badet\b", Y)}),
  ("sutun_kokeni aşağı: GROUP BY ve ORDER BY", "sutun_kokeni", {"sql": Q, "sutun": "dbo.satis.durum", "yon": "asagi", **ts}, {"çıktı": (r"^- durum", V), "GROUP BY": (r"GROUP BY", V), "ORDER BY": (r"ORDER BY", V), "WHERE": (r"WHERE", Y), "satır": (r"GROUP BY[^\n]*\b8\b|GROUP BY[^\n]*\b4\b", V)}),
  ("sutun_kokeni aşağı: JOIN ve HAVING", "sutun_kokeni", {"sql": Q, "sutun": "dbo.satis.adet", "yon": "asagi", **ts}, {"JOIN": (r"JOIN", V), "HAVING": (r"HAVING", V), "GROUP BY": (r"GROUP BY", Y), "çıktı ciro": (r"^- ciro", Y)}),
- ("sutun_kokeni aşağı: adımın içindeki WHERE", "sutun_kokeni", {"sql": Q, "sutun": "dbo.satis.tur", "yon": "asagi", **ts}, {"WHERE": (r"WHERE · q", V), "HAVING": (r"HAVING", Y)}),
+ ("sutun_kokeni aşağı: adımın içindeki WHERE", "sutun_kokeni", {"sql": Q, "sutun": "dbo.satis.tur", "yon": "asagi", **ts}, {"WHERE": (r"WHERE q", V), "HAVING": (r"HAVING", Y)}),
  ("sutun_kokeni aşağı: dıştaki WHERE", "sutun_kokeni", {"sql": Q, "sutun": "dbo.musteri.aktif", "yon": "asagi", "dil": "en", **ts}, {"WHERE": (r"WHERE", V), "JOIN": (r"JOIN", Y)}),
- ("sutun_kokeni aşağı: değer olarak", "sutun_kokeni", {"sql": Q, "sutun": "dbo.satis.tutar", "yon": "asagi", **ts}, {"çıktı": (r"^- ciro", V), "çıktı durum": (r"^- durum", Y), "koşul": (r"WHERE|JOIN ·|HAVING|GROUP BY", Y)}),
+ ("sutun_kokeni aşağı: değer olarak", "sutun_kokeni", {"sql": Q, "sutun": "dbo.satis.tutar", "yon": "asagi", **ts}, {"çıktı": (r"^- ciro", V), "çıktı durum": (r"^- durum", Y), "koşul": (r"WHERE|JOIN|HAVING|GROUP BY", Y)}),
  ("sutun_kokeni aşağı: QUALIFY ve pencere", "sutun_kokeni", {"sql": "SELECT s.id FROM t s QUALIFY ROW_NUMBER() OVER (PARTITION BY s.grup ORDER BY s.gun) = 1", "sutun": "t.grup", "yon": "asagi", "diyalekt": "snowflake"}, {"QUALIFY": (r"QUALIFY", V)}),
  ("sutun_kokeni: olmayan sütun", "sutun_kokeni", {"sql": Q, "sutun": "yokboyle", **ts}, {}, {"hata": True}),
  ("sutun_kokeni aşağı: olmayan sütun", "sutun_kokeni", {"sql": Q, "sutun": "dbo.satis.yok", "yon": "asagi", **ts}, {}, {"hata": True}),
  ("sutun_kokeni: ifade seçilir", "sutun_kokeni", {"sql": IKI, "sutun": "b", "ifade": 2, **ts}, {"kaynak": (r"\bu\.b\b", V)}),
  ("sutun_kokeni: öteki ifadenin sütunu", "sutun_kokeni", {"sql": IKI, "sutun": "a", "ifade": 2, **ts}, {}, {"hata": True}),
  # riskleri_listele
- ("riskleri_listele: hepsi", "riskleri_listele", {"sql": KARISIK, **ts}, {"yüksek": (r"^- \*\*Yüksek\*\*", V), "orta": (r"^- \*\*Orta\*\*", V), "bilgi": (r"^- \*\*Bilgi\*\*", V)}),
- ("riskleri_listele en_az mid", "riskleri_listele", {"sql": KARISIK, "en_az": "mid", **ts}, {"yüksek": (r"^- \*\*Yüksek\*\*", V), "orta": (r"^- \*\*Orta\*\*", V), "bilgi": (r"^- \*\*Bilgi\*\*", Y)}),
- ("riskleri_listele en_az high", "riskleri_listele", {"sql": KARISIK, "en_az": "high", "dil": "en", **ts}, {"yüksek": (r"^- \*\*High\*\*", V), "orta": (r"^- \*\*Medium\*\*", Y), "bilgi": (r"^- \*\*(Info|Note)\*\*", Y)}),
- ("riskleri_listele en_az info", "riskleri_listele", {"sql": KARISIK, "en_az": "info", "dil": "en", **ts}, {"yüksek": (r"^- \*\*High\*\*", V), "bilgi": (r"^- \*\*(Info|Note)\*\*", V)}),
+ ("riskleri_listele: hepsi", "riskleri_listele", {"sql": KARISIK, **ts}, {"yüksek": (r"^- Yüksek ", V), "orta": (r"^- Orta ", V), "bilgi": (r"^- Bilgi ", V)}),
+ ("riskleri_listele en_az mid", "riskleri_listele", {"sql": KARISIK, "en_az": "mid", **ts}, {"yüksek": (r"^- Yüksek ", V), "orta": (r"^- Orta ", V), "bilgi": (r"^- Bilgi ", Y)}),
+ ("riskleri_listele en_az high", "riskleri_listele", {"sql": KARISIK, "en_az": "high", "dil": "en", **ts}, {"yüksek": (r"^- High ", V), "orta": (r"^- Medium ", Y), "bilgi": (r"^- (Info|Note) ", Y)}),
+ ("riskleri_listele en_az info", "riskleri_listele", {"sql": KARISIK, "en_az": "info", "dil": "en", **ts}, {"yüksek": (r"^- High ", V), "bilgi": (r"^- (Info|Note) ", V)}),
  ("riskleri_listele: ifade seçilir", "riskleri_listele", {"sql": IKI, "ifade": 2, **ts}, {"TOP": (r"TOP", V), "satır 2": (r"satır 2\b", V)}),
  ("riskleri_listele: temiz ifade seçilir", "riskleri_listele", {"sql": IKI, "ifade": 1, **ts}, {"TOP": (r"TOP", Y), "risk yok": (r"risk (bulunmadı|yok)", V)}),
  ("riskleri_listele: olmayan ifade", "riskleri_listele", {"sql": IKI, "ifade": 9, **ts}, {}, {"hata": True}),
@@ -64,12 +65,12 @@ MCP = [
  ("riskleri_listele: bir parça okunamadı", "riskleri_listele", {"sql": "SELECT s.a FROM t s;\nEXEC(@x)", **ts}, {"düz risk yok": (r"kural tabanlı bir risk bulunmadı", Y), "satırı": (r"satır 2", V)}),
  ("riskleri_listele: bir parça okunamadı (İngilizce)", "riskleri_listele", {"sql": "SELECT s.a FROM t s;\nEXEC(@x)", "dil": "en", **ts}, {"satırı": (r"line 2", V), "Türkçe kalmış": (r"[ğşıİ]", Y)}),
  ("riskleri_listele: koşulda okunamayan parça", "riskleri_listele", {"sql": "SELECT s.a FROM t s WHERE s.b = = 1", "diyalekt": "postgres"}, {"düz risk yok": (r"kural tabanlı bir risk bulunmadı", Y)}),
- ("riskleri_listele: önerilen yazım ve sonucu değiştirme notu", "riskleri_listele", {"sql": KARISIK, **ts}, {"yazım": (r"s\.a = NULL` → `s\.a IS NULL", V), "NULLIF": (r"s\.a / NULLIF\(s\.b, 0\)", V)}),
+ ("riskleri_listele: önerilen yazım ve sonucu değiştirme notu", "riskleri_listele", {"sql": KARISIK, **ts}, {"yazım": (r"s\.a = NULL → s\.a IS NULL", V), "NULLIF": (r"s\.a / NULLIF\(s\.b, 0\)", V)}),
  ("riskleri_listele: İngilizcede Türkçe kalmaz", "riskleri_listele", {"sql": KARISIK, "dil": "en", **ts}, {"Türkçe harf": (r"[ğşıİ]", Y)}),
  # duzeltilmis_sql
  ("duzeltilmis_sql: ifade seçilir", "duzeltilmis_sql", {"sql": "SELECT s.a / s.b AS x FROM t s;\nSELECT s.a / s.c AS y FROM t s;", "ifade": 2, **ts}, {"ikinci": (r"s\.a / NULLIF\(s\.c, 0\)", V), "birinci": (r"NULLIF\(s\.b", Y)}),
- ("duzeltilmis_sql: sonucu değiştiren öneri uygulanmaz", "duzeltilmis_sql", {"sql": "SELECT s.a FROM t s WHERE s.a = NULL", **ts}, {"uygulandı": (r"```sql", Y), "listelenir": (r"s\.a IS NULL", V)}),
- ("duzeltilmis_sql: şemayla tarih aralığı", "duzeltilmis_sql", {"sql": "SELECT s.id FROM satis s WHERE YEAR(s.gun) = 2025", "sema": SEMA, **ts}, {"aralık": (r"s\.gun >= '2025-01-01' AND s\.gun < '2026-01-01'", V), "YEAR kaldı": (r"```sql[^`]*YEAR", Y)}),
+ ("duzeltilmis_sql: sonucu değiştiren öneri uygulanmaz", "duzeltilmis_sql", {"sql": "SELECT s.a FROM t s WHERE s.a = NULL", **ts}, {"uygulandı": (r"^kod: ", Y), "listelenir": (r"s\.a IS NULL", V)}),
+ ("duzeltilmis_sql: şemayla tarih aralığı", "duzeltilmis_sql", {"sql": "SELECT s.id FROM satis s WHERE YEAR(s.gun) = 2025", "sema": SEMA, **ts}, {"aralık": (r"s\.gun >= '2025-01-01' AND s\.gun < '2026-01-01'", V), "YEAR kaldı": (r"^kod: [^\n]*YEAR", Y)}),
  ("duzeltilmis_sql: ORDER BY 2", "duzeltilmis_sql", {"sql": "SELECT s.id, s.tutar AS t FROM satis s ORDER BY 2 DESC", **ts}, {"ad": (r"ORDER BY t DESC", V)}),
  # belge_kaydet
  ("belge_kaydet: .md dışına yazmaz", "belge_kaydet", {"sql": IKI, "hedef": "{k}/x.sql", **ts}, {"kaydedildi": (r"Kaydedildi", Y)}, {"dosyalar": {"b.txt": "x"}, "olmamali": "x.sql"}),
@@ -107,7 +108,7 @@ MCP = [
  ("surum_karsilastir: şemayla açılan yıldız", "surum_karsilastir", {"eski_sql": "SELECT * FROM satis", "sql": "SELECT id, gun, tutar FROM satis", "sema": SEMA, "diyalekt": "postgres"}, {"yeni koşul": (r"WHERE|JOIN", Y)}),
  ("powerbi_etkisi: ölçü seçilir", "powerbi_etkisi", {"klasor": "{k}", "oge": "S[M4]", **ts}, {"kullanan ölçü": (r"S\[M1\]", V), "zincirle kullanan": (r"S\[M7\]", V), "sayfa": (r"Ana", V), "ilgisiz ölçü": (r"M2\]", Y)}, {"dosyalar": "PBI"}),
  ("powerbi_etkisi: sütun seçilir", "powerbi_etkisi", {"klasor": "{k}", "oge": "T[B]", "dil": "en", **ts}, {"ölçü yok": (r"M\d\]", Y), "sayfa yok": (r"Ana", Y)}, {"dosyalar": "PBI"}),
- ("powerbi_etkisi: yer imi ve rapor ölçüsüyle kullanılmayanlar", "powerbi_etkisi", {"klasor": "{k}", **ts}, {"kullanılmayan": (r"^Kullanılmayan ölçüler: S\[M3\], S\[M5\], S\[M6\], S\[M8\], S\[M9\]$", V), "rapor ölçüsü bozuk sanılmaz": (r"Rap\]", Y), "silinen alan": (r"S\[Silinen\]", V)}, {"dosyalar": "PBI"}),
+ ("powerbi_etkisi: yer imi ve rapor ölçüsüyle kullanılmayanlar", "powerbi_etkisi", {"klasor": "{k}", **ts}, {"kullanılmayan": (r"Kullanılmayan ölçüler: S\[M3\], S\[M5\], S\[M6\], S\[M8\], S\[M9\](?!,)", V), "rapor ölçüsü bozuk sanılmaz": (r"Rap\]", Y), "silinen alan": (r"S\[Silinen\]", V)}, {"dosyalar": "PBI"}),
  ("powerbi_etkisi: olmayan öğe", "powerbi_etkisi", {"klasor": "{k}", "oge": "S[Olmayan]", **ts}, {"sayfa": (r"Ana|v1", Y)}, {"dosyalar": "PBI"}),
 ]
 YUK, ORT, BIL, TEM = {"x.sql": "SELECT s.a\nFROM t s\nWHERE s.b = NULL"}, {"x.sql": "SELECT s.a\nFROM t s\nWHERE UPPER(s.b) = 'A'"}, {"x.sql": "SELECT s.a\nFROM t s\nWHERE s.b LIKE '%a'"}, {"x.sql": "SELECT s.a\nFROM t s"}
@@ -116,9 +117,9 @@ KOMUT = [
  *[(f"eşik {e or 'yazılmamış'}, {ad} bulgu", f, kapi("tsql", e), kod, {"satır": (r"x\.sql:3\b", ad != "hiç")})
    for e, sinir in (("yuksek", 0), ("orta", 1), ("bilgi", 2), ("yok", -1), ("", 0), ("high", 0), ("medium", 1), ("info", 2)) for ad, f, d in (("yüksek", YUK, 0), ("orta", ORT, 1), ("bilgi", BIL, 2), ("hiç", TEM, 9)) if (e not in ("high", "medium", "info") or ad == "orta") for kod in (int(d <= sinir),)],
  *[(f"GitHub açıklaması, {ad}", f, kapi("tsql", "yok"), 0, {"hata": (r"^::error file=x\.sql,line=3", ad == "yüksek"), "uyarı": (r"^::warning file=x\.sql,line=3", ad == "orta")}, None, {"GITHUB_ACTIONS": "1"}) for ad, f in (("yüksek", YUK), ("orta", ORT), ("bilgi", BIL))],
- ("Power BI model kuralları", "PBI", ["--diyalekt", "tsql", "--esik", "yok", "--json", "{k}/o.json"], 0, {}, {"o.json": [_b("pbiIferror", "info", 5), _b("pbiUnqualifiedCol", "info", 6), _b("pbiFilterTable", "info", 7), _b("pbiDivide", "mid", 9), _b("pbiBrokenRef", "high", 12), "pbiManyToMany", "pbiBidirectional", "pbiBrokenVisual",
-    "!" + _b("pbiDivide", "mid", 10), "!" + _b("pbiDivide", "mid", 11), "!" + _b("pbiFilterTable", "info", 13), "!" + _b("pbiUnqualifiedCol", "info", 8), "!stepNameMismatch"]}),
- ("SSIS adım adı başka tabloyu söylüyor", {"P.dtsx": '<DTS:Executable DTS:ObjectName="P"><DTS:Executable DTS:ObjectName="Truncate Stoklar"><SQLTask:SqlTaskData SQLTask:SqlStatementSource="DELETE FROM etl.iadeler WHERE x = 1" /></DTS:Executable><DTS:Executable DTS:ObjectName="Truncate Iadeler"><SQLTask:SqlTaskData SQLTask:SqlStatementSource="DELETE FROM etl.iadeler WHERE x = 2" /></DTS:Executable></DTS:Executable>', "a.sql": "SELECT s.id FROM etl.stoklar s"}, ["--diyalekt", "tsql", "--esik", "yok", "--json", "{k}/o.json"], 0, {}, {"o.json": ['Truncate Stoklar"[^}]*"rule": "stepNameMismatch"', '!Truncate Iadeler"[^}]*"rule": "stepNameMismatch"']}),
+ ("Power BI model kuralları", "PBI", ["--diyalekt", "tsql", "--esik", "yok", "--json", "{k}/o.json"], 0, {}, {"o.json": [_b("pbiIferror", "info", 5), _b("pbiUnqualifiedCol", "info", 6), _b("pbiFilterTable", "info", 7), _b("pbiDivide", "mid", 9), _b("pbiBrokenRef", "high", 12), {"rule": "pbiManyToMany"}, {"rule": "pbiBidirectional"}, {"rule": "pbiBrokenVisual"},
+    _yok(_b("pbiDivide", "mid", 10)), _yok(_b("pbiDivide", "mid", 11)), _yok(_b("pbiFilterTable", "info", 13)), _yok(_b("pbiUnqualifiedCol", "info", 8)), _yok("stepNameMismatch")]}),
+ ("SSIS adım adı başka tabloyu söylüyor", {"P.dtsx": '<DTS:Executable DTS:ObjectName="P"><DTS:Executable DTS:ObjectName="Truncate Stoklar"><SQLTask:SqlTaskData SQLTask:SqlStatementSource="DELETE FROM etl.iadeler WHERE x = 1" /></DTS:Executable><DTS:Executable DTS:ObjectName="Truncate Iadeler"><SQLTask:SqlTaskData SQLTask:SqlStatementSource="DELETE FROM etl.iadeler WHERE x = 2" /></DTS:Executable></DTS:Executable>', "a.sql": "SELECT s.id FROM etl.stoklar s"}, ["--diyalekt", "tsql", "--esik", "yok", "--json", "{k}/o.json"], 0, {}, {"o.json": [{"rule": "stepNameMismatch", "file": "~Truncate Stoklar"}, _yok({"rule": "stepNameMismatch", "file": "~Truncate Iadeler"})]}),
  ("bulunmayan dosya", TEM, ["{k}/yok.sql"], 2, {}),
  ("SQL olmayan klasör", {"a.txt": "x"}, [], 2, {}),
  ("bozuk ayar dosyası", {**TEM, ".sorgu-haritasi.json": "{bozuk"}, [], 2, {}),
