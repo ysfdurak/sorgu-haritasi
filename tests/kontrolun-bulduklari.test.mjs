@@ -73,6 +73,8 @@ test('Üç yanlış uyarı: COUNT(1) ile sayılan join, COALESCE\'lu NOT IN, ROL
   assert.deepEqual(k(say('COUNT(1)')), k(say('COUNT(*)')), 'join kaldırılırsa sayı değişir: kullanılmıyor denmez');
   assert.deepEqual(k('SELECT s.id FROM satis s WHERE s.a NOT IN (SELECT COALESCE(m.x, 0) FROM musteri m)'), []);
   assert.deepEqual(k('SELECT s.id FROM satis s WHERE s.a NOT IN (SELECT COALESCE(m.x, m.y) FROM musteri m)'), ['notInNull'], 'yedek de boş olabilir');
+  for (const y of ["NVL(m.x, '')", "COALESCE(m.x, m.y, '')"]) for (const [d, b] of [['oracle', ['notInNull']], ['postgres', []]]) assert.deepEqual(k(`SELECT s.id FROM satis s WHERE s.a NOT IN (SELECT ${y} FROM musteri m)`, d), b, `${d}: ${y} (Oracle'da '' NULL'dur)`);
+  assert.deepEqual(k("SELECT s.id FROM satis s WHERE s.a NOT IN (SELECT NVL(m.x, 'YOK') FROM musteri m)", 'oracle'), []);
   assert.deepEqual(k('SELECT DISTINCT s.a, SUM(s.t) AS t FROM satis s GROUP BY ROLLUP(s.a)', 'tsql'), []);
   assert.deepEqual(k('SELECT DISTINCT s.a, SUM(s.t) AS t FROM satis s GROUP BY s.a', 'tsql'), ['distinctGroupBy']);
 });
