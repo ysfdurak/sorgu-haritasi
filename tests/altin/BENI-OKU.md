@@ -43,12 +43,15 @@ node $a/yaris.mjs --uyarlayici $a/uyarlayici.mjs --sorular $a/altin.json --bilin
 
 | Fark değil (biçim) | Fark (anlam) |
 |---|---|
-| Başlık düzeyi, kalın yazı, "·", madde imi, boş satır, ayırma ve tablo çizgisi | Eklenen, silinen, değişen sözcük ve sayı; `>=` yerine `=` |
+| Başlık düzeyi, başlığın tek başına kalın satır olması, kalın yazı, "·", madde imi, boş satır, ayırma ve tablo çizgisi | Eklenen, silinen, değişen sözcük ve sayı; `>=` yerine `=` |
 | Satırın ya da paragrafın nereden bölündüğü | Bölünürken düşen ya da yer değiştiren sözcük |
-| Aynı bölümde maddelerin, kaynakların, tablo satırlarının sırası | Çıktı sütunlarının, köken adımlarının, betikteki ifadelerin, kodun ve numaralı maddelerin sırası |
+| Bölümlerin sırası; aynı bölümde maddelerin, kaynakların, tablo satırlarının sırası | Çıktı sütunlarının, ara adımların, köken adımlarının, betikteki ifadelerin, kodun ve numaralı maddelerin sırası |
+| Aynı önemdeki, aynı puandaki, aynı sayıdaki maddelerin kendi arasındaki sırası | Önem sırası (Yüksek, Orta, Bilgi), "en düşük önce" puan sırası, "en sık" sayı sırası; Excel'de dosya dosya önem ve puan sırası |
 | JSON alan sırası ve girintisi; sonuca eklenen yeni alan (özette bilgi) | Kaybolan alan, başka bölüme geçen madde, kayan hücre, ters dönen ok |
 
 Kullanıcının hiçbir yerde görmediği iç kimlik ve metin konumu gibi alanlar aynı dosyada `GORUNMEZ` listesinde nedeniyle yazılıdır. Listede olmayan her alan karşılaştırılır. Kuralların örnekleri `anlam.test.mjs`'te.
+
+**Bilinen gevşeklik:** haritada katmanların soldan sağa yönü (ekran çizimi), "en çok kullanılan tablolar" listesinin sırası, dolaylı etkide halkaların sırası (halka numarası yazıyla karşılaştırılır), yalnız adlardan oluşan bir hücredeki ya da maddedeki adların sırası.
 **Girdi sayısı:** ana dalın kendi testleri ve kendi türevleri de toplanır. Testlerden gelen, sorgu, klasör ya da sürüm çifti sayısı ana dala göre %2'den çok azalırsa iş kırmızı. Kanca uygulamanın giriş noktasını bulamazsa da kırmızı. `altin.json`, `anlam.mjs`, `fark*.mjs` ya da `uyarlayici.mjs` değiştiyse özette başlık olarak yazar.
 
 Değişiklik bilerek yapıldıysa `fark-aciklama.json`'a yazılır. İş kırmızıyken hazır taslağı `yakalanan-sorular` ekinde verir; nedenleri siz doldurursunuz:
