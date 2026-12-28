@@ -159,7 +159,7 @@ function atananlar(k, d) {
     if (k[i].t !== 'word') continue;
     if (k[i].u === 'FETCH') fetchte = true;
     else if (k[i].u === 'INTO' && !W(i - 1, 'INSERT', 'MERGE', 'OVERWRITE', 'REPLACE', 'IGNORE', 'COPY', 'ALL', 'FIRST', 'THEN', 'ELSE')) { let j = W(i + 1, 'STRICT') ? i + 2 : i + 1; for (; N(j); j += 2) { koy(j, fetchte); if (!O(j + 1, ',')) break; } }
-    else if ((d === 'databricks' || d === 'bigquery') && k[i].u === 'SET' && (i === 0 || O(i - 1, ';') || W(i - 1, 'BEGIN', 'THEN', 'ELSE', 'DO', 'LOOP', 'REPEAT'))) { let j = W(i + 1, 'VAR', 'VARIABLE') && N(i + 2) ? i + 2 : i + 1; if (O(j, '(')) j++; for (; N(j); j += 2) { koy(j); if (!O(j + 1, ',')) break; } }
+    else if ((d === 'databricks' || d === 'bigquery') && k[i].u === 'SET' && (i === 0 || O(i - 1, ';') || W(i - 1, 'BEGIN', 'THEN', 'ELSE', 'DO', 'LOOP', 'REPEAT'))) { let j = W(i + 1, 'VAR', 'VARIABLE') && (N(i + 2) || O(i + 2, '(')) ? i + 2 : i + 1; if (O(j, '(')) j++; for (; N(j); j += 2) { koy(j); if (!O(j + 1, ',')) break; } }
     else if ((d === 'databricks' || d === 'bigquery') && k[i].u === 'CALL') { for (let j = i + 1, n = 0; k[j] && !O(j, ';'); j++) { if (O(j, '(')) n++; else if (O(j, ')')) n--; else if (n === 1 && N(j) && (O(j - 1, '(') || O(j - 1, ',')) && (O(j + 1, ',') || O(j + 1, ')'))) koy(j, false, cagri); } }
     else if (d === 'postgres' && O(i + 1, '=') && (O(i - 1, ';') || W(i - 1, 'BEGIN', 'THEN', 'ELSE', 'LOOP'))) koy(i);
   }

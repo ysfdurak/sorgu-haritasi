@@ -85,8 +85,8 @@
  },
  {
   "tur": "koşulda kullanım",
-  "sayi": 1416,
-  "ozet": "8ce711c19f7b",
+  "sayi": 1419,
+  "ozet": "f6b18df49a0c",
   "neden": "Yordam parametresi ve yerel değişken artık sütun sanılmıyor; aynı adda şema ya da kanıt yoksa veritabanının kuralı uygulanıyor. BigQuery ve Databricks'te FOR kaydının ve STRUCT değişkeninin alanı (r.id) da tabloya sütun yazmıyor. Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu. MySQL'in $$ sınırlayıcısı addan ayrılıyor: iade$$ değil iade. Yalnız başka adlı bir sütunla karşılaştırılan öneksiz parametre (year = y) değişken sayılıyor."
  },
  {

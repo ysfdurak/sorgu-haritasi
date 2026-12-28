@@ -123,6 +123,7 @@ const KURAL = [
   ['Oracle: EXECUTE IMMEDIATE metni yordamın adını görmez', 'oracle', OR("EXECUTE IMMEDIATE 'DELETE FROM satis WHERE p_durum = 1';", 'p_durum VARCHAR2'), 'satis.p_durum', ''],
   ['Databricks işlevi: sütun', 'databricks', "CREATE FUNCTION f(durum STRING) RETURNS INT RETURN (SELECT MAX(s.id) FROM satis s WHERE durum = 'A');", 'satis.durum satis.id', 'sutun:durum'],
   ['Databricks: SET VAR ile atanan değişken', 'databricks', "DECLARE VARIABLE sinir INT; SET VAR sinir = 5; SELECT id FROM satis WHERE tutar > sinir;", 'satis.id satis.tutar', 'degisken:sinir'],
+  ['Databricks: SET VAR (a, b) = (SELECT …) ile atanan', 'databricks', "DECLARE VARIABLE enaz INT; DECLARE VARIABLE encok INT; SET VAR (enaz, encok) = (SELECT 1, 9); SELECT id FROM satis WHERE tutar BETWEEN enaz AND encok;", 'satis.id satis.tutar', 'degisken:enaz,encok'],
   ['PostgreSQL SQL işlevi: sütun', 'postgres', SF(Q, 'sql'), 'satis.durum satis.id', 'sutun:durum'],
   ['PostgreSQL BEGIN ATOMIC: sütun', 'postgres', `CREATE FUNCTION f(durum text) RETURNS SETOF int LANGUAGE sql BEGIN ATOMIC ${Q}; END;`, 'satis.durum satis.id', 'sutun:durum'],
   ['PL/pgSQL: çalışan yordamda ad çakışmaz, değişken', 'postgres', SF(Q), 'satis.id', 'degisken:durum'],
