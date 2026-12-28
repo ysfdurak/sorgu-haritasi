@@ -10,7 +10,7 @@ from pathlib import Path
 from kur import *
 from kalip import ZOR, DEFTER, BOZUK, HEPSI
 from bi import bi_sorulari, defter_sorulari
-from kural import KURAL, SOZ, NEDEN, H as HER
+from kural import KURAL, SOZ, NEDEN, DIZINSIZ, H as HER
 from kural2 import KURAL2
 from cikti import cikti_sorulari
 from birlesik import BIRLESIK
@@ -155,7 +155,10 @@ def uret(tohum=TOHUM, taze=False):
             if f"Risk: {ad.replace('_', ' ')} ({d})" in var: continue
             q, risk = RISK[ad](Kurucu(r, d)); yapidan(st, "gundelik", "Risk: " + ad.replace("_", " "), d, q, risk, r)
     tamamla(st)
-    return st.sorular
+    return [s for s in st.sorular if not dayanaksiz(s)]  # çıkarılan sorunun numarası boş kalır, ötekilerin kimliği kaymaz
+
+
+def dayanaksiz(s): return any(b.split(" ")[0] in DIZINSIZ and s["girdi"].get("lehce") in DIZINSIZ[b.split(" ")[0]] for b in s["beklenen"].get("bulgu", []) if isinstance(b, str))
 
 
 def kural_sorulari(st, r):

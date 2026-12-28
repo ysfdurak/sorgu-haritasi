@@ -13,6 +13,6 @@ const EK = {
 };
 if (KLASOR) registerHooks({ load(url, context, next) {
   const r = next(url, context), ek = EK[/\/web\/js\/(\w+\.js)$/.exec(url)?.[1]]; if (!ek) return r;
-  const kod = r.source.toString(), yeni = kod.replace(...ek); if (yeni === kod) process.stderr.write(`fark-topla: ${url} içinde giriş noktası bulunamadı\n`);
+  const kod = r.source.toString(), yeni = kod.replace(...ek); if (yeni === kod) appendFileSync(join(KLASOR, process.pid + '.uyari'), `${url.split('/').pop()} içinde giriş noktası bulunamadı, testlerin girdisi toplanamadı (fark-topla.mjs)\n`);
   return { ...r, source: yeni };
 } });

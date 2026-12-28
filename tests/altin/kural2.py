@@ -58,7 +58,7 @@ KURAL2 = [
  ("nullConcat", "-", "tsql postgres", "SELECT 'No: ' || 'x' AS a, s.b AS c\nFROM satis s" , []),
  ("countColumn", "+", "tsql postgres", "SELECT COUNT(s.ad) AS n\nFROM satis s", [("countColumn", "mid", 1)], {"sema": SEMA}),
  ("countColumn", "-", "tsql postgres", "SELECT COUNT(s.soyad) AS n\nFROM satis s", [], {"sema": SEMA}),
- ("countColumn", "-", "tsql postgres", "SELECT 1.0 * COUNT(s.aciklama) / COUNT(*) AS oran\nFROM satis s", []),
+ ("countColumn", "-", "tsql postgres", "SELECT s.durum, 1.0 * COUNT(s.aciklama) / COUNT(*) AS oran\nFROM satis s\nGROUP BY s.durum", []),
  # bölme
  ("divZero", "-", "tsql", "SELECT IIF(s.b = 0, 0, s.a / s.b) AS o\nFROM satis s".replace("IIF", "IIF"), []),
  ("divZero", "-", "oracle postgres", "SELECT s.a / COALESCE(NULLIF(s.b, 0), 1) AS o\nFROM satis s", []),

@@ -39,7 +39,8 @@ const ADLAR = Object.keys(TUREV);
 export function turevler(l, kez = 3) {
   const cikti = [], var_ = new Set(), ekle = x => { const k = x.lehce + '|' + x.sema + '|' + x.sql; if (x.sql && !var_.has(k)) { var_.add(k); cikti.push(x); } };
   for (const x of l) ekle({ ...x, turev: '' });
-  l.forEach((x, i) => {
+  l.forEach(x => {
+    const i = [...x.lehce + x.sql].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 7) % 9973; // içerikten: yeni test eklemek öteki girdilerin türevini değiştirmez
     if (x.sql.length > 6000) return;
     let n = 0; for (let j = 0; n < kez && j < ADLAR.length; j++) { const ad = ADLAR[(i * 5 + j) % ADLAR.length], sql = TUREV[ad](x.sql); if (sql && sql !== x.sql) { ekle({ ...x, sql, turev: ad }); n++; } }
     const d = Math.max(0, LEHCE.indexOf(x.lehce)); ekle({ ...x, lehce: LEHCE[(d + 1 + (i % 7)) % 8], turev: 'başka lehçe' });

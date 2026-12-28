@@ -15,9 +15,11 @@ DAYANAK = {
  "intDivision": {"postgres": "denendi: 7/2 = 3", "sqlite": "denendi: aynı", "tsql": "başlık: SELECT 1/2 returns 0 (SQL Authority)"},
  "avgInt": {"postgres": "denendi: AVG(7, 8) = 7,5", "sqlite": "denendi: aynı", "tsql": "başlık: Why Your SQL Server Averages Keep Losing Decimals"},
  "implicitConv": {"postgres": "denendi: N'…' ile sütun bpchar'a çevrilir, dizin kullanılmaz; sayıyla karşılaştırma hata verir (sorulmaz)", "sqlite": "denendi: metin sütunu = sayı, dizin kullanılıyor", "tsql": "başlık: CONVERT_IMPLICIT and the related performance issues", "mysql": "başlık: MySQL Reference, Type Conversion in Expression Evaluation", "oracle": "başlık: SYS_OP_C2C, Oracle data type implicit conversion hierarchy"},
- "nonSargable": {"postgres": "denendi: zaman::date süzgeci tabloyu tarar", "tsql": "başlık: When CAST and CONVERT keep your index seek"},
+ "nonSargable": {"sqlite": "denendi: strftime ve UPPER süzgeci tabloyu tarar, düz karşılaştırma dizine gider", "mysql": "bilgi: işlev içindeki sütunda dizin kullanılmaz", "oracle": "bilgi: işlev içindeki sütunda dizin kullanılmaz", "postgres": "denendi: zaman::date süzgeci tabloyu tarar", "tsql": "başlık: When CAST and CONVERT keep your index seek"},
  "betweenDate": {"postgres": "tür tanımı: date saat tutmaz"},
 }
+# Dizini olmayan lehçeler: sütunu işleve sokmanın süzgeci yavaşlattığına dayanak bulunamadı; bu bulguyu bekleyen soru sete girmez
+DIZINSIZ = {"nonSargable": ("snowflake", "bigquery", "databricks")}
 def haric(*x): return " ".join(d for d in H.split() if d not in x)
 G = "\nGROUP BY s.durum"
 SEMA = "CREATE TABLE satis (id int NOT NULL PRIMARY KEY, musteri_id int NOT NULL, kod varchar(20), ad varchar(50), soyad varchar(50) NOT NULL, adet int, tutar decimal(12,2), gun date, kayit_zamani datetime);\nCREATE TABLE musteri (id int NOT NULL PRIMARY KEY, ad varchar(50), kod int, bolge varchar(20) NOT NULL);\nCREATE TABLE kalem (id int NOT NULL PRIMARY KEY, satis_id int NOT NULL, adet int);"
