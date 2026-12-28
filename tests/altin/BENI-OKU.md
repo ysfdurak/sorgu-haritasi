@@ -47,7 +47,7 @@ node $a/yaris.mjs --uyarlayici $a/uyarlayici.mjs --sorular $a/altin.json --bilin
 | Satırın ya da paragrafın nereden bölündüğü | Bölünürken düşen ya da yer değiştiren sözcük |
 | Bölümlerin sırası (metnin sonundaki başlıksız kapanış cümleleri yerinde kalırken); aynı bölümde maddelerin, kaynakların, tablo satırlarının sırası | Çıktı sütunlarının, ara adımların, köken adımlarının, betikteki ifadelerin, kodun ve numaralı maddelerin sırası |
 | Aynı önemdeki, aynı puandaki, aynı sayıdaki maddelerin kendi arasındaki sırası | Önem sırası (Yüksek, Orta, Bilgi), "en düşük önce" puan sırası, "en sık" sayı sırası; Excel'de dosya dosya önem ve puan sırası |
-| JSON alan sırası ve girintisi; sonuca eklenen yeni alan (özette bilgi) | Kaybolan alan, başka bölüme geçen madde, kayan hücre, ters dönen ok |
+| JSON alan sırası ve girintisi; sonuca eklenen yeni alan (özette bilgi) | Kaybolan alan, başka bölüme geçen madde ya da cümle (belgenin tarih satırını sona, raporun kapanış cümlesini başa almak da), kayan hücre, ters dönen ok |
 
 Kullanıcının hiçbir yerde görmediği iç kimlik ve metin konumu gibi alanlar aynı dosyada `GORUNMEZ` listesinde nedeniyle yazılıdır. Listede olmayan her alan karşılaştırılır. Kuralların örnekleri `anlam.test.mjs`'te.
 
