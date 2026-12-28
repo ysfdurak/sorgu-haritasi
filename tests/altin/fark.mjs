@@ -102,6 +102,9 @@ function excelFark(ek, D, a, b) {
     if (!b[s]) { ek(`Excel ${D}: sayfa kayboldu`, [s], []); continue; }
     const [ha, hb] = [r[0] ?? [], b[s][0] ?? []].map(h => h.map(ad)), ortak = ha.filter(h => hb.includes(h)); ek(`Excel ${D}: ${s} sütunları`, ha.filter(h => !hb.includes(h)), []);
     const yaz = (l, h) => l.slice(1).map(y => ortak.map(o => arindir(y[h.indexOf(o)])).join(' ¦¦ ')); ek(`Excel ${D}: ${s}`, r.length > 1 && ha.length <= 2 ? r.map(y => y.map(arindir).join(' = ')) : yaz(r, ha), r.length > 1 && ha.length <= 2 ? b[s].map(y => y.map(arindir).join(' = ')) : yaz(b[s], hb));
+    // Bulgular dosya dosya önem sırasında, dosyalar en düşük puandan başlar; eşit değerlilerin sırası anlamlı değildir
+    const sira = /^(Önem|Severity)$/, puan = /^(Puan|Score)$/, k = ha.find(h => (sira.test(h) || puan.test(h)) && hb.includes(h)), dosya = [ha, hb].map(h => h.findIndex(x => /^(Dosya|File)$/.test(x)));
+    if (k) { const deger = (l, h, n) => { const o = {}; for (const y of l.slice(1)) (o[sira.test(k) ? y[dosya[n]] : ''] ??= []).push(y[h.indexOf(k)]); return Object.entries(o).map(([d, v]) => `${d} ${v.join(', ')}`); }, [x, y] = [deger(r, ha, 0), deger(b[s], hb, 1)], es = l => l.map(z => z.split(/[ ,]+/).sort().join()).sort().join(); if (es(x) === es(y)) ek(`Excel ${D}: ${s} sırası`, x, y); }
   }
 }
 function surumKiyasla(V, x) {

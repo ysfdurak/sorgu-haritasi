@@ -26,7 +26,7 @@
   },
   {
    "soru": "zor-947",
-   "neden": "Yordamın parametresi ve yerel değişkeni \"tablo adı yazılmamış sütun\" diye bilgi notuna giriyor."
+   "neden": "Yordamın parametresi ve yerel değişkeni sütun sanılıyor. Birden çok tabloda \"tablo adı yazılmamış sütun\" notu çıkıyor; tek tabloda not da çıkmıyor ve köken yanlış: p_oran için satis.p_oran yazılıyor (sessiz yanlış sonuç)."
   }
  ],
  "kabul": [],

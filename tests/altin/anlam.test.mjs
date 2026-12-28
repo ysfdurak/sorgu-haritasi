@@ -15,7 +15,7 @@ Bu sorgu 2 tablodan 2 sütun üretiyor. Risk bulunmadı.
 - toplam (hesap) ← satis.adet, satis.tutar
 
 ### Riskler
-- **Yüksek** · satır 3 · tutar >= 5 hiç satır bırakmaz
+- **Orta** · satır 3 · tutar >= 5 hiç satır bırakmaz
 - **Orta** · satır 7 · LIKE '%x'
 
 | Dosya | Yüksek | Orta | Yazdığı |
@@ -33,8 +33,8 @@ for (const [ad, y] of Object.entries({
   'başlık düzeyi ve ayırma çizgisi': d(['### ', '#### '], ['\n#### Riskler', '\n---\n\n#### Riskler']), 'başlık bir üst düzeyde': d(['### ', '# ']), 'boş satırlar': d(['\n', '\n\n']).replace(/```sql[^]*```/, x => x.replace(/\n\n/g, '\n')),
   'orta nokta yerine boşluk': d([' · ', ' ']), 'kalın yazı kalktı': d(['**', '']), 'madde imi': d(['\n- ', '\n* ']), 'paragraf ikiye bölündü': d(['üretiyor. Risk', 'üretiyor.\n\nRisk']), 'ok yeni satırda': d([' ← ', '\n  ← ']),
   'ok yeni satırda, girintisiz ve boş satırdan sonra': d([' ← ', '\n\n← ']), 'bulgu başlığı alt satırda': d([' · tutar', '\n  tutar'], [' · LIKE', '\n  LIKE']), 'kaynak sırası': d(['satis; musteri [INNER JOIN: m.id = s.mid]', 'musteri [INNER JOIN: m.id = s.mid]; satis'], ['satis.adet, satis.tutar', 'satis.tutar, satis.adet']),
-  'maddeler yer değiştirdi': d(["- **Yüksek** · satır 3 · tutar >= 5 hiç satır bırakmaz\n- **Orta** · satır 7 · LIKE '%x'", "- **Orta** · satır 7 · LIKE '%x'\n- **Yüksek** · satır 3 · tutar >= 5 hiç satır bırakmaz"]), 'tablo satırları ve hizası': d(['| a.sql | 3 |  | x, y |\n| b.sql | 1 | 2 |  |', '|b.sql|1|2||\n|a.sql|3||y, x|'], ['---:', ':---']),
-  'kod girintisi': d(['\nFROM t', '\n    FROM   t']), 'CRLF': d(['\n', '\r\n']), 'yer değiştirme ve bölme birlikte': d([" (sonuç, satır 1) ← ", " (sonuç, satır 1)\n  ← "], ["- **Yüksek** · satır 3 · tutar >= 5 hiç satır bırakmaz\n- **Orta** · satır 7 · LIKE '%x'", "- **Orta** · satır 7 · LIKE '%x'\n- **Yüksek** · satır 3 ·\n  tutar >= 5 hiç satır bırakmaz"])
+  'maddeler yer değiştirdi': d(["- **Orta** · satır 3 · tutar >= 5 hiç satır bırakmaz\n- **Orta** · satır 7 · LIKE '%x'", "- **Orta** · satır 7 · LIKE '%x'\n- **Orta** · satır 3 · tutar >= 5 hiç satır bırakmaz"]), 'tablo satırları ve hizası': d(['| a.sql | 3 |  | x, y |\n| b.sql | 1 | 2 |  |', '|b.sql|1|2||\n|a.sql|3||y, x|'], ['---:', ':---']),
+  'kod girintisi': d(['\nFROM t', '\n    FROM   t']), 'CRLF': d(['\n', '\r\n']), 'yer değiştirme ve bölme birlikte': d([" (sonuç, satır 1) ← ", " (sonuç, satır 1)\n  ← "], ["- **Orta** · satır 3 · tutar >= 5 hiç satır bırakmaz\n- **Orta** · satır 7 · LIKE '%x'", "- **Orta** · satır 7 · LIKE '%x'\n- **Orta** · satır 3 ·\n  tutar >= 5 hiç satır bırakmaz"])
 })) test('Fark değil: ' + ad, () => assert.equal(metinFarki(M, y), null));
 
 for (const [ad, y] of Object.entries({
@@ -62,4 +62,19 @@ test('Sonuç nesnesi: alan sırası, dizi sırası ve görünmeyen alan fark de�
 test('Maddenin kod bloğu maddeyle birlikte yer değiştirir; başka maddeye geçerse farktır', () => {
   const m = (a, b) => `- bir\n\n  \`\`\`sql\n  ${a}\n  WHERE x\n  \`\`\`\n- iki\n\n  \`\`\`sql\n  ${b}\n  \`\`\``, M2 = m('SELECT 1', 'SELECT 2');
   assert.equal(metinFarki(M2, '- iki\n\n  ```sql\n  SELECT 2\n  ```\n- bir\n\n  ```sql\n  SELECT 1\n  WHERE x\n  ```'), null); assert.ok(metinFarki(M2, m('SELECT 2', 'SELECT 1')));
+});
+const sirali = (ad, a, b) => test('Sıra farktır: ' + ad, () => { assert.ok(metinFarki(a, b)); assert.equal(metinFarki(a, a.replace(/\n/g, '\n\n')), null); });
+sirali('bulguların önemi', '## Riskler\n- **Yüksek** · satır 5 · Kartezyen\n- **Bilgi** · satır 1 · SELECT *', '## Riskler\n- **Bilgi** · satır 1 · SELECT *\n- **Yüksek** · satır 5 · Kartezyen');
+sirali('ara adımlar', '## Ara adımlar\n| Adım | Besleyen |\n|---|---|\n| a | t |\n| b | a |', '## Ara adımlar\n| Adım | Besleyen |\n|---|---|\n| b | a |\n| a | t |');
+sirali('en düşük puanlı dosyalar', '### En düşük puanlı dosyalar\n- a.sql: 20 (Yüksek 1)\n- b.sql: 90 (Yüksek 0)', '### En düşük puanlı dosyalar\n- b.sql: 90 (Yüksek 0)\n- a.sql: 20 (Yüksek 1)');
+sirali('puana göre dosya tablosu', '## Files (by score, lowest first)\n| File | Score |\n|---|---:|\n| a | 20 |\n| b | 90 |', '## Files (by score, lowest first)\n| File | Score |\n|---|---:|\n| b | 90 |\n| a | 20 |');
+sirali('en sık bulgular', '## En sık bulgular\n- A: 9\n- B: 1', '## En sık bulgular\n- B: 1\n- A: 9');
+sirali('numaralı satırlar', '1. önce yedek al\n2. sonra sil', '2. sonra sil\n1. önce yedek al');
+test('Sıra fark değil: eşit değerliler, bölümler (kapanış cümlesi kalırken) ve kalın satır başlık', () => {
+  const es = (a, b) => assert.equal(metinFarki(a, b), null, b);
+  es('## Riskler\n- **Orta** · satır 1 · a\n- **Orta** · satır 2 · b\n- **Bilgi** · satır 3 · c', '## Riskler\n- **Orta** · satır 2 · b\n- **Orta** · satır 1 · a\n- **Bilgi** · satır 3 · c');
+  es('## En sık bulgular\n- A: 3\n- B: 3', '## En sık bulgular\n- B: 3\n- A: 3');
+  es('## Besleme\n- a → b\n\n## Metrik\n- m: x\n\n_Araçla hazırlandı._', '## Metrik\n- m: x\n\n## Besleme\n- a → b\n\n_Araçla hazırlandı._');
+  es('### Çıktı sütunları\n- a ← t.a\n\n### Riskler\n- b', '**Çıktı sütunları**\n- a ← t.a\n\n**Riskler**\n- b'); assert.equal(bolumler('x\n\n**Çıktı sütunları**\n- a')[1].baslik, 'Çıktı sütunları'); assert.equal(bolumler('**Kullanılmayan ölçüler:**\na, b').length, 1);
+  assert.ok(metinFarki('## A\n- x\n\nBiter.', '## A\n- x')); assert.ok(metinFarki('## A\n- x\n\nBiter.', '## A\n- x\n\nBaşlar.'));
 });

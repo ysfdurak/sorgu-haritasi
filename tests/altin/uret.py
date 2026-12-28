@@ -14,7 +14,7 @@ from kural import KURAL, SOZ, NEDEN, DIZINSIZ, H as HER
 from kural2 import KURAL2
 from cikti import cikti_sorulari
 from birlesik import BIRLESIK
-from yapi import YAPI, FARK
+from yapi import YAPI, FARK, EK_YAPI, EK_FARK
 
 BURASI = Path(__file__).resolve().parent
 TOHUM = 20261227
@@ -148,7 +148,7 @@ def uret(tohum=TOHUM, taze=False):
         defter_sorulari(st, random.Random(f"defter-bi-{tohum}"))
         for k in DEFTER:  # sona eklenen kalıp öteki soruların kimliğini kaydırmaz
             for d in k[1]: kaliptan(st, "defterden", k, d, r)
-        kural_sorulari(st, r); birlesik_sorulari(st); fark_sorulari(st); cikti_sorulari(st); yazim_sorulari(st)
+        kural_sorulari(st, r); birlesik_sorulari(st); fark_sorulari(st); cikti_sorulari(st); yazim_sorulari(st); birlesik_sorulari(st, EK_YAPI); fark_sorulari(st, EK_FARK)
     r = random.Random(f"tamam-{tohum}"); var = {x["konu"] for x in st.sorular if x["kume"] == "gundelik"}
     for d in LEHCE:  # rastgele seçimde düşmeyen risk × lehçe çiftleri: her kural her lehçede en az bir kez sorulur
         for ad in RISK:
@@ -194,14 +194,14 @@ def yazim_sorulari(st):
         st.ekle("zor", f"Yazım, {x['kaynak']}", x["lehce"], x["sql"], dict(x["beklenen"]), dar="tek")
 
 
-def birlesik_sorulari(st):
-    for konu, d_, sql, bek, *sema in BIRLESIK + YAPI:
+def birlesik_sorulari(st, l=BIRLESIK + YAPI):
+    for konu, d_, sql, bek, *sema in l:
         for d in d_.split(): st.ekle("zor", "Yapı: " + konu, d, sql, {"okunamayan": False, **{a: (bulgu_yaz(b) if a == "bulgu" else b) for a, b in bek.items()}}, sema[0] if sema else "")
         if bek.get("cozulemeyen"): [x["beklenen"].pop("okunamayan_sayisi", 0) for x in st.sorular[-len(d_.split()):]]  # çözülemeyen ad ayrı sayılır
 
 
-def fark_sorulari(st):
-    for konu, d_, eski, yeni, ayni, satir, deger, *ek in FARK:
+def fark_sorulari(st, l=FARK):
+    for konu, d_, eski, yeni, ayni, satir, deger, *ek in l:
         for d in d_.split(): st.ekle("zor", "Sürüm farkı: " + konu, d, yeni[d] if isinstance(yeni, dict) else yeni, {**({} if ayni is None else {"ayni": ayni}), **({} if satir is None else {"satir_degisir": satir}), **({} if deger is None else {"deger_degisir": deger}), **(ek[0] if ek else {})}, tur="fark", eski=eski)
 
 

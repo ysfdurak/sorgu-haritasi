@@ -143,3 +143,15 @@ FARK = [
  ("AND sırası değişti, anlam aynı", "postgres", "SELECT s.a FROM s WHERE s.b = 1 AND s.c = 2", "SELECT s.a FROM s WHERE s.c = 2 AND s.b = 1", None, False, False),
  ("betiğe ifade eklendi", "tsql", "SELECT t.x FROM t;", "SELECT t.x FROM t;\nDELETE FROM h WHERE id = 1;", False, True, None),
 ]
+
+
+# Kabul ölçümlerinde girdisi olmadığı için kaçan yazımlar. Yeni satır sona eklenir: zor kümesinin öteki soruları kimliğini korur
+EK_YAPI = [
+ ("Oracle veritabanı bağı", "oracle", "SELECT p.id, s.ad\nFROM personel p\nJOIN hr.sube@uzak s ON s.id = p.sube_id", dict(okunan=["hr.sube", "personel"], koken={"1.id": "personel.id", "1.ad": "hr.sube.ad"}, birlesim=["INNER JOIN hr.sube ON s.id = p.sube_id"], bulgu=[], puan=100, ifade=1)),
+ ("Oracle veritabanı bağı, takma adsız", "oracle", "SELECT id\nFROM personel@uzak\nWHERE id > 5", dict(okunan=["personel"], koken={"1.id": "personel.id"}, bulgu=[], puan=100, ifade=1)),
+ ("MS_Description, parametreler başka sırada", "tsql", "SELECT o.tutar FROM dbo.siparis o", dict(aciklamalar={"siparis.tutar": "KDV hariç"}), "CREATE TABLE dbo.siparis (id int, tutar decimal(9,2));\nEXEC sys.sp_addextendedproperty @level2name = N'tutar', @level2type = N'COLUMN', @value = N'KDV hariç', @level1name = N'siparis', @level1type = N'TABLE', @name = N'MS_Description', @level0type = N'SCHEMA', @level0name = N'dbo';"),
+]
+EK_FARK = [
+ ("ORDER BY sütunları yer değiştirdi", "postgres tsql", "SELECT s.a, s.b FROM satis s ORDER BY s.a, s.b", "SELECT s.a, s.b FROM satis s ORDER BY s.b, s.a", False, False, False),
+ ("ORDER BY sütunları yer değiştirdi, sınır satır seçer", "postgres mysql", "SELECT s.a FROM satis s ORDER BY s.a, s.b LIMIT 5", "SELECT s.a FROM satis s ORDER BY s.b, s.a LIMIT 5", False, True, False),
+]
