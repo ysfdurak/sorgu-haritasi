@@ -3,7 +3,7 @@
 Her PR'da PR'ın kodu ile ana daldaki kod aynı girdilerle koşar (`.github/workflows/surekli-kontrol.yml`). İki bakış var:
 
 - **Fark taraması:** 20.000'den çok girdide çıktının tamamı karşılaştırılır. Beklenen cevap gerekmez. Davranış değiştiyse ve PR bunu yazmadıysa kırmızı.
-- **Altın sorular:** doğru cevabı uygulamadan **bağımsız** bulunan 1.856 soru. Doğru yapılan bir soru yanlışa dönerse kırmızı.
+- **Altın sorular:** doğru cevabı uygulamadan **bağımsız** bulunan 1.847 soru. Doğru yapılan bir soru yanlışa dönerse kırmızı.
 
 Fark taraması değişikliği görür, doğru mu yanlış mı olduğunu söylemez. Onu altın sorular ve PR'ı okuyan söyler.
 
@@ -38,24 +38,27 @@ node $a/yaris.mjs --uyarlayici $a/uyarlayici.mjs --sorular $a/altin.json --bilin
 
 **Girdi:** birim testlerin uygulamaya verdiği her metin kendiliğinden toplanır (yeni test yazan ayrıca bir şey yapmaz), altın sorular, bunların türevleri: harf büyüklüğü, takma ad, yorum, boş satır, CRLF, tek satır, tanımı başka ya da iki şemada olan tablo, alt sorguya, CTE'ye, görünüme ya da eklemeye sarma, kesik metin, başka lehçe. 8.000'den az girdi kırmızıdır.
 **Karşılaştırılan:** harita, köken, birleşim, bulgu ve satırı, bildirim, puan, belge, MCP, komut satırı, Excel hücreleri, TR ve EN metin.
-**Fark sayılmayan:** boşluk, girinti, Markdown çizgisi, sıra, süre. Yeni sütun ya da alan özette bilgi olarak yazılır.
+**Fark sayılmayan:** boşluk, girinti, Markdown çizgisi, sıra, süre, satırın nereden bölündüğü. Sözcükler, sayılar ve aynı satırdaki yerleri karşılaştırılır. Yeni eklenen Excel sütunu ve sonuç alanı fark sayılmaz.
+**Görünmeyen alanlar:** kullanıcının hiçbir yerde görmediği iç kimlik ve metin konumu gibi alanlar `fark.mjs` → `GORUNMEZ` listesinde nedeniyle yazılıdır. Listede olmayan her alan karşılaştırılır.
+**Girdi sayısı:** ana dalın kendi testleri ve kendi türevleri de toplanır. Testlerden gelen, sorgu, klasör ya da sürüm çifti sayısı ana dala göre %2'den çok azalırsa iş kırmızı. Kanca uygulamanın giriş noktasını bulamazsa da kırmızı. `altin.json`, `fark*.mjs` ya da `uyarlayici.mjs` değiştiyse özette başlık olarak yazar.
 
-Özet `davranış değişti: şu kadar girdi, türü şu, ilk 5 örnek` diye yazar. Değişiklik bilerek yapıldıysa `fark-aciklama.json`'a eklenir; iş kırmızıyken hazır taslağı `yakalanan-sorular` ekinde verir:
+Değişiklik bilerek yapıldıysa `fark-aciklama.json`'a yazılır. İş kırmızıyken hazır taslağı `yakalanan-sorular` ekinde verir; nedenleri siz doldurursunuz:
 
 ```json
-[{ "tur": "bulgu − notInNull", "neden": "COALESCE sabit yedekli alt sorgu NULL döndüremez", "en_cok": 40 }]
+[{ "tur": "bulgu − notInNull", "sayi": 23, "ozet": "3f9c1a0b7d2e", "neden": "COALESCE sabit yedekli alt sorgu NULL döndüremez" }]
 ```
 
-- `tur` özette yazan addır; sonu `*` olabilir. `en_cok` aşılırsa iş yine kırmızıdır.
-- `neden` taslakta boştur ve boş bırakılırsa sayılmaz. Örneklere bakmadan doldurmayın: tarama tam burada işe yarar.
+- `sayi` ve `ozet` (değişen girdilerle farkların karması) açıklamayı o farka bağlar. Kod ya da girdiler sonradan değişir de fark başkalaşırsa açıklama düşer ve iş yeniden kırmızı olur. Yeni taslakta o türün nedeni boş, eskisi `eski_neden` alanındadır.
+- Her tür ayrı yazılır, yıldız geçmez. Neden en az üç sözcüktür.
+- Özet açıklanan her türden bir örnek gösterir. Örneklere bakmadan doldurmayın: araç nedenin doğru olduğunu denetleyemez.
 - Açıklama yalnız o PR içindir. Ana dalda zaten duran satır sayılmaz; sonraki PR dosyayı boşaltıp kendi satırlarını yazar.
 
 ## Sorular
 
 | Küme | Soru | İçinde |
 |---|---|---|
-| Gündelik | 298 | Sekiz lehçede liste, toplama, CTE, alt sorgu, iki kol, pencere; 22 risk her lehçede; Power BI; SQL ve dbt klasörü; sürüm farkı; öneri |
-| Zor | 1430 | Kural envanteri ve dalları, satır numarası, birleşik durumlar, 257 gerçek yazım, sürüm farkı, MCP ve komut satırı soruları, yazan ifadeler, yordamlar, ekip ayarı |
+| Gündelik | 295 | Sekiz lehçede liste, toplama, CTE, alt sorgu, iki kol, pencere; 22 risk her lehçede; Power BI; SQL ve dbt klasörü; sürüm farkı; öneri |
+| Zor | 1424 | Kural envanteri ve dalları, satır numarası, birleşik durumlar, 257 gerçek yazım, sürüm farkı, MCP ve komut satırı soruları, yazan ifadeler, yordamlar, ekip ayarı |
 | Bozuk | 48 | Yarım ve hatalı SQL, çakışma işareti, okunamayan Power BI görseli, sınırı aşan metin |
 | Defterden | 80 | Hata defterindeki sonuç hataları. Konu adı kaydın kısa adıyla başlar |
 
@@ -68,9 +71,9 @@ node $a/yaris.mjs --uyarlayici $a/uyarlayici.mjs --sorular $a/altin.json --bilin
 2. **Üç dış kaynak** (`dogrula.py`): sqlglot (tablo, hedef, birleşim, köken), SQLite (motorun gerçekten okuduğu sütunlar), PostgreSQL (görünümün katalogdaki bağımlılıkları). Kaynaklardan biri ayrışırsa denetim kırmızıdır; haftalık taze sorularda o soru sayılmaz.
 3. **Veriyle kanıt:** `NOT IN` ve NULL, `= NULL`, INNER'a dönen LEFT JOIN, ALL'sız UNION iddiaları SQLite'ta doldurulmuş tablolarda denenir. GROUP BY eksiğini PostgreSQL kendisi reddeder.
 
-1.522 SQL sorusunun 735'inde okunan ve yazılan tabloları, birleşimi ya da kökeni en az bir dış kaynak onaylıyor. Kalan 787'sinde (çoğu yalnız bulgu soran kural sorusu) beklenen elle yazıldı. Dış kaynakla elle yazılanın ayrıştığı 33 yazım sete alınmadı. Beklenen yalnız sqlglot'tan gelen yazımlarda da uygulamayla ayrışan alan alınmadı (70'i okundu, hepsi sqlglot'un okuyuşundan ya da bozuk girdidendi); orada iki kaynağın birlikte yanıldığı bir yer varsa görünmez. Power BI, klasör, sürüm farkı, MCP ve komut satırı sorularında ikinci kaynak yok.
+1.513 SQL sorusunun 732'sinde okunan ve yazılan tabloları, birleşimi ya da kökeni en az bir dış kaynak onaylıyor. Kalan 781'inde (çoğu yalnız bulgu soran kural sorusu) beklenen elle yazıldı. Dış kaynakla elle yazılanın ayrıştığı 33 yazım sete alınmadı. Beklenen yalnız sqlglot'tan gelen yazımlarda da uygulamayla ayrışan alan alınmadı (70'i okundu, hepsi sqlglot'un okuyuşundan ya da bozuk girdidendi); orada iki kaynağın birlikte yanıldığı bir yer varsa görünmez. Power BI, klasör, sürüm farkı, MCP ve komut satırı sorularında ikinci kaynak yok.
 
-**Lehçe dayanağı.** Kuralın hangi lehçede geçerli olduğu `kural.py` → `DAYANAK` tablosundadır: `denendi` (veritabanında koşuldu), `başlık` (belge ya da soru başlığında görüldü, metni okunmadı), `bilgi` (yalnız genel bilgi). Dayanağı olmayan lehçe soru yapılmaz; `envanter.py` denetler. PostgreSQL ve SQLite dışındaki lehçeler burada koşulamadı.
+**Lehçe dayanağı.** Kuralın hangi lehçede geçerli olduğu `kural.py` → `DAYANAK` tablosundadır: `denendi` (veritabanında koşuldu), `başlık` (belge ya da soru başlığında görüldü, metni okunmadı), `bilgi` (yalnız genel bilgi). Dayanağı olmayan lehçe soru yapılmaz; `envanter.py` denetler. Sütunu işleve sokma uyarısı dizini olmayan Snowflake, BigQuery ve Databricks'te sorulmaz (`DIZINSIZ`). PostgreSQL ve SQLite dışındaki lehçeler burada koşulamadı.
 
 ## Uygulamanın kararı olan yerler
 
