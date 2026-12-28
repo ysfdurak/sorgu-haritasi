@@ -26,7 +26,7 @@ function noise(T, i) {
 function canonTok(t, sql, d) {
   const raw = sql.slice(t.s, t.e);
   if (t.t === 'str' || t.t === 'num') return raw; // sabitler harfi harfine
-  if (t.t === 'qid') { if (t.bq && d === 'bigquery') return raw; /* BigQuery tablo adı harf duyarlıdır */ const plain = d === 'postgres' ? t.v === t.v.toLowerCase() : d === 'oracle' || d === 'snowflake' ? t.v === t.v.toUpperCase() : true; return plain ? nameLow(t.v) : `"${t.v}"`; }
+  if (t.t === 'qid') { if (t.bq && d === 'bigquery' && t.v !== t.v.toLowerCase()) return raw; /* BigQuery tablo adı harf duyarlıdır; küçük harfli adda tırnak fark değildir */ const plain = d === 'postgres' ? t.v === t.v.toLowerCase() : d === 'oracle' || d === 'snowflake' ? t.v === t.v.toUpperCase() : true; return plain ? nameLow(t.v) : `"${t.v}"`; }
   if (t.t === 'op') return t.v === '!=' ? '<>' : t.v;
   return nameLow(raw);
 }

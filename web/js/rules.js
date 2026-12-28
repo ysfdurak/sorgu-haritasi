@@ -195,7 +195,7 @@ export function runRules(res) {
         // 3. NOT IN (alt sorgu)
         if (x.k === 'in' && x.not && x.query) {
           const sb = blockOfSel(x.query.body), only = x.query.body && x.query.body.items;
-          if (!subqueryExcludesNull(x.query) && !(only && only.length === 1 && sb && provenNotNull(only[0].expr, sb))) {
+          if (!subqueryExcludesNull(x.query, dialect) && !(only && only.length === 1 && sb && provenNotNull(only[0].expr, sb))) {
             const it0 = x.query && x.query.body && x.query.body.items && x.query.body.items[0];
             const cn = it0 && (it0.alias || (it0.expr && it0.expr.k === 'col' ? it0.expr.parts[it0.expr.parts.length - 1] : null));
             add('notInNull', 'high', { ...at, line: x.line, s: x.s }, chk({ cond: snip(x, 100) }, cn && x.query.s != null ? `SELECT COUNT(*) AS null_sayisi\nFROM (${src(x.query)}) q\nWHERE q.${cn} IS NULL` : null));
@@ -287,7 +287,7 @@ export function runRules(res) {
       if (j.kind === 'CROSS' || /APPLY/.test(j.kind)) continue;
       for (const s of j.right) {
         const otherJoins = s.joinUses ? [...s.joinUses].filter(x => x !== j) : [];
-        if (s.otherUse || s.starUsed || otherJoins.length) continue;
+        if (s.otherUse || s.starUsed || otherJoins.length || s.node.id === b.consumer) continue; // özyinelemeli adımın kendine bağı: kaldırılırsa özyineleme biter
         add('unusedJoin', 'mid', { ...at, line: j.line, s: j.s, node: s.node.id }, { table: name(s), join: `${j.kind} JOIN` });
       }
     }
@@ -406,8 +406,8 @@ export function runRules(res) {
           if (nl === true || (nl === null && whole && !outerSide && !/(id|_no|kod|kodu|key|_sk|pk|numara|no)$/i.test(c.parts[c.parts.length - 1]))) add('countColumn', nl === true ? 'mid' : 'info', { ...at, line: x.line, s: x.s }, chk(fx({ expr: snip(x), col: c.parts.join('.') }, src(x), 'COUNT(*)', x), fromText(sel) ? `SELECT COUNT(*) AS satir, COUNT(${src(c)}) AS dolu\nFROM ${fromText(sel)}${where ? '\nWHERE ' + src(where) : ''}` : null));
         }
         // --- şema türüyle çalışan kurallar (şema yapıştırılmadıysa susar) ---
-        // 25. AVG(tamsayı sütun): T-SQL ve SQLite'ta ortalama da tamsayı döner (2,7 → 2)
-        if (colType && x.k === 'fn' && x.u === 'AVG' && !x.over && x.args[0] && ['tsql', 'sqlite'].includes(dialect)) {
+        // 25. AVG(tamsayı sütun): T-SQL'de ortalama da tamsayı döner (2,7 → 2); SQLite kesirli verir (dayanak: tests/turler.test.mjs)
+        if (colType && x.k === 'fn' && x.u === 'AVG' && !x.over && x.args[0] && dialect === 'tsql') {
           const t = colType(x.args[0]);
           if (t && INT_TYPE.test(t)) add('avgInt', 'mid', { ...at, line: x.line, s: x.s }, fx({ expr: snip(x), col: x.args[0].parts.join('.'), type: t }, src(x), `AVG(CAST(${src(x.args[0])} AS decimal(18, 2)))`, x));
         }
@@ -439,7 +439,7 @@ export function runRules(res) {
     }
     if (sel && dialect === 'tsql') for (const g of sel.groupBy || []) walk(g, x => { if (x.k === 'fn' && x.u === 'FORMAT') add('formatSlow', 'mid', { ...at, line: x.line, s: x.s }, { expr: snip(x), where: 'GROUP BY' }); });
     // 22. DISTINCT + GROUP BY: DISTINCT bir şey değiştirmez
-    if (sel && sel.distinct && !sel.distinctOn && sel.groupBy && sel.groupBy.length && !sel.rollupOnly && !sel.groupBy.some(g => g.k === 'fn' && /^(ROLLUP|CUBE|GROUPING SETS)$/i.test(g.u || ''))) add('distinctGroupBy', 'info', at, {});
+    if (sel && sel.distinct && !sel.distinctOn && sel.groupBy && sel.groupBy.length && !sel.rollup && !sel.groupBy.some(g => g.k === 'fn' && /^(ROLLUP|CUBE|GROUPING SETS)$/i.test(g.u || ''))) add('distinctGroupBy', 'info', at, {});
     // 23. ORDER BY 2: sütun sırası değişince sessizce başka sütuna göre sıralar (yalnız en dış sorgu)
     if (b.orderBy && b.orderBy.length && (b.role === 'top' || b.role === 'insert' || b.role === 'view') && b.orderBy.some(o => isIntLit(o.e))) {
       const byText = orderByName(b, sel, src);
@@ -696,10 +696,12 @@ function isSingleRow(res, src) {
   const b = res.blocks.find(x => x.consumer === src.node.id);
   return !!(b && b.sel && !(res.setOps || []).some(o => o.node === src.node.id) && !b.sel.groupBy.length && b.sel.items.length && b.sel.items.every(it => it.expr && (classify(it.expr) === 'agg' || classify(it.expr) === 'const')));
 }
-function subqueryExcludesNull(q) {
+function subqueryExcludesNull(q, dialect) {
   const sel = q && q.body && q.body.type === 'select' ? q.body : null;
   if (!sel || sel.items.length !== 1 || !sel.items[0].expr) return false;
   const e = sel.items[0].expr;
+  // COALESCE(m.x, 0): yedek değer sabitse alt sorgu NULL döndüremez. Oracle'da boş metin ('') NULL'dur, yedek sayılmaz
+  if (e.k === 'fn' && ['COALESCE', 'IFNULL', 'ISNULL', 'NVL'].includes(e.u) && e.args.length > 1 && e.args.some(a => a.k === 'lit' && !isNullLit(a) && !(dialect === 'oracle' && isStrLit(a) && a.v === ''))) return true;
   const target = e.k === 'col' ? e.parts[e.parts.length - 1].toLowerCase().replace(TR_FOLD, trFold) : null;
   if (!target) return false;
   return conjuncts(sel.where).some(c => c.k === 'is' && c.not && c.what === 'NULL' && c.e.k === 'col' && c.e.parts[c.e.parts.length - 1].toLowerCase().replace(TR_FOLD, trFold) === target);

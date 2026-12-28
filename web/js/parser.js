@@ -89,6 +89,8 @@ class Parser {
   // --- betik ---
   script() {
     const stmts = [];
+    // Kapanmayan kesme işareti sonrasını yutar; içindeki tablolar görünmez, bu yüzden söylenir
+    if (!this.subDepth) for (const t of this.k) if (t.open) this.issue('expected', { ...t, e: Math.min(t.e, t.s + 30) }, "'");
     while (!this.eof()) {
       const t = this.peek();
       if ((t.t === 'op' && t.v === ';') || t.t === 'go') { this.next(); continue; }
@@ -473,7 +475,7 @@ class Parser {
     if (this.eatW('AS')) { const t = this.peek(); if (this.isNameTok(t) || (t && t.t === 'str')) return take(t); return null; }
     const t = this.peek();
     if (this.isIdent(t) && !this.notAlias(t)) return take(t);
-    if (allowStr && t && t.t === 'str' && this.d === 'tsql') return take(t);
+    if (allowStr && t && t.t === 'str' && ['tsql', 'mysql', 'sqlite'].includes(this.d)) return take(t); // SELECT s.b 'Soyad'
     return null;
   }
   // AS x(a, b) ya da türleriyle AS x("a" integer, b DECIMAL(12,4))
