@@ -1,1 +1,158 @@
-[]
+[
+ {
+  "tur": "bulgu + nonSargable",
+  "sayi": 9,
+  "ozet": "a9afdfe46dbd",
+  "neden": "Değişkenle süzülen sütun işleve sokulmuş; SQL Server'daki @p yazımıyla aynı bulgu, değişken sütun sanıldığı için susuyordu."
+ },
+ {
+  "tur": "bulgu − ambiguousCol",
+  "sayi": 7,
+  "ozet": "ded71b463bba",
+  "neden": "Yordam değişkeni için tablo adı yazılmamış sütun notu kalktı; ad sütun değil."
+ },
+ {
+  "tur": "bulgu + unusedJoin",
+  "sayi": 3,
+  "ozet": "27b0c9c47aba",
+  "neden": "Join'in ikinci tablosunu yalnız sütun sanılan değişken kullanılıyor gösteriyordu; tablo gerçekten kullanılmıyor."
+ },
+ {
+  "tur": "bulgu − groupByMissing",
+  "sayi": 1,
+  "ozet": "78598be0119d",
+  "neden": "Seçilen ad PL/pgSQL parametresi, sütun değil; GROUP BY eksik uyarısı yanlıştı (sonu kesik girdi)."
+ },
+ {
+  "tur": "köken",
+  "sayi": 313,
+  "ozet": "66b7f06f02ac",
+  "neden": "Yordam parametresi ve yerel değişken artık sütun sanılmıyor; aynı adda şema ya da kanıt yoksa veritabanının kuralı uygulanıyor. Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu."
+ },
+ {
+  "tur": "ifadeler",
+  "sayi": 8,
+  "ozet": "6cede033e1af",
+  "neden": "Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu."
+ },
+ {
+  "tur": "bildirim − unexpected",
+  "sayi": 8,
+  "ozet": "f5ef063deaf3",
+  "neden": "Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu."
+ },
+ {
+  "tur": "tablolar",
+  "sayi": 5,
+  "ozet": "20c6981b23c5",
+  "neden": "MySQL'in $$ sınırlayıcısı artık addan ve END'den ayrılıyor; tablo adı iade$$ değil iade okunuyor."
+ },
+ {
+  "tur": "birleşim",
+  "sayi": 5,
+  "ozet": "5c173ab0d539",
+  "neden": "MySQL'in $$ sınırlayıcısı artık addan ve END'den ayrılıyor; tablo adı iade$$ değil iade okunuyor."
+ },
+ {
+  "tur": "bildirim − unresolved",
+  "sayi": 3,
+  "ozet": "c3e3f9df161d",
+  "neden": "Çözülemeyen ad denen v_kdv ve p_oran, bloğun bildirdiği değişkenler."
+ },
+ {
+  "tur": "bildirim − expected",
+  "sayi": 1,
+  "ozet": "026bbbc7fca3",
+  "neden": "Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu."
+ },
+ {
+  "tur": "bildirim − unknownAlias",
+  "sayi": 1,
+  "ozet": "41879d7f1990",
+  "neden": "Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu."
+ },
+ {
+  "tur": "bildirim + unexpected",
+  "sayi": 1,
+  "ozet": "0eac0f54c84e",
+  "neden": "SQL Server'ın @@ROWCOUNT değişkeni PostgreSQL diye okununca artık okunamayan parça olarak söyleniyor; girdi yanlış lehçeyle türetilmiş."
+ },
+ {
+  "tur": "koşulda kullanım",
+  "sayi": 386,
+  "ozet": "f838fa9a9c14",
+  "neden": "Yordam parametresi ve yerel değişken artık sütun sanılmıyor; aynı adda şema ya da kanıt yoksa veritabanının kuralı uygulanıyor. Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu."
+ },
+ {
+  "tur": "sütun türü",
+  "sayi": 52,
+  "ozet": "c081dbd9c992",
+  "neden": "Seçilen değişken doğrudan sütun değil, sabit değer sayılıyor."
+ },
+ {
+  "tur": "puan",
+  "sayi": 29,
+  "ozet": "a9c3eb5d343b",
+  "neden": "Okunamayan parça ve bulgu sayısı yukarıdaki nedenlerle değişti; puan onlardan hesaplanıyor."
+ },
+ {
+  "tur": "bulgu önem sırası",
+  "sayi": 17,
+  "ozet": "d03d07792d0e",
+  "neden": "Eklenen ve kalkan bulguların (nonSargable, ambiguousCol, unusedJoin) önem sırasındaki yansıması."
+ },
+ {
+  "tur": "ifade sırası",
+  "sayi": 8,
+  "ozet": "376907085ee7",
+  "neden": "Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu."
+ },
+ {
+  "tur": "sayaçlar",
+  "sayi": 8,
+  "ozet": "6149f434d52e",
+  "neden": "Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu."
+ },
+ {
+  "tur": "haritadaki satır",
+  "sayi": 5,
+  "ozet": "a763a716281c",
+  "neden": "MySQL'in $$ sınırlayıcısı artık addan ve END'den ayrılıyor; tablo adı iade$$ değil iade okunuyor."
+ },
+ {
+  "tur": "sütun sırası",
+  "sayi": 4,
+  "ozet": "404672eff281",
+  "neden": "Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu."
+ },
+ {
+  "tur": "sütun ifadesi",
+  "sayi": 4,
+  "ozet": "52800f979dd9",
+  "neden": "Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu."
+ },
+ {
+  "tur": "sorgu belgesi EN",
+  "sayi": 126,
+  "ozet": "5f25f837234d",
+  "neden": "Değişken mi sütun mu kesin olmayan ad belgede yazılıyor; köken satırları da buna göre değişti."
+ },
+ {
+  "tur": "sorgu belgesi TR",
+  "sayi": 126,
+  "ozet": "9cf89270360f",
+  "neden": "Değişken mi sütun mu kesin olmayan ad belgede yazılıyor; köken satırları da buna göre değişti."
+ },
+ {
+  "tur": "bildirim metni EN",
+  "sayi": 13,
+  "ozet": "3f54ffbb8d58",
+  "neden": "MySQL'in $$ sınırlayıcısı artık addan ve END'den ayrılıyor; tablo adı iade$$ değil iade okunuyor. Okunmayan ifade artık END$$ değil DELIMITER satırı."
+ },
+ {
+  "tur": "bildirim metni TR",
+  "sayi": 13,
+  "ozet": "d6a76493daae",
+  "neden": "MySQL'in $$ sınırlayıcısı artık addan ve END'den ayrılıyor; tablo adı iade$$ değil iade okunuyor. Okunmayan ifade artık END$$ değil DELIMITER satırı."
+ }
+]
