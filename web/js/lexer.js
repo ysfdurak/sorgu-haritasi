@@ -187,7 +187,7 @@ export function tokenize(sql, dialect = 'tsql') {
     // parametreler ve değişkenler
     // T-SQL sözde adları: $PARTITION.islev(sutun), MERGE'te $action, $IDENTITY
     if (c === '$' && dialect === 'tsql') { const m = /^\$(PARTITION|ACTION|IDENTITY|ROWGUID|NODE_ID|EDGE_ID|FROM_ID|TO_ID)\b/i.exec(sql.slice(i, i + 12)); if (m) { push('word', m[0], s, i + m[0].length, { u: m[0].toUpperCase() }); i += m[0].length; continue; } }
-    if (c === '@') {
+    if (c === '@' && !(dialect === 'postgres' && sql[i + 1] === '@')) { // PostgreSQL'de @@ değişken öneki değil, metin araması işlecidir: vektor@@to_tsquery('x')
       let j = i + 1; if (sql[j] === '@') j++;
       if (dialect === 'mysql' && j === i + 1 && (sql[j] === '`' || sql[j] === "'" || sql[j] === '"') && !/[\w`'"]/.test(sql[i - 1] || ' ')) { const r = readQuoted(sql[j], sql[j], j); push('param', '@' + r.val, s, r.end); i = r.end; continue; } // MySQL: @`ad`, @'ad'
       while (j < n && (WORD_CHAR.test(sql[j]) || sql[j] === '#' || (dialect === 'mysql' && sql[j] === '.' && WORD_CHAR.test(sql[j + 1] || '')) || (dialect === 'snowflake' && (/[.\/~%-]/.test(sql[j]) && /[\w~%]/.test(sql[j + 1] || '') || (sql[j] === '/' && sql[j + 1] !== '*' && (sql[j + 1] !== '/' || /\w/.test(sql[j + 2] || ''))))))) j++; // Snowflake aşaması: @RAW.BELGELER/yol
@@ -252,12 +252,17 @@ export function tokenize(sql, dialect = 'tsql') {
     // PostgreSQL'de işleç kümesi açıktır (pgvector <->, PostGIS <#>, ~<~ …). Birden çok imli yazım tek işleçtir; "+" ya da "-" ile bitemez (=-1).
     if (dialect === 'postgres') {
       let r = /^[+\-*\/<>=~!@#%^&|`]+/.exec(sql.slice(i, i + 12)); r = r ? r[0].replace(/(--|\/\*)[^]*$/, '').replace(/[+-]+$/, '') : '';
+      // Bitişik yazılmış @parametre (Npgsql): oran=@k, oran>=-@k. Bu işleçlerin "@" ile biten hâli PostgreSQL'de yoktur; "<@" ve "^@" gerçek işleçtir
+      const pr = /^(=|<=|>=|<>|!=|>|<(?=-)|\|\||[+\-*\/%])-?@$/.exec(r); if (pr && WORD_START.test(sql[i + r.length] || '')) r = pr[1];
       if (r.length > 1 && !PG_OPS.has(r)) { push('op', r, s, i + r.length, { ozel: true }); i += r.length; continue; }
     }
     const three = sql.slice(i, i + 3);
     if (three === '->>' || three === '<=>' || three === '!~*' || three === '#>>') { push('op', three, s, i + 3); i += 3; continue; }
     if (dialect === 'oracle' && (c === '<' || c === '>' || c === '!')) { const m = /^[<>!][ \t]+=/.exec(sql.slice(i, i + 8)); if (m) { push('op', c + '=', s, i + m[0].length); i += m[0].length; continue; } } // Oracle: ROWNUM < = 10
-    const two = sql.slice(i, i + 2);
+    let two = sql.slice(i, i + 2);
+    // "<@" yalnız PostgreSQL'de işleçtir (içinde mi). Başka lehçede bitişik yazılmış karşılaştırmadır: oran<@k, adet<@@ROWCOUNT
+    if (two === '<@' && dialect !== 'postgres' && (WORD_START.test(sql[i + 2] || '') || sql[i + 2] === '@' || (dialect === 'mysql' && /[`'"]/.test(sql[i + 2] || '')))) two = '<';
+    if (two === '!~' && dialect === 'mysql') two = '!'; // MySQL'de düzenli ifade işleci değil: a=!~b
     if (two === '==' && (dialect === 'databricks' || dialect === 'sqlite')) { push('op', '=', s, i + 2); i += 2; continue; } // Spark, SQLite: == eşittir
     if (['<=', '>=', '<>', '!=', '||', '::', '->', '=>', '!~', '~*', '*=', '=*', '+=', '-=', '&&', '<<', '>>', '@>', '<@', '#>', ':=', '@@'].includes(two) && !(two === '#>' && dialect === 'tsql') || (dialect === 'tsql' && (two === '!>' || two === '!<'))) { push('op', two, s, i + 2); i += 2; continue; }
     // SQL*Plus: satırda tek başına "." da ifade girişini bitirir
