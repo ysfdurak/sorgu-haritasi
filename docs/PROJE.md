@@ -240,20 +240,26 @@ Yordamın parametresi ya da değişkeni ile tablonun sütunu aynı adı taşıya
 
 1. **Betikte sütunun kanıtı:** `s.durum`, `UPDATE … SET durum`, `INSERT … (durum)`. Sütun sayılır, not çıkmaz.
 2. **Değişken olsa anlamsız kalan yazım:** `GROUP BY durum`, `SUM(tutar)`, `durum = f.durum`, `SELECT ad INTO ad`, imlecin seçtiği adın aynı ada `FETCH` edilmesi. Sütun sayılır, not çıkar. `p_`, `v_` gibi önekli adda bu adım atlanır: `GROUP BY p_donem` değişkendir.
-3. **Veritabanının kuralı** (aşağıda). Sütunun kazandığı yerde ad yalnız önekliyse ya da betikte değer atanıyorsa (`:=`, `INTO`, `DEFAULT`, `SET VAR`, döngü sayacı, imleç parametresi) değişken sayılır. Not çıkar.
+3. **Veritabanının kuralı** (aşağıda). Sütunun kazandığı yerde ad yalnız önekliyse ya da betikte değer atanıyorsa (`:=`, `INTO`, `DEFAULT`, `SET ad = …`, BigQuery'de `SET (a, b) = …`, BigQuery ve Databricks'te `CALL` çıkış değeri, döngü sayacı, imleç parametresi) değişken sayılır. Not çıkar.
+4. **Değer atanan ad da sütun olabilir** (Oracle, Databricks, BigQuery): `VE` ile bağlı koşulda ad yalnız sabitle karşılaştırılıyorsa (`durum := 'B'; … WHERE durum = 'A'`; `IN ('A', 'C')`, `BETWEEN 1 AND 3`, `LIKE 'A%'`, `IS NULL`) sütun sayılır, not çıkar. Değişken olsa koşul bütün satırlarda aynı sonucu verirdi. Şunlar değişken kalır: `VEYA` içi (`durum = 'HEPSI' OR s.durum = durum`), `CASE`, `HAVING`, `IF` ve `WHILE` koşulu, aynı koşulda bir sütunun yanında da geçen ad (`sinir > 0 AND tutar > sinir`), önekli ad, döngü sayacı.
 
 | Lehçe | Aynı adda kazanan | Dayanak |
 |---|---|---|
 | PostgreSQL, SQL işlevi | sütun | **denendi** (PostgreSQL 16, `BEGIN ATOMIC` dahil; test her PR'da yineler) · [belge](https://www.postgresql.org/docs/current/xfunc-sql.html) |
 | PostgreSQL, PL/pgSQL | hiçbiri: sorgu "column reference is ambiguous" hatası verir. Çalışan yordamda çakışma yoktur, ad değişkendir. `#variable_conflict use_column` sütunu, `use_variable` değişkeni seçer | **denendi** · [belge](https://www.postgresql.org/docs/current/plpgsql-implementation.html) |
-| MySQL | değişken; şema verilse de, `GROUP BY` ve `SUM` içinde de | başlık · [Local Variable Scope and Resolution](https://dev.mysql.com/doc/refman/8.4/en/local-variable-scope.html) |
-| Oracle | sütun | başlık · [Column Name Precedence](https://docs.oracle.com/en/database/oracle/oracle-database/19/lnpls/column-name-precedence.html) |
-| Databricks | sütun | başlık · [Name resolution](https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-name-resolution) |
-| BigQuery | doğrulanamadı: değişken sayılır, not çıkar | kuralı yazan belge başlığı bulunamadı; bilinen, sütunun kazandığı |
-| Snowflake, SQL işlevi | doğrulanamadı: değişken sayılır, not çıkar. Yordamda değişken `:ad` yazılır, çıplak ad sütundur | kuralı yazan belge başlığı bulunamadı |
+| MySQL | değişken; şema verilse de, `GROUP BY` ve `SUM` içinde de | belge metni okundu; `DECLARE` ile tanımlanan yerel değişken için yazıyor, parametreye de aynısı uygulanıyor · [Local Variable Scope and Resolution](https://dev.mysql.com/doc/refman/8.4/en/local-variable-scope.html) |
+| Oracle | sütun; yerel değişken ile parametre ayrılmaz | belge metni okundu · [Column Name Precedence](https://docs.oracle.com/en/database/oracle/oracle-database/19/lnpls/column-name-precedence.html) |
+| Databricks | sütun | belge metni okundu, örnekle gösteriyor · [Name resolution](https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-name-resolution) |
+| BigQuery | sütun. Tam sıra: sütun, takma ad, dış sorgunun sütunu, işlev argümanı, betik değişkeni | belge metni okundu · [betik değişkeni](https://docs.cloud.google.com/bigquery/docs/multi-statement-queries) · [tam sıra](https://docs.cloud.google.com/bigquery/docs/column-aliases) |
+| Snowflake, SQL işlevi | belgede kural yok: değişken sayılır, not çıkar. Yordamda değişken `:ad` yazılır, çıplak ad sütundur | SQL işlevleri, işlevlerde sorun giderme ve Snowflake Scripting değişkenleri sayfaları okundu: üçünde de aynı adda hangisinin kazandığı yazmıyor |
 | SQL Server, SQLite | çakışma olmaz: değişken `@ad`, `:ad` yazılır | söz dizimi |
 
-*denendi:* veritabanında koşuldu. *başlık:* resmî belgenin ilgili sayfası arama sonucunda görüldü, metni burada okunmadı; kural genel bilgiye dayanır. Oracle, MySQL ve Databricks veritabanında denenmedi.
+*denendi:* veritabanında koşuldu. *belge metni okundu:* resmî sayfa 28 Aralık 2026'da okundu, veritabanında çalıştırılmadı. Yalnız PostgreSQL denendi; MySQL, Oracle, Databricks, BigQuery ve Snowflake'te hiçbir sorgu çalıştırılmadı.
+
+**Şemasız bilinemeyen, bilerek bırakılan:**
+
+- Öneksiz parametre bir sütunla karşılaştırılınca (`WHERE year = y`, `y` parametre) sütun sayılır: tabloda `y` sütunu varsa veritabanı onu okur, yoksa parametredir. Not çıkar, şema yapıştırılınca düzelir.
+- Değer atanan ad sorguyu açıp kapatmak için kullanılıyorsa (`WHERE calistir = 1`, UNION kollarında `kaynak = 'A'` ve `kaynak = 'B'`) o da sütun sayılır. Bu yazım `WHERE durum = 'A'` ile birebir aynıdır; ayıracak iz yoktur. Not çıkar.
 
 Emin olunamayan karar ekranda, belgede, MCP yanıtlarında, proje taramasının özetinde ve raporunda yazılır (TR, EN). Komut satırı ve Excel yazmaz. Kod: `parser.js` → `AYNI_AD`, `ayniAd()`, `atananlar()`; `analyze.js` → `degiskenMi()`, `sutunKaniti()`.
 

@@ -130,10 +130,41 @@ const KURAL = [
   ['PL/pgSQL use_variable', 'postgres', SF(Q, '#variable_conflict use_variable'), 'satis.id', 'kazanan:durum'],
   ['MySQL: değişken', 'mysql', MY(Q + ';', 'IN durum INT'), 'satis.id', 'kazanan:durum'],
   ['MySQL: SUM(tutar) INTO tutar değişkeni toplar', 'mysql', MY('DECLARE tutar INT; SELECT SUM(tutar) INTO tutar FROM satis WHERE mid = p_id;', 'IN p_id INT'), 'satis.mid', 'kazanan:tutar'],
-  ['BigQuery: kural doğrulanamadı, değişken', 'bigquery', `CREATE PROCEDURE d.p(durum STRING)\nBEGIN\n ${Q};\nEND;`, 'satis.id', 'degisken:durum'],
-  ['Snowflake işlevi: kural doğrulanamadı, değişken', 'snowflake', "CREATE FUNCTION f(durum STRING) RETURNS NUMBER AS $$ SELECT MAX(s.id) FROM satis s WHERE durum = 'A' $$;", 'satis.id', 'degisken:durum']
+  ['BigQuery yordam parametresi: sütun', 'bigquery', `CREATE PROCEDURE d.p(durum STRING)\nBEGIN\n ${Q};\nEND;`, 'satis.durum satis.id', 'sutun:durum'],
+  ['BigQuery işlev argümanı: sütun', 'bigquery', `CREATE FUNCTION d.f(durum STRING) AS ((${Q}));`, 'satis.durum satis.id', 'sutun:durum'],
+  ['BigQuery: değer verilmeyen DECLARE sütun', 'bigquery', `DECLARE durum STRING;\n${Q};`, 'satis.durum satis.id', 'sutun:durum'],
+  ['BigQuery: p_ önekli ad değişken', 'bigquery', 'CREATE PROCEDURE d.p(p_gun DATE)\nBEGIN\n SELECT id FROM satis WHERE tarih = p_gun;\nEND;', 'satis.id satis.tarih', 'degisken:p_gun'],
+  ['BigQuery: günlük betik, DEFAULT ile tarih aralığı', 'bigquery', "DECLARE baslangic DATE DEFAULT DATE '2026-01-01';\nDECLARE bitis DATE DEFAULT CURRENT_DATE();\nSELECT id FROM satis WHERE tarih >= baslangic AND tarih < bitis;", 'satis.id satis.tarih', 'degisken:baslangic,bitis'],
+  ['BigQuery: SET ile atanan', 'bigquery', 'DECLARE esik INT64;\nIF TRUE THEN SET esik = 5; END IF;\nSELECT id FROM satis WHERE tutar > esik;', 'satis.id satis.tutar', 'degisken:esik'],
+  ['BigQuery: SET (a, b) = … ile atanan', 'bigquery', 'DECLARE enaz, encok INT64;\nSET (enaz, encok) = (SELECT AS STRUCT 1, 9);\nSELECT id FROM satis WHERE tutar BETWEEN enaz AND encok;', 'satis.id satis.tutar', 'degisken:enaz,encok'],
+  ['BigQuery: UPDATE … SET atama değildir', 'bigquery', 'DECLARE kur INT64;\nUPDATE satis SET tutar = 0 WHERE tur > kur;', 'satis.kur satis.tur', 'sutun:kur'],
+  ['BigQuery: EXECUTE IMMEDIATE … INTO', 'bigquery', "DECLARE adet INT64;\nEXECUTE IMMEDIATE 'SELECT 1' INTO adet;\nSELECT id FROM satis WHERE miktar > adet;", 'satis.id satis.miktar', 'degisken:adet'],
+  ['BigQuery: CALL çıkış değeri', 'bigquery', 'DECLARE adet INT64;\nCALL d.say(1, adet);\nSELECT id FROM satis WHERE miktar > adet;', 'satis.id satis.miktar', 'degisken:adet'],
+  ['BigQuery: CALL\'a verilen parametreye değer atanmış sayılmaz', 'bigquery', `CREATE PROCEDURE d.p(durum STRING)\nBEGIN\n CALL d.yaz(durum); ${Q};\nEND;`, 'satis.durum satis.id', 'sutun:durum'],
+  ['BigQuery: WHILE sayacı', 'bigquery', 'DECLARE i INT64 DEFAULT 0;\nWHILE i < 3 DO\n DELETE FROM satis WHERE ay = i;\n SET i = i + 1;\nEND WHILE;', 'satis.ay', 'degisken:i'],
+  ['BigQuery: STRUCT değişkeninin alanı', 'bigquery', 'DECLARE ayar STRUCT<alt INT64, ust INT64> DEFAULT (1, 9);\nSELECT id FROM satis WHERE tutar BETWEEN ayar.alt AND ayar.ust;', 'satis.id satis.tutar', 'degisken:ayar.alt,ayar.ust'],
+  ...['bigquery', 'databricks'].map(d => [`${d}: FOR kaydı yalnız kendi döngüsünde`, d, 'FOR r IN (SELECT id, ad FROM bolge) DO\n INSERT INTO h(a, b) SELECT tutar, r.ad FROM satis WHERE bolge_id = r.id;\nEND FOR;\nSELECT r.il FROM adres;', 'adres.r bolge.ad bolge.id satis.bolge_id satis.tutar', '']),
+  ['Snowflake işlevi: belgede kural yok, değişken', 'snowflake', "CREATE FUNCTION f(durum STRING) RETURNS NUMBER AS $$ SELECT MAX(s.id) FROM satis s WHERE durum = 'A' $$;", 'satis.id', 'degisken:durum']
 ];
 for (const [ad, d, q, bek, not] of KURAL) test('Aynı ad, şemasız: ' + ad, () => { const [k, r] = okunan(q, d); assert.equal(k, bek); assert.equal(r.assumed.map(x => `${x.karar}:${x.names.join()}`).join(' '), not); });
+// Değer atanan ad da sütundur, değişken olsa koşul bütün satırlarda aynı çıkacaksa: VE ile bağlı koşulda yalnız sabitle karşılaştırılıyor
+const ATA = { oracle: g => OR(`durum := 'B'; ${g}`, 'p_x NUMBER', 'durum VARCHAR2(9);'), databricks: g => `DECLARE VARIABLE durum STRING;\nSET VAR durum = 'B';\n${g}`, bigquery: g => `DECLARE durum STRING;\nSET durum = 'B';\n${g}` };
+const ATA_DISI = { mysql: g => MY(`SET durum = 1; ${g}`, 'IN durum INT'), postgres: g => PG(`durum := 'B'; ${g}`, 'durum text') };
+for (const [w, sutun] of [
+  ["durum = 'A'", 1], ["'A' = durum", 1], ["durum <> 'A' AND s.tur = 1", 1], ["durum IN ('A', 'C') AND s.tur = 1", 1], ["s.tur = 1 AND durum LIKE 'A%'", 1], ["durum BETWEEN 'A' AND 'C'", 1], ['durum IS NULL AND s.tur = 1', 1], ["durum = UPPER('a')", 1],
+  ["(durum = 'HEPSI' OR s.kod = durum)", 0], ["s.tur = 1 AND (durum = 'HEPSI' OR s.kod = durum) AND s.tip IN (1, 2)", 0], ["(durum = 'A' AND s.tur = 1) OR (durum = 'B' AND s.tur = 2)", 0], ["(durum IS NULL OR s.kod = durum)", 0],
+  ["CASE WHEN durum = 'A' THEN s.x ELSE s.y END = 1", 0], ["s.kod = durum AND s.tur = 'A'", 0], ['s.kod IN (durum, 7)', 0], ['s.kod BETWEEN durum AND 9', 0], ['durum IS NOT NULL AND s.kod > durum', 0], ['durum > 0 AND s.kod >= durum', 0], ["s.id IN (SELECT k.sid FROM kalem k WHERE k.tur = durum) AND s.tur = 'A'", 0]
+]) test(`Değer atanan ad: ${w} → ${sutun ? 'sütun' : 'değişken'}; MySQL ve PL/pgSQL'de hep değişken`, () => {
+  for (const g of ['SELECT', 'DELETE', 'JOIN']) for (const [d, f] of Object.entries({ ...ATA, ...ATA_DISI })) {
+    const [k, r] = okunan(f(g === 'SELECT' ? `INSERT INTO h(a) SELECT s.id FROM satis s WHERE ${w};` : g === 'DELETE' ? `DELETE FROM satis s WHERE ${w};` : `INSERT INTO h(a) SELECT s.id FROM satis s JOIN musteri s2 ON s2.id = s.mid AND ${w};`), d), bek = !!sutun && d in ATA;
+    assert.equal(/\.durum\b/.test(k), bek, `${d} ${g}: ${k}`); assert.ok(r.assumed.some(x => x.names.includes('durum') && x.karar === (d === 'mysql' ? 'kazanan' : bek ? 'sutun' : 'degisken')), `${d} ${g} not`);
+  }
+});
+test('Değer atanan ad: CASE ve HAVING kanıt değildir, önekli ad ve döngü sayacı değişken kalır', () => {
+  for (const [d, f] of Object.entries(ATA)) for (const q of ["INSERT INTO h(a) SELECT CASE WHEN durum = 'A' THEN s.x ELSE s.y END FROM satis s;", 'INSERT INTO h(a) SELECT s.x FROM satis s GROUP BY s.x HAVING MAX(s.y) > durum;', "INSERT INTO h(a) SELECT s.x FROM satis s GROUP BY s.x HAVING durum = 'A';"]) assert.doesNotMatch(okunan(f(q), d)[0], /durum/, d + q);
+  assert.equal(okunan(OR("v_kdv := 1; DELETE FROM satis WHERE v_kdv = 1 AND tur = 2;"), 'oracle')[0], 'satis.tur');
+  assert.equal(okunan(OR('FOR tur IN 1..3 LOOP DELETE FROM satis WHERE tur = 1 AND kod = 2; END LOOP;'), 'oracle')[0], 'satis.kod');
+});
 test('PostgreSQL kuralı gerçek veritabanında: SQL işlevinde sütun, PL/pgSQL varsayılanında hata, use_column ve use_variable', t => {
   const pg = pgAc(); if (!pg) return t.skip('yerel PostgreSQL yok');
   try {
@@ -147,7 +178,7 @@ test('PostgreSQL kuralı gerçek veritabanında: SQL işlevinde sütun, PL/pgSQL
 });
 test('Aynı ad, şemayla: sütunun kazandığı yerde sütun ve not yok; MySQL ve use_variable değişken okur ve bunu söyler; tabloda o ad yoksa hiçbirinde not yok', () => {
   const S1 = 'CREATE TABLE satis (id int, durum varchar(9));', S0 = 'CREATE TABLE satis (id int, tur varchar(9));';
-  for (const [d, q, bek, not] of [['oracle', OR(Q + ';', 'durum VARCHAR2'), 'satis.durum satis.id', ''], ['postgres', SF(Q, 'sql'), 'satis.durum satis.id', ''], ['mysql', MY(Q + ';', 'IN durum INT'), 'satis.id', 'kazanan'], ['postgres', SF(Q, '#variable_conflict use_variable'), 'satis.id', 'kazanan']]) {
+  for (const [d, q, bek, not] of [['oracle', OR(Q + ';', 'durum VARCHAR2'), 'satis.durum satis.id', ''], ['bigquery', `DECLARE durum STRING DEFAULT 'B';\n${Q};`, 'satis.durum satis.id', ''], ['postgres', SF(Q, 'sql'), 'satis.durum satis.id', ''], ['mysql', MY(Q + ';', 'IN durum INT'), 'satis.id', 'kazanan'], ['postgres', SF(Q, '#variable_conflict use_variable'), 'satis.id', 'kazanan']]) {
     const [k, r] = okunan(q, d, S1); assert.equal(k, bek, q); assert.equal(r.assumed.map(x => x.karar).join(), not, q);
     const [k0, r0] = okunan(q, d, S0); assert.equal(k0, 'satis.id', q); assert.equal(r0.assumed.length, 0, q);
   }
