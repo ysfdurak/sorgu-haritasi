@@ -1,6 +1,11 @@
-# Sürekli kontrol: altın sorular
+# Sürekli kontrol: fark taraması ve altın sorular
 
-Her PR'da aynı sorular iki koda sorulur: PR'ın kodu ve ana daldaki kod. Doğru cevap uygulamadan **bağımsız** bulunur. Doğru yapılan bir soru yanlışa dönerse iş akışı kırmızı olur (`.github/workflows/surekli-kontrol.yml`).
+Her PR'da PR'ın kodu ile ana daldaki kod aynı girdilerle koşar (`.github/workflows/surekli-kontrol.yml`). İki bakış var:
+
+- **Fark taraması:** 20.000'den çok girdide çıktının tamamı karşılaştırılır. Beklenen cevap gerekmez. Davranış değiştiyse ve PR bunu yazmadıysa kırmızı.
+- **Altın sorular:** doğru cevabı uygulamadan **bağımsız** bulunan 1.856 soru. Doğru yapılan bir soru yanlışa dönerse kırmızı.
+
+Fark taraması değişikliği görür, doğru mu yanlış mı olduğunu söylemez. Onu altın sorular ve PR'ı okuyan söyler.
 
 | Dosya | İş |
 |---|---|
@@ -19,6 +24,9 @@ Her PR'da aynı sorular iki koda sorulur: PR'ın kodu ve ana daldaki kod. Doğru
 | `uyarlayici.mjs` | Bir soruyu uygulamaya sorar |
 | `yaris.mjs` | Karşılaştırma, karar, özet. Ortak dosya (`ysfdurak.com/sablonlar/surekli-kontrol`), burada değişmez |
 | `bilinen.json` | `acik`: iki sürümün de yanlış yaptığı sorular. `kabul`: gerekçeli gerileme (gündelikte geçmez). `eskiKayit`: gerekçeli eski kayıt farkı |
+| `fark.mjs` | Fark taraması: iki sürüm, bütün çıktı, karar, özet |
+| `fark-topla.mjs`, `fark-turev.mjs` | Girdiler: birim testleri koşarken uygulamaya verilen her SQL; her birinin 18 tür türevi ve öteki lehçeleri |
+| `fark-aciklama.json` | PR'ın bilerek yaptığı davranış değişiklikleri |
 | `eski-kayit/` | v0.8.0, v0.8.3, v0.8.5, v0.8.6 kodunun yazdığı komut satırı temelleri (`eski-kayit-uret.mjs`) |
 
 ```bash
@@ -26,12 +34,28 @@ a=tests/altin   # ana dalın kodu ../ana klasöründeyse; iki kopyada da mcp/nod
 node $a/yaris.mjs --uyarlayici $a/uyarlayici.mjs --sorular $a/altin.json --bilinen $a/bilinen.json --eski-kayit $a/eski-kayit --yeni . --eski ../ana --ayrintili 1
 ```
 
+## Fark taraması
+
+**Girdi:** birim testlerin uygulamaya verdiği her metin kendiliğinden toplanır (yeni test yazan ayrıca bir şey yapmaz), altın sorular, bunların türevleri: harf büyüklüğü, takma ad, yorum, boş satır, CRLF, tek satır, alt sorguya, CTE'ye, görünüme ya da eklemeye sarma, kesik metin, başka lehçe. 8.000'den az girdi kırmızıdır.
+**Karşılaştırılan:** harita, köken, birleşim, bulgu ve satırı, bildirim, puan, belge, MCP, komut satırı, Excel hücreleri, TR ve EN metin.
+**Fark sayılmayan:** boşluk, girinti, Markdown çizgisi, sıra, süre. Yeni sütun ya da alan özette bilgi olarak yazılır.
+
+Özet `davranış değişti: şu kadar girdi, türü şu, ilk 5 örnek` diye yazar. Değişiklik bilerek yapıldıysa `fark-aciklama.json`'a eklenir; iş kırmızıyken hazır taslağı `yakalanan-sorular` ekinde verir:
+
+```json
+[{ "tur": "bulgu − notInNull", "neden": "COALESCE sabit yedekli alt sorgu NULL döndüremez", "en_cok": 40 }]
+```
+
+- `tur` özette yazan addır; sonu `*` olabilir. `en_cok` aşılırsa iş yine kırmızıdır.
+- `neden` taslakta boştur ve boş bırakılırsa sayılmaz. Örneklere bakmadan doldurmayın: tarama tam burada işe yarar.
+- Açıklama yalnız o PR içindir. Ana dalda zaten duran satır sayılmaz; sonraki PR dosyayı boşaltıp kendi satırlarını yazar.
+
 ## Sorular
 
 | Küme | Soru | İçinde |
 |---|---|---|
 | Gündelik | 298 | Sekiz lehçede liste, toplama, CTE, alt sorgu, iki kol, pencere; 22 risk her lehçede; Power BI; SQL ve dbt klasörü; sürüm farkı; öneri |
-| Zor | 1474 | Kural envanteri ve dalları, satır numarası, birleşik durumlar, 257 gerçek yazım, sürüm farkı, MCP ve komut satırı soruları, yazan ifadeler, yordamlar, ekip ayarı |
+| Zor | 1430 | Kural envanteri ve dalları, satır numarası, birleşik durumlar, 257 gerçek yazım, sürüm farkı, MCP ve komut satırı soruları, yazan ifadeler, yordamlar, ekip ayarı |
 | Bozuk | 48 | Yarım ve hatalı SQL, çakışma işareti, okunamayan Power BI görseli, sınırı aşan metin |
 | Defterden | 80 | Hata defterindeki sonuç hataları. Konu adı kaydın kısa adıyla başlar |
 
@@ -44,7 +68,9 @@ node $a/yaris.mjs --uyarlayici $a/uyarlayici.mjs --sorular $a/altin.json --bilin
 2. **Üç dış kaynak** (`dogrula.py`): sqlglot (tablo, hedef, birleşim, köken), SQLite (motorun gerçekten okuduğu sütunlar), PostgreSQL (görünümün katalogdaki bağımlılıkları). Kaynaklardan biri ayrışırsa denetim kırmızıdır; haftalık taze sorularda o soru sayılmaz.
 3. **Veriyle kanıt:** `NOT IN` ve NULL, `= NULL`, INNER'a dönen LEFT JOIN, ALL'sız UNION iddiaları SQLite'ta doldurulmuş tablolarda denenir. GROUP BY eksiğini PostgreSQL kendisi reddeder.
 
-1.566 SQL sorusunun 735'ünde okunan ve yazılan tabloları, birleşimi ya da kökeni en az bir dış kaynak onaylıyor, 49'unda iki ya da üçü. Kalan 831'sinde (çoğu yalnız bulgu soran kural sorusu) beklenen elle yazıldı. Dış kaynakla elle yazılanın ayrıştığı 33 yazım sete alınmadı. Beklenen yalnız sqlglot'tan gelen yazımlarda da uygulamayla ayrışan alan alınmadı (70'i okundu, hepsi sqlglot'un okuyuşundan ya da bozuk girdidendi); orada iki kaynağın birlikte yanıldığı bir yer varsa görünmez. Power BI, klasör, sürüm farkı, MCP ve komut satırı sorularında ikinci kaynak yok.
+1.522 SQL sorusunun 735'inde okunan ve yazılan tabloları, birleşimi ya da kökeni en az bir dış kaynak onaylıyor. Kalan 787'sinde (çoğu yalnız bulgu soran kural sorusu) beklenen elle yazıldı. Dış kaynakla elle yazılanın ayrıştığı 33 yazım sete alınmadı. Beklenen yalnız sqlglot'tan gelen yazımlarda da uygulamayla ayrışan alan alınmadı (70'i okundu, hepsi sqlglot'un okuyuşundan ya da bozuk girdidendi); orada iki kaynağın birlikte yanıldığı bir yer varsa görünmez. Power BI, klasör, sürüm farkı, MCP ve komut satırı sorularında ikinci kaynak yok.
+
+**Lehçe dayanağı.** Kuralın hangi lehçede geçerli olduğu `kural.py` → `DAYANAK` tablosundadır: `denendi` (veritabanında koşuldu), `başlık` (belge ya da soru başlığında görüldü, metni okunmadı), `bilgi` (yalnız genel bilgi). Dayanağı olmayan lehçe soru yapılmaz; `envanter.py` denetler. PostgreSQL ve SQLite dışındaki lehçeler burada koşulamadı.
 
 ## Uygulamanın kararı olan yerler
 
@@ -63,6 +89,8 @@ Soru uygulamanın bu kararı uyguladığını gösterir; kararın iyi olduğunu 
 Uygulama sorgu ya da sonuç saklamaz. Yeniden açtığı tek dosya, ekibin depoda tuttuğu komut satırı temelidir (`--json` çıktısı, sonra `--temel`). Dosyalar değişmediği hâlde yeni sürüm "yeni bulgu" derse ekibin kapısı nedensiz kapanır. 32 temelin 8'inde bu var: 0.8.5'te eklenen kural; bulgu doğru, ama komut satırı "yeni kural" diye ayırmıyor. Excel ve Markdown raporunu uygulama açmaz; onların eski biçimi sorulmaz.
 
 ## Kırmızı olunca
+
+Fark taraması kırmızıysa: değişiklik istenmeden olduysa düzeltin, bilerek yapıldıysa `fark-aciklama.json`'a yazın (yukarıda). Altın sorular kırmızıysa:
 
 1. Hata sizdeyse düzeltin.
 2. Davranış bilerek değiştiyse beklenen kuralı (`model.py`, `kur.py`, `kalip.py`, `bi.py`) değiştirip `python3 -B uret.py` koşun. PR özeti bunu büyük yazar. `altin.json` elle düzenlenmez.
