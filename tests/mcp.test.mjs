@@ -40,6 +40,11 @@ test('MCP: harita, köken (iki yön), riskler, belge; korumalar', async () => {
     assert.ok(again.err || /üzerine yazılmaz/.test(again.text));
     const out = await call('sorgu_haritasi', { dosya: path.join(os.tmpdir(), 'baska.sql') });
     assert.ok(out.err);
+    // Kanıtsız "değişken" kararı dört yanıtta da söylenir, iki dilde
+    const V = { sql: "CREATE PROCEDURE p(durum VARCHAR2) IS BEGIN INSERT INTO h(a) SELECT s.tutar FROM satis s WHERE durum = 'A'; END;\n/", diyalekt: 'oracle' }, not = /durum: değişken sayıldı; emin olmak için şemayı yapıştırın/;
+    for (const [ad, ek] of [['sorgu_haritasi', {}], ['sutun_kokeni', { sutun: 'a' }], ['riskleri_listele', {}], ['sutun_kokeni', { sutun: 'satis.durum', yon: 'asagi' }]]) assert.match((await call(ad, { ...V, ...ek })).text, not, ad);
+    assert.match((await call('sorgu_haritasi', { ...V, dil: 'en' })).text, /durum: treated as a variable; paste the schema to be sure/);
+    assert.doesNotMatch((await call('sorgu_haritasi', { ...V, sema: 'CREATE TABLE satis (tutar number, durum varchar2(9));' })).text, not);
     const bad = await call('sorgu_haritasi', { dosya: path.join(dir, 'x.exe') });
     assert.ok(bad.err && /\.sql/.test(bad.text));
   } finally { await client.close(); }

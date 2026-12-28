@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { run, outputsOf } from '../web/js/core.js';
+import { assumedText, docMarkdown, issueList } from '../web/js/docgen.js';
 
 const koken = (sql, dialect, schema = '') => {
   const r = run(sql, { dialect, schema }), o = new Set();
@@ -65,3 +66,51 @@ test('Değişkenle süzme, SQL Server\'daki @p ile aynı bulguyu verir', () => {
   const kural = (q, d) => run(q, { dialect: d }).findings.map(f => f.rule).sort().join(), G = 'SELECT s.id FROM satis s WHERE ';
   for (const w of ['s.gun = #', 'YEAR(s.gun) = #', 's.tutar / # > 1', 's.ad LIKE #', 's.id NOT IN (#)']) assert.equal(kural(`CREATE PROCEDURE p(IN p_x INT)\nBEGIN\n ${G}${w.replace('#', 'p_x')};\nEND`, 'mysql'), kural(`CREATE PROCEDURE p @p_x int AS BEGIN\n ${G}${w.replace('#', '@p_x')};\nEND`, 'tsql').replace(/,?intDivision/, ''), w);
 });
+
+// 28 Aralık 2026, bağımsız denetim: değişken adı yordamın dışına taşıyordu; sonraki sorgunun gerçek sütunu uyarısız düşüyordu
+const okunan = (sql, dialect, schema = '') => { const r = run(sql, { dialect, schema }); return [[...r.nodes.values()].filter(n => n.kind === 'table').flatMap(n => n.order.map(k => `${n.name}.${r.cols.get(k).name}`)).sort().join(' '), r]; };
+const SON = '\nSELECT durum, SUM(tutar) FROM iade GROUP BY durum;', D = '\nDELIMITER ;', MB = (g, k) => `DELIMITER $$\nCREATE PROCEDURE p(IN durum VARCHAR(9))\nBEGIN\n${g}${k}`;
+const TASMA = [
+  ...['', 'BEGIN SET @a = 1; END;\n', 'BEGIN DECLARE y INT; SET y = 1; END;\n', 'IF durum = 1 THEN SET @a = 1; END IF;\n', 'CASE durum WHEN 1 THEN SET @a = 1; ELSE SET @a = 2; END CASE;\n', 'SET @a = CASE WHEN durum = 1 THEN 1 ELSE 2 END;\n', 'd: LOOP LEAVE d; END LOOP d;\n', 'REPEAT SET @a = 1; UNTIL @a = 1 END REPEAT;\n', 'WHILE @a < 3 DO SET @a = @a + 1; END WHILE;\n', 'START TRANSACTION; COMMIT;\n', 'DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; END;\n']
+    .flatMap(g => ['END$$', 'END $$', 'END;\n$$', 'end$$'].map(k => ['mysql', MB(g, k) + D])),
+  ['mysql', "CREATE PROCEDURE p(IN durum INT)\nBEGIN\n SET @a = 1;\nEND$$"], ['mysql', 'DELIMITER //\nCREATE PROCEDURE p(IN durum INT)\nBEGIN\n SET @a = 1;\nEND//' + D], ['mysql', 'DELIMITER $$\nCREATE PROCEDURE p(IN durum INT) SET @a = 1$$' + D],
+  ['bigquery', MB('', 'END$$') + D], ['oracle', MB('', 'END$$') + D], ['databricks', MB('', 'END$$') + D], // lehçe yanlış seçilmiş
+  ['bigquery', "BEGIN\n DECLARE durum STRING;\n SELECT 1;\nEND;"], ['bigquery', "BEGIN\n DECLARE durum STRING;\n IF TRUE THEN SELECT CASE WHEN TRUE THEN 1 END; END IF;\n BEGIN SELECT 1; EXCEPTION WHEN ERROR THEN SELECT 2; END;\nEND;"], ['databricks', "BEGIN\n DECLARE durum STRING;\n SELECT 1;\nEND;"],
+  ['oracle', 'CREATE PACKAGE BODY pk IS durum NUMBER; PROCEDURE p IS BEGIN NULL; END; BEGIN durum := 1; END pk;\n/'], ['oracle', 'CREATE PACKAGE BODY pk IS durum NUMBER; PROCEDURE p; PROCEDURE p IS PROCEDURE q IS BEGIN NULL; END; BEGIN q; END; BEGIN BEGIN durum := 1; END; END pk;\n/'], ['oracle', 'CREATE PACKAGE BODY pk IS durum NUMBER; PROCEDURE p IS BEGIN NULL; END; END pk;\n/'],
+  ['oracle', 'CREATE PROCEDURE p(durum VARCHAR2) IS PROCEDURE q IS BEGIN NULL; END; BEGIN q; END;\n/'], ['postgres', "CREATE FUNCTION f(durum text) RETURNS int AS $$ BEGIN RETURN 1; END $$ LANGUAGE plpgsql;"]
+];
+test('Değişken adı yordamın dışına taşmaz: sonraki sorgunun sütunu kalır, not da çıkmaz', () => {
+  // Yalın okuma: GROUP BY kanıtı olmadan da sütun
+  for (const [d, q] of TASMA) for (const son of [SON, "\nSELECT durum, tutar FROM iade WHERE durum = 'A';"]) { const [k, r] = okunan(q + son, d); assert.equal(k, 'iade.durum iade.tutar', q); assert.equal(r.assumed.length, 0, q); }
+});
+test('MySQL: "$$" ile biten ad ve sayı sınırlayıcıyı içermez; bildirim yokken adın içindeki "$" ada aittir', () => {
+  const [k, r] = okunan('DELIMITER $$\nCREATE VIEW v AS SELECT b FROM iade$$\nDELETE FROM satis WHERE id = 5$$' + D + '\nSELECT a$$ FROM t$;', 'mysql'); assert.equal(k, 'iade.b satis.id t$.a$$'); assert.equal(r.issues.length, 0);
+});
+test('İç içe: blok içindeki DECLARE yalnız kendi bloğunda, iç yordamdan sonra dıştaki parametre hâlâ değişken', () => {
+  assert.equal(okunan("CREATE PROCEDURE p()\nBEGIN\n BEGIN\n  DECLARE k INT;\n  SELECT s.a FROM satis s WHERE s.b = k;\n END;\n SELECT k FROM kampanya;\nEND", 'mysql')[0], 'kampanya.k satis.a satis.b');
+  assert.equal(okunan('CREATE PROCEDURE p(p_a NUMBER) IS v NUMBER; PROCEDURE ic(p_b NUMBER) IS w NUMBER; BEGIN SELECT MAX(s.id) INTO w FROM satis s WHERE s.tutar > p_b + p_a; END; BEGIN ic(1); SELECT m.id INTO v FROM musteri m WHERE m.ad = p_a; END;\n/', 'oracle')[0], 'musteri.ad musteri.id satis.id satis.tutar');
+});
+test('END$$ ile biten 2.000 yordam doğrusal sürede okunur', () => {
+  const q = Array.from({ length: 2000 }, (_, i) => `CREATE PROCEDURE p${i}(IN p_a INT)\nBEGIN\n DECLARE v INT;\n SELECT SUM(s.tutar) INTO v FROM satis s WHERE s.id = p_a;\nEND$$\n`), sure = n => { const b = performance.now(); run(q.slice(0, n).join(''), { dialect: 'mysql' }); return performance.now() - b; };
+  sure(500); const a = Math.min(sure(500), sure(500)), b = Math.min(sure(2000), sure(2000)); assert.ok(b < a * 10 + 200, `500: ${a | 0} ms, 2000: ${b | 0} ms`); // karesel olsa 16 kat
+});
+// Şema yokken değişken olsa anlamsız kalan yazım sütunun kanıtıdır
+const ANAHTAR = { oracle: (p, g) => `CREATE PROCEDURE p(${p} VARCHAR2) IS BEGIN ${g} END;\n/`, mysql: (p, g) => `CREATE PROCEDURE p(IN ${p} INT)\nBEGIN\n ${g}\nEND$$\n`, bigquery: (p, g) => `CREATE PROCEDURE d.p(${p} STRING)\nBEGIN\n ${g}\nEND;`, databricks: (p, g) => `CREATE PROCEDURE p(${p} STRING) LANGUAGE SQL AS BEGIN ${g} END;`, postgres: (p, g) => `CREATE FUNCTION f(${p} text) RETURNS void AS $$ BEGIN ${g} END $$ LANGUAGE plpgsql;` };
+for (const [ad, q, bek] of [
+  ['GROUP BY', 'INSERT INTO h(a, b) SELECT durum, COUNT(*) FROM satis GROUP BY durum;', 'satis.* satis.durum'], ['GROUP BY 1', 'INSERT INTO h(a, b) SELECT durum, COUNT(*) FROM satis GROUP BY 1;', 'satis.* satis.durum'], ['GROUP BY işlev içinde', 'INSERT INTO h(b) SELECT COUNT(*) FROM satis GROUP BY UPPER(durum);', 'satis.* satis.durum'],
+  ['SUM', 'INSERT INTO h(a) SELECT SUM(durum) FROM satis;', 'satis.durum'], ['COUNT DISTINCT', 'INSERT INTO h(a) SELECT COUNT(DISTINCT durum) FROM satis;', 'satis.durum'], ['MAX içinde işlev', 'INSERT INTO h(a) SELECT MAX(COALESCE(durum, 0)) FROM satis;', 'satis.durum'],
+  ['iki yan >=', 'DELETE FROM satis WHERE durum >= durum;', 'satis.durum'], ['iki yan, işlev içinde', 'DELETE FROM satis WHERE UPPER(durum) = UPPER(durum);', 'satis.durum'], ['BETWEEN', 'DELETE FROM satis WHERE durum BETWEEN durum AND 9;', 'satis.durum'], ['işlev adıyla nitelenmiş', 'DELETE FROM satis WHERE durum = f.durum;', 'satis.durum'],
+  ['alt sorguda, dıştaki GROUP BY', 'INSERT INTO h(a) SELECT durum FROM satis s WHERE EXISTS (SELECT 1 FROM iade i WHERE i.id = s.id AND i.tur = durum) GROUP BY durum;', 'iade.id iade.tur satis.durum satis.id']
+]) test('Kanıt, sütun kalır: ' + ad, () => { for (const d in ANAHTAR) { if (/f\./.test(q) && /bigquery|databricks/.test(d)) continue; /* orada a.b yapı alanıdır */ const [k, r] = okunan(ANAHTAR[d]('durum', q), d); assert.equal(k, bek, d); assert.equal(r.assumed.length, 0, d); } });
+test('Toplamın içindeki gerçek değişken sütun olmaz', () => {
+  for (const d in ANAHTAR) { assert.equal(okunan(ANAHTAR[d]('p_oran', 'INSERT INTO h(a) SELECT SUM(s.tutar * p_oran) FROM satis s GROUP BY s.bolge;'), d)[0], 'satis.bolge satis.tutar', d); assert.equal(okunan(ANAHTAR[d]('p_x', 'DELETE FROM satis WHERE (p_x IS NULL OR durum = p_x) AND tur = 1;'), d)[0], 'satis.durum satis.tur', d); }
+});
+test('Kanıtsız "değişken" kararı söylenir (TR, EN, belge); şema yapıştırılınca ve @p yazımında not yoktur', () => {
+  const q = ANAHTAR.oracle('durum', "INSERT INTO h(a) SELECT s.tutar FROM satis s WHERE durum = 'A';"), r = run(q, { dialect: 'oracle' }), i = r.stats.find(s => s.mappable).index;
+  assert.equal(assumedText(r, i, 'tr'), 'durum: değişken sayıldı; emin olmak için şemayı yapıştırın. Tabloda aynı adlı sütun varsa o gösterilir.'); assert.match(assumedText(r, null, 'en'), /^line 1 · durum: treated as a variable; paste the schema to be sure\./);
+  for (const l of ['tr', 'en']) assert.ok(docMarkdown(r, l).includes(assumedText(r, i, l)));
+  assert.ok(!issueList(r, 'tr').some(x => /durum/.test(x.label)), 'okunamayan parça sayılmaz');
+  const s = run(q, { dialect: 'oracle', schema: 'CREATE TABLE satis (tutar number, durum varchar2(9));' }); assert.equal(s.assumed.length, 0); assert.equal(okunan(q, 'oracle', 'CREATE TABLE satis (tutar number, durum varchar2(9));')[0], 'satis.durum satis.tutar');
+  assert.equal(run('CREATE PROC p @durum int AS SELECT id FROM satis WHERE tur = @durum', { dialect: 'tsql' }).assumed.length, 0);
+});
+test('Seçilen değişken çıktıda adını korur', () => { const r = run(ANAHTAR.oracle('p_x', 'INSERT INTO h SELECT p_x, s.a FROM satis s;'), { dialect: 'oracle' }), s = r.stats.find(x => x.mappable); assert.deepEqual(outputsOf(r, s.index).map(o => o.name), ['p_x', 'a']); });

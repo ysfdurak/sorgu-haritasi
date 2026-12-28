@@ -11,7 +11,7 @@ import { xlsx, projectXlsx } from './xlsx.js';
 import { layoutStmt, mapSvg, MAP_MAX, edgeChip } from './map.js';
 import { sqlHtml } from './sqlview.js';
 import { sampleSql } from './sample.js';
-import { summaryText, riskText, docMarkdown, issueList } from './docgen.js';
+import { summaryText, riskText, docMarkdown, issueList, assumedText } from './docgen.js';
 import { DIALECTS } from './lexer.js';
 import { readProjectFile, PROJECT_EXT } from './readers.js';
 
@@ -122,6 +122,8 @@ function render() {
     const top = st.high ? 'high' : st.mid ? 'mid' : null;
     rs.innerHTML = (top ? `<span class="score ${top}">${esc(L('risk.top.' + top))}</span> ` : '') + `<button class="link risklink ${cls}" type="button" data-tab="risks">${esc(riskText(d, S.stmt, S.lang))}</button>` + (S.sample ? ` <span class="muted fs13">${esc(L('risk.sampleNote'))}</span>` : '');
   } else rs.innerHTML = '';
+  const av = st && st.mappable ? assumedText(d, S.stmt, S.lang) : '';
+  $('assumed').textContent = av; $('assumed').hidden = !av;
   const any = d.stats.some(s => s.mappable);
   $('tabs').hidden = $('panel').hidden = !any;
   renderTabs(); renderPanel(); renderIssues();

@@ -51,17 +51,39 @@ function degiskenAlanlari(k, d) {
   const blok = d === 'postgres' || d === 'oracle';
   const kapanan = i => { let n = 0; for (; i < k.length; i++) { if (O(i, '(')) n++; else if (O(i, ')') && --n === 0) return i; } return k.length - 1; };
   const yeniNesne = i => W(i, 'CREATE') && basta(i - 1) && [1, 2, 3, 4].some(o => k[i + o] && k[i + o].t === 'word' && NESNE.has(k[i + o].u));
-  // Yordamın sonu: ilk BEGIN'in END'i; paketinki içindeki yordamlardan sonraki END. Gövdesiz (RETURN, AS SELECT) yazımda ilk ';'. Yeni CREATE PROCEDURE ya da GO her durumda bitirir.
-  const bitis = (i, bildirim, paket) => {
-    let n = 0, basladi = false;
+  const ac = i => W(i, 'BEGIN') && !W(i + 1, 'TRAN', 'TRANSACTION', 'WORK') && !(d === 'bigquery' && O(i + 1, ';')), kapa = i => W(i, 'END', 'END$$') && /* END$$: MySQL betiği başka lehçeyle okunuyorsa */ !W(i + 1, 'IF', 'LOOP', 'WHILE', 'REPEAT', 'FOR');
+  // Oracle: IS … BEGIN gövdeli iç yordam mı (yalnız başlık ya da dış dildeki gövde BEGIN taşımaz)
+  const icYordam = i => {
+    if (d !== 'oracle' || !W(i, 'PROCEDURE', 'FUNCTION') || !N(i + 1) || !(basta(i - 1) || W(i - 1, 'IS', 'AS'))) return false;
+    for (let j = i + 1; j < k.length; j++) { if (O(j, '(')) j = kapanan(j); else if (O(j, ';') || k[j].t === 'go') return false; else if (W(j, 'IS', 'AS')) return !W(j + 1, 'LANGUAGE', 'EXTERNAL'); }
+    return false;
+  };
+  // Yordamın sonu: kendi BEGIN'inin END'i (iç yordamların BEGIN'leri önce sayılır). Paket de böyledir: başlatma bölümü (BEGIN) varsa onun END'i, yoksa BEGIN'siz gelen END.
+  // Gövdesiz (RETURN, AS SELECT) yazımda ilk ';'. Yeni CREATE PROCEDURE ya da GO her durumda bitirir.
+  const bitis = (i, bildirim) => {
+    let n = 0, bekleyen = 1, basladi = false;
     for (; i < k.length; i++) {
       if (k[i].t === 'go' || yeniNesne(i)) return i - 1;
-      if (W(i, 'BEGIN') && !W(i + 1, 'TRAN', 'TRANSACTION', 'WORK')) { n++; basladi = true; }
-      else if (W(i, 'CASE') && !W(i - 1, 'END')) n++;
-      else if (W(i, 'END') && !W(i + 1, 'IF', 'LOOP', 'WHILE', 'REPEAT', 'FOR') && --n <= (paket ? -1 : 0)) return i;
-      else if (O(i, ';') && !basladi && !bildirim && n <= 0) return i;
+      if (k[i].t === 'word') {
+        if (ac(i)) { if (!n) bekleyen--; n++; basladi = true; }
+        else if (W(i, 'CASE') && !W(i - 1, 'END')) n++;
+        else if (kapa(i)) { if (--n < 0 || (!n && bekleyen <= 0)) return i; }
+        else if (!n && icYordam(i)) bekleyen++;
+      } else if (O(i, ';') && !basladi && !bildirim && n <= 0) return i;
     }
     return k.length - 1;
+  };
+  // MySQL, BigQuery, Databricks: DECLARE yalnız içinde durduğu BEGIN … END bloğunda geçerlidir. Her belirtecin en içteki bloğunun sonu tek geçişte bulunur.
+  let blokSonu = null;
+  const bloklar = () => {
+    blokSonu = new Map(); const yigin = []; // yığın: BEGIN ya da CASE; DECLARE'lar içinde durduğu BEGIN'e yazılır
+    const kapat = s => { const b = yigin.pop(); if (b) for (const x of b) blokSonu.set(x, s); };
+    for (let i = 0; i < k.length; i++) {
+      if (k[i].t === 'go' || (k[i].t === 'word' && k[i].u === 'CREATE' && yeniNesne(i))) { while (yigin.length) kapat(i - 1); continue; }
+      if (k[i].t !== 'word') continue;
+      if (ac(i)) yigin.push([]); else if (W(i, 'CASE') && !W(i - 1, 'END')) yigin.push([]); else if (kapa(i)) kapat(i); else if (k[i].u === 'DECLARE' && yigin.length) yigin[yigin.length - 1].push(i);
+    }
+    while (yigin.length) kapat(k.length - 1);
   };
   // ( ad TÜR, IN ad TÜR … ): PostgreSQL'de OUT, SQL işlevinin gövdesinde ad değildir
   const parametreler = (i, son) => {
@@ -102,21 +124,20 @@ function degiskenAlanlari(k, d) {
       if (d !== 'oracle') { ekle(adlar, b, bitis(b, false)); continue; }
       while (b < k.length && !W(b, 'IS', 'AS') && !O(b, ';')) b++;
       if (O(b, ';')) continue; // yalnız başlık
-      ekle(new Set([...adlar, ...bildirimler(b + 1, k.length - 1)]), b, bitis(b + 1, true, paket));
+      ekle(new Set([...adlar, ...bildirimler(b + 1, k.length - 1)]), b, bitis(b + 1, true));
     } else if (W(i, 'DECLARE') && blok) ekle(bildirimler(i, k.length - 1), i, bitis(i + 1, true));
     else if (W(i, 'DECLARE') && d !== 'snowflake') { // MySQL, BigQuery, Databricks: DECLARE a, b TÜR
       let j = i + 1; if (d === 'databricks') { if (W(j, 'OR')) j += 2; if (W(j, 'VARIABLE') && N(j + 1)) j++; }
       if (W(j, 'CONTINUE', 'EXIT', 'UNDO') || W(j + 1, 'CURSOR', 'CONDITION')) continue;
       const l = new Set(); for (; N(j); j += 2) { l.add(ad(j)); if (!O(j + 1, ',')) break; }
-      const dis = out.filter(x => x.bas <= i && i <= x.son).pop(); let son = dis ? dis.son : k.length - 1; if (!dis && d === 'mysql') for (son = i; son < k.length - 1 && !yeniNesne(son + 1) && k[son + 1].t !== 'go'; son++) { if (W(son, 'END') && !W(son + 1, 'IF', 'LOOP', 'WHILE', 'REPEAT', 'CASE') && !acikCase(i, son)) break; }
-      ekle(l, i, son);
+      if (!blokSonu) bloklar();
+      ekle(l, i, blokSonu.has(i) ? blokSonu.get(i) : k.length - 1);
     } else if (W(i, 'FOR') && blok && N(i + 1) && W(i + 2, 'IN')) { // FOR i IN [REVERSE] 1..10 LOOP … END LOOP
       const j = W(i + 3, 'REVERSE') ? i + 4 : i + 3; if (!(k[j] && k[j].t === 'num')) continue;
       let n = 0, s = j; for (; s < k.length; s++) { if (W(s, 'LOOP')) { if (W(s - 1, 'END')) { if (--n <= 0) break; } else n++; } }
       ekle(new Set([ad(i + 1)]), i, s);
     }
   }
-  function acikCase(b, s) { let n = 0; for (let x = b; x < s; x++) { if (W(x, 'CASE') && !W(x - 1, 'END')) n++; else if (W(x, 'END') && !W(x + 1, 'IF', 'LOOP', 'WHILE', 'REPEAT')) n--; else if (W(x, 'BEGIN')) n++; } return n > 0; }
   return out;
 }
 
