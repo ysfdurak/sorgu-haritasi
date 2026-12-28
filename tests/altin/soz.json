@@ -1,0 +1,631 @@
+{
+"cartesianJoin": [
+[
+"bağlamıyor|bağlanmı|koşulu yok|eşleşir"
+],
+[],
+[
+"not (link|connect)|no join|every row"
+],
+[],
+[
+"bağlamıyor|koşulu yok",
+"not connect|no join condition"
+]
+],
+"cartesianComma": [
+[
+"bağlan|çarp|kartezyen"
+],
+[],
+[
+"not linked|multipl|cartesian"
+],
+[],
+[
+"çarpılır|bağlayan koşul yok|bağlamıyor",
+"multiplied|No WHERE"
+]
+],
+"leftToInner": [
+[
+"INNER|LEFT|RIGHT",
+"kaybol|düş|elen|görünme|ele(r|di|yor|iyor)|atar|atıyor|siler"
+],
+[],
+[
+"INNER|LEFT|RIGHT",
+"remov|disappear|drop"
+],
+[],
+[
+"eliyor|eler|elen|kaybol|düş|atar",
+"remov|disappear"
+]
+],
+"notInNull": [
+[
+"NULL",
+"hiç(bir)? satır|boş gelir|doğru olmaz"
+],
+[
+"tüm satırlar(ı)? döner"
+],
+[
+"NULL",
+"no rows|never true|nothing"
+],
+[
+"all rows"
+],
+[
+"doğru olmaz",
+"never true"
+]
+],
+"eqNull": [
+[
+"hiçbir zaman|seçmez"
+],
+[],
+[
+"never true|no rows"
+],
+[],
+[
+"hiçbir satırı seçmez",
+"selects no rows"
+]
+],
+"oldOuterJoin": [
+[
+"\\(\\+\\)",
+"INNER"
+],
+[],
+[
+"\\(\\+\\)",
+"inner"
+],
+[],
+[
+"INNER'a döner",
+"turns into an inner"
+]
+],
+"groupByMissing": [
+[
+"GROUP BY|DISTINCT",
+"hata|rastgele"
+],
+[],
+[
+"group|DISTINCT",
+"reject|error|arbitrary"
+],
+[],
+[
+"hata|rastgele",
+"reject|arbitrary"
+]
+],
+"joinOr": [
+[
+"OR"
+],
+[
+"indeks(i)? kullanır"
+],
+[
+"OR",
+"cannot|twice"
+],
+[],
+[
+"kullanamaz",
+"cannot use"
+]
+],
+"joinFunc": [
+[
+"fonksiyon|dönüşüm",
+"kullanılamaz|bozabilir"
+],
+[],
+[
+"function|conversion",
+"cannot|break"
+],
+[],
+[
+"kullanılamaz",
+"cannot be used"
+]
+],
+"nonSargable": [
+[
+"indeks|dizin|taran",
+"kullanamaz|taranır"
+],
+[],
+[
+"index",
+"cannot|scanned"
+],
+[],
+[
+"kullanamaz",
+"cannot be used"
+]
+],
+"leadingWildcard": [
+[
+"%",
+"kullanılamaz|kullanamaz"
+],
+[],
+[
+"%",
+"prevent|cannot"
+],
+[],
+[
+"kullanılamaz",
+"prevents"
+]
+],
+"betweenDate": [
+[
+"dışarda kalır|eksik|dışında"
+],
+[],
+[
+"left out|incomplete|miss"
+],
+[],
+[
+"dışarda kalır|eksik",
+"left out|incomplete"
+]
+],
+"distinctJoin": [
+[
+"DISTINCT",
+"gizle"
+],
+[],
+[
+"DISTINCT",
+"hides"
+],
+[],
+[
+"gizler",
+"hides"
+]
+],
+"unusedJoin": [
+[
+"kullanılm"
+],
+[],
+[
+"never used|none of|unused"
+],
+[],
+[
+"hiçbiri kullanılmıyor",
+"none of its columns"
+]
+],
+"nolock": [
+[
+"onaylanmamış|kirli|geri alın"
+],
+[],
+[
+"uncommitted",
+"dirty|rolled back"
+],
+[],
+[
+"onaylanmamış",
+"uncommitted"
+]
+],
+"topNoOrder": [
+[
+"ORDER BY|sırala",
+"belirsiz|farklı|rastgele"
+],
+[],
+[
+"ORDER BY|sort",
+"arbitrary|undefined|differ|not the top|not defined|unpredict"
+],
+[],
+[
+"belirsiz|rastgele",
+"arbitrary|undefined|differ|not defined|not determined|unspecified"
+]
+],
+"selectStar": [
+[
+"SELECT \\*",
+"değiş"
+],
+[],
+[
+"SELECT \\*",
+"chang"
+],
+[],
+[
+"değişir",
+"chang"
+]
+],
+"selectStarInsert": [
+[
+"\\*",
+"yanlış sütun|hata"
+],
+[],
+[
+"\\*",
+"wrong|fail|error"
+],
+[],
+[
+"yanlış sütuna",
+"wrong column"
+]
+],
+"orderInSub": [
+[
+"ORDER BY",
+"korunmaz|etkisiz"
+],
+[],
+[
+"ORDER BY",
+"not (kept|preserved|guarantee)|no effect|lost|ineffective"
+],
+[],
+[
+"korunmaz",
+"not (kept|preserved)|lost"
+]
+],
+"mergeDeleteBySource": [
+[
+"sil"
+],
+[],
+[
+"delet"
+],
+[
+"not deleted"
+],
+[
+"siler",
+"delet"
+]
+],
+"divZero": [
+[
+"sıfır",
+"NULLIF|DIVIDE"
+],
+[],
+[
+"zero",
+"NULLIF"
+],
+[],
+[
+"durur|hata",
+"stop|fail|error"
+]
+],
+"intDivision": [
+[
+"tamsayı",
+"atar|0 ya da eksik|kesir"
+],
+[
+"kesirli kısmı korur"
+],
+[
+"integer",
+"drop|discard|truncat|cut|lose|lost"
+],
+[],
+[
+"atar",
+"drop|discard|truncat|cut|los"
+]
+],
+"nullConcat": [
+[
+"NULL"
+],
+[],
+[
+"NULL"
+],
+[],
+[
+"NULL olur",
+"becomes NULL|is NULL"
+]
+],
+"lastValueFrame": [
+[
+"çerçeve",
+"FOLLOWING|FIRST_VALUE"
+],
+[],
+[
+"frame",
+"FOLLOWING|FIRST_VALUE"
+],
+[],
+[
+"kendi değerini",
+"own value"
+]
+],
+"andOrPrecedence": [
+[
+"önce",
+"parantez"
+],
+[],
+[
+"before|first|bind",
+"parenthes"
+],
+[],
+[
+"yalnız ikinci|b koşulu yalnız",
+"only to the second|only"
+]
+],
+"countStarOuter": [
+[
+"0 yerine|1 sayar|sayar"
+],
+[],
+[
+"1 instead of 0|instead of 0|counts it|as 1|counts"
+],
+[],
+[
+"1 sayar",
+"counts? (it )?as 1|as 1|1 instead"
+]
+],
+"countColumn": [
+[
+"saymaz|dolu",
+"COUNT\\(\\*\\)"
+],
+[
+"boş değerleri de sayar"
+],
+[
+"not count|skip|ignore|only (counts )?.*(not null|non-null|filled|has a value)|leaves out",
+"COUNT\\(\\*\\)"
+],
+[],
+[
+"yalnız .*dolu",
+"only"
+]
+],
+"distinctGroupBy": [
+[
+"gereksiz|değiştirmez"
+],
+[],
+[
+"redundant|unnecess|chang|no effect"
+],
+[],
+[
+"değiştirmez",
+"nothing|no (effect|difference)|not change"
+]
+],
+"orderByOrdinal": [
+[
+"ORDER BY",
+"kayar|değiş"
+],
+[],
+[
+"ORDER BY",
+"chang|shift|another|different"
+],
+[],
+[
+"kayar",
+"silently|another|different"
+]
+],
+"formatSlow": [
+[
+"FORMAT",
+"yavaş"
+],
+[],
+[
+"FORMAT",
+"slow"
+],
+[],
+[
+"yavaş",
+"slow"
+]
+],
+"avgInt": [
+[
+"tamsayı",
+"atar|kesir"
+],
+[],
+[
+"integer",
+"drop|discard|truncat|cut|lose|lost"
+],
+[],
+[
+"atar",
+"drop|discard|truncat|cut|los"
+]
+],
+"implicitConv": [
+[
+"dönüşüm|çevir",
+"kullanılamaz|taramaya|hata"
+],
+[],
+[
+"conver",
+"cannot|scan|error|fail"
+],
+[],
+[
+"kullanılamaz|taramaya",
+"no index|cannot|scan"
+]
+],
+"rowNumberTie": [
+[
+"tekil değil|değişebilir|belirlemiyor"
+],
+[],
+[
+"not unique|change|tie"
+],
+[],
+[
+"değişebilir|belirlemiyor",
+"change|not (uniquely|alone)|do not"
+]
+],
+"unknownColumn": [
+[
+"yok|olmayan"
+],
+[],
+[
+"not in|no column|does not|has no|missing|not exist|no "
+],
+[],
+[
+"yok",
+"no |not "
+]
+],
+"colCount": [
+[
+"tutmuyor|eşit",
+"hata|reddeder"
+],
+[],
+[
+"match|same|differ",
+"reject|error|fail"
+],
+[],
+[
+"reddeder",
+"reject"
+]
+],
+"fanOut": [
+[
+"çoğal|katlan|çift sayım",
+"DISTINCT|topla"
+],
+[],
+[
+"multipl|double|inflat|repeat",
+"DISTINCT|aggregat|sum|total"
+],
+[],
+[
+"birden çok satır|katlanır",
+"more than one|multipl|several"
+]
+],
+"dmlNoWhere": [
+[
+"WHERE",
+"bütün|tüm"
+],
+[],
+[
+"WHERE",
+"every|all"
+],
+[],
+[
+"bütün satırları",
+"every row|all rows"
+]
+],
+"unusedCte": [
+[
+"kullanılmayan|okunmuyor"
+],
+[],
+[
+"unused|never (read|used)|not read"
+],
+[],
+[
+"okunmuyor",
+"never read|not read|nowhere|never used"
+]
+],
+"unionDistinct": [
+[
+"UNION ALL",
+"siler|teke indir|kaybol"
+],
+[
+"yinelenenleri korur",
+"siler?mez|silinmez"
+],
+[
+"UNION ALL",
+"remov|drop|collaps|discard|merges|lost"
+],
+[
+"\\bkeeps? (the )?(duplicate|every|all|identical|both)|does not remove|not removed"
+],
+[
+"teke indirir",
+"collaps|remov|merg|drop|reduc|once"
+]
+],
+"ambiguousCol": [
+[
+"hangisinden|okunamıyor|belirsiz"
+],
+[],
+[
+"cannot|ambig|unclear|not clear|which"
+],
+[],
+[
+"okunamıyor",
+"cannot|not (show|clear|tell|possible)"
+]
+]
+}
