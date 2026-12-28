@@ -116,7 +116,7 @@ const KURAL = [
   ['Oracle: değer atanan ad değişken', 'oracle', OR("sinir := 5; DELETE FROM satis WHERE tutar > sinir;", 'p_x NUMBER', 'sinir NUMBER;'), 'satis.tutar', 'degisken:sinir'],
   ['Oracle: bildirimde değer verilen ad değişken', 'oracle', OR("DELETE FROM satis WHERE tutar > sinir;", 'p_x NUMBER', 'sinir CONSTANT NUMBER(5) := 5;'), 'satis.tutar', 'degisken:sinir'],
   ['Oracle: değer atanmayan yerel ad sütun', 'oracle', OR("DELETE FROM satis WHERE tutar > sinir;", 'p_x NUMBER', 'sinir NUMBER; baska NUMBER := 5;'), 'satis.sinir satis.tutar', 'sutun:sinir'],
-  ['Oracle: başka yordamda atanan değer sayılmaz', 'oracle', OR('sinir := 5;', 'p_x NUMBER', 'sinir NUMBER;') + '\n' + OR('DELETE FROM satis WHERE tutar > sinir;', 'sinir NUMBER'), 'satis.sinir satis.tutar', 'sutun:sinir'],
+  ['Oracle: başka yordamda atanan değer sayılmaz', 'oracle', OR('sinir := 5;', 'p_x NUMBER', 'sinir NUMBER;') + '\n' + OR('INSERT INTO h(a) SELECT tutar * sinir FROM satis;', 'sinir NUMBER'), 'satis.sinir satis.tutar', 'sutun:sinir'],
   ['Oracle: SELECT ad INTO ad', 'oracle', OR("SELECT ad INTO ad FROM musteri WHERE id = p_id; UPDATE satis SET aciklama = ad WHERE mid = p_id;", 'p_id NUMBER', 'ad VARCHAR2(50);'), 'musteri.ad musteri.id satis.mid', 'sutun:ad degisken:p_id degisken:ad,p_id'],
   ['Oracle: imlecin seçtiği ad, FETCH INTO aynı ad', 'oracle', OR("OPEN c; FETCH c INTO id; CLOSE c; DELETE FROM satis WHERE mid = id;", 'p_x NUMBER', 'id NUMBER; CURSOR c IS SELECT id FROM musteri WHERE bolge = p_x;'), 'musteri.bolge musteri.id satis.mid', 'sutun:id degisken:p_x degisken:id'],
   ['Oracle: iki tabloda tablo adı yazılmamış ad', 'oracle', OR('INSERT INTO h(a) SELECT tutar FROM satis s JOIN musteri m ON m.id = s.mid;', 'tutar NUMBER'), 'musteri.id musteri.tutar satis.mid satis.tutar', 'sutun:tutar'],
@@ -164,6 +164,26 @@ test('Değer atanan ad: CASE ve HAVING kanıt değildir, önekli ad ve döngü s
   for (const [d, f] of Object.entries(ATA)) for (const q of ["INSERT INTO h(a) SELECT CASE WHEN durum = 'A' THEN s.x ELSE s.y END FROM satis s;", 'INSERT INTO h(a) SELECT s.x FROM satis s GROUP BY s.x HAVING MAX(s.y) > durum;', "INSERT INTO h(a) SELECT s.x FROM satis s GROUP BY s.x HAVING durum = 'A';"]) assert.doesNotMatch(okunan(f(q), d)[0], /durum/, d + q);
   assert.equal(okunan(OR("v_kdv := 1; DELETE FROM satis WHERE v_kdv = 1 AND tur = 2;"), 'oracle')[0], 'satis.tur');
   assert.equal(okunan(OR('FOR tur IN 1..3 LOOP DELETE FROM satis WHERE tur = 1 AND kod = 2; END LOOP;'), 'oracle')[0], 'satis.kod');
+});
+// Yalnız başka adlı bir sütunla karşılaştırılan öneksiz parametre değişkendir: kural ancak tabloda o adda sütun varsa işler, betikte izi yok (year = y)
+const PAR = { oracle: g => OR(g, 'aranan VARCHAR2'), databricks: g => ANAHTAR.databricks('aranan', g), bigquery: g => ANAHTAR.bigquery('aranan', g), postgres: g => `CREATE FUNCTION f(aranan text) RETURNS void LANGUAGE sql AS $$ ${g} $$;` };
+for (const [q, sutun] of [
+  ['DELETE FROM satis WHERE kod = aranan;', 0], ['DELETE FROM satis WHERE aranan <= kod AND tur = 1;', 0], ["DELETE FROM satis WHERE UPPER(ad) LIKE '%' || UPPER(aranan) || '%';", 0], ['DELETE FROM satis WHERE tarih BETWEEN aranan AND 9;', 0], ['DELETE FROM satis WHERE tur IN (aranan, 7);', 0], ["DELETE FROM satis s WHERE (aranan = 'HEPSI' OR s.kod = aranan);", 0],
+  ['UPDATE satis SET tutar = 0 WHERE mid = aranan;', 0], ['INSERT INTO h(a) SELECT s.id FROM satis s JOIN kur k ON k.gun = s.gun AND k.ulke = aranan;', 0], ['INSERT INTO h(a, b) SELECT s.id, aranan FROM satis s WHERE s.gun = aranan;', 0], ['MERGE INTO h USING k ON (h.id = k.id AND h.donem = aranan) WHEN MATCHED THEN UPDATE SET a = k.a;', 0],
+  ['DELETE FROM satis WHERE id IN (SELECT k.sid FROM kalem k WHERE k.tutar > aranan);', 0], ['INSERT INTO h(a) SELECT mid FROM satis GROUP BY mid HAVING SUM(tutar) > aranan;', 0],
+  // sütunun kanıtı ya da sabit varsa eskisi gibi sütun
+  ['DELETE FROM satis s WHERE s.aranan = aranan;', 1], ['DELETE FROM satis WHERE aranan = aranan;', 1], ["DELETE FROM satis WHERE aranan = 'A';", 1], ['DELETE FROM satis WHERE sevk < aranan AND aranan > 0;', 1], ['INSERT INTO h(a) SELECT SUM(aranan) FROM satis WHERE sevk < aranan;', 1], ['INSERT INTO h(a) SELECT aranan FROM satis WHERE sevk < aranan GROUP BY aranan;', 1], ['UPDATE satis SET aranan = 0 WHERE sevk < aranan;', 1], ['INSERT INTO h(a) SELECT s.tutar * aranan FROM satis s;', 1]
+]) test(`Öneksiz parametre: ${q} → ${sutun ? 'sütun' : 'değişken'}`, () => {
+  for (const [d, f] of Object.entries(PAR)) { const [k, r] = okunan(f(q), d); assert.equal(/\.aranan\b/.test(k), !!sutun, `${d}: ${k}`); if (!sutun) assert.ok(r.assumed.some(x => x.karar === 'degisken' && x.names.includes('aranan')), d + ' not'); }
+});
+test('Öneksiz parametre, şemada aynı adlı sütun varsa sütun', () => { for (const [d, f] of Object.entries(PAR)) { const [k, r] = okunan(f('DELETE FROM satis WHERE sevk < aranan;'), d, 'CREATE TABLE satis (sevk int, aranan int);'); assert.equal(k, 'satis.aranan satis.sevk', d); assert.equal(r.assumed.length, 0, d); } });
+test('Aynı adlı tablo iki şemadaysa ve sütun birinde varsa sütun kalır, notla', () => {
+  const S2 = 'CREATE TABLE a.satis (sevk int, aranan int); CREATE TABLE b.satis (baska int);';
+  for (const [d, f] of Object.entries({ ...PAR, plpgsql: g => PG(g, 'aranan int') })) { const [k, r] = okunan(f('DELETE FROM satis WHERE sevk < aranan;'), d === 'plpgsql' ? 'postgres' : d, S2); assert.equal(k, 'satis.aranan satis.sevk', d); assert.deepEqual(r.assumed.map(x => x.karar), ['sutun'], d); }
+});
+test('BigQuery: TABLE<…> ve STRUCT<…> içindeki alan adı parametre sayılmaz', () => {
+  assert.equal(okunan('CREATE TABLE FUNCTION d.f(g TABLE<sales INT64, item STRING>, item_name STRING) AS (SELECT SUM(sales) t FROM satis WHERE item = item_name GROUP BY item);', 'bigquery')[0], 'satis.item satis.sales');
+  const [k, r] = okunan('CREATE PROCEDURE d.f(a ARRAY<STRUCT<x INT64, y STRING>>, z STRING)\nBEGIN\n SELECT id FROM satis WHERE y = z AND x > 1;\nEND;', 'bigquery'); assert.equal(k, 'satis.id satis.x satis.y'); assert.deepEqual(r.assumed.map(x => x.names.join()), ['z']);
 });
 test('PostgreSQL kuralı gerçek veritabanında: SQL işlevinde sütun, PL/pgSQL varsayılanında hata, use_column ve use_variable', t => {
   const pg = pgAc(); if (!pg) return t.skip('yerel PostgreSQL yok');
