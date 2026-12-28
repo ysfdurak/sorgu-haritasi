@@ -218,7 +218,7 @@ class Analyzer {
   // --- ifade ---
   statement(st) {
     const info = { index: st.index, kind: st.kind, line: st.line, s: st.s, end: st.end, keyword: st.keyword, target: st.target ? st.target.name : null, ...(st.actions ? { actions: st.actions } : {}), ...(st.deleteBySource ? { deleteBySource: true, sourceFiltered: st.sourceFiltered } : {}), ...(st.dynamic ? { dynamic: true } : {}), ...(st.cursor ? { cursor: true } : {}), ...(st.objects ? { objects: st.objects } : {}), nodes: [], tables: new Map(), result: null };
-    this.cur = info; this.stmts.push(info);
+    this.cur = info; this.stmts.push(info); this.agac = st;
     const env = { ctes: new Map(), parent: null };
     if (st.withCtes) this.ctes(st.withCtes, env, st.index);
     switch (st.kind) {
@@ -611,7 +611,9 @@ class Analyzer {
     const visit = (x, inCond) => {
       if (!x) return;
       if (x.k === 'col') {
-        let r = this.resolve(x.parts, scope, role);
+        let r = this.resolve(x.parts, scope, role, x.degisken);
+        // Değişken: T-SQL'deki @p gibi davranır; köken, koşul ve bulgu üretmez
+        if (x.degisken && !r.keys && !r.alias) { x.k = 'param'; x.v = x.parts.join('.'); return; }
         if (x.pos && r.unresolved && x.parts.length === 1) { // $2: tek kaynağın ikinci sütunu
           const s0 = scope.sources.length === 1 ? scope.sources[0] : null;
           if (!s0) return; r = this.refTo(s0, s0.known && s0.colList[x.pos - 1] || x.parts[0], false, false);
@@ -658,7 +660,7 @@ class Analyzer {
     this.condUses.push({ key: c.key, node: consumer.id, role, stmt: this.cur.index });
   }
 
-  resolve(parts, scope, role) {
+  resolve(parts, scope, role, degisken) {
     const name = parts[parts.length - 1];
     const ln = low(name);
     if (parts.length >= 2) {
@@ -703,6 +705,9 @@ class Analyzer {
       if (withCol.length === 1) return this.refTo(withCol[0], name, depth > 0, false);
       if (withCol.length > 1) return this.multi(withCol, name, depth > 0);
       const unknown = sc.sources.filter(s => !s.known);
+      // Yordam değişkeni şemasız tabloda da aranır; aynı ad bu ifadede tablonun sütunu olarak yazılmadıysa (s.durum, SET durum = …) değişkendir
+      const kanit = degisken && unknown.length ? unknown.filter(s => this.sutunKaniti(s, ln)) : null;
+      if (kanit) { if (!kanit.length) return { degisken: true, name }; return kanit.length === 1 ? this.refTo(kanit[0], name, depth > 0, true) : this.multi(kanit, name, depth > 0); }
       if (unknown.length === 1) return this.refTo(unknown[0], name, depth > 0, sc.sources.length > 1);
       if (unknown.length > 1) {
         // Şema yok, birden çok tablo: ad öneki kuralı (ss_ → store_sales, c_ → customer) tek tabloyu gösteriyorsa ona
@@ -714,6 +719,29 @@ class Analyzer {
       if (depth === 0 && sc.outAliases.has(ln)) return { alias: true, name };
     }
     return { unresolved: true, name };
+  }
+  // Betikte ad, o kaynağın sütunu olarak yazılmış mı: takma.ad, UPDATE hedefinin SET sütunu, INSERT'in sütun listesi, ad = ad karşılaştırması (değişken kendisiyle karşılaştırılmaz)
+  sutunKaniti(src, ln) {
+    if (!this.kanitlar) {
+      this.kanitlar = new Map(); this.tabloKaniti = new Map();
+      const koy = (m, a, b) => { if (a) { const k = low(a); if (!m.has(k)) m.set(k, new Set()); m.get(k).add(low(b)); } }, son = l => l[l.length - 1];
+      for (const st of this.parsed.statements) {
+        const m = new Map(), takma = new Map(), goren = new WeakSet(), yigin = [st];
+        while (yigin.length) {
+          const o = yigin.pop(); if (!o || typeof o !== 'object' || goren.has(o)) continue; goren.add(o);
+          if (o.type === 'table' && o.parts) takma.set(low(o.alias || son(o.parts)), low(son(o.parts)));
+          if (o.k === 'col' && o.parts && o.parts.length > 1) koy(m, o.parts[o.parts.length - 2], son(o.parts));
+          if (o.k === 'bin' && o.op === '=' && o.l && o.r && o.l.k === 'col' && o.r.k === 'col' && o.l.parts.length === 1 && o.r.parts.length === 1 && low(o.l.parts[0]) === low(o.r.parts[0])) koy(m, '=', o.l.parts[0]);
+          for (const k in o) if (k !== 'ref' && k !== 'parts') yigin.push(o[k]);
+        }
+        this.kanitlar.set(st, m); for (const [q, l] of m) for (const c of l) koy(this.tabloKaniti, takma.get(q) || q, c);
+        const h = st.target && st.target.parts ? takma.get(low(son(st.target.parts))) || son(st.target.parts) : null;
+        for (const c of (Array.isArray(st.columns) ? st.columns : [])) if (typeof c === 'string') koy(this.tabloKaniti, h, c);
+        for (const x of st.sets || []) if (x.col && x.col.k === 'col') koy(this.tabloKaniti, h, son(x.col.parts));
+      }
+    }
+    const m = this.kanitlar.get(this.agac), v = (k, q) => !!(k && q && k.has(q) && k.get(q).has(ln));
+    return v(m, src.aliasL) || v(m, '=') || (src.kind === 'table' && v(this.tabloKaniti, src.nameL));
   }
   use(src) {
     if (this.curJoin) (src.joinUses = src.joinUses || new Set()).add(this.curJoin); else src.otherUse = true;
