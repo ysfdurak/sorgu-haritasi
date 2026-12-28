@@ -1,0 +1,79 @@
+{
+ "acik": [
+  {
+   "soru": "defterden-013",
+   "neden": "\">=\" yerine \">\" yazınca kalkan ve eklenen koşul diye iki değişiklik sayılıyor: ekran tasarımı kararı."
+  },
+  {
+   "soru": "zor-350",
+   "neden": "MySQL (varsayılan ayar) ve Databricks, DISTINCT varken seçilmeyen sütuna göre sıralamayı reddeder; uygulama susuyor."
+  },
+  {
+   "soru": "zor-351",
+   "neden": "MySQL (varsayılan ayar) ve Databricks, DISTINCT varken seçilmeyen sütuna göre sıralamayı reddeder; uygulama susuyor."
+  },
+  {
+   "soru": "zor-414",
+   "neden": "Oracle ve PostgreSQL N'…' ile karşılaştırınca sütunu çevirir, dizin kullanılmaz; uygulama yalnız SQL Server'da söylüyor."
+  },
+  {
+   "soru": "zor-415",
+   "neden": "Oracle ve PostgreSQL N'…' ile karşılaştırınca sütunu çevirir, dizin kullanılmaz; uygulama yalnız SQL Server'da söylüyor."
+  },
+  {
+   "soru": "zor-417",
+   "neden": "SQLite sabiti sütunun türüne çevirir, dizin kullanılır; uygulama boşuna uyarıyor."
+  },
+  {
+   "soru": "zor-947",
+   "neden": "Yordamın parametresi ve yerel değişkeni sütun sanılıyor. Birden çok tabloda \"tablo adı yazılmamış sütun\" notu çıkıyor; tek tabloda not da çıkmıyor ve köken yanlış: p_oran için satis.p_oran yazılıyor (sessiz yanlış sonuç). Düzeltmesi PR 83."
+  },
+  {
+   "soru": "zor-1434",
+   "neden": "Tek tablolu yordamda parametre ve yerel değişken uyarısız tablo sütunu gibi gösteriliyor (satis.p_oran): sessiz yanlış köken. Düzeltmesi PR 83."
+  },
+  {
+   "soru": "zor-1435",
+   "neden": "Tek tablolu yordamda parametre ve yerel değişken uyarısız tablo sütunu gibi gösteriliyor (satis.p_oran): sessiz yanlış köken. Düzeltmesi PR 83."
+  },
+  {
+   "soru": "zor-1436",
+   "neden": "Tek tablolu yordamda parametre ve yerel değişken uyarısız tablo sütunu gibi gösteriliyor (satis.p_oran): sessiz yanlış köken. Düzeltmesi PR 83."
+  }
+ ],
+ "kabul": [],
+ "eskiKayit": [
+  {
+   "kayit": "v0.8.0/bigquery",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.0/snowflake",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.0/databricks",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.0/sqlite",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.3/bigquery",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.3/snowflake",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.3/databricks",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.3/sqlite",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  }
+ ]
+}
