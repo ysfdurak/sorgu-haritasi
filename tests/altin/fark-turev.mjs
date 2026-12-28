@@ -27,6 +27,12 @@ const TUREV = {
   'sonu kesik': s => s.slice(0, Math.floor(s.length * .7)),
   'koşul ekli': s => secim(s) && /\bWHERE\b/i.test(s) && disarida(s, x => x.replace(/\bWHERE\b/i, m => `${m} 1 = 1 AND`))
 };
+// Yapıştırılan şemanın türevleri: tanım başka şemadaki aynı adlı tablonun olabilir, ya da iki şemada birden vardır
+const TABLO = /(\bCREATE\s+TABLE\s+)(?:\w+\.)*(\w+)(?=\s*\()/gi;
+const SEMA = {
+  'tanım başka şemada': s => s.replace(TABLO, '$1zqs.$2'),
+  'aynı ad iki şemada': s => { const t = [...s.matchAll(TABLO)].map(m => `CREATE TABLE zqs.${m[2]} (zq_a int);`); return t.length ? `${s.replace(/;?\s*$/, ';')}\n${t.join('\n')}` : s; }
+};
 const ADLAR = Object.keys(TUREV);
 
 /** Her girdi için sırayla değişen türevler ve iki başka lehçe. Aynı girdi her koşuda aynı türevleri verir. */
@@ -37,6 +43,7 @@ export function turevler(l, kez = 3) {
     if (x.sql.length > 6000) return;
     let n = 0; for (let j = 0; n < kez && j < ADLAR.length; j++) { const ad = ADLAR[(i * 5 + j) % ADLAR.length], sql = TUREV[ad](x.sql); if (sql && sql !== x.sql) { ekle({ ...x, sql, turev: ad }); n++; } }
     const d = Math.max(0, LEHCE.indexOf(x.lehce)); ekle({ ...x, lehce: LEHCE[(d + 1 + (i % 7)) % 8], turev: 'başka lehçe' });
+    if (x.sema) for (const [ad, f] of Object.entries(SEMA)) { const sema = f(x.sema); if (sema !== x.sema) ekle({ ...x, sema, turev: ad }); }
   });
   return cikti;
 }

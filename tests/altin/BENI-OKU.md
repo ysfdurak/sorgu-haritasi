@@ -36,7 +36,7 @@ node $a/yaris.mjs --uyarlayici $a/uyarlayici.mjs --sorular $a/altin.json --bilin
 
 ## Fark taraması
 
-**Girdi:** birim testlerin uygulamaya verdiği her metin kendiliğinden toplanır (yeni test yazan ayrıca bir şey yapmaz), altın sorular, bunların türevleri: harf büyüklüğü, takma ad, yorum, boş satır, CRLF, tek satır, alt sorguya, CTE'ye, görünüme ya da eklemeye sarma, kesik metin, başka lehçe. 8.000'den az girdi kırmızıdır.
+**Girdi:** birim testlerin uygulamaya verdiği her metin kendiliğinden toplanır (yeni test yazan ayrıca bir şey yapmaz), altın sorular, bunların türevleri: harf büyüklüğü, takma ad, yorum, boş satır, CRLF, tek satır, tanımı başka ya da iki şemada olan tablo, alt sorguya, CTE'ye, görünüme ya da eklemeye sarma, kesik metin, başka lehçe. 8.000'den az girdi kırmızıdır.
 **Karşılaştırılan:** harita, köken, birleşim, bulgu ve satırı, bildirim, puan, belge, MCP, komut satırı, Excel hücreleri, TR ve EN metin.
 **Fark sayılmayan:** boşluk, girinti, Markdown çizgisi, sıra, süre. Yeni sütun ya da alan özette bilgi olarak yazılır.
 
