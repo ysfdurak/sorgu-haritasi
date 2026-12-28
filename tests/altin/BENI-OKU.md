@@ -3,7 +3,7 @@
 Her PR'da PR'ın kodu ile ana daldaki kod aynı girdilerle koşar (`.github/workflows/surekli-kontrol.yml`). İki bakış var:
 
 - **Fark taraması:** 20.000'den çok girdide çıktının tamamı karşılaştırılır. Beklenen cevap gerekmez. Davranış değiştiyse ve PR bunu yazmadıysa kırmızı.
-- **Altın sorular:** doğru cevabı uygulamadan **bağımsız** bulunan 1.847 soru. Doğru yapılan bir soru yanlışa dönerse kırmızı.
+- **Altın sorular:** doğru cevabı uygulamadan **bağımsız** bulunan 1.857 soru. Doğru yapılan bir soru yanlışa dönerse kırmızı.
 
 Fark taraması değişikliği görür, doğru mu yanlış mı olduğunu söylemez. Onu altın sorular ve PR'ı okuyan söyler.
 
@@ -70,7 +70,7 @@ Değişiklik bilerek yapıldıysa `fark-aciklama.json`'a yazılır. İş kırmı
 | Küme | Soru | İçinde |
 |---|---|---|
 | Gündelik | 295 | Sekiz lehçede liste, toplama, CTE, alt sorgu, iki kol, pencere; 22 risk her lehçede; Power BI; SQL ve dbt klasörü; sürüm farkı; öneri |
-| Zor | 1424 | Kural envanteri ve dalları, satır numarası, birleşik durumlar, 257 gerçek yazım, sürüm farkı, MCP ve komut satırı soruları, yazan ifadeler, yordamlar, ekip ayarı |
+| Zor | 1434 | Kural envanteri ve dalları, satır numarası, birleşik durumlar, 257 gerçek yazım, sürüm farkı, MCP ve komut satırı soruları, yazan ifadeler, yordamlar, ekip ayarı |
 | Bozuk | 48 | Yarım ve hatalı SQL, çakışma işareti, okunamayan Power BI görseli, sınırı aşan metin |
 | Defterden | 80 | Hata defterindeki sonuç hataları. Konu adı kaydın kısa adıyla başlar |
 
@@ -83,7 +83,7 @@ Değişiklik bilerek yapıldıysa `fark-aciklama.json`'a yazılır. İş kırmı
 2. **Üç dış kaynak** (`dogrula.py`): sqlglot (tablo, hedef, birleşim, köken), SQLite (motorun gerçekten okuduğu sütunlar), PostgreSQL (görünümün katalogdaki bağımlılıkları). Kaynaklardan biri ayrışırsa denetim kırmızıdır; haftalık taze sorularda o soru sayılmaz.
 3. **Veriyle kanıt:** `NOT IN` ve NULL, `= NULL`, INNER'a dönen LEFT JOIN, ALL'sız UNION iddiaları SQLite'ta doldurulmuş tablolarda denenir. GROUP BY eksiğini PostgreSQL kendisi reddeder.
 
-1.513 SQL sorusunun 732'sinde okunan ve yazılan tabloları, birleşimi ya da kökeni en az bir dış kaynak onaylıyor. Kalan 781'inde (çoğu yalnız bulgu soran kural sorusu) beklenen elle yazıldı. Dış kaynakla elle yazılanın ayrıştığı 33 yazım sete alınmadı. Beklenen yalnız sqlglot'tan gelen yazımlarda da uygulamayla ayrışan alan alınmadı (70'i okundu, hepsi sqlglot'un okuyuşundan ya da bozuk girdidendi); orada iki kaynağın birlikte yanıldığı bir yer varsa görünmez. Power BI, klasör, sürüm farkı, MCP ve komut satırı sorularında ikinci kaynak yok.
+1.519 SQL sorusunun 734'ünde okunan ve yazılan tabloları, birleşimi ya da kökeni en az bir dış kaynak onaylıyor. Kalan 785'inde (çoğu yalnız bulgu soran kural sorusu) beklenen elle yazıldı. Dış kaynakla elle yazılanın ayrıştığı 33 yazım sete alınmadı. Beklenen yalnız sqlglot'tan gelen yazımlarda da uygulamayla ayrışan alan alınmadı (70'i okundu, hepsi sqlglot'un okuyuşundan ya da bozuk girdidendi); orada iki kaynağın birlikte yanıldığı bir yer varsa görünmez. Power BI, klasör, sürüm farkı, MCP ve komut satırı sorularında ikinci kaynak yok.
 
 **Lehçe dayanağı.** Kuralın hangi lehçede geçerli olduğu `kural.py` → `DAYANAK` tablosundadır: `denendi` (veritabanında koşuldu), `başlık` (belge ya da soru başlığında görüldü, metni okunmadı), `bilgi` (yalnız genel bilgi). Dayanağı olmayan lehçe soru yapılmaz; `envanter.py` denetler. Sütunu işleve sokma uyarısı dizini olmayan Snowflake, BigQuery ve Databricks'te sorulmaz (`DIZINSIZ`). PostgreSQL ve SQLite dışındaki lehçeler burada koşulamadı.
 
@@ -95,6 +95,7 @@ Soru uygulamanın bu kararı uyguladığını gösterir; kararın iyi olduğunu 
 - Bulguların düzeyi. `kayit_tarihi` gibi adından saat tuttuğu anlaşılan sütunda ay sonu uyarısı orta, ötekinde bilgi.
 - Bulgu satırı: ifadeye ya da birleşime aitse onun satırı; sorgunun bütününe aitse (sırasız TOP, virgüllü FROM, DISTINCT, ORDER BY 2, GROUP BY eksiği) SELECT'in satırı.
 - UPDATE ve DELETE hedefi okunan tablo da sayılır. Betikte kurulan geçici tablo okunan sayılmaz.
+- Oracle'da `tablo@bağ` yazımında bağ adı gösterilmez: uzaktaki ve yereldeki aynı adlı tablo bir sayılır.
 - Birleşimin hangi UNION kolunda olduğu ("2. dal") sorulmaz.
 - En dıştaki `SELECT *` bulgu değildir; görünüm ve ara adımdaki öyledir.
 - Yalnız kullanılmayan ölçünün andığı sütun da kullanılmıyor sayılır.

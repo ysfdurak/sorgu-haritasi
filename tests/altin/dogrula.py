@@ -25,12 +25,13 @@ GEREKCE = {
     "PL/pgSQL gövdesi": "sqlglot $$ gövdesini metin sayar",
     "Yapı: betik değişkeni sütun değildir": "sqlglot $$ gövdesini metin sayar",
     "Yapı: SQL gövdeli işlev": "sqlglot $$ gövdesini metin sayar",
+    "Yapı: yordam parametresi ve yerel değişken, tek tablo": "sqlglot $$ gövdesini metin sayar, öteki lehçelerde yordam gövdesini okumaz",
     "betik-bicimi: mysqldump sürüm yorumu": "sqlglot /*!50001 … */ içini yorum sayar; MySQL sunucusu çalıştırır",
     "insert-kaynak: FROM … INSERT": "sqlglot hedefi okunan tablo sayıyor",
     "kalite-puani: EXEC metni okunamaz, temiz denmez": "sqlglot değişkeni tablo sayıyor",
     "snowflake-yorum: // ve kesme işareti": "sqlglot kesme işareti olan // yorumunda ilk ifadenin tablosunu düşürüyor",
 }
-ad = lambda t: ".".join(p for p in (t.catalog, t.db, t.name) if p).lower()
+ad = lambda t: re.sub(r"@\w+$", "", ".".join(p for p in (t.catalog, t.db, t.name) if p).lower())  # Oracle tablo@bağ: uygulama bağ adını yazmaz (BENI-OKU, uygulamanın kararı)
 duz = lambda s: re.sub(r"\s+", " ", re.sub(r'[`"\[\]]', "", s)).strip().lower()
 
 

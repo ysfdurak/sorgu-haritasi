@@ -26,7 +26,19 @@
   },
   {
    "soru": "zor-947",
-   "neden": "Yordamın parametresi ve yerel değişkeni sütun sanılıyor. Birden çok tabloda \"tablo adı yazılmamış sütun\" notu çıkıyor; tek tabloda not da çıkmıyor ve köken yanlış: p_oran için satis.p_oran yazılıyor (sessiz yanlış sonuç)."
+   "neden": "Yordamın parametresi ve yerel değişkeni sütun sanılıyor. Birden çok tabloda \"tablo adı yazılmamış sütun\" notu çıkıyor; tek tabloda not da çıkmıyor ve köken yanlış: p_oran için satis.p_oran yazılıyor (sessiz yanlış sonuç). Düzeltmesi PR 83."
+  },
+  {
+   "soru": "zor-1434",
+   "neden": "Tek tablolu yordamda parametre ve yerel değişken uyarısız tablo sütunu gibi gösteriliyor (satis.p_oran): sessiz yanlış köken. Düzeltmesi PR 83."
+  },
+  {
+   "soru": "zor-1435",
+   "neden": "Tek tablolu yordamda parametre ve yerel değişken uyarısız tablo sütunu gibi gösteriliyor (satis.p_oran): sessiz yanlış köken. Düzeltmesi PR 83."
+  },
+  {
+   "soru": "zor-1436",
+   "neden": "Tek tablolu yordamda parametre ve yerel değişken uyarısız tablo sütunu gibi gösteriliyor (satis.p_oran): sessiz yanlış köken. Düzeltmesi PR 83."
   }
  ],
  "kabul": [],

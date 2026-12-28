@@ -5,7 +5,7 @@
   python3 -B uret.py --denetle             depodaki altin.json üretecin çıktısı mı (CI)
   python3 -B uret.py --tohum 7 --cikti x --bilinen y   taze sorular (haftalık koşu); defter ve elle yazılan kalıplar girmez. y: bilinen açıklar taze kimliklerle
 """
-import json, random, sys
+import json, random, re, sys
 from pathlib import Path
 from kur import *
 from kalip import ZOR, DEFTER, BOZUK, HEPSI
@@ -18,6 +18,7 @@ from yapi import YAPI, FARK, EK_YAPI, EK_FARK
 
 BURASI = Path(__file__).resolve().parent
 TOHUM = 20261227
+YORDAM = re.compile(r"\bCREATE\b[^;(]*\b(PROCEDURE|FUNCTION)\b", re.I)
 AGIRLIK = {"high": 20, "mid": 7, "info": 2}
 TABLOLAR = list(TABLO)
 
@@ -211,7 +212,7 @@ def tamamla(st):
         b, g = s["beklenen"], s["girdi"]
         if s["tur"] != "sql" or "hata" in b: continue
         if b.get("okunamayan"): b["temiz"] = False
-        elif "bulgu" in b and b.get("ifade", 1) == 1 and not g.get("ayar") and (s.get("yapi") or s["konu"].startswith(("Kural", "Yapı"))): b["temiz"] = not b["bulgu"]
+        elif "bulgu" in b and b.get("ifade", 1) == 1 and not g.get("ayar") and (s.get("yapi") or s["konu"].startswith(("Kural", "Yapı"))) and not (YORDAM.search(g["sql"]) and not b["bulgu"]): b["temiz"] = not b["bulgu"]  # yordamda akış okunmaz: uygulama "okunan kısımda risk yok" der, bu soruda sorulmaz
         if b.get("yazilan") and not b.get("okunamayan") and len(b["yazilan"]) == 1 and b.get("ifade", 1) == 1 and "{{" not in g["sql"] and ";" not in g["sql"].rstrip().rstrip(";"): b["hedef_cumlede"] = b["yazilan"]
         if s.get("yapi"): b["ozet_tablo"] = len(b["okunan"])
         for x in b.get("bulgu", []): b.setdefault("metin", {})[x.split(" ")[0]] = "uygun"
