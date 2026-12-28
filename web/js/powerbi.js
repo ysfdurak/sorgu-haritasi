@@ -201,7 +201,7 @@ export function analyzeGroup(group) {
       for (const r of m.refs) if (r.kind === 'local' && !/\bVAR\b/i.test(s) && !/\b(ADDCOLUMNS|SELECTCOLUMNS|SUMMARIZE|SUMMARIZECOLUMNS|GROUPBY|TOPN|ROW|DATATABLE|GENERATESERIES)\s*\(/i.test(s)) add('pbiBrokenRef', 'high', { table: T.name, measure: m.name, file: m.file, line: m.line }, { ref: `[${r.name}]` });
       const yerel = [...new Set(m.refs.filter(r => r.kind === 'column' && r.unqualified).map(r => r.name))];
       if (yerel.length) add('pbiUnqualifiedCol', 'info', { table: T.name, measure: m.name, file: m.file, line: m.line }, { t: T.name, c: yerel.join(', ') });
-      if (/[^\/*]\/(?![\/*])\s*(?!\d+(\.\d+)?\b)/.test(' ' + s)) add('pbiDivide', 'mid', { table: T.name, measure: m.name, file: m.file, line: m.line }, {});
+      if (/[^\/*]\/(?![\/*])(?!\s*\d+(\.\d+)?\b)/.test(' ' + s)) add('pbiDivide', 'mid', { table: T.name, measure: m.name, file: m.file, line: m.line }, {});
       if (/\b(IFERROR|ISERROR)\s*\(/i.test(s)) add('pbiIferror', 'info', { table: T.name, measure: m.name, file: m.file, line: m.line }, {});
       const ft = /\bFILTER\s*\(\s*('(?:[^']|'')+'|[A-Za-z_][\w]*)\s*,/i.exec(s); if (ft && tableNames.has(low(unq(ft[1])))) add('pbiFilterTable', 'info', { table: T.name, measure: m.name, file: m.file, line: m.line }, { t: unq(ft[1]) });
     }

@@ -208,7 +208,8 @@ class Analyzer {
   }
   srcCol(src, name, g = 0) { return this.colOf(src.node, name, g); }
   edge(from, to, kind, label, cond, at) {
-    if (!from || !to || from === to) return;
+    // Kendine bağ yalnız özyinelemeli CTE'de anlamlıdır (JOIN agac g ON g.id = c.ust_id): koşulu haritada ve belgede görünür
+    if (!from || !to || (from === to && kind !== 'cte')) return;
     const ex = this.edges.find(e => e.from === from && e.to === to);
     if (ex) { ex.count++; if (label && !ex.labels.includes(label)) ex.labels.push(label); if (cond) ex.conds.push(cond); return; }
     this.edges.push({ stmt: this.cur.index, from, to, kind, labels: label ? [label] : [], conds: cond ? [cond] : [], line: at ? at.line : null, count: 1 });
@@ -373,7 +374,12 @@ class Analyzer {
   orderAndLimit(q, scope, consumer, role) {
     const block = scope && scope.block;
     if (block) { block.orderBy = q.orderBy; block.limit = q.limit; }
-    if (q.orderBy && q.orderBy.length && scope) for (const o of q.orderBy) this.refs(o.e, scope, 'ORDER BY', consumer);
+    if (q.orderBy && q.orderBy.length && scope) for (const o of q.orderBy) {
+      // ORDER BY tutar: seçilen s.tutar'ın çıktı adıdır (AS yazılmasa da). Yalnız çıplak adda: ORDER BY tutar + 1 PostgreSQL'de belirsizdir; SQLite çıplak adda da hata verir.
+      this.ciktiAdi = this.d !== 'sqlite' && o.e && o.e.k === 'col' && o.e.parts.length === 1;
+      this.refs(o.e, scope, 'ORDER BY', consumer);
+      this.ciktiAdi = false;
+    }
     if (!block && (q.orderBy.length || q.limit)) this.setOrders.push({ node: consumer.id, orderBy: q.orderBy, limit: q.limit, role, set: !!(q.body && q.body.type === 'set') });
   }
   get setOrders() { return this._so || (this._so = []); }
@@ -412,6 +418,7 @@ class Analyzer {
       if (names && names[specs.length]) name = names[specs.length];
       specs.push({ name, kind, deps, expr: this.snip(it.expr, 240), line: it.line, unnamed: !it.alias && it.expr.k !== 'col' && !it.expr.pseudo });
       if (it.alias) scope.outAliases.set(low(it.alias), it.expr);
+      else if (it.expr.k === 'col') { const ad = low(name), once = (scope.outNames = scope.outNames || new Map()).get(ad); scope.outNames.set(ad, scope.outNames.has(ad) && once !== it.expr ? null : it.expr); }
     });
     for (const sp of specs) this.writeSpec(consumer, sp);
     if (sel.where) this.refs(sel.where, scope, 'WHERE', consumerReal);
@@ -623,8 +630,8 @@ class Analyzer {
         } else if (!r.keys && !(r.qualifier && this.parsed.plVars && this.parsed.plVars.has(r.qualifier)) && !(x.parts.length === 1 && this.parsed.scriptVars && this.parsed.scriptVars.has(low(x.parts[0])))) this.issues.push({ code: 'unresolved', line: x.line, text: x.parts.join('.') });
         return;
       }
-      // COUNT(*): değer, bloktaki kaynakların satırlarından gelir
-      if (x.k === 'fn' && x.args.length === 1 && x.args[0].k === 'star' && x.args[0].count && deps) {
+      // COUNT(*) ve COUNT(1): değer, bloktaki kaynakların satırlarından gelir
+      if (x.k === 'fn' && x.args.length === 1 && ((x.args[0].k === 'star' && x.args[0].count) || (/^COUNT(_BIG)?$/.test(x.u) && x.args[0].k === 'lit' && x.args[0].lt === 'num')) && deps) {
         for (const s of scope.sources) { s.used = true; this.use(s); deps.push({ key: this.srcCol(s, '*').key, rows: true }); }
       }
       const qs = subqueries(x);
@@ -682,6 +689,7 @@ class Analyzer {
       }
       return { unresolved: true, name, qualifier: q };
     }
+    if (this.ciktiAdi && role === 'ORDER BY' && scope.outNames && !scope.outAliases.has(ln)) { const o = scope.outNames.get(ln); if (o && o.parts.length > 1) return this.resolve(o.parts, scope, role); }
     let depth = 0;
     for (let sc = scope; sc; sc = sc.parent, depth++) {
       if (depth === 0 && (role === 'ORDER BY' || role === 'GROUP BY' || role === 'HAVING' || role === 'QUALIFY') && sc.outAliases.has(ln)) {
