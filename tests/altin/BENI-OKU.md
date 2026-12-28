@@ -25,6 +25,7 @@ Fark taraması değişikliği görür, doğru mu yanlış mı olduğunu söyleme
 | `yaris.mjs` | Karşılaştırma, karar, özet. Ortak dosya (`ysfdurak.com/sablonlar/surekli-kontrol`), burada değişmez |
 | `bilinen.json` | `acik`: iki sürümün de yanlış yaptığı sorular. `kabul`: gerekçeli gerileme (gündelikte geçmez). `eskiKayit`: gerekçeli eski kayıt farkı |
 | `fark.mjs` | Fark taraması: iki sürüm, bütün çıktı, karar, özet |
+| `anlam.mjs` | Çıktıyı anlam birimlerine ayırır; neyin fark sayıldığı yalnız burada yazılıdır |
 | `fark-topla.mjs`, `fark-turev.mjs` | Girdiler: birim testleri koşarken uygulamaya verilen her SQL; her birinin 18 tür türevi ve öteki lehçeleri |
 | `fark-aciklama.json` | PR'ın bilerek yaptığı davranış değişiklikleri |
 | `eski-kayit/` | v0.8.0, v0.8.3, v0.8.5, v0.8.6 kodunun yazdığı komut satırı temelleri (`eski-kayit-uret.mjs`) |
@@ -38,9 +39,17 @@ node $a/yaris.mjs --uyarlayici $a/uyarlayici.mjs --sorular $a/altin.json --bilin
 
 **Girdi:** birim testlerin uygulamaya verdiği her metin kendiliğinden toplanır (yeni test yazan ayrıca bir şey yapmaz), altın sorular, bunların türevleri: harf büyüklüğü, takma ad, yorum, boş satır, CRLF, tek satır, tanımı başka ya da iki şemada olan tablo, alt sorguya, CTE'ye, görünüme ya da eklemeye sarma, kesik metin, başka lehçe. 8.000'den az girdi kırmızıdır.
 **Karşılaştırılan:** harita, köken, birleşim, bulgu ve satırı, bildirim, puan, belge, MCP, komut satırı, Excel hücreleri, TR ve EN metin.
-**Fark sayılmayan:** boşluk, girinti, Markdown çizgisi, sıra, süre, satırın nereden bölündüğü. Sözcükler, sayılar ve aynı satırdaki yerleri karşılaştırılır. Yeni eklenen Excel sütunu ve sonuç alanı fark sayılmaz.
-**Görünmeyen alanlar:** kullanıcının hiçbir yerde görmediği iç kimlik ve metin konumu gibi alanlar `fark.mjs` → `GORUNMEZ` listesinde nedeniyle yazılıdır. Listede olmayan her alan karşılaştırılır.
-**Girdi sayısı:** ana dalın kendi testleri ve kendi türevleri de toplanır. Testlerden gelen, sorgu, klasör ya da sürüm çifti sayısı ana dala göre %2'den çok azalırsa iş kırmızı. Kanca uygulamanın giriş noktasını bulamazsa da kırmızı. `altin.json`, `fark*.mjs` ya da `uyarlayici.mjs` değiştiyse özette başlık olarak yazar.
+**Neyin fark olduğu:** yazılı çıktı ve sonuç nesnesi `anlam.mjs`'te anlam birimlerine ayrılır (bölüm, madde, tablo hücresi, kod, sözcük dizisi). Altın soruların uyarlayıcısı da fark taraması da yalnız bu birimleri okur; metne doğrudan desen yazılmaz.
+
+| Fark değil (biçim) | Fark (anlam) |
+|---|---|
+| Başlık düzeyi, kalın yazı, "·", madde imi, boş satır, ayırma ve tablo çizgisi | Eklenen, silinen, değişen sözcük ve sayı; `>=` yerine `=` |
+| Satırın ya da paragrafın nereden bölündüğü | Bölünürken düşen ya da yer değiştiren sözcük |
+| Aynı bölümde maddelerin, kaynakların, tablo satırlarının sırası | Çıktı sütunlarının, köken adımlarının, betikteki ifadelerin, kodun ve numaralı maddelerin sırası |
+| JSON alan sırası ve girintisi; sonuca eklenen yeni alan (özette bilgi) | Kaybolan alan, başka bölüme geçen madde, kayan hücre, ters dönen ok |
+
+Kullanıcının hiçbir yerde görmediği iç kimlik ve metin konumu gibi alanlar aynı dosyada `GORUNMEZ` listesinde nedeniyle yazılıdır. Listede olmayan her alan karşılaştırılır. Kuralların örnekleri `anlam.test.mjs`'te.
+**Girdi sayısı:** ana dalın kendi testleri ve kendi türevleri de toplanır. Testlerden gelen, sorgu, klasör ya da sürüm çifti sayısı ana dala göre %2'den çok azalırsa iş kırmızı. Kanca uygulamanın giriş noktasını bulamazsa da kırmızı. `altin.json`, `anlam.mjs`, `fark*.mjs` ya da `uyarlayici.mjs` değiştiyse özette başlık olarak yazar.
 
 Değişiklik bilerek yapıldıysa `fark-aciklama.json`'a yazılır. İş kırmızıyken hazır taslağı `yakalanan-sorular` ekinde verir; nedenleri siz doldurursunuz:
 
