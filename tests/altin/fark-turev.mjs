@@ -14,7 +14,7 @@ const TUREV = {
   'takma ad öteki kaynağın adı': s => { const [a, b] = takma(s); return a && b && degis(degis(degis(s, a, 'zq9'), b, a), 'zq9', b); },
   'Türkçe ad, iki yazılış': s => { const [a] = takma(s); return a && degis(s, a, k => (k % 2 ? 'isim' : 'İsim')); },
   'araya yorum': s => disarida(s, x => x.replace(/,/g, ', /* a, b */').replace(/\bFROM\b/gi, m => `-- not 'x\n${m}`)),
-  'diyez yorumu': s => disarida(s, x => x.replace(/\n/, ' # not: SELECT 1\n')),
+  'diyez yorumu': s => disarida(s, x => x.replace(/\n/g, ' # not: SELECT 1\n')),
   'boş satırlar': s => '\n\n' + disarida(s, x => x.replace(/\n/g, '\n\n')),
   'CRLF': s => s.replace(/\r?\n/g, '\r\n'),
   'tek satır': s => !/--|#/.test(s) && s.replace(/\s*\n\s*/g, ' '),
