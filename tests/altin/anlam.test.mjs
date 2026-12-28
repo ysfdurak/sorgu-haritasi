@@ -1,6 +1,10 @@
 // Anlam birimleri: neyin fark olduğu, neyin olmadığı. Koşma: node --test tests/altin/anlam.test.mjs (sürekli kontrol iş akışında)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { mcpAc } from './uyarlayici.mjs';
 import { metinFarki, bolumler, tekBicim, temizle, alanlar, GORUNMEZ } from './anlam.mjs';
 
 const M = `## İfade 1/1 · SQL Server
@@ -77,4 +81,28 @@ test('Sıra fark değil: eşit değerliler, bölümler (kapanış cümlesi kalı
   es('## Besleme\n- a → b\n\n## Metrik\n- m: x\n\n_Araçla hazırlandı._', '## Metrik\n- m: x\n\n## Besleme\n- a → b\n\n_Araçla hazırlandı._');
   es('### Çıktı sütunları\n- a ← t.a\n\n### Riskler\n- b', '**Çıktı sütunları**\n- a ← t.a\n\n**Riskler**\n- b'); assert.equal(bolumler('x\n\n**Çıktı sütunları**\n- a')[1].baslik, 'Çıktı sütunları'); assert.equal(bolumler('**Kullanılmayan ölçüler:**\na, b').length, 1);
   assert.ok(metinFarki('## A\n- x\n\nBiter.', '## A\n- x')); assert.ok(metinFarki('## A\n- x\n\nBiter.', '## A\n- x\n\nBaşlar.'));
+});
+// Altıncı ölçüm (28 Aralık 2026): son bölüm boşken ya da sonda birden çok başlıksız cümle varken yer değişimi yalancı kırmızı veriyordu
+test('Bölümler yer değiştirince kapanış cümleleri fark sayılmaz: boş bölüm, birden çok cümle', () => {
+  const T = '### En çok kullanılan tablolar\n', D = '### En düşük puanlı dosyalar\n- a.sql: 90\n', S = '- satis: 1\n', b = '\nDosyalar arası besleme: 0 bağ', z = '\nSözlük: 3 sütun\n', es = (x, y) => assert.equal(metinFarki(x, y), null, y);
+  es(`# P\n${T}\n${D}${b}`, `# P\n${D}\n${T}${b}`); es(`# P\n${T}${S}\n${D}${z}${b}`, `# P\n${D}\n${T}${S}${z}${b}`); es(`# P\n${T}\nTablo yok.\n\n${D}${z}${b}`, `# P\n${D}\n${T}\nTablo yok.\n${z}${b}`);
+  // Yakalama gevşemez: düşen, değişen ya da başka bölüme geçen cümle
+  const M2 = `# P\n${T}\n${D}${z}${b}`; for (const y of [`# P\n${D}\n${T}${b}`, `# P\n${D}\n${T}${z}${b.replace('0', '1')}`, `# P\n${D}\n${T}${z}`, `# P\n${T}${z}\n${D}${b}`, `# P\n${D}\n${T}${z}${b}${b}`]) assert.ok(metinFarki(M2, y), y);
+});
+test('m12: gerçek proje_tara çıktısında iki bölümün yeri fark değildir', async () => {
+  const gecici = mkdtempSync(join(tmpdir(), 'anlam-')), KLASOR = {
+    bos: { 'a.sql': 'SELECT 1 AS a;' }, dolu: { 'a.sql': 'INSERT INTO ozet(a) SELECT id FROM satis;', 'b.sql': 'SELECT a FROM ozet WHERE a = NULL;' },
+    sozluk: { 'a.sql': "CREATE TABLE satis (id int);\nCOMMENT ON COLUMN satis.id IS 'Satış no';", 'b.sql': 'SELECT id FROM satis;' }
+  };
+  const v = { kok: resolve(import.meta.dirname, '../..'), gecici };
+  try {
+    for (const [k, d] of Object.entries(KLASOR)) { mkdirSync(join(gecici, k)); for (const [a, m] of Object.entries(d)) writeFileSync(join(gecici, k, a), m); }
+    const cag = await mcpAc(v);
+    for (const k of Object.keys(KLASOR)) for (const dil of ['tr', 'en']) {
+      const { metin } = await cag('proje_tara', { klasor: join(gecici, k), diyalekt: 'postgres', dil }), p = metin.split(/\n(?=###? )/), i = p.findIndex(x => /^### (En düşük puanlı|Lowest-scoring)/.test(x)), j = p.findIndex(x => /^### (En çok kullanılan|Most used)/.test(x)); assert.equal(j, i + 1, metin);
+      // Son bölümün ardındaki kapanış cümleleri yerinde kalır
+      const y = [...p], m = /^(### .*(?:\n- .*)*)([^]*)$/.exec(p[j]); y[i] = m[1] + '\n'; y[j] = p[i].trimEnd() + (m[2] || '\n');
+      assert.notEqual(y.join('\n'), metin); assert.equal(metinFarki(metin, y.join('\n')), null, y.join('\n')); assert.ok(metinFarki(metin, y.join('\n').replace(/(\d+)(?=\D*$)/, x => +x + 1)));
+    }
+  } finally { v.kapat?.(); rmSync(gecici, { recursive: true, force: true }); }
 });

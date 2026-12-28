@@ -97,8 +97,13 @@ function cevre(a, b) {
   const p = a.split(' '), q = b.split(' '); let i = 0; while (i < p.length && i < q.length && p[i] === q[i]) i++;
   const kes = l => (i > 4 ? '… ' : '') + l.slice(Math.max(0, i - 4)).join(' '); return [kes(p), kes(q)];
 }
-/** Son bölümde madde, tablo ya da koddan sonra gelen kapanış cümlesi: { …, kapanis: true }. */
-const kapanisAyir = l => { const x = l.at(-1), o = l.at(-2); return x?.tur === 'yazi' && x.bosluk && !x.ic && o && o.tur !== 'baslik' ? [...l.slice(0, -1), { ...x, kapanis: true }] : l; };
+/** Metnin sonunda duran başlıksız cümleler ("kapanış"). Son bölüm boş olsa da, birden çok cümle olsa da hepsi. */
+const kapanisSayisi = l => { let n = 0; while (n < l.length) { const x = l[l.length - 1 - n]; if (x.tur !== 'yazi' || !x.bosluk || x.ic) break; n++; } return n; };
+/** İki metnin ortak kapanış cümleleri ayrılır: { …, kapanis: true }. Ortak olmayan cümle son bölümde kalır; boş bölümün "yok" yazısı kapanışla karışmaz. */
+function kapanisAyir([a, b]) {
+  const en = Math.min(kapanisSayisi(a), kapanisSayisi(b)); let n = 0; while (n < en && ayni(a[a.length - 1 - n].yazi, b[b.length - 1 - n].yazi)) n++;
+  return [a, b].map(l => l.map((x, i) => (i >= l.length - n ? { ...x, kapanis: true } : x)));
+}
 const DUZEY = /^\[?(yüksek|orta|bilgi|high|medium|mid|info|note)\]?(?=\s|$)/i, PUANLI = /en düşük|lowest/i, SIK = /en sık|most frequent/i;
 /** Sırası bir değere göre olan listeler: bölüm → değerler (önem düzeyi, puan, sayı). Eşit değerlilerin kendi arasındaki sırası anlamlı değildir. */
 function siraDegerleri(l) {
@@ -114,8 +119,8 @@ function siraDegerleri(l) {
 export function metinFarki(eski, yeni) {
   if (eski === yeni) return null;
   const [p, q] = [eski, yeni].map(satirlaraAyir), butun = [p, q].map(x => kodEkle(birlestir(x)));
-  // Metnin en sonundaki başlıksız cümle son bölüme de metnin bütününe de ait olabilir: iki okuma da denenir
-  const s = [[p, q], butun, butun.map(kapanisAyir)].map(([x, y]) => karsilastir(birimler(x), birimler(y)));
+  // Metnin sonundaki başlıksız cümleler son bölüme de metnin bütününe de ait olabilir: iki okuma da denenir
+  const s = [[p, q], butun, kapanisAyir(butun)].map(([x, y]) => karsilastir(birimler(x), birimler(y)));
   if (s.includes(null)) {
     const [a, b] = butun.map(x => siraDegerleri(birimler(x))), k = Object.keys(a).find(k => b[k] && a[k].join() !== b[k].join() && [...a[k]].sort().join() === [...b[k]].sort().join());
     return k ? { eski: `sıra: ${a[k].join(', ')}`, yeni: `sıra: ${b[k].join(', ')}`, tam: [k, a[k], b[k]] } : null;
