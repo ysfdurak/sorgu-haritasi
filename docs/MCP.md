@@ -43,7 +43,7 @@ npm test        # isteğe bağlı
 | `riskleri_listele` | Kural tabanlı bulgular: önem, satır, neden, öneri. `en_az: high` ile yalnız yüksekler | Hayır |
 | `belge_kaydet` | Markdown sorgu belgesi | Yalnızca yeni `.md` |
 | `duzeltilmis_sql` | Yalnız sonucu değiştirmeyen önerileri uygular; yeni SQL, önce/sonra bulgu sayısı ve kalite puanı. Sonucu değiştirebilen öneriler altta listelenir (0.8.0) | Hayır (metin döner) |
-| `proje_tara` | `klasor` içindeki bütün `.sql` dosyaları ve rapor katmanı: riskli dosya sayıları, dosya puanları, en çok kullanılan tablolar, farklı formüllü metrikler, dbt modelleri, iş sözlüğü, dosyalar arası besleme; `rapor` verilirse Markdown rapor (0.4.0, 0.5.0) | Yalnızca yeni `.md` |
+| `proje_tara` | `klasor` içindeki bütün `.sql` dosyaları ve rapor katmanı: riskli dosya sayıları, dosya puanları, en çok kullanılan tablolar, farklı formüllü metrikler, dbt modelleri, iş sözlüğü, dosyalar arası besleme, yordam değişkeni mi sütun mu kesin olmayan adlar; `rapor` verilirse Markdown rapor (0.4.0, 0.5.0) | Yalnızca yeni `.md` |
 | `tablo_etkisi` | `klasor` + `tablo`: yazan dosyalar, doğrudan okuyanlar ve halka halka dolaylı etki, satır numaralarıyla. `şema.tablo.sütun` verilirse sütun düzeyinde: o sütundan türeyen sütunlar ve veritabanındaki açıklaması (0.4.0, 0.5.0) | Hayır |
 | `powerbi_etkisi` | `klasor` (+ `oge`: `Tablo[Ölçü]` ya da `Tablo[Sütun]`): DAX ifadesi, kullandığı alanlar, veritabanındaki SQL kaynağı, onu kullanan ölçüler, sayfalar ve görseller. `oge` boşsa model özeti, kullanılmayan ölçüler ve model bulguları (0.6.0) | Hayır |
 | `sema_sorgusu` | `diyalekt`: kullanıcının kendi veritabanında çalıştıracağı hazır şema sorgusu (tür, boş olabilirlik, birincil anahtar, açıklama). Sonucu `sema` olarak verilir (0.6.0) | Hayır |

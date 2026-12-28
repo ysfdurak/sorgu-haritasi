@@ -42,7 +42,8 @@ export function parse(sql, dialect = 'tsql') {
 
 // Yordam parametreleri, yerel değişkenler, imleç parametreleri ve döngü sayaçları: hangi ad, belirteç dizisinin neresinde değişkendir.
 // Ad yalnız kendi yordamında (bloğunda) değişkendir; aynı betikteki sonraki sorguda sütun olabilir. T-SQL ve bağlama değişkeni (@p, :p, $1) kendi yazılışından bellidir, burada aranmaz.
-// Dönen: [{ adlar: Set, bas, son }], belirteç sırası. $$ gövdesi ayrı ayrıştırılır; dıştaki adlar oraya "miras" ile geçer.
+// Dönen: [{ adlar: Set, bas, son, dolu }], belirteç sırası. $$ gövdesi ayrı ayrıştırılır; dıştaki adlar oraya "miras" ile geçer.
+// dolu: bildiriminde değer verilen adlar (true: hepsi; imleç parametresi ve döngü sayacı). Gövdede değer atananları atananlar() bulur.
 const NESNE = new Set(['PROCEDURE', 'FUNCTION', 'PACKAGE', 'TRIGGER']);
 function degiskenAlanlari(k, d) {
   const out = []; if (d === 'tsql' || d === 'sqlite') return out;
@@ -51,7 +52,7 @@ function degiskenAlanlari(k, d) {
   const blok = d === 'postgres' || d === 'oracle';
   const kapanan = i => { let n = 0; for (; i < k.length; i++) { if (O(i, '(')) n++; else if (O(i, ')') && --n === 0) return i; } return k.length - 1; };
   const yeniNesne = i => W(i, 'CREATE') && basta(i - 1) && [1, 2, 3, 4].some(o => k[i + o] && k[i + o].t === 'word' && NESNE.has(k[i + o].u));
-  const ac = i => W(i, 'BEGIN') && !W(i + 1, 'TRAN', 'TRANSACTION', 'WORK') && !(d === 'bigquery' && O(i + 1, ';')), kapa = i => W(i, 'END', 'END$$') && /* END$$: MySQL betiği başka lehçeyle okunuyorsa */ !W(i + 1, 'IF', 'LOOP', 'WHILE', 'REPEAT', 'FOR');
+  const ac = i => W(i, 'BEGIN') && !W(i + 1, 'TRAN', 'TRANSACTION', 'WORK') && !(d === 'bigquery' && O(i + 1, ';')), kapa = i => W(i, 'END', 'END$$', 'END$') && /* END$$: MySQL betiği başka lehçeyle okunuyorsa */ !W(i + 1, 'IF', 'LOOP', 'WHILE', 'REPEAT', 'FOR');
   // Oracle: IS … BEGIN gövdeli iç yordam mı (yalnız başlık ya da dış dildeki gövde BEGIN taşımaz)
   const icYordam = i => {
     if (d !== 'oracle' || !W(i, 'PROCEDURE', 'FUNCTION') || !N(i + 1) || !(basta(i - 1) || W(i - 1, 'IS', 'AS'))) return false;
@@ -98,19 +99,19 @@ function degiskenAlanlari(k, d) {
   };
   // Bildirim bölümü (DECLARE … BEGIN, IS … BEGIN): her satırın başındaki ad; imlecin parametreleri kendi sorgusunda geçer
   const bildirimler = (i, son) => {
-    const l = new Set(); let yeni = true;
+    const l = new Set(); l.dolu = new Set(); let yeni = true, sonAd = null;
     for (; i <= son && !W(i, 'BEGIN'); i++) {
       if (yeni && W(i, 'PROCEDURE', 'FUNCTION')) break; // paket gövdesi: iç yordamlar kendi başına okunur
       if (yeni) {
         const c = W(i, 'CURSOR') && N(i + 1) ? i + 2 : W(i + 1, 'CURSOR') || (W(i + 1, 'SCROLL', 'NO') && W(i + 2, 'CURSOR', 'SCROLL')) ? i + 2 : 0;
-        if (c) { let p = c; while (p < son && !O(p, '(') && !W(p, 'IS', 'FOR') && !O(p, ';')) p++; if (O(p, '(')) { let s = p; while (s < son && !O(s, ';')) s++; ekle(parametreler(p, kapanan(p)), p, s); } }
-        else if (N(i) && !W(i, 'PRAGMA', 'TYPE', 'SUBTYPE', 'END', 'DECLARE') && N(i + 1)) l.add(ad(i));
-      }
-      yeni = O(i, ';') || W(i, 'DECLARE');
+        if (c) { let p = c; while (p < son && !O(p, '(') && !W(p, 'IS', 'FOR') && !O(p, ';')) p++; if (O(p, '(')) { let s = p; while (s < son && !O(s, ';')) s++; ekle(parametreler(p, kapanan(p)), p, s, true); } sonAd = null; }
+        else if (N(i) && !W(i, 'PRAGMA', 'TYPE', 'SUBTYPE', 'END', 'DECLARE') && N(i + 1)) l.add(sonAd = ad(i));
+      } else if (sonAd && (O(i, ':=') || O(i, '=') || W(i, 'DEFAULT'))) l.dolu.add(sonAd);
+      yeni = O(i, ';') || W(i, 'DECLARE'); if (yeni) sonAd = null;
     }
     return l;
   };
-  const ekle = (adlar, bas, son) => { if (adlar.size) out.push({ adlar, bas, son }); };
+  const ekle = (adlar, bas, son, dolu = null) => { if (adlar.size) out.push({ adlar, bas, son, dolu }); };
   for (let i = 0; i < k.length; i++) {
     if (k[i].t !== 'word') continue;
     if (W(i, 'PROCEDURE', 'FUNCTION', 'PACKAGE') && N(i + 1)) {
@@ -124,36 +125,63 @@ function degiskenAlanlari(k, d) {
       if (d !== 'oracle') { ekle(adlar, b, bitis(b, false)); continue; }
       while (b < k.length && !W(b, 'IS', 'AS') && !O(b, ';')) b++;
       if (O(b, ';') || W(b + 1, 'LANGUAGE', 'EXTERNAL')) continue; // yalnız başlık ya da dış dildeki gövde
-      ekle(new Set([...adlar, ...bildirimler(b + 1, k.length - 1)]), b, bitis(b + 1, true));
-    } else if (W(i, 'DECLARE') && blok) ekle(bildirimler(i, k.length - 1), i, bitis(i + 1, true));
+      const y = bildirimler(b + 1, k.length - 1); ekle(new Set([...adlar, ...y]), b, bitis(b + 1, true), y.dolu);
+    } else if (W(i, 'DECLARE') && blok) { const y = bildirimler(i, k.length - 1); ekle(y, i, bitis(i + 1, true), y.dolu); }
     else if (W(i, 'DECLARE') && d !== 'snowflake') { // MySQL, BigQuery, Databricks: DECLARE a, b TÜR
       let j = i + 1; if (d === 'databricks') { if (W(j, 'OR')) j += 2; if (W(j, 'VARIABLE') && N(j + 1)) j++; }
       if (W(j, 'CONTINUE', 'EXIT', 'UNDO') || W(j + 1, 'CURSOR', 'CONDITION')) continue;
       const l = new Set(); for (; N(j); j += 2) { l.add(ad(j)); if (!O(j + 1, ',')) break; }
       if (!blokSonu) bloklar();
-      ekle(l, i, blokSonu.has(i) ? blokSonu.get(i) : k.length - 1);
+      let s = j; while (s < k.length && !O(s, ';') && !O(s, '=') && !W(s, 'DEFAULT')) s++;
+      ekle(l, i, blokSonu.has(i) ? blokSonu.get(i) : k.length - 1, s < k.length && !O(s, ';'));
     } else if (W(i, 'FOR') && blok && N(i + 1) && W(i + 2, 'IN')) { // FOR i IN [REVERSE] 1..10 LOOP … END LOOP
       const j = W(i + 3, 'REVERSE') ? i + 4 : i + 3; if (!(k[j] && k[j].t === 'num')) continue;
       let n = 0, s = j; for (; s < k.length; s++) { if (W(s, 'LOOP')) { if (W(s - 1, 'END')) { if (--n <= 0) break; } else n++; } }
-      ekle(new Set([ad(i + 1)]), i, s);
+      ekle(new Set([ad(i + 1)]), i, s, true);
     }
   }
   return out;
 }
+// Betikte değer atanan adlar: ad := …, SELECT/FETCH/RETURNING … INTO ad, SET ad = … (Databricks), PL/pgSQL'de ad = … Dönen: ad → belirteç sıraları.
+// fetch: FETCH … INTO ile doldurulan adlar (imlecin seçtiği sütunla aynı adı taşıyabilir)
+function atananlar(k, d) {
+  const m = new Map(), fetch = new Set(), W = (i, ...w) => !!k[i] && k[i].t === 'word' && w.includes(k[i].u), O = (i, v) => !!k[i] && k[i].t === 'op' && k[i].v === v, N = i => !!k[i] && (k[i].t === 'word' || k[i].t === 'qid');
+  const koy = (i, f) => { const a = k[i].v.toLowerCase().replace(TR_FOLD, trFold); if (!m.has(a)) m.set(a, []); m.get(a).push(i); if (f) fetch.add(a); };
+  let fetchte = false;
+  for (let i = 0; i < k.length; i++) {
+    if (O(i, ';')) { fetchte = false; continue; }
+    if (O(i, ':=')) { if (N(i - 1)) koy(i - 1); continue; }
+    if (k[i].t !== 'word') continue;
+    if (k[i].u === 'FETCH') fetchte = true;
+    else if (k[i].u === 'INTO' && !W(i - 1, 'INSERT', 'MERGE', 'OVERWRITE', 'REPLACE', 'IGNORE', 'COPY', 'ALL', 'FIRST', 'THEN', 'ELSE')) { let j = W(i + 1, 'STRICT') ? i + 2 : i + 1; for (; N(j); j += 2) { koy(j, fetchte); if (!O(j + 1, ',')) break; } }
+    else if (d === 'databricks' && k[i].u === 'SET' && (i === 0 || O(i - 1, ';') || W(i - 1, 'BEGIN', 'THEN', 'ELSE', 'DO', 'LOOP'))) { let j = W(i + 1, 'VAR', 'VARIABLE') ? i + 2 : i + 1; if (O(j, '(')) j++; for (; N(j); j += 2) { koy(j); if (!O(j + 1, ',')) break; } }
+    else if (d === 'postgres' && O(i + 1, '=') && (O(i - 1, ';') || W(i - 1, 'BEGIN', 'THEN', 'ELSE', 'LOOP'))) koy(i);
+  }
+  return { m, fetch };
+}
+// Yordam değişkeni ile sütun aynı adı taşıyınca veritabanının seçtiği (dayanak: docs/PROJE.md, "Yordam değişkeni mi, sütun mu").
+// Yazılmayan lehçede (BigQuery, Snowflake) kural doğrulanamadı: sütun kanıtı yoksa değişken sayılır.
+const AYNI_AD = { mysql: 'degisken', oracle: 'sutun', databricks: 'sutun' };
 
 class Parser {
   constructor(toks, dialect, sql, miras) {
-    this.k = toks; for (let i = 0; i < toks.length; i++) toks[i].i = i; this.i = 0; this.d = dialect; this.sql = sql; this.issues = []; this.lastEnd = 0; this.ids = 0; this.guard = 0; this.pre = []; this.post = []; this.namedOvers = []; this.subDepth = 0; this.plVars = new Set(); this.strVars = new Map(); this.scriptVars = new Set();
-    this.alanlar = degiskenAlanlari(toks, dialect); this.miras = miras || null;
+    this.k = toks; for (let i = 0; i < toks.length; i++) toks[i].i = i; this.i = 0; this.d = dialect; this.sql = sql; this.issues = []; this.lastEnd = 0; this.ids = 0; this.guard = 0; this.pre = []; this.post = []; this.namedOvers = []; this.subDepth = 0; this.plVars = new Set(); this.strVars = new Map(); this.scriptVars = new Set(); this.fetchler = new Set();
+    this.alanlar = degiskenAlanlari(toks, dialect); this.miras = miras || null; if (this.alanlar.length || this.miras) { this.atanan = atananlar(toks, dialect); this.fetchler = this.atanan.fetch; }
+  }
+  // Aynı adda hangisi kazanır. PostgreSQL: SQL işlevinde sütun; PL/pgSQL'de #variable_conflict ne diyorsa o, yoksa sorgu "belirsiz" hatası verir (çalışan yordamda ad çakışmıyordur)
+  ayniAd() {
+    if (this.d !== 'postgres') return AYNI_AD[this.d];
+    if (!this.plpgsql) return this.alanlar.some(x => this.k[x.bas] && this.k[x.bas].u === 'DECLARE') ? undefined : 'sutun'; // gövdesi $$ dışında yapıştırılmış blok PL/pgSQL'dir
+    const m = /^[ \t]*#variable_conflict[ \t]+use_(variable|column)\b/im.exec(this.sql); return m ? (m[1].toLowerCase() === 'column' ? 'sutun' : 'degisken') : undefined;
   }
   // Bu belirtecin yerinde ad değişken mi (binlerce yordamlı betikte de hızlı: ad başına sıralı aralıklar)
   degisken(i, ad) {
     if (!this.alanlar.length && !this.miras) return false;
-    const a = ad.toLowerCase().replace(TR_FOLD, trFold); if (this.miras && this.miras.has(a)) return true;
+    const a = ad.toLowerCase().replace(TR_FOLD, trFold), at = this.atanan.m.get(a); if (this.miras && this.miras.has(a)) return { atanan: !!at };
     if (!this.adAlan) { this.adAlan = new Map(); for (const x of this.alanlar) for (const y of x.adlar) { if (!this.adAlan.has(y)) this.adAlan.set(y, []); this.adAlan.get(y).push(x); } for (const l of this.adAlan.values()) l.sort((x, y) => x.bas - y.bas); }
     const l = this.adAlan.get(a); if (!l) return false;
     let u = 0, v = l.length; while (u < v) { const m = (u + v) >> 1; if (l[m].bas <= i) u = m + 1; else v = m; }
-    for (let k = u - 1; k >= 0 && k >= u - 20; k--) if (i <= l[k].son) return true; // iç içe bloklar
+    for (let k = u - 1; k >= 0 && k >= u - 20; k--) if (i <= l[k].son) { const x = l[k]; return { atanan: x.dolu === true || !!(x.dolu && x.dolu.has(a)) || !!(at && at.some(y => y >= x.bas && y <= x.son)) }; } // iç içe bloklar
     return false;
   }
   // --- belirteç yardımcıları ---
@@ -216,7 +244,7 @@ class Parser {
       if (this.i === before) this.next();
       if (st && READ_KINDS.has(st.kind) && !st.cursor && !st.cond) this.leftover();
     }
-    return { statements: stmts, issues: this.issues, dialect: this.d, plVars: this.plVars, scriptVars: this.scriptVars };
+    return { statements: stmts, issues: this.issues, dialect: this.d, plVars: this.plVars, scriptVars: this.scriptVars, fetchler: this.fetchler };
   }
 
   // İfade okundu ama ardından ne ayraç ne yeni bir ifade geliyor: ayrıştırıcı ortada durmuştur, kalan parçadaki tablolar haritaya girmez.
@@ -869,7 +897,9 @@ class Parser {
     const raw = this.sql.slice(tok.s, tok.e);
     const prefix = tok.dollar ? raw.indexOf('$', 1) + 1 : (/^[Nn]'/.test(raw) ? 2 : 1);
     const base = tok.s + prefix, lineBase = tok.line - 1;
-    const acik = this.alanlar.filter(x => x.bas <= tok.i && tok.i <= x.son), sub = new Parser(tokenize(tok.v, this.d), this.d, tok.v, acik.length || this.miras ? new Set([...(this.miras || []), ...acik.flatMap(x => [...x.adlar])]) : null);
+    // Çalışırken kurulan metin (EXECUTE '…') yordamın adlarını görmez; oradaki çıplak ad sütundur
+    const acik = opts.strict ? [] : this.alanlar.filter(x => x.bas <= tok.i && tok.i <= x.son), miras = opts.strict ? null : this.miras;
+    const sub = new Parser(tokenize(tok.v, this.d), this.d, tok.v, acik.length || miras ? new Set([...(miras || []), ...acik.flatMap(x => [...x.adlar])]) : null);
     sub.subDepth = this.subDepth + 1; sub.procNoted = this.procNoted; sub.plVars = this.plVars; sub.plpgsql = !!opts.plpgsql || this.plpgsql; sub.scriptVars = this.scriptVars;
     let r;
     try { r = sub.script(); } catch { return []; }
@@ -886,7 +916,7 @@ class Parser {
     if (opts.strict && r.issues.some(i => ['unexpected', 'expected', 'unsupported'].includes(i.code))) return null;
     shift(r.statements);
     for (const i of r.issues) if (this.issues.length < 500) this.issues.push({ ...i, line: i.line + lineBase });
-    if (sub.procNoted) this.procNoted = true;
+    if (sub.procNoted) this.procNoted = true; if (sub.atanan) for (const x of sub.atanan.fetch) this.fetchler.add(x);
     return r.statements.filter(x => x.kind !== 'other' || STMT_START.has(x.keyword));
   }
   // PostgreSQL $$ gövdesi: SQL / PL/pgSQL ise içi okunur; başka dil (plpython…) ise bildirilir
@@ -1355,7 +1385,7 @@ class Parser {
       if (this.plpgsql) this.eatW('STRICT');
       const t = this.peek();
       if (t && (t.t !== 'param' || (this.d === 'tsql' && this.atOp('.', 1))) && !sel.plInto && (this.d === 'tsql' || (this.d === 'postgres' && !this.plpgsql) || this.d === 'sqlite')) sel.into = this.objectName();
-      else { while (!this.eof() && !this.atW('FROM', 'WHERE', 'GROUP', 'ORDER', 'UNION') && !this.atOp(';') && !this.atOp(')')) this.next(); }
+      else { sel.intoAd = []; while (!this.eof() && !this.atW('FROM', 'WHERE', 'GROUP', 'ORDER', 'UNION') && !this.atOp(';') && !this.atOp(')')) { const x = this.next(); if (x.t === 'word' || x.t === 'qid') sel.intoAd.push(x.v); } }
     }
     // Spark: FROM kaynak SELECT … (FROM önde yazılmış). Hive'da her INSERT'in SELECT'i kendi FROM'unu da yazabilir; o zaman geçerli olan odur,
     // öndeki kaynak ondan farklıysa hiçbir SELECT'e bağlanamadığı bildirilir.
@@ -1949,7 +1979,7 @@ class Parser {
       if (this.atOp('(') && !(this.atOp('+', 1) && this.atOp(')', 2))) return this.call(name.parts.join('.'), name, st);
       // Oracle dizi: sira.NEXTVAL / sira.CURRVAL bir sütun değil, sayaç çağrısıdır
       if (this.d === 'oracle' && name.parts.length > 1 && /^(NEXTVAL|CURRVAL)$/i.test(name.parts[name.parts.length - 1])) return this.span({ k: 'fn', name: name.parts.join('.'), u: 'NEXTVAL', args: [], niladic: true }, st);
-      { const c = this.span({ k: 'col', parts: name.parts }, st); if (name.parts.length < 3 && this.degisken(st.i, name.parts[0])) c.degisken = true; return c; }
+      { const c = this.span({ k: 'col', parts: name.parts }, st); const v = name.parts.length < 3 && this.degisken(st.i, name.parts[0]); if (v) { c.degisken = true; c.atanan = v.atanan; c.ayniAd = this.ayniAdi === undefined ? (this.ayniAdi = this.ayniAd() || null) : this.ayniAdi; } return c; }
     }
     this.issue('unexpected', st); this.next(); return this.span({ k: 'other' }, st);
   }

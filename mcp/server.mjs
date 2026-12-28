@@ -18,7 +18,7 @@ import { ortakYukle } from '../web/js/pbiusage.js';
 await ortakYukle(); // Power BI kullanım kararı Measure Sieve motorundan (web/js/ortak)
 import { runProject, impactOf, powerbiItemImpact, projectMarkdown, PROJECT_MAX_FILES , changeImpact, changeImpactMarkdown } from '../web/js/project.js';
 import { diffQueries } from '../web/js/diff.js';
-import { summaryText, riskText, docMarkdown, issueList, assumedText } from '../web/js/docgen.js';
+import { summaryText, riskText, docMarkdown, issueList, assumedText, assumedFiles } from '../web/js/docgen.js';
 import { fileScore } from '../web/js/score.js';
 import { DIALECTS } from '../web/js/lexer.js';
 
@@ -255,6 +255,7 @@ server.registerTool('proje_tara', {
   for (const f of [...p.files].filter(f => f.score != null).sort((x, y) => x.score - y.score).slice(0, 15)) out.push(`- ${f.name}: ${f.score} (${t(lang, 'sev.high')} ${f.high}, ${t(lang, 'sev.mid')} ${f.mid})${f.findings.filter(x => x.sev === 'high').slice(0, 3).map(x => ` · ${ruleLabel(x.rule, lang)} ${t(lang, 'risk.line', { n: x.line })}`).join('')}`);
   out.push('', `### ${lang === 'tr' ? 'En çok kullanılan tablolar' : 'Most used tables'}`);
   for (const tb of p.tables.slice(0, 15)) out.push(`- ${tb.name}: ${t(lang, 'pr.tbl.writers')} ${new Set(tb.writers.map(x => x.file)).size}, ${t(lang, 'pr.tbl.readers')} ${new Set(tb.readers.map(x => x.file)).size}`);
+  const av = assumedFiles(p, lang); if (av.length) out.push('', `### ${t(lang, 'assumed.title')}`, ...av);
   const rc = Object.entries(p.ruleCounts).sort((x, y) => y[1] - x[1]);
   if (rc.length) out.push('', `### ${t(lang, 'pr.rules')}`, ...rc.map(([r, n]) => `- ${ruleLabel(r, lang)}: ${n}`));
   const fm = (p.metrics || []).filter(m => m.type === 'formula');

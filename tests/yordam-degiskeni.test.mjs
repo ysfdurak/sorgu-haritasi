@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { run, outputsOf } from '../web/js/core.js';
+import { pgAc } from './pg.mjs';
 import { assumedText, docMarkdown, issueList } from '../web/js/docgen.js';
 
 const koken = (sql, dialect, schema = '') => {
@@ -38,13 +39,13 @@ const DURUM = [
 ['sqlite :p','sqlite','SELECT s.tutar * :p_oran * @x * ?1 AS a FROM satis s;','satis.tutar'],['pg :p ve $1','postgres','SELECT s.tutar * :p_oran * $1 AS a FROM satis s;','satis.tutar'],
 // yanlış eleme olmamalı
 ['şemada aynı adlı sütun','postgres',PG('INSERT INTO h(a) SELECT s.tutar * oran AS a FROM satis s;','oran numeric'),'satis.oran+satis.tutar','CREATE TABLE satis (tutar numeric, oran numeric)'],
-['nitelenmiş kanıt: s.durum ile durum','mysql',MY('INSERT INTO h(a) SELECT s.tutar AS a, durum AS d FROM satis s WHERE s.durum = durum;','IN durum INT'),'satis.durum+satis.tutar'],
+['nitelenmiş kanıt: s.durum ile durum','oracle',OR('INSERT INTO h(a) SELECT s.tutar AS a, durum AS d FROM satis s WHERE s.durum = durum;','durum NUMBER'),'satis.durum+satis.tutar'],['sütunun kanıtı olsa da değişken kazanır','mysql',MY('INSERT INTO h(a) SELECT s.tutar AS a, durum AS d FROM satis s WHERE s.durum = durum;','IN durum INT'),'satis.tutar'],
 ['nitelenmiş p_oran sütundur','postgres',PG('INSERT INTO h(a) SELECT s.p_oran AS a FROM satis s;'),'satis.p_oran'],
 ['yordamdan sonraki sorgu','postgres',PG(S)+'\nSELECT p_oran, v_kdv FROM kampanya;','kampanya.p_oran+kampanya.v_kdv+satis.tutar'],
 ['mysql yordamdan sonraki sorgu','mysql',MY(S)+';\nSELECT p_oran, v_kdv FROM kampanya;','kampanya.p_oran+kampanya.v_kdv+satis.tutar'],
 ['iki yordam, ikincide sütun','oracle',OR(S)+'\n'+OR('INSERT INTO h(a) SELECT p_oran AS a FROM kampanya;','p_z NUMBER'),'kampanya.p_oran+satis.tutar'],
 ['değişken adı tablo sütunu değil: takma ad ORDER BY','postgres',PG('INSERT INTO h(a) SELECT s.tutar AS p_oran FROM satis s ORDER BY p_oran;'),'satis.tutar'],
-['UPDATE SET hedefi sütundur','mysql',MY('UPDATE satis SET oran = oran + p_oran WHERE id = v_kdv;','IN p_oran INT, IN oran INT'),'satis.oran'],
+['UPDATE SET hedefi sütundur','oracle',OR('UPDATE satis SET oran = oran + p_oran WHERE id = v_kdv;','p_oran NUMBER, oran NUMBER'),'satis.oran'],
 ['id = id: sütun kalır','mysql',MY('UPDATE satis SET tutar = 0 WHERE id = id;','IN id INT'),''],
 ['INSERT listesinde yazılan ad sütundur','oracle',OR('INSERT INTO h(a) SELECT oran AS a FROM satis; INSERT INTO satis(oran, b) SELECT k.b, k.c FROM kaynak k;','oran NUMBER'),'kaynak.b+kaynak.c+satis.oran'],
 ['öteki ifadede nitelenmiş','postgres',PG('INSERT INTO h(a) SELECT x.durum AS a FROM satis x; INSERT INTO h(a) SELECT durum AS a FROM satis;','durum int'),'satis.durum'],
@@ -60,7 +61,7 @@ for (const [ad, lehce, sql, beklenen, sema] of DURUM) test(`${lehce}: ${ad}`, ()
   assert.ok(!r.findings.some(f => f.rule === 'ambiguousCol' && /p_|v_/.test(f.params.cols)), 'değişken için "tablo adı yazılmamış sütun" notu çıkmaz');
 });
 test('Aynı adlı sütunun kanıtı varsa sütun kalır ama "tahmini" yazar', () => {
-  assert.match(koken(MY('INSERT INTO h(a) SELECT s.tutar AS a, durum AS d FROM satis s WHERE s.durum = durum;', 'IN durum INT'), 'mysql').k, /satis\.durum\?/);
+  assert.match(koken(OR('INSERT INTO h(a) SELECT s.tutar AS a, durum AS d FROM satis s WHERE s.durum = durum;', 'durum NUMBER'), 'oracle').k, /satis\.durum\?/);
 });
 test('Değişkenle süzme, SQL Server\'daki @p ile aynı bulguyu verir', () => {
   const kural = (q, d) => run(q, { dialect: d }).findings.map(f => f.rule).sort().join(), G = 'SELECT s.id FROM satis s WHERE ';
@@ -103,16 +104,67 @@ for (const [ad, q, bek] of [
   ['SUM', 'INSERT INTO h(a) SELECT SUM(durum) FROM satis;', 'satis.durum'], ['COUNT DISTINCT', 'INSERT INTO h(a) SELECT COUNT(DISTINCT durum) FROM satis;', 'satis.durum'], ['MAX içinde işlev', 'INSERT INTO h(a) SELECT MAX(COALESCE(durum, 0)) FROM satis;', 'satis.durum'],
   ['iki yan >=', 'DELETE FROM satis WHERE durum >= durum;', 'satis.durum'], ['iki yan, işlev içinde', 'DELETE FROM satis WHERE UPPER(durum) = UPPER(durum);', 'satis.durum'], ['BETWEEN', 'DELETE FROM satis WHERE durum BETWEEN durum AND 9;', 'satis.durum'], ['işlev adıyla nitelenmiş', 'DELETE FROM satis WHERE durum = f.durum;', 'satis.durum'],
   ['alt sorguda, dıştaki GROUP BY', 'INSERT INTO h(a) SELECT durum FROM satis s WHERE EXISTS (SELECT 1 FROM iade i WHERE i.id = s.id AND i.tur = durum) GROUP BY durum;', 'iade.id iade.tur satis.durum satis.id']
-]) test('Kanıt, sütun kalır: ' + ad, () => { for (const d in ANAHTAR) { if (/f\./.test(q) && /bigquery|databricks/.test(d)) continue; /* orada a.b yapı alanıdır */ const [k, r] = okunan(ANAHTAR[d]('durum', q), d); assert.equal(k, bek, d); assert.equal(r.assumed.length, 0, d); } });
+]) test('Kanıt, sütun kalır: ' + ad, () => { for (const d in ANAHTAR) { if (d === 'mysql' || (/f\./.test(q) && /bigquery|databricks/.test(d))) continue; /* MySQL'de değişken kazanır; ötekinde a.b yapı alanıdır */ const [k, r] = okunan(ANAHTAR[d]('durum', q), d); assert.equal(k, bek, d); assert.deepEqual(r.assumed.map(x => [x.karar, x.names.join()]), [['sutun', 'durum']], d); } });
 test('Toplamın içindeki gerçek değişken sütun olmaz', () => {
   for (const d in ANAHTAR) { assert.equal(okunan(ANAHTAR[d]('p_oran', 'INSERT INTO h(a) SELECT SUM(s.tutar * p_oran) FROM satis s GROUP BY s.bolge;'), d)[0], 'satis.bolge satis.tutar', d); assert.equal(okunan(ANAHTAR[d]('p_x', 'DELETE FROM satis WHERE (p_x IS NULL OR durum = p_x) AND tur = 1;'), d)[0], 'satis.durum satis.tur', d); }
 });
+// Aynı adda veritabanının kuralı (dayanak: docs/PROJE.md). [ad, lehçe, sql, okunan sütunlar, kararlar]
+const SF = (g, b = '') => `CREATE FUNCTION f(durum text) RETURNS SETOF int LANGUAGE ${b === 'sql' ? 'sql' : 'plpgsql'} AS $$${b === 'sql' ? ` ${g} ` : `\n${b}\nBEGIN RETURN QUERY ${g}; END `}$$;`, Q = "SELECT id FROM satis WHERE durum = 'A'";
+const KURAL = [
+  ['Oracle: sütun', 'oracle', OR(Q + ';', 'durum VARCHAR2'), 'satis.durum satis.id', 'sutun:durum'],
+  ['Oracle: p_ önekli ad değişken', 'oracle', OR("DELETE FROM satis WHERE tur = p_durum;", 'p_durum VARCHAR2'), 'satis.tur', 'degisken:p_durum'],
+  ['Oracle: değer atanan ad değişken', 'oracle', OR("sinir := 5; DELETE FROM satis WHERE tutar > sinir;", 'p_x NUMBER', 'sinir NUMBER;'), 'satis.tutar', 'degisken:sinir'],
+  ['Oracle: bildirimde değer verilen ad değişken', 'oracle', OR("DELETE FROM satis WHERE tutar > sinir;", 'p_x NUMBER', 'sinir CONSTANT NUMBER(5) := 5;'), 'satis.tutar', 'degisken:sinir'],
+  ['Oracle: değer atanmayan yerel ad sütun', 'oracle', OR("DELETE FROM satis WHERE tutar > sinir;", 'p_x NUMBER', 'sinir NUMBER; baska NUMBER := 5;'), 'satis.sinir satis.tutar', 'sutun:sinir'],
+  ['Oracle: başka yordamda atanan değer sayılmaz', 'oracle', OR('sinir := 5;', 'p_x NUMBER', 'sinir NUMBER;') + '\n' + OR('DELETE FROM satis WHERE tutar > sinir;', 'sinir NUMBER'), 'satis.sinir satis.tutar', 'sutun:sinir'],
+  ['Oracle: SELECT ad INTO ad', 'oracle', OR("SELECT ad INTO ad FROM musteri WHERE id = p_id; UPDATE satis SET aciklama = ad WHERE mid = p_id;", 'p_id NUMBER', 'ad VARCHAR2(50);'), 'musteri.ad musteri.id satis.mid', 'sutun:ad degisken:p_id degisken:ad,p_id'],
+  ['Oracle: imlecin seçtiği ad, FETCH INTO aynı ad', 'oracle', OR("OPEN c; FETCH c INTO id; CLOSE c; DELETE FROM satis WHERE mid = id;", 'p_x NUMBER', 'id NUMBER; CURSOR c IS SELECT id FROM musteri WHERE bolge = p_x;'), 'musteri.bolge musteri.id satis.mid', 'sutun:id degisken:p_x degisken:id'],
+  ['Oracle: iki tabloda tablo adı yazılmamış ad', 'oracle', OR('INSERT INTO h(a) SELECT tutar FROM satis s JOIN musteri m ON m.id = s.mid;', 'tutar NUMBER'), 'musteri.id musteri.tutar satis.mid satis.tutar', 'sutun:tutar'],
+  ['Oracle: EXECUTE IMMEDIATE metni yordamın adını görmez', 'oracle', OR("EXECUTE IMMEDIATE 'DELETE FROM satis WHERE p_durum = 1';", 'p_durum VARCHAR2'), 'satis.p_durum', ''],
+  ['Databricks işlevi: sütun', 'databricks', "CREATE FUNCTION f(durum STRING) RETURNS INT RETURN (SELECT MAX(s.id) FROM satis s WHERE durum = 'A');", 'satis.durum satis.id', 'sutun:durum'],
+  ['Databricks: SET VAR ile atanan değişken', 'databricks', "DECLARE VARIABLE sinir INT; SET VAR sinir = 5; SELECT id FROM satis WHERE tutar > sinir;", 'satis.id satis.tutar', 'degisken:sinir'],
+  ['PostgreSQL SQL işlevi: sütun', 'postgres', SF(Q, 'sql'), 'satis.durum satis.id', 'sutun:durum'],
+  ['PostgreSQL BEGIN ATOMIC: sütun', 'postgres', `CREATE FUNCTION f(durum text) RETURNS SETOF int LANGUAGE sql BEGIN ATOMIC ${Q}; END;`, 'satis.durum satis.id', 'sutun:durum'],
+  ['PL/pgSQL: çalışan yordamda ad çakışmaz, değişken', 'postgres', SF(Q), 'satis.id', 'degisken:durum'],
+  ['PL/pgSQL use_column', 'postgres', SF(Q, '#variable_conflict use_column'), 'satis.durum satis.id', 'sutun:durum'],
+  ['PL/pgSQL use_variable', 'postgres', SF(Q, '#variable_conflict use_variable'), 'satis.id', 'kazanan:durum'],
+  ['MySQL: değişken', 'mysql', MY(Q + ';', 'IN durum INT'), 'satis.id', 'kazanan:durum'],
+  ['MySQL: SUM(tutar) INTO tutar değişkeni toplar', 'mysql', MY('DECLARE tutar INT; SELECT SUM(tutar) INTO tutar FROM satis WHERE mid = p_id;', 'IN p_id INT'), 'satis.mid', 'kazanan:tutar'],
+  ['BigQuery: kural doğrulanamadı, değişken', 'bigquery', `CREATE PROCEDURE d.p(durum STRING)\nBEGIN\n ${Q};\nEND;`, 'satis.id', 'degisken:durum'],
+  ['Snowflake işlevi: kural doğrulanamadı, değişken', 'snowflake', "CREATE FUNCTION f(durum STRING) RETURNS NUMBER AS $$ SELECT MAX(s.id) FROM satis s WHERE durum = 'A' $$;", 'satis.id', 'degisken:durum']
+];
+for (const [ad, d, q, bek, not] of KURAL) test('Aynı ad, şemasız: ' + ad, () => { const [k, r] = okunan(q, d); assert.equal(k, bek); assert.equal(r.assumed.map(x => `${x.karar}:${x.names.join()}`).join(' '), not); });
+test('PostgreSQL kuralı gerçek veritabanında: SQL işlevinde sütun, PL/pgSQL varsayılanında hata, use_column ve use_variable', t => {
+  const pg = pgAc(); if (!pg) return t.skip('yerel PostgreSQL yok');
+  try {
+    pg.sor("CREATE TABLE satis (id int, durum text); INSERT INTO satis VALUES (1, 'A'), (2, 'B');");
+    // parametre 'A' gönderilir: değişken okunursa iki satır, sütun okunursa bir satır
+    const sor = q => { pg.sor('DROP FUNCTION IF EXISTS f(text);'); const h = pg.sor(q); return h && h.hata ? h : pg.sor("SELECT string_agg(f::text, ',') FROM f('A');"); };
+    assert.equal(sor(SF(Q, 'sql')).trim(), '1'); assert.equal(sor(`CREATE FUNCTION f(durum text) RETURNS SETOF int LANGUAGE sql BEGIN ATOMIC ${Q}; END;`).trim(), '1');
+    assert.match(sor(SF(Q)).hata, /column reference "durum" is ambiguous/);
+    assert.equal(sor(SF(Q, '#variable_conflict use_column')).trim(), '1'); assert.equal(sor(SF(Q, '#variable_conflict use_variable')).trim(), '1,2');
+  } finally { pg.kapat(); }
+});
+test('Aynı ad, şemayla: sütunun kazandığı yerde sütun ve not yok; MySQL ve use_variable değişken okur ve bunu söyler; tabloda o ad yoksa hiçbirinde not yok', () => {
+  const S1 = 'CREATE TABLE satis (id int, durum varchar(9));', S0 = 'CREATE TABLE satis (id int, tur varchar(9));';
+  for (const [d, q, bek, not] of [['oracle', OR(Q + ';', 'durum VARCHAR2'), 'satis.durum satis.id', ''], ['postgres', SF(Q, 'sql'), 'satis.durum satis.id', ''], ['mysql', MY(Q + ';', 'IN durum INT'), 'satis.id', 'kazanan'], ['postgres', SF(Q, '#variable_conflict use_variable'), 'satis.id', 'kazanan']]) {
+    const [k, r] = okunan(q, d, S1); assert.equal(k, bek, q); assert.equal(r.assumed.map(x => x.karar).join(), not, q);
+    const [k0, r0] = okunan(q, d, S0); assert.equal(k0, 'satis.id', q); assert.equal(r0.assumed.length, 0, q);
+  }
+});
+test('Önekli değişken GROUP BY ya da iki yanlı karşılaştırma yüzünden sütun sanılmaz', () => {
+  for (const d in ANAHTAR) {
+    assert.equal(okunan(ANAHTAR[d]('p_donem', 'INSERT INTO h(a, b) SELECT p_donem, SUM(s.tutar) FROM satis s GROUP BY p_donem;'), d)[0], 'satis.tutar', d);
+    assert.equal(okunan(ANAHTAR[d]('v_bos', 'DELETE FROM satis WHERE COALESCE(a, v_bos) <> COALESCE(b, v_bos);'), d)[0], 'satis.a satis.b', d);
+    if (d !== 'mysql') assert.equal(okunan(ANAHTAR[d]('bos', 'DELETE FROM satis s WHERE COALESCE(s.a, bos) <> COALESCE(s.b, bos);'), d)[1].assumed.length, 1, d);
+  }
+});
 test('Kanıtsız "değişken" kararı söylenir (TR, EN, belge); şema yapıştırılınca ve @p yazımında not yoktur', () => {
-  const q = ANAHTAR.oracle('durum', "INSERT INTO h(a) SELECT s.tutar FROM satis s WHERE durum = 'A';"), r = run(q, { dialect: 'oracle' }), i = r.stats.find(s => s.mappable).index;
-  assert.equal(assumedText(r, i, 'tr'), 'durum: değişken sayıldı; emin olmak için şemayı yapıştırın. Tabloda aynı adlı sütun varsa o gösterilir.'); assert.match(assumedText(r, null, 'en'), /^line 1 · durum: treated as a variable; paste the schema to be sure\./);
+  const q = ANAHTAR.oracle('p_x', "INSERT INTO h(a) SELECT s.tutar FROM satis s WHERE s.tur = p_x AND durum = 'A';").replace('(p_x VARCHAR2)', '(p_x VARCHAR2, durum VARCHAR2)'), r = run(q, { dialect: 'oracle' }), i = r.stats.find(s => s.mappable).index;
+  assert.equal(assumedText(r, i, 'tr'), 'p_x: değişken sayıldı; emin olmak için şemayı yapıştırın. Tabloda aynı adlı sütun varsa o gösterilir. durum: sütun sayıldı; emin olmak için şemayı yapıştırın. Tabloda bu adda sütun yoksa yordam değişkeni sayılır.'); assert.match(assumedText(r, null, 'en'), /^line 1 · p_x: treated as a variable; paste the schema to be sure\..* durum: treated as a column; paste the schema to be sure\./);
   for (const l of ['tr', 'en']) assert.ok(docMarkdown(r, l).includes(assumedText(r, i, l)));
   assert.ok(!issueList(r, 'tr').some(x => /durum/.test(x.label)), 'okunamayan parça sayılmaz');
-  const s = run(q, { dialect: 'oracle', schema: 'CREATE TABLE satis (tutar number, durum varchar2(9));' }); assert.equal(s.assumed.length, 0); assert.equal(okunan(q, 'oracle', 'CREATE TABLE satis (tutar number, durum varchar2(9));')[0], 'satis.durum satis.tutar');
+  const s = run(q, { dialect: 'oracle', schema: 'CREATE TABLE satis (tutar number, tur varchar2(9), durum varchar2(9));' }); assert.equal(s.assumed.length, 0); assert.equal(okunan(q, 'oracle', 'CREATE TABLE satis (tutar number, tur varchar2(9), durum varchar2(9));')[0], 'satis.durum satis.tur satis.tutar');
   assert.equal(run('CREATE PROC p @durum int AS SELECT id FROM satis WHERE tur = @durum', { dialect: 'tsql' }).assumed.length, 0);
 });
 test('Seçilen değişken çıktıda adını korur', () => { const r = run(ANAHTAR.oracle('p_x', 'INSERT INTO h SELECT p_x, s.a FROM satis s;'), { dialect: 'oracle' }), s = r.stats.find(x => x.mappable); assert.deepEqual(outputsOf(r, s.index).map(o => o.name), ['p_x', 'a']); });
