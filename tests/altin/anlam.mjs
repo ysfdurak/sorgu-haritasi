@@ -15,10 +15,10 @@ const huc = x => x.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map(
 
 /** Metin → fiziksel satırlar: { tur: baslik | madde | tablo | kod | yazi, yazi, ic (girintili), bosluk (önünde boş satır), hucre }. */
 function satirlaraAyir(metin) {
-  const l = []; let kod = false, bos = false;
+  const l = []; let kod = false, bos = false, kodIc = false;
   for (const ham of String(metin ?? '').replace(/\r\n?/g, '\n').split('\n')) {
-    if (/^\s*(```|~~~)/.test(ham)) { kod = !kod; bos = true; continue; }
-    if (kod) { const y = ham.normalize('NFC').replace(/\s+/g, ' ').trim(); if (y) l.push({ tur: 'kod', yazi: y, bosluk: bos }); bos = false; continue; }
+    if (/^\s*(```|~~~)/.test(ham)) { kod = !kod; kodIc = /^\s/.test(ham); bos = true; continue; }
+    if (kod) { const y = ham.normalize('NFC').replace(/\s+/g, ' ').trim(); if (y) l.push({ tur: 'kod', yazi: y, ic: kodIc, bosluk: bos }); bos = false; continue; }
     if (!ham.trim() || KAL.test(ham) || (TABLO_CIZGI.test(ham) && ham.includes('-'))) { bos = true; continue; }
     const b = /^\s{0,3}#{1,6}\s+(.*?)\s*#*$/.exec(ham), m = /^(\s*)[-*+•]\s+(.*)$/.exec(ham), ic = /^\s/.test(ham);
     if (b) l.push({ tur: 'baslik', yazi: arindir(b[1]), bosluk: true });
@@ -33,6 +33,8 @@ function satirlaraAyir(metin) {
 /** Bölünmüş satır maddesine, bölünmüş paragraf satırı öncekine eklenir. */
 const surer = (once, x) => x.tur === 'yazi' && once && ((once.tur === 'madde' && (x.ic || !x.bosluk || /^[←→[(]/.test(x.yazi))) || (once.tur === 'yazi' && !x.bosluk));
 const birlestir = l => l.reduce((c, x) => { const o = c.at(-1); if (surer(o, x)) o.yazi += ' ' + x.yazi; else c.push({ ...x }); return c; }, []);
+/** Maddenin girintili kod bloğu maddeyle birlikte yer değiştirir. */
+const kodEkle = l => l.reduce((c, x) => { const o = c.at(-1); if (x.tur === 'kod' && x.ic && o?.tur === 'madde') o.yazi += ' ' + x.yazi; else c.push(x); return c; }, []);
 /** Metin → bölümler: { baslik, maddeler: [metin], tablo: [[hücre]], kod: metin, yazi: maddesiz yazı }. Bölünmüş satırlar maddesine eklenir. */
 export function bolumler(metin) {
   const B = [{ baslik: '', maddeler: [], tablo: [], kod: '', yazi: '' }];
@@ -95,7 +97,7 @@ function cevre(a, b) {
 /** İki metin aynı şeyi söylüyorsa null; değilse { eski, yeni }: farkın çevresi, tam: farkın tamamı. */
 export function metinFarki(eski, yeni) {
   if (eski === yeni) return null;
-  const [p, q] = [eski, yeni].map(satirlaraAyir), s = [[p, q], [birlestir(p), birlestir(q)]].map(([x, y]) => karsilastir(birimler(x), birimler(y))); if (s.includes(null)) return null;
+  const [p, q] = [eski, yeni].map(satirlaraAyir), s = [[p, q], [p, q].map(x => kodEkle(birlestir(x)))].map(([x, y]) => karsilastir(birimler(x), birimler(y))); if (s.includes(null)) return null;
   const [e, y] = s[0], [k, l] = cevre(e, y); return { eski: k || 'yok', yeni: l || 'yok', tam: [e, y] };
 }
 function karsilastir(A, B) {

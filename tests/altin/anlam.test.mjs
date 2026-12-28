@@ -59,3 +59,7 @@ test('Sonuç nesnesi: alan sırası, dizi sırası ve görünmeyen alan fark de�
   assert.deepEqual([...alanlar({ ruleCounts: { eqNull: 1 }, a: { b: 1 }, m: new Map([['t', { c: 1 }]]) })].sort(), ['.a', '.a.b', '.m', '.m.*.c', '.ruleCounts']);
   for (const g of ['line', 'title', 'text', 'rule', 'sev', 'name', 'cond', 'from', 'to']) assert.ok(!(g in GORUNMEZ), g + ' kullanıcıya görünür');
 });
+test('Maddenin kod bloğu maddeyle birlikte yer değiştirir; başka maddeye geçerse farktır', () => {
+  const m = (a, b) => `- bir\n\n  \`\`\`sql\n  ${a}\n  WHERE x\n  \`\`\`\n- iki\n\n  \`\`\`sql\n  ${b}\n  \`\`\``, M2 = m('SELECT 1', 'SELECT 2');
+  assert.equal(metinFarki(M2, '- iki\n\n  ```sql\n  SELECT 2\n  ```\n- bir\n\n  ```sql\n  SELECT 1\n  WHERE x\n  ```'), null); assert.ok(metinFarki(M2, m('SELECT 2', 'SELECT 1')));
+});
