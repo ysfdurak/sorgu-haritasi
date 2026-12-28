@@ -123,7 +123,7 @@ function degiskenAlanlari(k, d) {
       const adlar = paket || !O(j, '(') || (d === 'snowflake' && yordam) ? new Set() : parametreler(j, p);
       if (d !== 'oracle') { ekle(adlar, b, bitis(b, false)); continue; }
       while (b < k.length && !W(b, 'IS', 'AS') && !O(b, ';')) b++;
-      if (O(b, ';')) continue; // yalnız başlık
+      if (O(b, ';') || W(b + 1, 'LANGUAGE', 'EXTERNAL')) continue; // yalnız başlık ya da dış dildeki gövde
       ekle(new Set([...adlar, ...bildirimler(b + 1, k.length - 1)]), b, bitis(b + 1, true));
     } else if (W(i, 'DECLARE') && blok) ekle(bildirimler(i, k.length - 1), i, bitis(i + 1, true));
     else if (W(i, 'DECLARE') && d !== 'snowflake') { // MySQL, BigQuery, Databricks: DECLARE a, b TÜR
