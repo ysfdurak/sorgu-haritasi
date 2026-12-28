@@ -105,6 +105,10 @@
    "neden": "MySQL (varsayılan ayar) ve Databricks, DISTINCT varken seçilmeyen sütuna göre sıralamayı reddeder; uygulama susuyor."
   },
   {
+   "soru": "zor-408",
+   "neden": "SQLite'ta tamsayı ortalaması kesirlidir; uygulama boşuna uyarıyor (PR 79)."
+  },
+  {
    "soru": "zor-414",
    "neden": "Oracle ve PostgreSQL N'…' ile karşılaştırınca sütunu çevirir, dizin kullanılmaz; uygulama yalnız SQL Server'da söylüyor."
   },
