@@ -95,7 +95,7 @@ function ekAlan(sonuc, soru) {
 }
 
 // ---------------------------------------------------------------- MCP: sunucu ayrı süreçte bir kez açılır
-function mcpAc(v) {
+export function mcpAc(v) {
   const c = spawn(process.execPath, [join(v.kok, 'mcp', 'server.mjs'), v.gecici], { stdio: ['pipe', 'pipe', 'ignore'] }), bekleyen = new Map();
   let tampon = '', no = 0;
   c.stdout.on('data', d => { tampon += d; for (let i; (i = tampon.indexOf('\n')) >= 0;) { const m = JSON.parse(tampon.slice(0, i)); tampon = tampon.slice(i + 1); bekleyen.get(m.id)?.(m); bekleyen.delete(m.id); } });
