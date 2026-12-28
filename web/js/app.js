@@ -11,7 +11,7 @@ import { xlsx, projectXlsx } from './xlsx.js';
 import { layoutStmt, mapSvg, MAP_MAX, edgeChip } from './map.js';
 import { sqlHtml } from './sqlview.js';
 import { sampleSql } from './sample.js';
-import { summaryText, riskText, docMarkdown, issueList } from './docgen.js';
+import { summaryText, riskText, docMarkdown, issueList, assumedText } from './docgen.js';
 import { DIALECTS } from './lexer.js';
 import { readProjectFile, PROJECT_EXT } from './readers.js';
 
@@ -122,6 +122,8 @@ function render() {
     const top = st.high ? 'high' : st.mid ? 'mid' : null;
     rs.innerHTML = (top ? `<span class="score ${top}">${esc(L('risk.top.' + top))}</span> ` : '') + `<button class="link risklink ${cls}" type="button" data-tab="risks">${esc(riskText(d, S.stmt, S.lang))}</button>` + (S.sample ? ` <span class="muted fs13">${esc(L('risk.sampleNote'))}</span>` : '');
   } else rs.innerHTML = '';
+  const av = st && st.mappable ? assumedText(d, S.stmt, S.lang) : '';
+  $('assumed').textContent = av; $('assumed').hidden = !av;
   const any = d.stats.some(s => s.mappable);
   $('tabs').hidden = $('panel').hidden = !any;
   renderTabs(); renderPanel(); renderIssues();
@@ -352,8 +354,8 @@ function renderProject() {
   // Ortalama puan yüzlerce dosyada sorunları eritir (331 dosyada 9 yüksek risk varken 99/100); başlık riskli dosya sayısını söyler
   $('prRisk').innerHTML = [pbiOnly ? '' : null, T.filesHigh ? `<span class="pill high">${esc(L('pr.head.high', { n: T.filesHigh }))}</span>` : '', T.filesMid ? `<span class="pill mid">${esc(L('pr.head.mid', { n: T.filesMid }))}</span>` : '', T.filesUnread ? `<span class="pill mid">${esc(L('pr.head.unread', { n: T.filesUnread }))}</span>` : '', pbiOnly ? '' : `<span class="pill ok">${esc(L('pr.head.clean', { n: T.filesClean }))}</span>`, T.metricsInconsistent ? `<button type="button" class="pill mid linkpill" data-prtab="metrics">${esc(L('pr.head.metrics', { n: T.metricsInconsistent }))}</button>` : '', T.pbiHigh ? `<button type="button" class="pill high linkpill" data-prtab="powerbi">${esc(L('pr.head.pbi', { n: T.pbiHigh }))}</button>` : '', T.pbiUnusedMeasures ? `<button type="button" class="pill linkpill" data-prtab="powerbi">${esc(L('pr.head.pbiUnused', { n: T.pbiUnusedMeasures }))}</button>` : '', P.score != null ? `<span class="muted fs13" title="${esc(L('score.help'))}">${esc(L('pr.avg', { n: P.score }))}</span>` : ''].filter(Boolean).join(' ');
   const tr0 = S.trend; const dt = tr0 ? new Date(tr0.at).toLocaleString(S.lang === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-  const C0 = T.consumers || {};
-  $('prSchema').textContent = [C0.powerbi || C0.ssis || C0.ssrs ? L('pr.consumers', { p: C0.powerbi || 0, s: C0.ssis || 0, r: C0.ssrs || 0 }) : '', T.dbtModels ? L('pr.dbt', { n: T.dbtModels }) : '', T.dbtTests ? L('pr.dbtTests', { n: T.dbtTests }) : '', T.pbixCompressed ? L('pr.pbixN', { n: T.pbixCompressed }) : '', T.described ? L('pr.gloss', { n: T.described }) : '', tr0 ? L('pr.trend', { d: dt, a: tr0.high, b: T.high, c: tr0.mid, e: T.mid }) : '', pbiOnly ? '' : L('pr.head.issues', { u: T.issues, ms: P.ms }), T.suppressed ? L('pr.head.sup', { n: T.suppressed }) : '', T.schemaTables ? L('pr.schema', { n: T.schemaTables }) : ''].filter(Boolean).join(' · ');
+  const C0 = T.consumers || {}, prAssumed = P.files.filter(f => (f.assumed || []).length).length;
+  $('prSchema').textContent = [C0.powerbi || C0.ssis || C0.ssrs ? L('pr.consumers', { p: C0.powerbi || 0, s: C0.ssis || 0, r: C0.ssrs || 0 }) : '', T.dbtModels ? L('pr.dbt', { n: T.dbtModels }) : '', T.dbtTests ? L('pr.dbtTests', { n: T.dbtTests }) : '', T.pbixCompressed ? L('pr.pbixN', { n: T.pbixCompressed }) : '', T.described ? L('pr.gloss', { n: T.described }) : '', tr0 ? L('pr.trend', { d: dt, a: tr0.high, b: T.high, c: tr0.mid, e: T.mid }) : '', pbiOnly ? '' : L('pr.head.issues', { u: T.issues, ms: P.ms }), T.suppressed ? L('pr.head.sup', { n: T.suppressed }) : '', T.schemaTables ? L('pr.schema', { n: T.schemaTables }) : '', prAssumed ? L('assumed.screen', { n: prAssumed }) : ''].filter(Boolean).join(' · ');
   setProjMode(true);
   const tabs = [['files', L('pr.tab.files')], ['tables', L('pr.tab.tables')], ['metrics', L('pr.tab.metrics') + (T.metricsInconsistent ? ` <b>${T.metricsInconsistent}</b>` : '')], ['findings', L('pr.tab.findings') + (T.high + T.mid ? ` <b>${T.high + T.mid}</b>` : '')], ...((P.powerbi || []).length ? [['powerbi', 'Power BI' + (T.pbiHigh ? ` <b>${T.pbiHigh}</b>` : '')]] : []), ['report', L('pr.tab.report')]];
   $('prTabs').innerHTML = tabs.map(([k, label]) => `<button class="tab" type="button" role="tab" id="prtab-${k}" aria-controls="prPanel" aria-selected="${S.prTab === k}" tabindex="${S.prTab === k ? 0 : -1}" data-prtab="${k}">${label}</button>`).join('');

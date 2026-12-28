@@ -1,1 +1,164 @@
-[]
+[
+ {
+  "tur": "bulgu − ambiguousCol",
+  "sayi": 280,
+  "ozet": "174618375b7e",
+  "neden": "Notun saydığı adlar (durum, aranan, p_oran, p_id, p_ad, v_m) yordamın bildirdiği değişkenler ya da parametreler; sütun değil, tablo adı da istenmez."
+ },
+ {
+  "tur": "bulgu + nonSargable",
+  "sayi": 24,
+  "ozet": "f71431efdfae",
+  "neden": "Değişkenle ya da öneksiz parametreyle (UPPER(ad) LIKE … aranan) süzülen sütun işleve sokulmuş; SQL Server'daki @p yazımıyla aynı bulgu, değişken sütun sanıldığı için susuyordu."
+ },
+ {
+  "tur": "bulgu + unusedJoin",
+  "sayi": 3,
+  "ozet": "27b0c9c47aba",
+  "neden": "Join'in ikinci tablosunu yalnız sütun sanılan değişken kullanılıyor gösteriyordu; tablo gerçekten kullanılmıyor."
+ },
+ {
+  "tur": "bulgu − unknownColumn",
+  "sayi": 1,
+  "ozet": "9033e81dea01",
+  "neden": "BigQuery betiği PostgreSQL diye okununca da DECLARE ile bildirilen durum değişken sayılıyor; tabloda böyle sütun yok uyarısı yanlıştı (yanlış lehçeyle türetilmiş girdi)."
+ },
+ {
+  "tur": "bulgu − groupByMissing",
+  "sayi": 1,
+  "ozet": "78598be0119d",
+  "neden": "Seçilen ad PL/pgSQL parametresi, sütun değil; GROUP BY eksik uyarısı yanlıştı (sonu kesik girdi)."
+ },
+ {
+  "tur": "köken",
+  "sayi": 401,
+  "ozet": "c5e8e343d2db",
+  "neden": "Yordam parametresi ve yerel değişken artık sütun sanılmıyor; aynı adda şema ya da kanıt yoksa veritabanının kuralı uygulanıyor. BigQuery ve Databricks'te FOR kaydının ve STRUCT değişkeninin alanı (r.id) da tabloya sütun yazmıyor. Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu. MySQL'in $$ sınırlayıcısı addan ayrılıyor: iade$$ değil iade. Yalnız başka adlı bir sütunla karşılaştırılan öneksiz parametre (year = y) değişken sayılıyor."
+ },
+ {
+  "tur": "bildirim − unexpected",
+  "sayi": 8,
+  "ozet": "f5ef063deaf3",
+  "neden": "Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu."
+ },
+ {
+  "tur": "ifadeler",
+  "sayi": 8,
+  "ozet": "6cede033e1af",
+  "neden": "Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu."
+ },
+ {
+  "tur": "tablolar",
+  "sayi": 5,
+  "ozet": "20c6981b23c5",
+  "neden": "MySQL'in $$ sınırlayıcısı artık addan ve END'den ayrılıyor; tablo adı iade$$ değil iade okunuyor."
+ },
+ {
+  "tur": "birleşim",
+  "sayi": 5,
+  "ozet": "5c173ab0d539",
+  "neden": "MySQL'in $$ sınırlayıcısı artık addan ve END'den ayrılıyor; tablo adı iade$$ değil iade okunuyor."
+ },
+ {
+  "tur": "bildirim − unresolved",
+  "sayi": 4,
+  "ozet": "39b2ff5e4ff5",
+  "neden": "Çözülemeyen ad denen v_kdv, p_oran ve durum, betiğin DECLARE ile ya da parametre olarak bildirdiği değişkenler."
+ },
+ {
+  "tur": "bildirim + unexpected",
+  "sayi": 1,
+  "ozet": "0eac0f54c84e",
+  "neden": "SQL Server'ın @@ROWCOUNT değişkeni PostgreSQL diye okununca artık okunamayan parça olarak söyleniyor; girdi yanlış lehçeyle türetilmiş."
+ },
+ {
+  "tur": "bildirim − expected",
+  "sayi": 1,
+  "ozet": "026bbbc7fca3",
+  "neden": "Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu."
+ },
+ {
+  "tur": "bildirim − unknownAlias",
+  "sayi": 1,
+  "ozet": "41879d7f1990",
+  "neden": "Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu."
+ },
+ {
+  "tur": "koşulda kullanım",
+  "sayi": 1419,
+  "ozet": "f6b18df49a0c",
+  "neden": "Yordam parametresi ve yerel değişken artık sütun sanılmıyor; aynı adda şema ya da kanıt yoksa veritabanının kuralı uygulanıyor. BigQuery ve Databricks'te FOR kaydının ve STRUCT değişkeninin alanı (r.id) da tabloya sütun yazmıyor. Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu. MySQL'in $$ sınırlayıcısı addan ayrılıyor: iade$$ değil iade. Yalnız başka adlı bir sütunla karşılaştırılan öneksiz parametre (year = y) değişken sayılıyor."
+ },
+ {
+  "tur": "puan",
+  "sayi": 315,
+  "ozet": "7bfc319d9372",
+  "neden": "Kalkan ambiguousCol, unknownColumn ve groupByMissing, eklenen nonSargable ve unusedJoin bulguları ile okunamayan parça sayısındaki değişim; puan onlardan hesaplanıyor."
+ },
+ {
+  "tur": "bulgu önem sırası",
+  "sayi": 306,
+  "ozet": "a523d6e92a16",
+  "neden": "Eklenen ve kalkan bulguların (nonSargable, unusedJoin; ambiguousCol, groupByMissing, unknownColumn) önem sırasındaki yansıması."
+ },
+ {
+  "tur": "sütun türü",
+  "sayi": 74,
+  "ozet": "672ea1d0a6ef",
+  "neden": "Seçilen değişken ve FOR kaydının alanı doğrudan sütun değil, sabit değer sayılıyor; $$ ile biten betikte ifade sıra numarası değişti, a=!~b yazımında sütun artık okunuyor. Yalnız başka adlı bir sütunla karşılaştırılan öneksiz parametre (year = y) değişken sayılıyor."
+ },
+ {
+  "tur": "ifade sırası",
+  "sayi": 8,
+  "ozet": "376907085ee7",
+  "neden": "Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu."
+ },
+ {
+  "tur": "sayaçlar",
+  "sayi": 8,
+  "ozet": "6149f434d52e",
+  "neden": "Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu."
+ },
+ {
+  "tur": "haritadaki satır",
+  "sayi": 5,
+  "ozet": "a763a716281c",
+  "neden": "MySQL'in $$ sınırlayıcısı artık addan ve END'den ayrılıyor; tablo adı iade$$ değil iade okunuyor."
+ },
+ {
+  "tur": "sütun sırası",
+  "sayi": 4,
+  "ozet": "404672eff281",
+  "neden": "Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu."
+ },
+ {
+  "tur": "sütun ifadesi",
+  "sayi": 4,
+  "ozet": "52800f979dd9",
+  "neden": "Bitişik yazılan işleç (oran<@k, a=!~b, vektor@@…) kendi lehçesine göre bölünüyor; önce uydurma sütun ya da okunamayan parça çıkıyordu."
+ },
+ {
+  "tur": "sorgu belgesi EN",
+  "sayi": 509,
+  "ozet": "f74b8ba9405d",
+  "neden": "Değişken mi sütun mu kesin olmayan ad belgede yazılıyor; köken satırları da buna göre değişti. $$ ile biten MySQL betiğinde okunmayan ifade END$$ değil DELIMITER satırı. Yalnız başka adlı bir sütunla karşılaştırılan öneksiz parametre (year = y) değişken sayılıyor."
+ },
+ {
+  "tur": "sorgu belgesi TR",
+  "sayi": 509,
+  "ozet": "3a780d480d97",
+  "neden": "Değişken mi sütun mu kesin olmayan ad belgede yazılıyor; köken satırları da buna göre değişti. $$ ile biten MySQL betiğinde okunmayan ifade END$$ değil DELIMITER satırı. Yalnız başka adlı bir sütunla karşılaştırılan öneksiz parametre (year = y) değişken sayılıyor."
+ },
+ {
+  "tur": "bildirim metni EN",
+  "sayi": 13,
+  "ozet": "3f54ffbb8d58",
+  "neden": "MySQL'in $$ sınırlayıcısı artık addan ve END'den ayrılıyor; tablo adı iade$$ değil iade okunuyor. Okunmayan ifade artık END$$ değil DELIMITER satırı."
+ },
+ {
+  "tur": "bildirim metni TR",
+  "sayi": 13,
+  "ozet": "d6a76493daae",
+  "neden": "MySQL'in $$ sınırlayıcısı artık addan ve END'den ayrılıyor; tablo adı iade$$ değil iade okunuyor. Okunmayan ifade artık END$$ değil DELIMITER satırı."
+ }
+]

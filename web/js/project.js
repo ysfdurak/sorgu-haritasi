@@ -29,6 +29,8 @@ const isTemp = n => /^[#@]/.test(n) || /^tempdb\./.test(n) || /^__ssis_/.test(n)
 const WRITE_OPS = new Set(['INSERT', 'UPDATE', 'DELETE', 'MERGE', 'SELECT INTO', 'CREATE TABLE AS', 'OUTPUT INTO']);
 
 import { stmtScore, fileScore, COUNTED_ISSUES } from './score.js';
+import { assumedFiles } from './docgen.js';
+import { t as metin } from './i18n.js';
 export { stmtScore, fileScore };
 
 // Dosyanın tanımladığı nesneler ve çağırdığı yordamlar (belirteçlerden; yorumlar ve metinler zaten ayıklanmış olur)
@@ -220,7 +222,7 @@ export function runProject(files, opts = {}) {
       name: f.name, lines: f.sql.split('\n').length, origin: f.origin || (f.dbt && f.dbt.model ? { kind: 'dbt', part: f.dbt.model } : null),
       // gömülü parça (Power BI / SSIS / SSRS): açılınca XML değil çıkarılan SQL gösterilir
       ...(f.origin ? { partSql: f.sql.slice(0, 200000) } : {}), statements: res.statements.length, mapped: m.length,
-      ...fsev, issues: issues.length, issueCodes: [...new Set(issues.map(i => i.code))],
+      ...fsev, issues: issues.length, issueCodes: [...new Set(issues.map(i => i.code))], ...((res.assumed || []).length ? { assumed: res.assumed } : {}),
       score: fileScore(res),
       reads: [...reads.values()].map(e => ({ name: e.name, lines: [...e.lines].sort((a, b) => a - b) })),
       writes: [...writes.values()].map(e => ({ name: e.name, lines: [...e.lines].sort((a, b) => a - b), how: [...e.how] })),
@@ -434,6 +436,8 @@ export function projectMarkdown(proj, lang = 'tr', label = (k, p) => k) {
   for (const f of [...proj.files].sort((a, b) => (a.score ?? 101) - (b.score ?? 101))) {
     L.push(`| ${md(f.name)} | ${f.error ? '!' : f.score ?? '—'} | ${f.high || 0} | ${f.mid || 0} | ${f.info || 0} | ${f.issues || 0} | ${(f.writes || []).map(w => '`' + md(w.name) + '`').join(', ')} |`);
   }
+  const av = assumedFiles(proj, lang, 200, md);
+  if (av.length) L.push('', `## ${metin(lang, 'assumed.title')}`, '', av[0], '', ...av.slice(1));
   L.push('', tr ? '## Tablolar: kim yazıyor, kim okuyor' : '## Tables: who writes, who reads', '');
   L.push(tr ? '| Tablo | Yazan dosyalar | Okuyan dosyalar |' : '| Table | Written by | Read by |', '|---|---|---|');
   for (const t of proj.tables.slice(0, 500)) L.push(`| \`${md(t.name)}\` | ${uniqFiles(proj, t.writers)} | ${uniqFiles(proj, t.readers)} |`);

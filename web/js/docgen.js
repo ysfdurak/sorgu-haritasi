@@ -34,6 +34,17 @@ export function riskText(data, i, lang) {
   if (unk) return (clean ? t(lang, 'sum.risk0Other') : riskLine(s, lang)) + ' ' + t(lang, 'sum.fanUnknown');
   return riskLine(s, lang);
 }
+// Yordamda değişken mi sütun mu olduğu kesin olmayan adlar ve verilen karar (yoksa boş metin). i boşsa betiğin tamamı, satırıyla
+export function assumedText(data, i, lang, sep = ' ') {
+  const l = (data.assumed || []).filter(x => i == null || x.stmt === i), yaz = x => t(lang, 'assumed.' + x.karar, { x: x.names.slice(0, 8).join(', ') + (x.names.length > 8 ? ` +${x.names.length - 8}` : '') });
+  return i == null ? l.slice(0, 15).map(x => `${t(lang, 'risk.line', { n: x.line })} · ${yaz(x)}`).join(sep) + (l.length > 15 ? `${sep}+${l.length - 15}` : '') : l.map(yaz).join(sep);
+}
+// Proje taraması: aynı adların dosya dosya özeti (yoksa boş dizi). kod: dosya ve adları Markdown'a uygun yazan işlev
+export function assumedFiles(proj, lang, n = 15, kod = x => x) {
+  const l = proj.files.filter(f => (f.assumed || []).length); if (!l.length) return [];
+  const ad = f => f.assumed.slice(0, 8).map(x => `${x.names.slice(0, 8).map(kod).join(', ')}${x.names.length > 8 ? ` +${x.names.length - 8}` : ''} (${t(lang, 'assumed.k.' + x.karar)}, ${t(lang, 'risk.line', { n: x.line })})`).join(' · ') + (f.assumed.length > 8 ? ` +${f.assumed.length - 8}` : '');
+  return [t(lang, 'assumed.lead', { n: l.length }), ...l.slice(0, n).map(f => `- ${kod(f.name)}: ${ad(f)}`), ...(l.length > n ? [`- +${l.length - n}`] : [])];
+}
 function riskLine(s, lang) {
   if (!s.high && !s.mid) return s.info ? t(lang, 'sum.riskInfo', { info: s.info }) : t(lang, 'sum.risk0');
   // sıfır olan önem düzeyi yazılmaz: "1 orta riskli bulgu var."
@@ -94,6 +105,7 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
     const fs = data.findings.filter(f => f.stmt === s.index);
     L.push(`${h} ${t(lang, 'doc.h.risks')}`, '');
     if (!fs.length) { const k = issueList(data, lang).length; L.push(text(k ? t(lang, 'sum.risk0Part', { n: k }) : t(lang, 'risk.none')), ''); }
+    const av = assumedText(data, s.index, lang); if (av) L.push(text(av), '');
     for (const f of fs) {
       const ft = findingText(f, lang);
       L.push(`- **${t(lang, 'sev.' + f.sev)}** · ${t(lang, 'risk.line', { n: f.line })} · ${text(ft.title)}  `, `  ${text(ft.why)}  `, `  _${t(lang, 'risk.fix')}:_ ${text(ft.fix)}`);

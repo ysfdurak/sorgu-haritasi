@@ -59,13 +59,13 @@ export function analyze(sql, opts = {}) {
   return {
     dialect, detected: det, sql, colType: hasTypes ? colType : null, colNullable: hasTypes ? colNullable : null, colKeysOf,
     statements: A.stmts, nodes: A.nodes, cols: A.cols, edges: A.edges, blocks: A.blocks,
-    condUses: A.condUses, unusedCtes: A.unusedCtes, unionDistinct: A.unionDistinct, setOrders: A.setOrders, setOps: A.setOps, ambiguous: A.ambiguous, issues: [...parsed.issues, ...A.issues], schema: schema.summary(), parsed
+    condUses: A.condUses, unusedCtes: A.unusedCtes, unionDistinct: A.unionDistinct, setOrders: A.setOrders, setOps: A.setOps, ambiguous: A.ambiguous, issues: [...parsed.issues, ...A.issues], assumed: A.assumed, schema: schema.summary(), parsed
   };
 }
 
 // --- şema ---
 class Schema {
-  constructor() { this.full = new Map(); this.last = new Map(); this.count = 0; }
+  constructor() { this.full = new Map(); this.last = new Map(); this.adas = new Map(); this.count = 0; }
   add(parts, columns, from, meta, keys) {
     const clean = parts.filter(Boolean);
     const full = low(clean.join('.')), last = low(clean[clean.length - 1]);
@@ -74,7 +74,7 @@ class Schema {
     for (const m of meta || []) types.set(low(m.name), { type: m.type || null, notNull: m.notNull === undefined ? null : !!m.notNull });
     const entry = { name: clean.join('.'), columns: [...new Set(columns)], from, types, keys: (keys || []).map(k => ({ ...k, orig: k.cols, cols: k.cols.map(low) })) };
     this.full.set(full, entry);
-    const l = this.last.get(last); this.last.set(last, l && l !== entry ? 'ambiguous' : entry);
+    const l = this.last.get(last); this.last.set(last, l && l !== entry ? 'ambiguous' : entry); if (!this.adas.has(last)) this.adas.set(last, new Set()); this.adas.get(last).add(entry); // aynı adlı tablolar (başka şemalarda)
     this.count++;
   }
   lookup(parts) {
@@ -117,10 +117,12 @@ class Schema {
   summary() { return { tables: this.count, list: [...this.full.values()].map(e => ({ name: e.name, columns: e.columns.length, from: e.from })) }; }
 }
 
+const KARSILASTIRMA = /^(=|<>|!=|<|>|<=|>=|<=>|!<|!>|LIKE|ILIKE|RLIKE|REGEXP|IS (NOT )?DISTINCT FROM)$/i;
+const ONEK = /^(p|v|l|g|i|o|io|in|out|lv|gv|pi|po|par|prm|param|var)_/i; // yordam değişkeninin alışılmış önekleri
 class Analyzer {
   constructor(sql, parsed, schema, dialect) {
     this.sql = sql; this.parsed = parsed; this.schema = schema; this.d = dialect;
-    this.nodes = new Map(); this.cols = new Map(); this.edges = []; this.blocks = []; this.condUses = []; this.issues = [];
+    this.nodes = new Map(); this.cols = new Map(); this.edges = []; this.blocks = []; this.condUses = []; this.issues = []; this.assumed = [];
     this.stmts = []; this.produced = new Map(); this.emptied = new Set(); this.n = 0;
   }
   run() {
@@ -218,7 +220,7 @@ class Analyzer {
   // --- ifade ---
   statement(st) {
     const info = { index: st.index, kind: st.kind, line: st.line, s: st.s, end: st.end, keyword: st.keyword, target: st.target ? st.target.name : null, ...(st.actions ? { actions: st.actions } : {}), ...(st.deleteBySource ? { deleteBySource: true, sourceFiltered: st.sourceFiltered } : {}), ...(st.dynamic ? { dynamic: true } : {}), ...(st.cursor ? { cursor: true } : {}), ...(st.objects ? { objects: st.objects } : {}), nodes: [], tables: new Map(), result: null };
-    this.cur = info; this.stmts.push(info);
+    this.cur = info; this.stmts.push(info); this.agac = st;
     const env = { ctes: new Map(), parent: null };
     if (st.withCtes) this.ctes(st.withCtes, env, st.index);
     switch (st.kind) {
@@ -413,10 +415,11 @@ class Analyzer {
       this.refs(it.expr, scope, 'SELECT', consumerReal, deps, sub);
       const kind = classify(it.expr);
       if (kind === 'agg') block.hasAgg = true;
-      let name = it.alias || (it.expr.k === 'col' ? it.expr.parts[it.expr.parts.length - 1] : (it.expr.pseudo || null));
+      const adli = it.expr.k === 'col' || (it.expr.k === 'param' && it.expr.degisken); // yordam değişkeni: çıktı sütunu onun adını taşır
+      let name = it.alias || (adli ? it.expr.parts[it.expr.parts.length - 1] : (it.expr.pseudo || null));
       if (!name) { unnamed++; name = `(adsız ${unnamed})`; }
       if (names && names[specs.length]) name = names[specs.length];
-      specs.push({ name, kind, deps, expr: this.snip(it.expr, 240), line: it.line, unnamed: !it.alias && it.expr.k !== 'col' && !it.expr.pseudo });
+      specs.push({ name, kind, deps, expr: this.snip(it.expr, 240), line: it.line, unnamed: !it.alias && !adli && !it.expr.pseudo });
       if (it.alias) scope.outAliases.set(low(it.alias), it.expr);
       else if (it.expr.k === 'col') { const ad = low(name), once = (scope.outNames = scope.outNames || new Map()).get(ad); scope.outNames.set(ad, scope.outNames.has(ad) && once !== it.expr ? null : it.expr); }
     });
@@ -611,7 +614,10 @@ class Analyzer {
     const visit = (x, inCond) => {
       if (!x) return;
       if (x.k === 'col') {
-        let r = this.resolve(x.parts, scope, role);
+        let r = x.degisken ? this.degiskenMi(x, scope, role) : this.resolve(x.parts, scope, role);
+        if (r.karar) this.varsayilan(x, r.karar);
+        // Değişken: T-SQL'deki @p gibi davranır; köken, koşul ve bulgu üretmez
+        if (x.degisken && !r.keys && !r.alias) { x.k = 'param'; x.v = x.parts.join('.'); return; }
         if (x.pos && r.unresolved && x.parts.length === 1) { // $2: tek kaynağın ikinci sütunu
           const s0 = scope.sources.length === 1 ? scope.sources[0] : null;
           if (!s0) return; r = this.refTo(s0, s0.known && s0.colList[x.pos - 1] || x.parts[0], false, false);
@@ -658,7 +664,30 @@ class Analyzer {
     this.condUses.push({ key: c.key, node: consumer.id, role, stmt: this.cur.index });
   }
 
-  resolve(parts, scope, role) {
+  // Yordam değişkeni ile aynı adı taşıyabilecek çıplak ad. Şema varsa ona, yoksa betikteki kanıta, o da yoksa veritabanının kendi kuralına (x.ayniAd) bakılır.
+  // Emin olunamayan her karar r.karar ile söylenir: 'degisken' | 'sutun' | 'kazanan' (değişken, sütun olsa da kazanır: MySQL)
+  degiskenMi(x, scope, role) {
+    const ad = x.parts[x.parts.length - 1], ln = low(ad);
+    if (x.parts.length > 1) { // r.id: döngü kaydının ya da STRUCT değişkeninin alanı
+      const r = this.resolve(x.parts, scope, role, true); if (!r.degisken || x.atanan === 'dongu') return r;
+      if (x.ayniAd === 'sutun' && !x.atanan && !ONEK.test(x.parts[0])) return Object.assign(this.resolve(x.parts, scope, role), { inferred: true, karar: 'sutun' });
+      r.karar = 'degisken'; return r;
+    }
+    if (x.ayniAd === 'degisken') {
+      if (/^(ORDER BY|GROUP BY|HAVING)$/.test(role) && scope.outAliases.has(ln)) return { alias: true, name: ad };
+      let cakisan = false;
+      for (let sc = scope; sc && !cakisan; sc = sc.parent) cakisan = sc.sources.some(s => s.known ? s.colNames.has(ln) : !ONEK.test(ad) || !!this.sutunKaniti(s, ln, sc.block && sc.block.sel));
+      return { name: ad, karar: cakisan ? 'kazanan' : null };
+    }
+    const r = this.resolve(x.parts, scope, role, x.ayniAd === 'sutun' && x.atanan && x.atanan !== 'dongu' ? 'atanan' : true);
+    if (!r.degisken) return r;
+    // Yalnız başka adlı bir sütunla karşılaştırılan parametre (s.mid = musteri_no): kural ancak tabloda o adda sütun varsa işler, betikte izi yok
+    const b = scope.block && (scope.block.sel || scope.block.dml), yan = x.par && this.yanKaniti.get(b), sabit = this.sabitKaniti.get(b);
+    if (x.ayniAd === 'sutun' && !x.atanan && !ONEK.test(ad) && !(yan && yan.has(ln) && !(sabit && sabit.aday.has(ln)))) { const c = this.resolve(x.parts, scope, role); if (c.keys) { c.inferred = true; c.karar = 'sutun'; return c; } }
+    r.karar = 'degisken'; return r;
+  }
+
+  resolve(parts, scope, role, degisken) {
     const name = parts[parts.length - 1];
     const ln = low(name);
     if (parts.length >= 2) {
@@ -684,13 +713,14 @@ class Analyzer {
             if (src) return Object.assign(this.refTo(src, parts[k], dp > 0, false), { field: parts.slice(k + 1).join('.') });
           }
         }
-        const head = this.resolve([parts[0]], scope, role);
+        const head = this.resolve([parts[0]], scope, role, degisken);
+        if (head.degisken) return { degisken: true, name };
         if (head.keys) return Object.assign(head, { field: parts.slice(1).join('.') });
       }
       return { unresolved: true, name, qualifier: q };
     }
     if (this.ciktiAdi && role === 'ORDER BY' && scope.outNames && !scope.outAliases.has(ln)) { const o = scope.outNames.get(ln); if (o && o.parts.length > 1) return this.resolve(o.parts, scope, role); }
-    let depth = 0;
+    let depth = 0, kanitsiz = false;
     for (let sc = scope; sc; sc = sc.parent, depth++) {
       if (depth === 0 && (role === 'ORDER BY' || role === 'GROUP BY' || role === 'HAVING' || role === 'QUALIFY') && sc.outAliases.has(ln)) {
         const withCol = sc.sources.filter(s => s.known && s.colNames.has(ln));
@@ -703,6 +733,12 @@ class Analyzer {
       if (withCol.length === 1) return this.refTo(withCol[0], name, depth > 0, false);
       if (withCol.length > 1) return this.multi(withCol, name, depth > 0);
       const unknown = sc.sources.filter(s => !s.known);
+      // Yordam değişkeni şemasız tabloda da aranır; sütun olduğunun kanıtı yoksa (sutunKaniti) değişken sayılır ve bu kullanıcıya söylenir
+      if (degisken && unknown.length) {
+        const g = unknown.map(s => this.sutunKaniti(s, ln, sc.block && (sc.block.sel || sc.block.dml), degisken === 'atanan')), kesin = unknown.filter((s, i) => g[i] === 2), kanit = kesin.length ? kesin : unknown.filter((s, i) => g[i]);
+        if (!kanit.length) { kanitsiz = true; continue; }
+        return Object.assign(kanit.length === 1 ? this.refTo(kanit[0], name, depth > 0, true) : this.multi(kanit, name, depth > 0), { karar: kesin.length ? null : 'sutun' });
+      }
       if (unknown.length === 1) return this.refTo(unknown[0], name, depth > 0, sc.sources.length > 1);
       if (unknown.length > 1) {
         // Şema yok, birden çok tablo: ad öneki kuralı (ss_ → store_sales, c_ → customer) tek tabloyu gösteriyorsa ona
@@ -713,7 +749,81 @@ class Analyzer {
       }
       if (depth === 0 && sc.outAliases.has(ln)) return { alias: true, name };
     }
-    return { unresolved: true, name };
+    return kanitsiz ? { degisken: true, name } : { unresolved: true, name };
+  }
+  // Emin olunamayan karar: ifade ve karar başına adlar, ilk görüldükleri satırla
+  varsayilan(x, karar) {
+    const ad = x.parts.join('.'), k = this.assumed.find(y => y.stmt === this.cur.index && y.karar === karar);
+    if (!k) this.assumed.push({ stmt: this.cur.index, line: x.line, karar, names: [ad] }); else { k.line = Math.min(k.line, x.line); if (!k.names.some(y => low(y) === low(ad))) k.names.push(ad); }
+  }
+  // Betikte ad, o kaynağın sütunu olarak yazılmış mı: takma.ad, UPDATE hedefinin SET sütunu, INSERT'in sütun listesi.
+  // Dönen 2: sütunun varlığı betikte yazılı. Dönen 1: değişken olsa anlamsız kalan yazım: bir yanı yalnız bu ad olan karşılaştırmanın öteki yanında da o ad (gun < ADD_MONTHS(gun, -12), id = f.id, bolge = $1),
+  // aynı sorgunun GROUP BY'ında ya da SUM, COUNT, AVG, MIN, MAX içinde tek başına, SELECT ad INTO ad. p_, v_ gibi değişken önekli adda 1 sayılmaz (GROUP BY p_donem, NVL(a, v_bos) <> NVL(b, v_bos)).
+  // Sütunun kazandığı lehçede değer atanan ad (atanan): VE ile bağlı koşulda sabitle karşılaştırılıyorsa da 1 (WHERE durum = 'A'); değişken olsa koşul bütün satırlarda aynı çıkardı.
+  // VEYA'nın içi (durum = 'HEPSI' OR s.durum = durum), CASE ve HAVING sayılmaz: orada değişkenle açıp kapatma olağandır.
+  sutunKaniti(src, ln, sel, atanan) {
+    if (!this.kanitlar) {
+      this.kanitlar = new Map(); this.tabloKaniti = new Map();
+      this.blokKaniti = new Map(); this.sabitKaniti = new Map(); this.yanKaniti = new Map();
+      const koy = (m, a, b) => { if (a) { const k = low(a); if (!m.has(k)) m.set(k, new Set()); m.get(k).add(low(b)); } }, son = l => l[l.length - 1];
+      // İfadedeki sütun başvuruları; alt sorgunun içi ayrı sorgudur
+      const adlar = (e, l = []) => { if (e && typeof e === 'object') { if (Array.isArray(e)) for (const y of e) adlar(y, l); else if (e.k === 'col') l.push(e); else if (e.type !== 'select' && !e.body) for (const k in e) if (k !== 'ref') adlar(e[k], l); } return l; };
+      const tek = y => y.degisken && y.parts.length === 1 && !ONEK.test(y.parts[0]);
+      // Bütün adları değişken olan ifade sabittir; toplanıyor ya da gruplanıyorsa içindeki ad aslında sütundur
+      const sabitse = e => { const l = adlar(e); return l.some(y => !y.degisken) ? [] : l.filter(tek).map(y => y.parts[0]); };
+      const ikiYan = (m, a, b) => {
+        const p = adlar(a), q = adlar(b);
+        for (const [x, y] of [[p, q], [q, p]]) if (x.length && tek(x[0]) && x.every(c => c.parts.length === 1 && low(c.parts[0]) === low(x[0].parts[0])) && y.some(z => low(son(z.parts)) === low(x[0].parts[0]))) koy(m, '=', x[0].parts[0]);
+        for (const [x, y] of [[a, b], [b, a]]) if (x && y && x.k === 'col' && tek(x) && y.k === 'param' && /^\$\d+$/.test(y.v)) koy(m, '=', x.parts[0]);
+      };
+      const deger = e => !!e && ((e.k === 'lit' && /^(str|num|date)$/.test(e.lt)) || (e.k === 'un' && deger(e.e)) || (e.k === 'cast' && deger(e.e)) || (e.k === 'fn' && !e.over && e.args.length > 0 && e.args.every(deger)));
+      // VE ile bağlı koşullar tek tek: ad yalnız sabitle karşılaştırılıyorsa aday; aynı koşulda bir sütunun yanında da geçiyorsa değil (sinir > 0 AND tutar > sinir: değişkenin önce kendisi yoklanıyor)
+      const sabitle = (sel, e) => {
+        if (!e) return; if (e.k === 'bin' && e.op === 'AND') { sabitle(sel, e.l); sabitle(sel, e.r); return; }
+        if (!this.sabitKaniti.has(sel)) this.sabitKaniti.set(sel, { aday: new Set(), engel: new Set() });
+        const { aday, engel } = this.sabitKaniti.get(sel), c = e.k === 'bin' && KARSILASTIRMA.test(e.op) ? (deger(e.r) ? e.l : deger(e.l) ? e.r : null) : (e.k === 'is' && e.what === 'NULL') || (e.k === 'in' && e.list && e.list.length && e.list.every(deger)) || (e.k === 'between' && deger(e.lo) && deger(e.hi)) ? e.e : null;
+        if (c && c.k === 'col') { if (tek(c)) aday.add(low(c.parts[0])); return; }
+        const l = adlar(e); if (l.some(y => !y.degisken)) for (const y of l) if (tek(y)) engel.add(low(y.parts[0]));
+      };
+      // Karşılaştırmanın bir yanında tek başına (sabit ya da başka değişkenle) duran ad, öteki yanında başka adlı sütun
+      const yanYana = (sel, a, b) => {
+        const p = adlar(a), q = adlar(b);
+        for (const [x, y] of [[p, q], [q, p]]) if (x.length && x.every(c => c.degisken && c.parts.length === 1) && y.some(c => !c.degisken)) for (const c of x) if (tek(c)) { if (!this.yanKaniti.has(sel)) this.yanKaniti.set(sel, new Set()); this.yanKaniti.get(sel).add(low(c.parts[0])); }
+      };
+      for (const st of this.parsed.statements) {
+        if (/^(update|delete|merge)$/.test(st.kind)) sabitle(st, st.where);
+        const m = new Map(), takma = new Map(), goren = new WeakSet(), yigin = [[st, null]];
+        while (yigin.length) {
+          let [o, sel] = yigin.pop(); if (!o || typeof o !== 'object' || goren.has(o)) continue; goren.add(o);
+          if (o.type === 'table' && o.parts) takma.set(low(o.alias || son(o.parts)), low(son(o.parts)));
+          if (o.k === 'col' && o.parts && o.parts.length > 1) koy(m, o.parts[o.parts.length - 2], son(o.parts));
+          const s0 = sel || st;
+          if (o.k === 'bin' && KARSILASTIRMA.test(o.op)) yanYana(s0, o.l, o.r); else if (o.k === 'between') { yanYana(s0, o.e, o.lo); yanYana(s0, o.e, o.hi); } else if (o.k === 'in' && o.list) yanYana(s0, o.e, o.list);
+          if (o.k === 'bin' && KARSILASTIRMA.test(o.op)) ikiYan(m, o.l, o.r);
+          else if (o.k === 'between') { ikiYan(m, o.e, o.lo); ikiYan(m, o.e, o.hi); } else if (o.k === 'in' && o.list) ikiYan(m, o.e, o.list);
+          if (o.on && o.type === 'join' && sel) sabitle(sel, o.on);
+          if (o.type === 'select') {
+            sel = o; sabitle(sel, sel.where); if (!this.blokKaniti.has(sel)) this.blokKaniti.set(sel, new Set());
+            // SELECT ad INTO ad; CURSOR c IS SELECT ad … FETCH c INTO ad: değişken kendisine atanmaz
+            for (const it of o.items || []) if (it.expr && it.expr.k === 'col' && tek(it.expr)) { const a = low(it.expr.parts[0]); if ((o.intoAd || []).some(y => low(y) === a) || (st.cursor && this.parsed.fetchler && this.parsed.fetchler.has(a))) this.blokKaniti.get(sel).add(a); }
+            for (let g of o.groupBy || []) {
+              // GROUP BY 1 ve GROUP BY takma_ad: seçilen ifadenin kendisi
+              const it = g.k === 'lit' && g.lt === 'num' ? o.items[g.v - 1] : g.k === 'col' && g.parts.length === 1 ? o.items.find(x => x.alias && low(x.alias) === low(g.parts[0])) : null;
+              for (const a of sabitse(it && it.expr || g)) this.blokKaniti.get(sel).add(low(a));
+            }
+          } else if (sel && o.k === 'fn' && /^(SUM|COUNT|AVG|MIN|MAX)$/.test(o.u) && o.args.length === 1) for (const a of sabitse(o.args)) this.blokKaniti.get(sel).add(low(a));
+          for (const k in o) if (k !== 'ref' && k !== 'parts') yigin.push([o[k], sel]);
+        }
+        this.kanitlar.set(st, m); for (const [q, l] of m) for (const c of l) koy(this.tabloKaniti, takma.get(q) || q, c);
+        const h = st.target && st.target.parts ? takma.get(low(son(st.target.parts))) || son(st.target.parts) : null;
+        for (const c of (Array.isArray(st.columns) ? st.columns : [])) if (typeof c === 'string') koy(this.tabloKaniti, h, c);
+        for (const x of st.sets || []) if (x.col && x.col.k === 'col') koy(this.tabloKaniti, h, son(x.col.parts));
+      }
+    }
+    const m = this.kanitlar.get(this.agac), v = (k, q) => !!(k && q && k.has(q) && k.get(q).has(ln));
+    if (v(m, src.aliasL) || (src.kind === 'table' && v(this.tabloKaniti, src.nameL))) return 2;
+    const adas = l => src.kind === 'table' && !!l && [...l].some(e => e.columns.some(c => low(c) === ln)); // tanımı iki şemada olan tablo: hangisi olduğu bilinmiyor, ama birinde bu sütun var
+    return v(m, '=') || adas(this.schema.adas.get(src.nameL)) || (atanan && this.sabitKaniti.has(sel) && this.sabitKaniti.get(sel).aday.has(ln) && !this.sabitKaniti.get(sel).engel.has(ln)) || (sel && this.blokKaniti.has(sel) && this.blokKaniti.get(sel).has(ln)) ? 1 : 0;
   }
   use(src) {
     if (this.curJoin) (src.joinUses = src.joinUses || new Set()).add(this.curJoin); else src.otherUse = true;

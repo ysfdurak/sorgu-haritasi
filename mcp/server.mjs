@@ -18,7 +18,7 @@ import { ortakYukle } from '../web/js/pbiusage.js';
 await ortakYukle(); // Power BI kullanım kararı Measure Sieve motorundan (web/js/ortak)
 import { runProject, impactOf, powerbiItemImpact, projectMarkdown, PROJECT_MAX_FILES , changeImpact, changeImpactMarkdown } from '../web/js/project.js';
 import { diffQueries } from '../web/js/diff.js';
-import { summaryText, riskText, docMarkdown, issueList } from '../web/js/docgen.js';
+import { summaryText, riskText, docMarkdown, issueList, assumedText, assumedFiles } from '../web/js/docgen.js';
 import { fileScore } from '../web/js/score.js';
 import { DIALECTS } from '../web/js/lexer.js';
 
@@ -97,6 +97,7 @@ server.registerTool('sorgu_haritasi', {
   const out = [];
   out.push(`## ${name ? name + ' · ' : ''}${t(lang, 'st.label')} ${i + 1}/${res.statements.length} · ${t(lang, 'd.' + res.dialect)}`, '');
   out.push(summaryText(res, i, lang) + ' ' + riskText(res, i, lang));
+  const av = assumedText(res, i, lang); if (av) out.push('', av);
   if (res.statements.length > 1) {
     out.push('', `### ${t(lang, 'st.label')}`);
     for (const s of res.stats) out.push(`- ${s.index + 1}. ${t(lang, 'st.kind.' + s.kind)}${s.target ? ' ' + s.target : ''} · ${t(lang, 'risk.line', { n: s.line })}${s.mappable ? ` · ${s.tables}T/${s.cols}C${s.high ? ' · ' + t(lang, 'sev.high') + ' ' + s.high : ''}` : ''}`);
@@ -135,13 +136,14 @@ server.registerTool('sutun_kokeni', {
     const st = res.statements[i]; const want = String(a.sutun).toLowerCase();
     let key = null;
     for (const id of st.nodes) { const n = res.nodes.get(id); if (n.kind !== 'table') continue; for (const k of n.order) { const c = res.cols.get(k); const full = `${n.name}.${c.name}`.toLowerCase(); if (full === want || (want.split('.').length < 3 && full.endsWith('.' + want) && !key)) key = k; } }
-    if (!key) throw new Error(`Kaynak sütun bulunamadı / source column not found: ${a.sutun}`);
+    if (!key) throw new Error([`Kaynak sütun bulunamadı / source column not found: ${a.sutun}`, assumedText(res, i, lang)].filter(Boolean).join(' · '));
     const r = traceDown(res, key);
     const finals = r.finals.map(k => res.cols.get(k)).filter(c => c.node === st.result);
     out.push(`## ${a.sutun}`, '', `### ${t(lang, 'lin.values')}`, finals.length ? finals.map(c => `- ${colText(lang, c)}`).join('\n') : t(lang, 'lin.noDown'));
     const seen = new Set(); const conds = r.conds.filter(u => u.stmt === i && !seen.has(u.role + u.node) && seen.add(u.role + u.node));
     if (conds.length) out.push('', `### ${t(lang, 'lin.conds')}`, ...conds.map(u => `- ${u.role} · ${nodeName(res.nodes.get(u.node), lang)}${u.line ? ' · ' + t(lang, 'risk.line', { n: u.line }) : ''}`));
   }
+  const av = assumedText(res, i, lang); if (av) out.push('', av);
   return text(out.filter(x => x !== null).join('\n'));
 });
 
@@ -160,10 +162,12 @@ server.registerTool('riskleri_listele', {
   if (!secili.some(s => s.mappable)) throw new Error(t(lang, 'err.nothing') + ' ' + issueList(res, lang).slice(0, 5).map(x => `${t(lang, 'risk.line', { n: x.line })}: ${x.label}`).join(' · '));
   const atlanan = issueList(res, lang);
   const atlananText = atlanan.length ? `\n\n**${t(lang, 'issues.title')} (${atlanan.length}):** ` + atlanan.slice(0, 10).map(x => `${t(lang, 'risk.line', { n: x.line })}: ${x.label}`).join(' · ') : '';
-  if (!list.length) return text((atlanan.length ? t(lang, 'sum.risk0Part', { n: atlanan.length }) : t(lang, 'risk.none')) + atlananText);
+  const av = assumedText(res, a.ifade == null ? null : a.ifade - 1, lang, '\n'), varsayim = av ? '\n\n' + av : '';
+  if (!list.length) return text((atlanan.length ? t(lang, 'sum.risk0Part', { n: atlanan.length }) : t(lang, 'risk.none')) + atlananText + varsayim);
   const out = [riskText(res, a.ifade == null ? null : a.ifade - 1, lang), ''];
   for (const f of list) { const ft = findingText(f, lang); out.push(`- **${t(lang, 'sev.' + f.sev)}** · ${res.statements.length > 1 ? t(lang, 'risk.stmt', { n: f.stmt + 1 }) + ' · ' : ''}${t(lang, 'risk.line', { n: f.line })} · ${ft.title}`, `  ${ft.why}`, `  ${t(lang, 'risk.fix')}: ${ft.fix}`); if (f.params.fix) out.push(`  ${t(lang, 'fix.title')}: \`${f.params.fix.from}\` → \`${f.params.fix.to}\`${f.params.fix.safe ? '' : ' · ' + t(lang, 'fix.changes')}`); if (f.params.check) out.push(`  ${t(lang, 'chk.title')}: \`${checkSql(f.params.check, lang).replace(/\n/g, ' ')}\``); }
   const sc = fileScore(res); if (sc != null) out.push('', t(lang, 'score.label', { n: sc }) + ' · ' + t(lang, 'score.help'));
+  if (av) out.push('', av);
   return text(out.join('\n'));
 });
 
@@ -251,6 +255,7 @@ server.registerTool('proje_tara', {
   for (const f of [...p.files].filter(f => f.score != null).sort((x, y) => x.score - y.score).slice(0, 15)) out.push(`- ${f.name}: ${f.score} (${t(lang, 'sev.high')} ${f.high}, ${t(lang, 'sev.mid')} ${f.mid})${f.findings.filter(x => x.sev === 'high').slice(0, 3).map(x => ` · ${ruleLabel(x.rule, lang)} ${t(lang, 'risk.line', { n: x.line })}`).join('')}`);
   out.push('', `### ${lang === 'tr' ? 'En çok kullanılan tablolar' : 'Most used tables'}`);
   for (const tb of p.tables.slice(0, 15)) out.push(`- ${tb.name}: ${t(lang, 'pr.tbl.writers')} ${new Set(tb.writers.map(x => x.file)).size}, ${t(lang, 'pr.tbl.readers')} ${new Set(tb.readers.map(x => x.file)).size}`);
+  const av = assumedFiles(p, lang); if (av.length) out.push('', `### ${t(lang, 'assumed.title')}`, ...av);
   const rc = Object.entries(p.ruleCounts).sort((x, y) => y[1] - x[1]);
   if (rc.length) out.push('', `### ${t(lang, 'pr.rules')}`, ...rc.map(([r, n]) => `- ${ruleLabel(r, lang)}: ${n}`));
   const fm = (p.metrics || []).filter(m => m.type === 'formula');

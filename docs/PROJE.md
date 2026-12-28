@@ -234,6 +234,40 @@ web/js/xpress9.js sıkıştırma çözücü ┘              web/js/ortak/xpress
 - **Neden eşzamanlı çekirdek?** `runProject` eşzamanlıdır (worker, MCP, CLI, VS Code aynı işlevi çağırır). Measure Sieve'in PBIR okuyucusu dosya okuduğu için eşzamansızdı; Measure Sieve'e metin alan `readPbirTexts` eklendi.
 - **Ders:** Aynı işi yapan iki araç birbirinin bağımsız referansıdır. Karşılaştırma Sorgu Haritası'nda 2, Measure Sieve'de 2 hata buldu. Farkı görünce kimin haklı olduğuna dosyaya bakarak karar verildi, sonra tek kaynağa geçildi.
 
+### Yordam değişkeni mi, sütun mu (28 Aralık 2026 kararı)
+
+Yordamın parametresi ya da değişkeni ile tablonun sütunu aynı adı taşıyabilir: `durum` parametreli yordamda `WHERE durum = 'A'`. Tablo tanımı verildiyse cevap bellidir. Verilmediyse sırayla bakılır:
+
+1. **Betikte sütunun kanıtı:** `s.durum`, `UPDATE … SET durum`, `INSERT … (durum)`. Sütun sayılır, not çıkmaz.
+2. **Değişken olsa anlamsız kalan yazım:** `GROUP BY durum`, `SUM(tutar)`, `durum = f.durum`, `SELECT ad INTO ad`, imlecin seçtiği adın aynı ada `FETCH` edilmesi. Sütun sayılır, not çıkar. `p_`, `v_` gibi önekli adda bu adım atlanır: `GROUP BY p_donem` değişkendir.
+3. **Veritabanının kuralı** (aşağıda). Sütunun kazandığı yerde ad yalnız önekliyse ya da betikte değer atanıyorsa (`:=`, `INTO`, `DEFAULT`, `SET ad = …`, BigQuery'de `SET (a, b) = …`, BigQuery ve Databricks'te `CALL` çıkış değeri, döngü sayacı, imleç parametresi) değişken sayılır. Not çıkar.
+4. **Değer atanan ad da sütun olabilir** (Oracle, Databricks, BigQuery): `VE` ile bağlı koşulda ad yalnız sabitle karşılaştırılıyorsa (`durum := 'B'; … WHERE durum = 'A'`; `IN ('A', 'C')`, `BETWEEN 1 AND 3`, `LIKE 'A%'`, `IS NULL`) sütun sayılır, not çıkar. Değişken olsa koşul bütün satırlarda aynı sonucu verirdi. Şunlar değişken kalır: `VEYA` içi (`durum = 'HEPSI' OR s.durum = durum`), `CASE`, `HAVING`, `IF` ve `WHILE` koşulu, aynı koşulda bir sütunun yanında da geçen ad (`sinir > 0 AND tutar > sinir`), önekli ad, döngü sayacı.
+5. **Yalnız başka adlı bir sütunla karşılaştırılan öneksiz parametre değişkendir** (sütunun kazandığı bütün lehçeler): `year = y`, `s.mid = musteri_no`, `tarih BETWEEN baslangic AND bitis`, `ad LIKE '%' || aranan || '%'`. Veritabanının kuralı ancak tabloda o adda sütun gerçekten varsa işler; betikte izi yoktur. Not çıkar. Aynı sorguda sütun kanıtı (1. ve 2. adım) ya da `VE` ile bağlı sabit karşılaştırması varsa sütun kalır. Değer atanmayan yerel değişken bu adıma girmez: boş bir değişkenle süzülmez, sütundur.
+   *Ölçü:* diskteki gerçek SQL Server yordamlarında (188 yordam, 437 parametre) `@ad` yazımı hangisinin parametre olduğunu gösterir. 54 parametre yalnız başka adlı sütunla karşılaştırılıyor; parametreyle aynı adlı bir sütunun başka sütunla karşılaştırıldığı yordam yok.
+
+| Lehçe | Aynı adda kazanan | Dayanak |
+|---|---|---|
+| PostgreSQL, SQL işlevi | sütun | **denendi** (PostgreSQL 16, `BEGIN ATOMIC` dahil; test her PR'da yineler) · [belge](https://www.postgresql.org/docs/current/xfunc-sql.html) |
+| PostgreSQL, PL/pgSQL | hiçbiri: sorgu "column reference is ambiguous" hatası verir. Çalışan yordamda çakışma yoktur, ad değişkendir. `#variable_conflict use_column` sütunu, `use_variable` değişkeni seçer | **denendi** · [belge](https://www.postgresql.org/docs/current/plpgsql-implementation.html) |
+| MySQL | değişken; şema verilse de, `GROUP BY` ve `SUM` içinde de | belge metni okundu; `DECLARE` ile tanımlanan yerel değişken için yazıyor, parametreye de aynısı uygulanıyor · [Local Variable Scope and Resolution](https://dev.mysql.com/doc/refman/8.4/en/local-variable-scope.html) |
+| Oracle | sütun; yerel değişken ile parametre ayrılmaz | belge metni okundu · [Column Name Precedence](https://docs.oracle.com/en/database/oracle/oracle-database/19/lnpls/column-name-precedence.html) |
+| Databricks | sütun | belge metni okundu, örnekle gösteriyor · [Name resolution](https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-name-resolution) |
+| BigQuery | sütun. Tam sıra: sütun, takma ad, dış sorgunun sütunu, işlev argümanı, betik değişkeni | belge metni okundu · [betik değişkeni](https://docs.cloud.google.com/bigquery/docs/multi-statement-queries) · [tam sıra](https://docs.cloud.google.com/bigquery/docs/column-aliases) |
+| Snowflake, SQL işlevi | belgede kural yok: değişken sayılır, not çıkar. Yordamda değişken `:ad` yazılır, çıplak ad sütundur | SQL işlevleri, işlevlerde sorun giderme ve Snowflake Scripting değişkenleri sayfaları okundu: üçünde de aynı adda hangisinin kazandığı yazmıyor |
+| SQL Server, SQLite | çakışma olmaz: değişken `@ad`, `:ad` yazılır | söz dizimi |
+
+*denendi:* veritabanında koşuldu. *belge metni okundu:* resmî sayfa 28 Aralık 2026'da okundu, veritabanında çalıştırılmadı. Yalnız PostgreSQL denendi; MySQL, Oracle, Databricks, BigQuery ve Snowflake'te hiçbir sorgu çalıştırılmadı.
+
+**Şemasız bilinemeyen, bilerek bırakılan:**
+
+- İki gerçek sütun karşılaştırılıyor ve yordamın parametresi bunlardan birinin adını taşıyorsa (`sevk_miktar < siparis_miktar`, parametre de `siparis_miktar`) ad değişken sayılır (5. adım); veritabanı sütunu okur. Not çıkar, şema yapıştırılınca düzelir.
+- Öneksiz parametre karşılaştırmada değil de hesapta ya da seçim listesinde geçiyorsa (`s.tutar * oran`, `SET ad = yeni_ad`) sütun sayılır. Not çıkar.
+- Değer atanan ad sorguyu açıp kapatmak için kullanılıyorsa (`WHERE calistir = 1`, UNION kollarında `kaynak = 'A'` ve `kaynak = 'B'`) o da sütun sayılır. Bu yazım `WHERE durum = 'A'` ile birebir aynıdır; ayıracak iz yoktur. Not çıkar.
+
+Emin olunamayan karar ekranda, belgede, MCP yanıtlarında, proje taramasının özetinde ve raporunda yazılır (TR, EN). Komut satırı ve Excel yazmaz. Kod: `parser.js` → `AYNI_AD`, `ayniAd()`, `atananlar()`; `analyze.js` → `degiskenMi()`, `sutunKaniti()`.
+
+> 💡 Neden "değişken say, geç" demedik? Yanlış tahminden kötüsü söylenmeyen tahmindir: gerçek sütun haritadan düşer, kimse aramaz.
+
 ### Şunu değiştirmek istersem
 
 | İstek | Dokunulacak yer (sırayla) |
@@ -263,6 +297,7 @@ web/js/xpress9.js sıkıştırma çözücü ┘              web/js/ortak/xpress
 
 - Prosedürel akış (IF/WHILE dalları) çizilmez; içindeki her sorgu ayrı ifade olarak okunur. IF/WHILE koşulundaki ve `SET`/`DECLARE` atamasındaki alt sorgu da ayrı ifadedir (çıktı sütunu yoktur, yalnız okuduğu tablolar görünür).
 - **Değişkenle kurulan** dinamik SQL (`N'SELECT … FROM ' + @tablo`) okunamaz; bildirilir. Sabit metinli olan 0.3.0'dan beri okunur.
+- Şema yokken yordam değişkeni ile sütun her yazımda ayrılamaz: Oracle, Databricks, BigQuery ve PostgreSQL SQL işlevinde `s.tutar * oran` yazımındaki öneksiz parametre sütun, `sevk_miktar < siparis_miktar` yazımında parametreyle aynı adlı sütun değişken görünür. Notu çıkar, şema verilince düzelir. Ayrıntı: "Yordam değişkeni mi, sütun mu".
 - `INSERT … EXEC yordam`: yordamın içi bilinmez; sütun listesi yazıldıysa hedef sütunları yordama bağlanır.
 - Dinamik pivot (`IN (ANY)`, `IN (SELECT …)`) çıktı sütunları bilinmez; bildirilir.
 - ~~PIVOT çıktı sütunları, `$$` gövdeleri, Oracle sözde sütunları~~ 0.3.0'da kapatıldı.

@@ -48,7 +48,7 @@ code, pre { font-family: var(--f-mono); font-size: 13px }
 .notebar { margin: 0; overflow-wrap: anywhere; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--sunken); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
 .notebar[hidden] { display: none }
 .notebar.warn { border-color: var(--mid); color: var(--mid); font-weight: 500 }
-.stale #panel, .stale #summary, .stale #riskSum { opacity: .6 }
+.stale #panel, .stale #summary, .stale #riskSum, .stale #assumed { opacity: .6 }
 .fixsql > p { margin: 0; padding: 5px 9px }
 .badge.sample { border: 1px solid var(--mid); color: var(--mid); border-radius: 3px; padding: 1px 7px; font-size: 12.5px; font-weight: 500 }
 .dialect { display: flex; gap: 8px; align-items: center; font-size: 14px; min-width: 0 }

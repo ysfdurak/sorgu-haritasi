@@ -66,7 +66,7 @@ export function serialize(res) {
   return {
     dialect: res.dialect, detected: res.detected, ms: res.ms, statements, stats: res.stats, nodes, cols,
     edges: res.edges, condUses: res.condUses, findings: res.findings, suppressed: res.suppressed || [],
-    issues: res.issues.slice(0, 300), schema: res.schema, descriptions: res.descriptions || {}, lines: res.sql.split('\n').length
+    issues: res.issues.slice(0, 300), assumed: res.assumed || [], schema: res.schema, descriptions: res.descriptions || {}, lines: res.sql.split('\n').length
   };
 }
 

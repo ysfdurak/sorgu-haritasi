@@ -57,8 +57,14 @@ export function tokenize(sql, dialect = 'tsql') {
     }
     return { val, end: n, closed: false };
   }
+  // MySQL istemcisi: DELIMITER $$ satırından sonra ifadeyi "$$" bitirir. "$" adın içinde de geçebildiği için END$$ ya da satis$$ tek ad okunuyordu.
+  const sinirlar = []; if (dialect === 'mysql' && sql.includes('$')) for (const m of sql.matchAll(/^[ \t]*DELIMITER[ \t]+(\S+)/gim)) sinirlar.push([m.index + m[0].length, m[1]]);
+  let sinir = '', sonraki = 0;
+  const sinirda = (v) => { const k = sinir ? v.indexOf(sinir) : v.search(/(?<=^END)\$\$?$/i); return k > 0 ? k : 0; }; // sözcüğün neresinde bitiyor; bildirim satırı yapıştırılmadıysa yalnız END$$ tanınır
   while (i < n) {
     const c = sql[i];
+    while (sonraki < sinirlar.length && i >= sinirlar[sonraki][0]) { const v = sinirlar[sonraki++][1]; sinir = v[0] === '$' ? v : ''; }
+    if (sinir && c === '$' && sql.startsWith(sinir, i)) { push('op', ';', i, i + sinir.length); i += sinir.length; continue; }
     // boşluk
     if (c === ' ' || c === '\t' || c === '\r' || c === '\n' || c === '\f' || c === ' ' || c === '\uFEFF' || c === '\u200B') { i++; continue; } // BOM ve sıfır genişlikli boşluk da
     // Hızlı yol: sıradan sözcük (özel öneki olmayan harfle başlar; N'…', q'[…]', GO, PROMPT gibi durumlar aşağıda okunur)
@@ -67,6 +73,7 @@ export function tokenize(sql, dialect = 'tsql') {
       let j = i + 1;
       for (let k; j < n && ((k = sql.charCodeAt(j)) < 128 ? HARF[k] !== 0 : WORD_CHAR.test(sql[j])); ) j++;
       if (dialect === 'databricks' && sql[j] === '{' && sql[j - 1] === '$' && j > i + 1) j--; // stg_${ortam}: $ değişkene aittir
+      if (dialect === 'mysql') { const v = sql.slice(i, j), k = v.includes('$') ? sinirda(v) : 0; if (k) { word(v.slice(0, k), i, i + k); i += k; if (!sinir) { push('op', ';', i, j); i = j; } continue; } }
       const d = sql.charCodeAt(j); // #, @ ve & bazı lehçelerde adı sürdürür
       if (!((d === 35 || d === 64 || d === 38) && (dialect === 'oracle' || dialect === 'tsql'))) { word(sql.slice(i, j), i, j); i = j; continue; }
     }
@@ -174,13 +181,13 @@ export function tokenize(sql, dialect = 'tsql') {
       const m = /^(0x[0-9a-fA-F]+|(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)/.exec(sql.slice(i, sql[i + 1] === 'x' || sql[i + 1] === 'X' ? n : i + 64));
       let j = i + m[0].length;
       // 1abc gibi bitişik sözcük (MySQL ad olabilir): sözcük olarak devam et
-      if (WORD_CHAR.test(sql[j] || '') && !/[eE]/.test(sql[j])) { while (j < n && WORD_CHAR.test(sql[j])) j++; push('word', sql.slice(i, j), s, j, { u: sql.slice(i, j).toUpperCase() }); i = j; continue; }
+      if (WORD_CHAR.test(sql[j] || '') && !/[eE]/.test(sql[j]) && !(sinir && sql.startsWith(sinir, j))) { while (j < n && WORD_CHAR.test(sql[j])) j++; push('word', sql.slice(i, j), s, j, { u: sql.slice(i, j).toUpperCase() }); i = j; continue; }
       push('num', m[0], s, j); i = j; continue;
     }
     // parametreler ve değişkenler
     // T-SQL sözde adları: $PARTITION.islev(sutun), MERGE'te $action, $IDENTITY
     if (c === '$' && dialect === 'tsql') { const m = /^\$(PARTITION|ACTION|IDENTITY|ROWGUID|NODE_ID|EDGE_ID|FROM_ID|TO_ID)\b/i.exec(sql.slice(i, i + 12)); if (m) { push('word', m[0], s, i + m[0].length, { u: m[0].toUpperCase() }); i += m[0].length; continue; } }
-    if (c === '@') {
+    if (c === '@' && !(dialect === 'postgres' && sql[i + 1] === '@')) { // PostgreSQL'de @@ değişken öneki değil, metin araması işlecidir: vektor@@to_tsquery('x')
       let j = i + 1; if (sql[j] === '@') j++;
       if (dialect === 'mysql' && j === i + 1 && (sql[j] === '`' || sql[j] === "'" || sql[j] === '"') && !/[\w`'"]/.test(sql[i - 1] || ' ')) { const r = readQuoted(sql[j], sql[j], j); push('param', '@' + r.val, s, r.end); i = r.end; continue; } // MySQL: @`ad`, @'ad'
       while (j < n && (WORD_CHAR.test(sql[j]) || sql[j] === '#' || (dialect === 'mysql' && sql[j] === '.' && WORD_CHAR.test(sql[j + 1] || '')) || (dialect === 'snowflake' && (/[.\/~%-]/.test(sql[j]) && /[\w~%]/.test(sql[j + 1] || '') || (sql[j] === '/' && sql[j + 1] !== '*' && (sql[j + 1] !== '/' || /\w/.test(sql[j + 2] || ''))))))) j++; // Snowflake aşaması: @RAW.BELGELER/yol
@@ -245,12 +252,17 @@ export function tokenize(sql, dialect = 'tsql') {
     // PostgreSQL'de işleç kümesi açıktır (pgvector <->, PostGIS <#>, ~<~ …). Birden çok imli yazım tek işleçtir; "+" ya da "-" ile bitemez (=-1).
     if (dialect === 'postgres') {
       let r = /^[+\-*\/<>=~!@#%^&|`]+/.exec(sql.slice(i, i + 12)); r = r ? r[0].replace(/(--|\/\*)[^]*$/, '').replace(/[+-]+$/, '') : '';
+      // Bitişik yazılmış @parametre (Npgsql): oran=@k, oran>=-@k. Bu işleçlerin "@" ile biten hâli PostgreSQL'de yoktur; "<@" ve "^@" gerçek işleçtir
+      const pr = /^(=|<=|>=|<>|!=|>|<(?=-)|\|\||[+\-*\/%])-?@$/.exec(r); if (pr && WORD_START.test(sql[i + r.length] || '')) r = pr[1];
       if (r.length > 1 && !PG_OPS.has(r)) { push('op', r, s, i + r.length, { ozel: true }); i += r.length; continue; }
     }
     const three = sql.slice(i, i + 3);
     if (three === '->>' || three === '<=>' || three === '!~*' || three === '#>>') { push('op', three, s, i + 3); i += 3; continue; }
     if (dialect === 'oracle' && (c === '<' || c === '>' || c === '!')) { const m = /^[<>!][ \t]+=/.exec(sql.slice(i, i + 8)); if (m) { push('op', c + '=', s, i + m[0].length); i += m[0].length; continue; } } // Oracle: ROWNUM < = 10
-    const two = sql.slice(i, i + 2);
+    let two = sql.slice(i, i + 2);
+    // "<@" yalnız PostgreSQL'de işleçtir (içinde mi). Başka lehçede bitişik yazılmış karşılaştırmadır: oran<@k, adet<@@ROWCOUNT
+    if (two === '<@' && dialect !== 'postgres' && (WORD_START.test(sql[i + 2] || '') || sql[i + 2] === '@' || (dialect === 'mysql' && /[`'"]/.test(sql[i + 2] || '')))) two = '<';
+    if (two === '!~' && dialect === 'mysql') two = '!'; // MySQL'de düzenli ifade işleci değil: a=!~b
     if (two === '==' && (dialect === 'databricks' || dialect === 'sqlite')) { push('op', '=', s, i + 2); i += 2; continue; } // Spark, SQLite: == eşittir
     if (['<=', '>=', '<>', '!=', '||', '::', '->', '=>', '!~', '~*', '*=', '=*', '+=', '-=', '&&', '<<', '>>', '@>', '<@', '#>', ':=', '@@'].includes(two) && !(two === '#>' && dialect === 'tsql') || (dialect === 'tsql' && (two === '!>' || two === '!<'))) { push('op', two, s, i + 2); i += 2; continue; }
     // SQL*Plus: satırda tek başına "." da ifade girişini bitirir
