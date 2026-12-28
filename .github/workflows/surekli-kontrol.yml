@@ -82,7 +82,8 @@ jobs:
       - name: Fark taraması (bütün çıktı, ana dala karşı)
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         run: |
-          CI='' node "$ALTIN/fark.mjs" --yeni . --eski .yayinda --aciklama "$ALTIN/fark-aciklama.json" --eski-aciklama ".yayinda/$ALTIN/fark-aciklama.json" --en-az 8000 --parca 4 --taslak "$RUNNER_TEMP/fark-aciklama-taslak.json" --ozet "$GITHUB_STEP_SUMMARY"
+          CI='' node "$ALTIN/fark.mjs" --yeni . --eski .yayinda --aciklama "$ALTIN/fark-aciklama.json" --eski-aciklama ".yayinda/$ALTIN/fark-aciklama.json" --en-az 8000 --parca 4 --taslak "$RUNNER_TEMP/fark-aciklama-taslak.json" --ozet "$GITHUB_STEP_SUMMARY" | tee "$RUNNER_TEMP/fark.txt"
+          grep -q "Testlerden [1-9]" "$RUNNER_TEMP/fark.txt"   # boşaltılmış betik yeşil kalmasın
       - name: Yarış (taze sorular, son sürüm etiketine karşı)
         if: github.event_name == 'schedule' || inputs.tohum != ''
         env:
