@@ -112,7 +112,8 @@ function surumKiyasla(V, x) {
 // ---------------------------------------------------------------- parça süreci
 async function isci(girdi, cikti, eski, yeni, no, kac) {
   const G = JSON.parse(readFileSync(girdi, 'utf8')), V = [await yukle(eski), await yukle(yeni)], F = [], ayniler = [];
-  G.forEach((x, i) => { if (i % kac !== no) return; const l = x.tur === 'sql' ? kiyasla(V, x) : x.tur === 'proje' ? projeKiyasla(V, x) : surumKiyasla(V, x); for (const f of l) F.push({ i, ...f }); if (!l.length && x.tur === 'sql' && !x.turev && !x.sema) ayniler.push(i); });
+  const ILK = process.env.FARK_ILK; // ölçüm: ilk farkta dur
+  G.forEach((x, i) => { if (i % kac !== no || (ILK && F.length)) return; const l = x.tur === 'sql' ? kiyasla(V, x) : x.tur === 'proje' ? projeKiyasla(V, x) : surumKiyasla(V, x); for (const f of l) F.push({ i, ...f }); if (!l.length && x.tur === 'sql' && !x.turev && !x.sema) ayniler.push(i); });
   writeFileSync(cikti, JSON.stringify({ F, ayniler, sayi: G.filter((_, i) => i % kac === no).length }));
 }
 /** Rapor dosyaları, komut satırı ve MCP sunucusu: yalnız sonucu aynı kalan girdilerle; çıkan fark yazma katmanındandır. */
