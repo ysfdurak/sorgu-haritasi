@@ -25,7 +25,10 @@ jobs:
   yaris:
     name: Yayındaki sürümle yarış
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
+    defaults:
+      run:
+        shell: bash # pipefail açık: boruya bağlanan betiğin hatası kaybolmaz
     steps:
       - uses: actions/checkout@v7
         with:
@@ -46,7 +49,12 @@ jobs:
       - name: MCP sunucusunun paketleri
         run: npm ci --prefix mcp --no-audit --no-fund && mv mcp/node_modules node_modules
       - name: Soru seti üreteçle aynı mı
-        run: python3 -B "$ALTIN/uret.py" --denetle && python3 -B "$ALTIN/envanter.py"
+        run: |
+          # Boşaltılmış bir betik de "başarılı" biter: beklenen son satır yazılmadıysa ya da soru azsa adım kırmızıdır
+          python3 -B "$ALTIN/uret.py" --denetle | tee "$RUNNER_TEMP/uret.txt"; tail -n 1 "$RUNNER_TEMP/uret.txt" | grep -qx 'altin.json üreteçle aynı'
+          python3 -B "$ALTIN/envanter.py" | tee "$RUNNER_TEMP/envanter.txt"; grep -qE '^[1-9][0-9]* kural, .* Eksik: 0$' "$RUNNER_TEMP/envanter.txt"
+          n="$(node -p "JSON.parse(require('fs').readFileSync('$ALTIN/altin.json', 'utf8')).sorular.length")"; echo "$n soru"; [ "$n" -ge 1000 ]
+          node --test "$ALTIN/fark-karar.test.mjs"
       # Beklenen cevaplar sqlglot, SQLite ve PostgreSQL ile de karşılaştırılır (PostgreSQL koşucuda kurulu, kapalı gelir)
       - name: Beklenenler ayrı kaynaklarla aynı mı
         if: github.event_name != 'schedule' && inputs.tohum == ''
@@ -54,7 +62,7 @@ jobs:
           pip install --quiet sqlglot==30.41.0
           sudo systemctl start postgresql
           sudo -u postgres createuser --superuser "$USER" && createdb altin
-          python3 -B "$ALTIN/dogrula.py" --pg "dbname=altin"
+          python3 -B "$ALTIN/dogrula.py" --pg "dbname=altin" | tee "$RUNNER_TEMP/dogrula.txt"; grep -qE '^[1-9][0-9]{2,} SQL sorusu\. .* Ayrışan: 0\.$' "$RUNNER_TEMP/dogrula.txt"
       # PR uygulama kodunu değiştiriyor ama iki klasör aynıysa karşı sürüm yanlış alınmıştır: yarış hiçbir şey ölçmez
       - name: İki sürümün kodu gerçekten farklı mı
         if: github.event_name == 'pull_request'
@@ -69,6 +77,12 @@ jobs:
           set -- --uyarlayici "$ALTIN/$UYARLAYICI" --sorular "$ALTIN/altin.json" --bilinen "$ALTIN/bilinen.json" --yayindaki ".yayinda/$ALTIN" --yeni . --eski .yayinda
           if [ -d "$ALTIN/eski-kayit" ]; then set -- "$@" --eski-kayit "$ALTIN/eski-kayit"; fi
           node "$ALTIN/yaris.mjs" "$@" --saniye 90 --ozet "$GITHUB_STEP_SUMMARY" --yakalanan "$RUNNER_TEMP/yakalanan.json"
+      # 8.000'den çok girdide (birim test girdileri, altın sorular, türevleri) iki sürümün bütün çıktısı karşılaştırılır.
+      # Bilerek yapılan değişiklik fark-aciklama.json'a yazılır: { "tur": "…", "neden": "…", "en_cok": n }
+      - name: Fark taraması (bütün çıktı, ana dala karşı)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: |
+          CI='' node "$ALTIN/fark.mjs" --yeni . --eski .yayinda --aciklama "$ALTIN/fark-aciklama.json" --eski-aciklama ".yayinda/$ALTIN/fark-aciklama.json" --en-az 8000 --parca 4 --taslak "$RUNNER_TEMP/fark-aciklama-taslak.json" --ozet "$GITHUB_STEP_SUMMARY"
       - name: Yarış (taze sorular, son sürüm etiketine karşı)
         if: github.event_name == 'schedule' || inputs.tohum != ''
         env:
@@ -89,5 +103,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: yakalanan-sorular
-          path: ${{ runner.temp }}/yakalanan.json
+          path: |
+            ${{ runner.temp }}/yakalanan.json
+            ${{ runner.temp }}/fark-aciklama-taslak.json
           if-no-files-found: ignore

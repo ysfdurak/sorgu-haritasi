@@ -97,35 +97,55 @@
    "neden": "SQLite'ta tamsayı ortalaması kesirlidir, ama \"kesir atılır\" deniyor (PR 79)."
   },
   {
-   "soru": "zor-605",
+   "soru": "zor-350",
+   "neden": "MySQL (varsayılan ayar) ve Databricks, DISTINCT varken seçilmeyen sütuna göre sıralamayı reddeder; uygulama susuyor."
+  },
+  {
+   "soru": "zor-351",
+   "neden": "MySQL (varsayılan ayar) ve Databricks, DISTINCT varken seçilmeyen sütuna göre sıralamayı reddeder; uygulama susuyor."
+  },
+  {
+   "soru": "zor-414",
+   "neden": "Oracle ve PostgreSQL N'…' ile karşılaştırınca sütunu çevirir, dizin kullanılmaz; uygulama yalnız SQL Server'da söylüyor."
+  },
+  {
+   "soru": "zor-415",
+   "neden": "Oracle ve PostgreSQL N'…' ile karşılaştırınca sütunu çevirir, dizin kullanılmaz; uygulama yalnız SQL Server'da söylüyor."
+  },
+  {
+   "soru": "zor-417",
+   "neden": "SQLite sabiti sütunun türüne çevirir, dizin kullanılır; uygulama boşuna uyarıyor."
+  },
+  {
+   "soru": "zor-565",
    "neden": "ROLLUP varken DISTINCT \"gereksiz\" deniyor."
   },
   {
-   "soru": "zor-666",
+   "soru": "zor-626",
    "neden": "NOT IN (SELECT COALESCE(x, 0) …) NULL döndüremez ama yüksek uyarı veriliyor."
   },
   {
-   "soru": "zor-738",
+   "soru": "zor-696",
    "neden": "COUNT(1) ile sayılan join \"kullanılmıyor\" deniyor; kaldırılırsa sayı değişir."
   },
   {
-   "soru": "zor-739",
+   "soru": "zor-697",
    "neden": "COUNT(1) ile sayılan join \"kullanılmıyor\" deniyor; kaldırılırsa sayı değişir."
   },
   {
-   "soru": "zor-942",
+   "soru": "zor-898",
    "neden": "GO 5 satırındaki 5, okunmamış ifade sayılıyor."
   },
   {
-   "soru": "zor-948",
+   "soru": "zor-904",
    "neden": "MySQL'de AS yazılmadan tırnaklı takma ad okunmuyor, tablo haritadan düşüyor."
   },
   {
-   "soru": "zor-991",
+   "soru": "zor-947",
    "neden": "Yordamın parametresi ve yerel değişkeni \"tablo adı yazılmamış sütun\" diye bilgi notuna giriyor."
   },
   {
-   "soru": "zor-1203",
+   "soru": "zor-1159",
    "neden": "Sabite bölen ölçü (\"[Toplam] / 2\") boşluk yüzünden DIVIDE uyarısı alıyor."
   }
  ],

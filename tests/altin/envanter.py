@@ -6,12 +6,17 @@ lehçeye bağlı her kuralın öteki lehçelerde "−" örneği; MCP'nin her ara
 """
 import json, re, sys
 from pathlib import Path
-from kural import KURAL, SOZ, NEDEN
+from kural import KURAL, SOZ, NEDEN, DAYANAK, H as HER
 from cikti import MCP, KOMUT
 
 KOK = Path(__file__).resolve().parents[2]
 BASKA_YERDE = {"proje_tara.sema", "tablo_etkisi.desen"}
-LEHCEYE_BAGLI = {"eqNull": "oracle", "nullConcat": "", "intDivision": "", "divZero": "", "avgInt": "", "formatSlow": "tsql", "nonSargable": "", "topNoOrder": "", "groupByMissing": ""}
+LEHCEYE_BAGLI = set(DAYANAK)
+
+
+def bagli(x):
+    """Satır lehçe ayrımını mı sınıyor (öteki satırlar her lehçede aynı olan SQL'i sorar)."""
+    return (x[0] == "eqNull" and "''" in x[3]) or x[0] in ("nullConcat", "avgInt", "implicitConv", "intDivision", "divZero") or "DISTINCT s.durum\nFROM satis s\nORDER" in x[3] or "GROUP BY s.id" in x[3] or "AS date)" in x[3] or "s.gun BETWEEN" in x[3]
 
 
 def eksikler():
@@ -21,9 +26,12 @@ def eksikler():
         for i in "+-":
             if not any(x[0] == k and x[1] == i for x in KURAL): f.append(f"kural {k}: {'tetikleyen' if i == '+' else 'tetiklemeyen'} soru yok")
         if k not in SOZ or k not in NEDEN: f.append(f"kural {k}: açıklamanın yönü yazılmamış (SOZ, NEDEN)")
+    # Lehçeye bağlı kural: kodda adı geçen lehçe ayrımı DAYANAK'ta olmalı; dayanağı yazılmamış lehçe soruda görünmemeli
     for k in LEHCEYE_BAGLI:
-        art = {d for x in KURAL if x[0] == k and x[1] == "+" for d in x[2].split()}; eks = {d for x in KURAL if x[0] == k and x[1] == "-" for d in x[2].split()}
-        if len(eks) < 3: f.append(f"kural {k}: tetiklemediği en az üç lehçede soru yok ({len(eks)})")
+        for x in KURAL:
+            if x[0] == k and x[2] != HER and bagli(x):
+                for d in x[2].split():
+                    if d not in DAYANAK[k]: f.append(f"kural {k}: {d} için dayanak yok ({x[3][:40]!r})")
     sunucu = (KOK / "mcp/server.mjs").read_text(encoding="utf-8")
     ortak = {"SRC": re.findall(r"^  (\w+): z\.", re.search(r"const SRC = \{(.*?)\n\};", sunucu, re.S)[1], re.M), "PROJ": re.findall(r"^  (\w+): ", re.search(r"const PROJ = \{(.*?)\n\};", sunucu, re.S)[1], re.M)}
     for arac, sema in re.findall(r"registerTool\('(\w+)'.*?inputSchema: kati\(\{(.*?)\}\),\n", sunucu, re.S):

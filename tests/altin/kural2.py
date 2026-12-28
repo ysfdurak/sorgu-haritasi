@@ -60,7 +60,7 @@ KURAL2 = [
  ("countColumn", "-", "tsql postgres", "SELECT COUNT(s.soyad) AS n\nFROM satis s", [], {"sema": SEMA}),
  ("countColumn", "-", "tsql postgres", "SELECT 1.0 * COUNT(s.aciklama) / COUNT(*) AS oran\nFROM satis s", []),
  # bölme
- ("divZero", "-", "tsql snowflake", "SELECT IIF(s.b = 0, 0, s.a / s.b) AS o\nFROM satis s".replace("IIF", "IIF"), []),
+ ("divZero", "-", "tsql", "SELECT IIF(s.b = 0, 0, s.a / s.b) AS o\nFROM satis s".replace("IIF", "IIF"), []),
  ("divZero", "-", "oracle postgres", "SELECT s.a / COALESCE(NULLIF(s.b, 0), 1) AS o\nFROM satis s", []),
  ("divZero", "+", "tsql postgres", "SELECT s.a / COALESCE(s.b, 0) AS o\nFROM satis s", [("divZero", "info", 1)]),
  ("divZero", "+", "tsql", "SELECT s.a / DATEDIFF(day, s.g1, s.g2) AS o\nFROM satis s", [("divZero", "mid", 1)]),
@@ -90,8 +90,8 @@ KURAL2 = [
  ("selectStar", "-", "tsql postgres", "SELECT m.id\nFROM musteri m\nWHERE EXISTS (SELECT * FROM satis s WHERE s.mid = m.id)", []),
  ("selectStar", "-", "tsql postgres", "WITH q AS (\n  SELECT COUNT(*) AS n FROM satis\n)\nSELECT q.n\nFROM q", []),
  # türler
- ("implicitConv", "+", "tsql postgres", S + "s.kod > 5", [("implicitConv", "mid", 3)], {"sema": SEMA}),
- ("implicitConv", "+", "tsql postgres", S + "5 = s.kod", [("implicitConv", "mid", 3)], {"sema": SEMA}),
+ ("implicitConv", "+", "tsql", S + "s.kod > 5", [("implicitConv", "mid", 3)], {"sema": SEMA}),
+ ("implicitConv", "+", "tsql", S + "5 = s.kod", [("implicitConv", "mid", 3)], {"sema": SEMA}),
  ("implicitConv", "-", "tsql postgres", "SELECT CASE WHEN s.kod = 5 THEN 1 END AS x\nFROM satis s", [], {"sema": SEMA}),
  ("implicitConv", "-", "tsql postgres", S + "s.kod = 5", []),
  ("formatSlow", "+", "tsql", J + "JOIN musteri m ON FORMAT(s.gun, 'yyyy') = m.yil", [("formatSlow", "mid", 3), ("joinFunc", "mid", 3)]),
