@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sorusu olmayan kuralı söyler. web/js/rules.js'teki her bulgu türünün kural.py'de tetikleyen (+) ve tetiklemeyen (−) örneği, soz.json'da açıklama yönü;
+"""Sorusu olmayan kuralı söyler. web/js/rules.js ve tsqlrules.js'teki her bulgu türünün kural.py'de tetikleyen (+) ve tetiklemeyen (−) örneği, soz.json'da açıklama yönü;
 lehçeye bağlı her kuralın öteki lehçelerde "−" örneği; MCP'nin her aracının ve parametresinin cikti.py'de sorusu olmalı. Eksik varsa çıkış kodu 1.
 
   python3 -B envanter.py          denetler, tabloyu yazar (CI)
@@ -20,7 +20,7 @@ def bagli(x):
 
 
 def eksikler():
-    f, rules = [], (KOK / "web/js/rules.js").read_text(encoding="utf-8")
+    f, rules = [], "\n".join((KOK / "web/js" / x).read_text(encoding="utf-8") for x in ("rules.js", "tsqlrules.js"))
     kod = sorted(set(re.findall(r"add\('(\w+)'", rules)))
     for k in kod:
         for i in "+-":

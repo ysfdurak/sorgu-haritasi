@@ -16,7 +16,11 @@ export function tsqlRules(res, add, h) {
   const kapanis = i => { let d = 0; for (let j = i; j < tk.length; j++) { if (op(tk[j], '(')) d++; else if (op(tk[j], ')') && --d === 0) return j; } return -1; };
   let si = 0;
   const yer = t => { while (si + 1 < res.statements.length && res.statements[si + 1].s <= t.s) si++; const st = res.statements[si]; return st && st.s <= t.s && t.s < st.end ? si : Math.min(si, Math.max(0, res.statements.length - 1)); };
-  const at = t => ({ stmt: yer(t), line: t.line, s: t.s, node: null });
+  // DECLARE ve yordam başlığı haritalanmaz, puana da girmez: bulgu ardından gelen ilk sorguya yazılır (yoksa öncekine)
+  const okur = i => { const st = res.statements[i]; return !!st && res.nodes && [...res.nodes.values()].some(n => n.stmt === st.index); };
+  const bagla = new Map();
+  const ifade = t => { const i = yer(t); if (!bagla.has(i)) { let j = i; while (j < res.statements.length && !okur(j)) j++; if (j >= res.statements.length) { j = i; while (j >= 0 && !okur(j)) j--; } bagla.set(i, j < 0 ? i : j); } return bagla.get(i); };
+  const at = t => ({ stmt: ifade(t), line: t.line, s: t.s, node: null });
   let tetik = false, imlec = false;
   const islenen = new Set(), degisken = new Map(); // değişken → 'metin' (30'dan uzun olabilir) | 'kisa' | 'sayi' | 'kesir'
   const tur = (i, dnm) => { // i: tür adı; boyu/ölçeği yazılmamışsa bildirir

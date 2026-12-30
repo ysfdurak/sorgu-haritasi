@@ -178,7 +178,7 @@ function belge(v, P, dil, sablonlu) {
   return { puan: h[1] === '—' ? null : say(1), bulgu_sayisi: `yüksek ${say(2)}, orta ${say(3)}, bilgi ${say(4)}`, okunamayan_sayisi: say(5), ...(sablonlu ? {} : { yazilan: tekil((h[6] ?? '').split(', ').map(kucuk).filter(Boolean)) }) };
 }
 function kuralAdlari(v) {
-  const kaynak = readFileSync(join(v.kok, 'web', 'js', 'i18n.js'), 'utf8'), kod = tekil([...readFileSync(join(v.kok, 'web', 'js', 'rules.js'), 'utf8').matchAll(/add\('(\w+)'/g)].map(m => m[1]).concat([...kaynak.matchAll(/"(pbi\w+)":/g)].map(m => m[1])));
+  const kaynak = readFileSync(join(v.kok, 'web', 'js', 'i18n.js'), 'utf8'), kod = tekil([...['rules.js', 'tsqlrules.js'].map(x => join(v.kok, 'web', 'js', x)).filter(existsSync).map(x => readFileSync(x, 'utf8')).join('\n').matchAll(/add\('(\w+)'/g)].map(m => m[1]).concat([...kaynak.matchAll(/"(pbi\w+)":/g)].map(m => m[1])));
   return Object.fromEntries(['tr', 'en'].map(dil => [dil, new Map(kod.map(k => [v.i18n.ruleLabel(k, dil), k]))]));
 }
 
