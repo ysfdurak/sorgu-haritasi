@@ -102,7 +102,7 @@ with sync_playwright() as p:
     s.evaluate("sahte.yolla({ tip: 'imlec', satir: 1, koyu: true })"); s.click('[data-sekme=bulgu]'); s.screenshot(path='/tmp/panel4.png')
     # yazarken: her harfte yarım sorgu
     s.evaluate("async m => { for (let i = 1; i <= m.length; i += 7) { sahte.yaz(m.slice(0, i)); if (i % 49 === 1) await new Promise(r => setTimeout(r, 5)); } sahte.yaz(m); }", SQL)
-    bekle(s, "document.querySelector('#ozet').textContent.includes('high')")
+    s.wait_for_timeout(1500)  # ara sonuçlar da 'high' içerir; durulması beklenir
     kontrol('PNL-08 yazma bitince son metnin sonucu', s.locator('.bul').count() == len(et), s.locator('.bul').count())
     buyuk = SQL + ''.join(f"\r\nGO\r\nSELECT a{i}.x, b{i}.y FROM dbo.t{i} a{i} LEFT JOIN dbo.u{i} b{i} ON b{i}.id = a{i}.id WHERE b{i}.z = {i};" for i in range(1200))
     yaz(buyuk); bekle(s, "document.querySelectorAll('.bul').length > 1000", timeout=30000)
