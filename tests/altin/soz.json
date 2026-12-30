@@ -361,6 +361,272 @@
 "becomes NULL|is NULL"
 ]
 ],
+"isnullTruncate": [
+[
+"en çok .* karakter"
+],
+[],
+[
+"at most"
+],
+[],
+[
+"en çok .* karakter",
+"at most"
+]
+],
+"scalarManyRows": [
+[
+"hata verip durur"
+],
+[],
+[
+"stops with an error"
+],
+[],
+[
+"hata verip durur",
+"stops with an error"
+]
+],
+"assignManyRows": [
+[
+"belirsiz"
+],
+[],
+[
+"not fixed"
+],
+[],
+[
+"belirsiz",
+"not fixed"
+]
+],
+"dateLanguage": [
+[
+"oturum"
+],
+[],
+[
+"session"
+],
+[],
+[
+"oturum",
+"session"
+]
+],
+"tranNoCatch": [
+[
+"yalnız o ifadeyi geri alır"
+],
+[],
+[
+"undoes only that"
+],
+[],
+[
+"yalnız o ifadeyi geri alır",
+"undoes only that"
+]
+],
+"tranNoCommit": [
+[
+"kilitli kalır"
+],
+[],
+[
+"stay locked"
+],
+[],
+[
+"kilitli kalır",
+"stay locked"
+]
+],
+"ifNoBegin": [
+[
+"koşul ne olursa olsun"
+],
+[],
+[
+"always runs"
+],
+[],
+[
+"koşul ne olursa olsun",
+"always runs"
+]
+],
+"sqlInjection": [
+[
+"komut olarak çalışır"
+],
+[],
+[
+"runs as a command"
+],
+[],
+[
+"komut olarak çalışır",
+"runs as a command"
+]
+],
+"hardPassword": [
+[
+"gören herkes"
+],
+[],
+[
+"Anyone who sees"
+],
+[],
+[
+"gören herkes",
+"Anyone who sees"
+]
+],
+"countExists": [
+[
+"ilk satırda durur"
+],
+[],
+[
+"stops at the first"
+],
+[],
+[
+"ilk satırda durur",
+"stops at the first"
+]
+],
+"cursorLeak": [
+[
+"bağlantı boyunca"
+],
+[],
+[
+"as long as the connection"
+],
+[],
+[
+"bağlantı boyunca",
+"as long as the connection"
+]
+],
+"rowcountLeft": [
+[
+"en çok .* satır"
+],
+[],
+[
+"at most"
+],
+[],
+[
+"en çok .* satır",
+"at most"
+]
+],
+"selfCompare": [
+[
+"NULL|farklı olamaz"
+],
+[],
+[
+"NULL|cannot differ"
+],
+[],
+[
+"NULL|farklı olamaz",
+"NULL|cannot differ"
+]
+],
+"fetchMismatch": [
+[
+"reddeder"
+],
+[],
+[
+"rejects"
+],
+[],
+[
+"reddeder",
+"rejects"
+]
+],
+"ageByYear": [
+[
+"yılbaşı"
+],
+[],
+[
+"New Year"
+],
+[],
+[
+"yılbaşı",
+"New Year"
+]
+],
+"oldTypes": [
+[
+"kullanımdan kalkacak"
+],
+[],
+[
+"removal list"
+],
+[],
+[
+"kullanımdan kalkacak",
+"removal list"
+]
+],
+"floatMoney": [
+[
+"yaklaşık"
+],
+[],
+[
+"approximately"
+],
+[],
+[
+"yaklaşık",
+"approximately"
+]
+],
+"ansiNullsOff": [
+[
+"başka bir oturumda"
+],
+[],
+[
+"another session"
+],
+[],
+[
+"başka bir oturumda",
+"another session"
+]
+],
+"unicodeLiteral": [
+[
+"dil sayfasına"
+],
+[],
+[
+"code page"
+],
+[],
+[
+"dil sayfasına",
+"code page"
+]
+],
 "typeNoLength": [
 [
 "tek karakter|30 karakter"
