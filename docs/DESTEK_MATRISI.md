@@ -93,3 +93,13 @@ Ortak:
 - **Şema verilmezse** `SELECT *` sütunları bilinmez; şema yapıştırılınca çözülür.
 
 > 🧪 **Bir test daha:** Kendi işindeki en uzun 5 gerçek rapor sorgusunu (kişisel veri çıkarılmış) yapıştırıp "Okunamayan parçalar" kutusunu say. Yeni bir yapı çıkarsa önce `tests/kapsam.test.mjs`'e satır ekle.
+
+**Tarayıcıda çalışan açık kaynak araçlarla karşılaştırma (30 Aralık 2026):** FlowScope (`@pondpilot/flowscope-core` 0.10.3) ve SQL Crack (o günkü ana dal) çekirdekleri Node'da, aynı dosyalarla koşturuldu.
+
+| Ölçü | Sorgu Haritası | SQL Crack | FlowScope |
+|---|---|---|---|
+| Yalnız sorgu içeren 274 dosya: okunan tablolar sqlglot ile aynı | 259 | 225 | 257 |
+| 141 T-SQL iş dosyasında (Microsoft örnekleri) FROM/JOIN'de geçen 426 tablodan bulunan | 407 | 409 | 131 |
+| Hata vermeden yanlış sonuç veren 35 yazımdan söylenen | 22 → 30 (0.10.0) | 2 | 3 |
+
+35 yazımı biz seçtik; bağımsız bir ölçüt değildir. Yalnız hatalı yazımda çıkıp doğrusunda çıkmayan ve sorunu adıyla söyleyen bulgu sayıldı, biçim ve dizin önerileri sayılmadı. Şemaya bağlı olanlarda şema verildi. İki aracın asıl amacı bu değildir: FlowScope sütun kökeni, 38 lehçe ve SQLFluff biçim kuralları sunar, SQL Crack sorgu akışını çizer. Söylenmeyen beş yazım: NULL'u da dışlayan `<>`, joker'siz LIKE, sütun listesiz INSERT, birden çok satır dönebilen alt sorgu ve LEFT JOIN sonrası ortalama.

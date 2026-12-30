@@ -1,5 +1,24 @@
 # Sürüm notları
 
+## 0.10.0 · 30 Aralık 2026
+
+**Sekiz yeni kural: sorgu hata vermez ama sonuç yanlıştır.** SQL kuralı sayısı 49 oldu.
+
+- `COUNT(CASE WHEN … THEN 1 ELSE 0 END)` her satırı sayar; 0 da bir değerdir. Düzeltmesiyle birlikte gösterilir.
+- Hiçbir satırın sağlayamayacağı koşul: `durum = 'A' AND durum = 'B'`, `t > 100 AND t < 10`.
+- Her satırın sağladığı koşul: `durum <> 'A' OR durum <> 'B'`.
+- Uçları ters `BETWEEN 100 AND 10`.
+- `CASE`'te sıra gelmeyen dal: önce `x > 0`, sonra `x > 100`.
+- `SUM(DISTINCT tutar)`: aynı tutardaki iki kayıt bir kez toplanır.
+- Dıştaki sorguya bağlanmayan `EXISTS`.
+- Ay var, yıl yok: `GROUP BY MONTH(tarih)`. Yıl ya da tarih süzülüyorsa söylenmez.
+
+**Eski raporlarında ne değişir?** Aynı sorgu yeni bulgu gösterebilir, puanı düşebilir. CI'da kalite kapısı kullanıyorsan önce bir kez elle çalıştır; istemediğin kuralı `.sorgu-haritasi.json` ile kapat.
+
+- **Power BI okuyucusu Measure Sieve 1.6.0 ile eşitlendi:** Copilot'un doğrulanmış yanıtlarında kullanılan ölçü kullanılmış sayılır.
+
+- **English.** Eight new rules for queries that run without an error but return wrong results: `COUNT(CASE … ELSE 0 END)` counting every row, conditions that can never or always be true, reversed `BETWEEN`, unreachable `CASE` branches, `SUM(DISTINCT x)`, `EXISTS` not tied to the outer query, and months grouped without the year. An unchanged query may show new findings and a lower score; if you use the CI gate, run it once by hand first.
+
 ## 0.9.0 · 28 Aralık 2026
 
 - **Yordam parametresi ve yerel değişken sütun sanılmaz.** Tek tablolu yordamda `s.tutar * p_oran` için köken `satis.p_oran` diye, uyarısız yazılıyordu. Parametre, `DECLARE` ile tanımlanan değişken, imleç parametresi ve döngü sayacı artık SQL Server'daki `@p` gibi okunur. Şemada ya da betikte aynı adlı sütun görünüyorsa, ad GROUP BY'da, SUM/COUNT içinde ya da karşılaştırmanın iki yanında geçiyorsa sütun kalır. Şema da kanıt da yoksa veritabanının kuralı uygulanır: MySQL'de değişken; Oracle, Databricks, BigQuery ve PostgreSQL SQL işlevinde sütun. Bu lehçelerde `p_`, `v_` önekli ya da değer atanan ad (`DECLARE baslangic DATE DEFAULT …`, `SET ad = …`) değişken kalır; değer atanan ad koşulda yalnız sabitle karşılaştırılıyorsa (`WHERE durum = 'A'`) sütun sayılır. Yalnız başka adlı bir sütunla karşılaştırılan öneksiz parametre (`WHERE year = y`) da değişkendir. BigQuery ve Databricks'te `FOR r IN (…)` kaydının ve STRUCT değişkeninin alanı (`r.id`) da tabloya sütun yazmaz. Kurallar üreticilerin belgelerinden okundu, yalnız PostgreSQL veritabanında denendi. Kesin olmayan karar ekranda, belgede, MCP yanıtında ve proje taramasında yazılır. *English: procedure parameters, local variables, cursor parameters and loop counters are no longer shown as table columns; a real column with the same name is kept. Without a schema or evidence the database's own rule applies (MySQL: variable; Oracle, Databricks, BigQuery and PostgreSQL SQL functions: column). In the latter, prefixed names and names that are assigned a value stay variables, unless the condition only compares them with a constant (`WHERE status = 'A'`). An unprefixed parameter that is only compared with a column of another name (`WHERE year = y`) is a variable too. Fields of `FOR r IN (…)` records and STRUCT variables are not columns either (BigQuery, Databricks). The rules come from the vendors' documentation; only PostgreSQL was tested on a live database. Every uncertain name is listed.*
