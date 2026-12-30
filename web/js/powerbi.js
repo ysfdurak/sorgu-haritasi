@@ -45,6 +45,7 @@ export function parseTmdl(text, file) {
       continue;
     }
     if (!table) continue;
+    if (/^calculationGroup\b/.test(t)) table.calcGroup = true;
     if (L === 1) {
       flushExpr(); obj = null;
       let m;
@@ -79,7 +80,7 @@ export function parseBimModel(text, file) {
   const model = j.model || j; if (!model || !Array.isArray(model.tables)) return null;
   const str = v => Array.isArray(v) ? v.join('\n') : v == null ? null : String(v);
   const tables = model.tables.map(t => ({
-    name: t.name, file, hidden: !!t.isHidden,
+    name: t.name, file, hidden: !!t.isHidden, ...(t.calculationGroup ? { calcGroup: true } : {}),
     columns: (t.columns || []).filter(c => c.type !== 'rowNumber').map(c => ({ name: c.name, sourceColumn: c.sourceColumn, calculated: c.type === 'calculated' || c.type === 'calculatedTableColumn' && !!c.expression, expr: c.type === 'calculated' ? str(c.expression) : null, hidden: !!c.isHidden, sortBy: c.sortByColumn, file })),
     measures: (t.measures || []).map(m => ({ name: m.name, expr: str(m.expression), hidden: !!m.isHidden, format: m.formatString, file }))
   }));
@@ -210,6 +211,17 @@ export function analyzeGroup(group) {
       for (const r of c.refs) if (r.kind === 'missing') add('pbiBrokenRef', 'high', { table: T.name, column: c.name, file: c.file, line: c.line }, { ref: `${r.table}[${r.name}]` });
     }
   }
+  // Hesaplanmış tablonun sütunu: "Ad", ifade çiftindeki başvurular; yoksa ifadede geçen aynı adlı sütun ya da tablonun aynı adlı sütunu
+  for (const T of tables.values()) {
+    const dax = group.calcTables && group.calcTables.get(low(T.name)); if (!dax) continue; T.calcExpr = dax; const s = daxStrip(dax), all = resolveRefs(dax, null).filter(r => r.kind === 'column' || r.kind === 'measure');
+    const named = [...tables.values()].filter(x => x !== T && new RegExp(`(^|[^\\p{L}\\p{N}_'\\]])'?${x.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'?(?![\\p{L}\\p{N}_'[])`, 'iu').test(s));
+    for (const c of T.columns) {
+      if (c.calculated || c.refs) continue; const n = /\[([^\]]+)\]$/.exec(c.sourceColumn || ''), nm = low(n ? n[1] : c.sourceColumn || c.name); c.fromCalc = true;
+      const q = [...dax.matchAll(/"((?:[^"]|"")*)"\s*,/g)].find(x => low(x[1]) === nm); let part = null;
+      if (q) { let d = 0, i = q.index + q[0].length; const b = i; for (; i < s.length; i++) { if (s[i] === '(' || s[i] === '{') d++; else if (s[i] === ')' || s[i] === '}') { if (!d) break; d--; } else if (s[i] === ',' && !d) break; } part = resolveRefs(dax.slice(b, i), null).filter(r => r.kind === 'column' || r.kind === 'measure'); }
+      const same = all.filter(r => low(r.name) === nm); c.refs = part ? part : same.length ? same : named.map(x => x.columns.find(y => low(y.name) === nm) && { kind: 'column', table: x.name, name: x.columns.find(y => low(y.name) === nm).name }).filter(Boolean);
+    }
+  }
   for (const r of relationships) {
     if (r.crossFilteringBehavior === 'bothDirections') add('pbiBidirectional', 'info', { relationship: r.name, file: r.file, line: r.line }, { from: r.from && `${r.from.table}[${r.from.column}]`, to: r.to && `${r.to.table}[${r.to.column}]` });
     if (r.fromCardinality === 'many' && r.toCardinality === 'many') add('pbiManyToMany', 'mid', { relationship: r.name, file: r.file, line: r.line }, { from: r.from && `${r.from.table}[${r.from.column}]`, to: r.to && `${r.to.table}[${r.to.column}]` });
@@ -236,9 +248,11 @@ export function analyzeGroup(group) {
   }
 
   // SQL kaynağı: Power BI sütunu → veritabanı sütunları
-  const sqlSources = (T, c) => { const m = group.sqlCols.get(low(T.name)); if (!m || c.calculated) return []; return m.get(low(c.sourceColumn || c.name)) || m.get('*' + low(c.sourceColumn || c.name)) || []; };
+  const sqlSources = (T, c) => { const m = group.sqlCols.get(low(T.name)); if (!m || c.calculated) return []; return m.get(low(c.sourceColumn || c.name)) || []; };
+  const mInfo = (T, c) => { const m = group.sqlCols.get(low(T.name)); if (!m || !m.info || c.calculated) return null; const v = m.info(low(c.sourceColumn || c.name)); return { steps: v.steps, unsure: v.unsure, calc: v.calc, other: v.other, found: v.found }; };
+  const calcGroups = new Set(group.models.flatMap(m => m.tables.filter(t => t.calcGroup).map(t => low(t.name))));
   const columns = [];
-  for (const T of tables.values()) for (const c of T.columns) columns.push({ table: T.name, name: c.name, calculated: !!c.calculated, hidden: !!c.hidden, sql: sqlSources(T, c), refs: (c.refs || []).filter(r => r.kind === 'column' || r.kind === 'measure') });
+  for (const T of tables.values()) for (const c of T.columns) columns.push({ table: T.name, name: c.name, calculated: !!c.calculated, hidden: !!c.hidden, ...(calcGroups.has(low(T.name)) ? { fromCalc: true } : {}), sql: sqlSources(T, c), m: mInfo(T, c), ...(c.fromCalc ? { fromCalc: true } : {}), expr: c.fromCalc ? String(T.calcExpr).slice(0, 600) : c.calculated && c.expr ? String(c.expr).slice(0, 600) : '', file: c.file, line: c.line, refs: (c.refs || []).filter(r => r.kind === 'column' || r.kind === 'measure') });
   const measures = [];
   for (const T of tables.values()) for (const m of T.measures) measures.push({ table: T.name, name: m.name, expr: m.expr ? String(m.expr).slice(0, 600) : '', refs: (m.refs || []).filter(r => r.kind === 'column' || r.kind === 'measure'), file: m.file, line: m.line });
   return {

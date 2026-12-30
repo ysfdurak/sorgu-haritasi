@@ -62,7 +62,7 @@ SQL metni ──► lexer.js ──► belirteçler (tür, değer, satır)
               rules.js ──► bulgular (önem, satır, düğüm, parametreler)
                   │
       core.js: run() ─┬─► worker.js → app.js (harita SVG, köken, riskler, SQL, belge)
-                      └─► mcp/server.mjs (10 araç)
+                      └─► mcp/server.mjs (11 araç)
 
 0.4.0 — proje taraması (project.js) ve puan (score.js):
 
