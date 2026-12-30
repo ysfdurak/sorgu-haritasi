@@ -218,7 +218,7 @@ KURAL = [
  ("tranNoCommit", "-", "tsql", "BEGIN TRANSACTION;\nUPDATE stok SET x = 1 WHERE id = 1;\nCOMMIT;", []),
  ("ifNoBegin", "+", "tsql", "IF @n > 0\n  UPDATE stok SET x = 1 WHERE id = 1;\n  DELETE FROM satis WHERE id = 1;", [("ifNoBegin", "mid", 3)], {"ek": {"puan": 97}}),
  ("ifNoBegin", "-", "tsql", "UPDATE stok SET x = 1 WHERE id = 1;\nDELETE FROM satis WHERE id = 1;", []),
- ("sqlInjection", "+", "tsql", "CREATE PROCEDURE p @ad nvarchar(50) AS\nBEGIN\n  DECLARE @s nvarchar(max) = N'SELECT id FROM m WHERE ad = ''' + @ad + '''';\n  EXEC (@s);\nEND", [("sqlInjection", "mid", 3)], {"ek": {"puan": None, "okunamayan": True}}),
+ ("sqlInjection", "+", "tsql", "CREATE PROCEDURE p @ad nvarchar(50) AS\nBEGIN\n  DECLARE @s nvarchar(max) = N'SELECT id FROM m WHERE ad = ''' + @ad + '''';\n  EXEC (@s);\nEND", [("sqlInjection", "mid", 3)], {"ek": {"puan": 93, "okunamayan": False}}),
  ("sqlInjection", "-", "tsql", "SELECT m.id FROM musteri m WHERE m.ad = 'a' + @ad", []),
  ("hardPassword", "+", "tsql", "CREATE LOGIN rapor WITH PASSWORD = 'Kx7!depo2026';\nSELECT 1 AS a", [("hardPassword", "mid", 1)]),
  ("hardPassword", "-", "tsql", "SELECT m.id FROM musteri m WHERE m.kod = 'Kx7!depo2026'", []),

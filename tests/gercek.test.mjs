@@ -43,10 +43,11 @@ INNER JOIN FREETEXTTABLE(Warehouse.StockItems, SearchDetails, @Aranan, LANGUAGE 
 WHEN MATCHED THEN UPDATE SET h.QuantityAllocated += a.Quantity;`);
 });
 
-test('T-SQL: sabit DDL içeren dinamik SQL okunur; değişkenle kurulan bildirilir', () => {
+test('T-SQL: sabit DDL içeren dinamik SQL okunur; parçalardan kurulanın bilinmeyen kısmı, hiç bilinmeyen metin bildirilir', () => {
   temiz('tsql', `DECLARE @SQL nvarchar(max) = N'CREATE FULLTEXT INDEX ON Sales.Customers (CustomerName) KEY INDEX PK_C WITH CHANGE_TRACKING AUTO;'; EXECUTE (@SQL);`);
   const r = run(`DECLARE @SQL nvarchar(max) = N'CREATE ROLE ' + QUOTENAME(@Rol) + N';'; EXECUTE (@SQL);`, { dialect: 'tsql' });
-  assert.ok(r.issues.some((i) => i.code === 'dynamicSql'));
+  assert.ok(r.issues.some((i) => i.code === 'dynamicBuilt' && i.extra === '@Rol'));
+  assert.ok(run(`CREATE PROC p @SQL nvarchar(max) AS EXECUTE (@SQL);`, { dialect: 'tsql' }).issues.some((i) => i.code === 'dynamicSql'));
 });
 
 test('BigQuery: sondaki virgül, IGNORE NULLS ORDER BY, ANY_VALUE HAVING MAX, DECLARE ve işlev parametresi', () => {
@@ -92,7 +93,8 @@ test('Depo rapor yordamı: INSERT … EXEC sp_executesql sabit metni okunur, ger
   assert.ok(kurallar.includes('mergeDeleteBySource'), 'MERGE kaynakta olmayan günleri de silebilir');
   assert.ok(kurallar.includes('leftToInner'), 'WHERE m.Aktif = 1 LEFT JOIN\'i INNER\'a çevirir');
   assert.ok(!kurallar.includes('nonSargable'), 'CAST(x AS date) = @Tarih SQL Server\'da dizin kullanabilir');
-  assert.equal(r.issues.filter((i) => i.code === 'dynamicSql').length, 1, 'yalnız aya göre değişen arşiv tablosu okunamaz');
+  assert.equal(r.issues.filter((i) => i.code === 'dynamicBuilt').length, 1, 'aya göre değişen arşiv tablosunun yalnız adı bilinmez');
+  assert.equal(r.issues.filter((i) => i.code === 'dynamicSql').length, 0);
   // Microsoft Learn'deki iki sp_executesql kalıbı: doğrudan sabit metin ve önce SET ile doldurulan değişken
   temiz('tsql', `EXECUTE sp_executesql N'SELECT * FROM HumanResources.Employee WHERE BusinessEntityID = @level', N'@level tinyint', @level = 109;`);
   const set = temiz('tsql', `DECLARE @S nvarchar(500); SET @S = N'SELECT JobTitle FROM HumanResources.Employee WHERE BusinessEntityID = @Id'; EXECUTE sp_executesql @S, N'@Id int', @Id = 197;`);

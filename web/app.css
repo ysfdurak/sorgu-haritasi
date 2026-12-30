@@ -324,7 +324,7 @@ main.acilis { min-height: 100vh }
 .zcs p { margin: 4px 0 0 } .zcs details { margin-top: 4px } .zcs summary { cursor: pointer }
 .zccols code { font-size: 12.5px }
 .zcw2 { list-style: none; margin: 6px 0 0; padding: 0 } .zcw2 li { margin: 3px 0 }
-.zcend { color: var(--muted) } .zcs .zcend.lost, .zcs .zcend.missing { color: var(--mid) }
+.zcend { color: var(--muted) } .zcs .zcend.lost, .zcs .zcend.unknown, .zcs .zcend.missing { color: var(--mid) }
 .zcst { max-height: 240px; overflow: auto; padding-left: 22px }
 .zcpage { font-weight: 600; font-size: 13px; background: var(--sunken) }
 .zcw { display: flex; gap: 6px; align-items: center; margin-top: 6px; min-height: 28px }

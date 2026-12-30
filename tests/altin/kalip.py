@@ -93,6 +93,13 @@ DEFTER = [
     ("okunamayan-tablo: yapı alanı", ["bigquery"], "SELECT t.adres.il AS il FROM {a} t", dict(oku="{a}", yaz="", kok={"1.il": "{a}.adres"})),
     ("kalite-puani: WHERE'siz DELETE 50'yi geçmez", HEPSI, "DELETE FROM {a}", dict(yaz="{a}", bulgu=[("dmlNoWhere", "high", 1)])),
     ("kalite-puani: EXEC metni okunamaz, temiz denmez", ["tsql"], "SELECT s.id FROM {a} s;\nEXEC(@komut);", dict(oku="{a}", okunamayan=True, puan=98)),
+    # Parçalardan kurulan dinamik SQL: bilinen kısım haritaya girer, bilinmeyen kısım varsa söylenir ve o sorguda risk aranmaz
+    ("dinamik: += ile kurulan sorgu, tamamı belli", ["tsql"], "DECLARE @k nvarchar(max) = N'SELECT s.id, k.ad FROM {a} s ';\nSET @k += N'JOIN {b} k ON k.id = s.kid';\nEXEC sys.sp_executesql @k;", dict(oku="{a} {b}", yaz="", bag=["INNER JOIN {b} ON k.id = s.kid"], okunamayan=False, puan=100, bulgu=[])),
+    ("dinamik: bilinmeyen koşul, WHERE yok denmez", ["tsql"], "CREATE PROCEDURE p @w nvarchar(99) AS\nDECLARE @k nvarchar(max) = N'DELETE FROM {a} ';\nSET @k += @w;\nEXEC (@k);", dict(yaz="{a}", okunamayan=True, puan=98, bulgu=[])),
+    ("dinamik: tamamı belli WHERE'siz DELETE", ["tsql"], "DECLARE @k nvarchar(max) = N'DELETE FROM ';\nSET @k = @k + N'{a}';\nEXEC (@k);", dict(yaz="{a}", okunamayan=False, bulgu=[("dmlNoWhere", "high", 1)])),
+    ("dinamik: IF dallarının iki tablosu da okunur", ["tsql"], "CREATE PROCEDURE p @x int AS\nDECLARE @k nvarchar(max);\nIF @x = 1 SET @k = N'SELECT s.id FROM {a} s' ELSE SET @k = N'SELECT s.id FROM {b} s';\nEXEC (@k);", dict(oku="{a} {b}", yaz="", okunamayan=False)),
+    ("dinamik: INSERT … EXEC ile gelen satırlar", ["tsql"], "DECLARE @k nvarchar(max) = N'SELECT s.id ';\nSET @k += N'FROM {a} s';\nINSERT INTO {h} (id) EXEC (@k);", dict(oku="{a}", yaz="{h}", kok={"1.id": "{a}.id"}, okunamayan=False)),
+    ("dinamik: sıradan yordam çağrısı okunamayan sayılmaz", ["tsql"], "DECLARE @rc int;\nEXEC @rc = dbo.gunluk_yukle @gun = 1;\nSELECT s.id FROM {a} s;", dict(oku="{a}", yaz="", okunamayan=False, bulgu=[])),
     ("left-join-count: COUNT(*) karşılıksızı 1 sayar", HEPSI, "SELECT m.ad, COUNT(*) AS adet\nFROM {musteri} m\nLEFT JOIN {siparis} s ON s.musteri_id = m.id\nGROUP BY m.ad", dict(oku="{musteri} {siparis}", yaz="", bulgu=[("countStarOuter", "mid", 1)])),
     ("takma-ad: UPDATE takma FROM", ["tsql"], "UPDATE s SET s.x = 1 FROM {a} s WHERE s.id = 5", dict(yaz="{a}", bulgu=[])),
     ("takma-ad: MERGE iki kez yazılan sütun", ["tsql"], "MERGE {h} AS t USING {a} AS s ON t.id = s.id\nWHEN MATCHED THEN UPDATE SET t.adet = s.adet\nWHEN NOT MATCHED THEN INSERT (id, adet) VALUES (s.id, s.adet);", dict(yaz="{h}", sutun=["adet", "adet (insert)", "id"])),

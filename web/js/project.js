@@ -25,7 +25,9 @@ export const PROJECT_MAX_CHARS = 30_000_000;
 const low = s => String(s || '').toLowerCase().replace(TR_FOLD, trFold);
 // [Sales].[Orders] / "sales"."orders" / `p.d.t` → sales.orders
 export const normName = s => low(String(s || '').replace(/[\[\]"`]/g, '')).replace(/\s*\.\s*/g, '.');
-const isTemp = n => /^[#@]/.test(n) || /^tempdb\./.test(n) || /^__ssis_/.test(n);
+// Dinamik SQL'de adı çalışırken belli olan tablo ({@tablo}): iki dosyadaki aynı değişken adı aynı tablo demek değildir, dosyaya özel sayılır
+export const unknownTable = n => /\{(@[^}]*|…)\}[^.]*$/.test(n);
+const isTemp = n => unknownTable(n) || /^[#@]/.test(n) || /^tempdb\./.test(n) || /^__ssis_/.test(n);
 const WRITE_OPS = new Set(['INSERT', 'UPDATE', 'DELETE', 'MERGE', 'SELECT INTO', 'CREATE TABLE AS', 'OUTPUT INTO']);
 
 import { stmtScore, fileScore, COUNTED_ISSUES } from './score.js';
@@ -308,7 +310,7 @@ export function runProject(files, opts = {}) {
 
   const CC = full => { const i = full.lastIndexOf('.'); return C(full.slice(0, i)) + full.slice(i); };
   // Geçici tablo ve tablo değişkeni dosyaya özeldir: anahtarına dosya sırası eklenir ki aynı adlı #a'lar karışmasın
-  out.forEach((f, i) => { const own = k => isTemp(k) && !/^__ssis_/.test(k) ? k.replace(/^(.*)(\.[^.]*)$/, `$1~${i}$2`) : k; for (const x of f.flows || []) { x.to = own(x.to); x.from = x.from.map(own); } });
+  out.forEach((f, i) => { const own = k => (isTemp(k) || unknownTable(k.slice(0, k.lastIndexOf('.')))) && !/^__ssis_/.test(k) ? k.replace(/^(.*)(\.[^.]*)$/, `$1~${i}$2`) : k; for (const x of f.flows || []) { x.to = own(x.to); x.from = x.from.map(own); } });
   for (const f of out) {
     if (f.colReads) { const m = {}; for (const [t, cols] of Object.entries(f.colReads)) { const c = C(t); m[c] = [...new Set([...(m[c] || []), ...cols])]; } f.colReads = m; }
     if (f.flows) f.flows = f.flows.map(x => ({ ...x, to: CC(x.to), from: x.from.map(CC) }));
@@ -599,7 +601,7 @@ export function columnImpact(proj, key) {
     const next = [];
     for (const { col, depth } of frontier) {
       for (const r of readersOf(col)) if (!seenF.has(r.file + '|' + col)) { seenF.add(r.file + '|' + col); chain.push({ file: r.file, depth, via: col }); }
-      proj.files.forEach((f, fi) => { for (const fl of f.flows || []) if (fl.from.includes(col) && !seenC.has(fl.to)) { seenC.add(fl.to); const tmp = /^[#@][^.]*~\d+\./.test(fl.to); if (!tmp && !fl.ret) derived.push({ col: fl.to, from: col.replace(/~\d+(?=\.)/, ''), file: fi, line: fl.line, depth }); next.push({ col: fl.to, depth: tmp || fl.ret ? depth : depth + 1 }); } });
+      proj.files.forEach((f, fi) => { for (const fl of f.flows || []) if (fl.from.includes(col) && !seenC.has(fl.to)) { seenC.add(fl.to); const tmp = /^[#@][^.]*~\d+\.|\}[^.]*~\d+\.[^.]*$/.test(fl.to); if (!tmp && !fl.ret) derived.push({ col: fl.to, from: col.replace(/~\d+(?=\.)/, ''), file: fi, line: fl.line, depth }); next.push({ col: fl.to, depth: tmp || fl.ret ? depth : depth + 1 }); } });
     }
     frontier = next;
   }

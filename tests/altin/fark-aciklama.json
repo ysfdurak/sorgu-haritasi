@@ -1,56 +1,164 @@
 [
  {
+  "tur": "bulgu + dmlNoWhere",
+  "sayi": 7,
+  "ozet": "9ea66d81faa7",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; tamamı bilinen metindeki WHERE'siz DELETE bulunuyor."
+ },
+ {
+  "tur": "bulgu + implicitConv",
+  "sayi": 3,
+  "ozet": "dd752ca60617",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; satırları EXEC ile gelen INSERT, geçici tablonun CREATE TABLE'dan bilinen sütun türlerini artık silmiyor; metinle sayı karşılaştırması görülüyor."
+ },
+ {
+  "tur": "bulgu + cartesianJoin",
+  "sayi": 3,
+  "ozet": "58b9409a2c1f",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; tamamı bilinen metindeki, önceki tabloya bağlanmayan birleşim bulunuyor."
+ },
+ {
+  "tur": "bildirim − dynamicSql",
+  "sayi": 82,
+  "ozet": "ca84a0fe3287",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; eskiden 'okunmadı' denen yer okunuyor. 'EXEC @rc = yordam' sıradan çağrı olduğu için bildirimi de düştü."
+ },
+ {
+  "tur": "tablolar",
+  "sayi": 81,
+  "ozet": "a9d349d45eb0",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "birleşim",
+  "sayi": 79,
+  "ozet": "ba23466d1233",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "ifadeler",
+  "sayi": 78,
+  "ozet": "539bcbe2a292",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "köken",
+  "sayi": 69,
+  "ozet": "341b1916472c",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "bildirim + dynamicBuilt",
+  "sayi": 42,
+  "ozet": "ce708fc26646",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; metnin çalışırken belli olan kısmı bu bildirimle söyleniyor."
+ },
+ {
+  "tur": "bulgu satırı sqlInjection",
+  "sayi": 15,
+  "ozet": "2c434c149338",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; bulgu aynı satırda, artık okunan sorguya bağlanıyor."
+ },
+ {
+  "tur": "bildirim + dynamicSql",
+  "sayi": 4,
+  "ozet": "c90948154cdd",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; EXEC sys.sp_executesql @s eskiden hiç söylenmeden atlanıyordu, artık okunamadığı bildiriliyor."
+ },
+ {
+  "tur": "bildirim − unresolved",
+  "sayi": 3,
+  "ozet": "fc5d39fd585d",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; satırları EXEC ile gelen INSERT, geçici tablonun CREATE TABLE'dan bilinen sütunlarını artık silmiyor."
+ },
+ {
+  "tur": "sayaçlar",
+  "sayi": 85,
+  "ozet": "0136a45a0955",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "sütun sırası",
+  "sayi": 83,
+  "ozet": "92a9d0fbe64b",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "haritadaki satır",
+  "sayi": 82,
+  "ozet": "ef44195c95eb",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "ifade sırası",
+  "sayi": 78,
+  "ozet": "2814a08e6bb5",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "puan",
+  "sayi": 73,
+  "ozet": "8651ab1a6f35",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "sütun türü",
+  "sayi": 66,
+  "ozet": "047fbbcd9ae3",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "sütun ifadesi",
+  "sayi": 66,
+  "ozet": "166fe3bac4b2",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "koşulda kullanım",
+  "sayi": 29,
+  "ozet": "71c17af3c2f1",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "bulgu önem sırası",
+  "sayi": 13,
+  "ozet": "6c20aa618989",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
   "tur": "klasör: files",
-  "sayi": 56,
-  "ozet": "525ef64b4bc1",
-  "neden": "Tek zincir (0.13.0): sütun akışı adım adım tutuluyor (geçici tablo, yordam çıktısı, INSERT … EXEC, SSIS eşlemesi); Power BI tablosunun kaynağı Power Query adımlarından okunuyor."
- },
- {
-  "tur": "klasör: powerbi",
-  "sayi": 7,
-  "ozet": "16961e8f89d1",
-  "neden": "Power BI sütununa Power Query adımları, formülü ve doğru SQL kaynağı eklendi; yeniden adlandırılmış sütun artık veritabanındaki adına bağlanıyor. Kaynağı başka sorguda duran Power BI tablosu da artık okunuyor."
- },
- {
-  "tur": "klasör: totals",
-  "sayi": 7,
-  "ozet": "358f5b791965",
-  "neden": "Varlık bölümlü (DirectLake) Power BI tablosu artık tüketici sayılıyor; haksız SSIS adım adı uyarısı düştü. Kaynağı başka sorguda duran Power BI tablosu da artık okunuyor."
+  "sayi": 2,
+  "ozet": "6b914899b7f1",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
  },
  {
   "tur": "klasör: tables",
-  "sayi": 4,
-  "ozet": "a2a8c55685c0",
-  "neden": "Varlık bölümünün okuduğu veritabanı tablosu listeye girdi. Kaynağı başka sorguda duran Power BI tablosu da artık okunuyor."
+  "sayi": 2,
+  "ozet": "4da7da885104",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "klasör: totals",
+  "sayi": 2,
+  "ozet": "30e0bce7e774",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
  },
  {
   "tur": "klasör: score",
-  "sayi": 4,
-  "ozet": "ece20b536cb0",
-  "neden": "Varlık bölümlü tablo artık okunan bir parça olduğu için puanı var. Kaynağı başka sorguda duran Power BI tablosu da artık okunuyor."
+  "sayi": 2,
+  "ozet": "703a2ed5e735",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
  },
  {
   "tur": "klasör: değişen dosya etkisi",
-  "sayi": 4,
-  "ozet": "917ea02c7423",
-  "neden": "Varlık bölümlü model artık taranan dosyalar arasında görünüyor. Kaynağı başka sorguda duran Power BI tablosu da artık okunuyor."
+  "sayi": 2,
+  "ozet": "f3ac5c20efd8",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
  },
  {
   "tur": "MCP proje_tara",
-  "sayi": 4,
-  "ozet": "35d4ac58b23c",
-  "neden": "Haksız SSIS adım adı uyarısı düştü. Kaynağı başka sorguda duran Power BI tablosu da artık okunuyor."
- },
- {
-  "tur": "klasör: ruleCounts",
-  "sayi": 2,
-  "ozet": "18a0225aa378",
-  "neden": "SSIS adımı 'Siparis' deyip Siparis_Staging'e yazıyorsa artık 'yanlış tablo' denmiyor."
- },
- {
-  "tur": "klasör: glossary",
-  "sayi": 2,
-  "ozet": "216b3abc9104",
-  "neden": "Açıklama mirası bir önceki adımı gösteriyor (stg.siparis), en baştaki tabloyu değil; metin aynı."
+  "sayi": 1,
+  "ozet": "e92295f0245a",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
  }
 ]

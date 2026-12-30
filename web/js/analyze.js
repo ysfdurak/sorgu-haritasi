@@ -223,7 +223,7 @@ class Analyzer {
 
   // --- ifade ---
   statement(st) {
-    const info = { index: st.index, kind: st.kind, line: st.line, s: st.s, end: st.end, keyword: st.keyword, target: st.target ? st.target.name : null, ...(st.actions ? { actions: st.actions } : {}), ...(st.deleteBySource ? { deleteBySource: true, sourceFiltered: st.sourceFiltered } : {}), ...(st.dynamic ? { dynamic: true } : {}), ...(st.cursor ? { cursor: true } : {}), ...(st.objects ? { objects: st.objects } : {}), nodes: [], tables: new Map(), result: null };
+    const info = { index: st.index, kind: st.kind, line: st.line, s: st.s, end: st.end, keyword: st.keyword, target: st.target ? st.target.name : null, ...(st.actions ? { actions: st.actions } : {}), ...(st.deleteBySource ? { deleteBySource: true, sourceFiltered: st.sourceFiltered } : {}), ...(st.dynamic ? { dynamic: true } : {}), ...(st.assembled ? { assembled: st.assembled } : {}), ...(st.cursor ? { cursor: true } : {}), ...(st.objects ? { objects: st.objects } : {}), nodes: [], tables: new Map(), result: null };
     this.cur = info; this.stmts.push(info); this.agac = st;
     const env = { ctes: new Map(), parent: null };
     if (st.withCtes) this.ctes(st.withCtes, env, st.index);
@@ -252,7 +252,8 @@ class Analyzer {
           for (const c of st.columns || []) { const fc = this.addCol(fn, c, { kind: 'func', deps: [], inferred: true }); this.addCol(out, c, { kind: 'direct', deps: [{ key: fc.key, inferred: true }] }); }
           if (!st.columns) fn.unknownStars = fn.unknownStars || [];
         }
-        this.produced.set(low(st.target.name), out.id);
+        // Kaynağı okunamayan INSERT (EXEC ile gelen satırlar) tablonun sütunlarını bilmez: CREATE TABLE'dan bilinenlerin yerine geçmez
+        if (st.kind !== 'insert' || st.query || st.execProc) this.produced.set(low(st.target.name), out.id);
         info.result = out.id;
         break;
       }

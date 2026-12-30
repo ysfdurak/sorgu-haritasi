@@ -187,6 +187,7 @@ Son satır kuralın asıl zor yeri. `FROM siparis LEFT JOIN musteri` sorgusunda 
 | 0.6.0: VS Code eklentisi | Etkinleşir, tanılama ve hızlı düzeltme | Sahte vscode API'siyle ve gerçek VS Code motorunda (code-server, 0.10.1) ✓ | ✓ |
 | Gerçek bir iş sorgusunu (SSMS'ten kopyalanmış) Windows'ta yapıştırma | Okunur, harita mantıklı | **[doğrulanacak]** | — |
 | Canlı adres ve güvenlik başlıkları | — | **[yayından sonra]** | — |
+| 0.13.0: dinamik SQL, 7 açık kaynak depo (First Responder Kit, DarlingData, Ola Hallengren, Microsoft tigertoolbox ve örnekleri …), 146 dosyada metin çalıştıran 2.033 EXEC | Okunamayan söylenir, okunanda tablo adı gerçek | Önce 528'i okunuyordu, 634'ü bildiriliyordu, 871'i (`EXEC sys.sp_executesql …`) hiç söylenmeden atlanıyordu. Şimdi 1.035'i tam, 939'u bilinmeyen yeri işaretlenerek okunuyor, 59'u okunamıyor ve bildiriliyor | ✓ |
 
 ## 6. Kullanıcı gözüyle
 
@@ -291,6 +292,7 @@ Emin olunamayan karar ekranda, belgede, MCP yanıtlarında, proje taramasının 
 | Belirti | Olası neden | Ne yap |
 |---|---|---|
 | "Okunan kısımda risk yok, N parça okunamadı" | Dinamik SQL ya da tanınmayan yazım | Aşağıdaki "Okunamayan parçalar" kutusuna bak; dinamik metni ayrı yapıştır |
+| "Parça parça kurulan dinamik SQL: bilinen kısmı haritaya eklendi" | Metnin bir kısmı (tablo adı, koşul) yordam çalışırken belli oluyor | Haritada `{@tablo}` yazan yer o kısımdır. O sorguda risk aranmadı; "risk yok" demek değildir |
 | Sütun "belirsiz" | Şema verilmedi | Hazır şema sorgusunu çalıştırıp sonucu "Şema" kutusuna yapıştır |
 | Bulgu bizde bilerek var | Ekip alışkanlığı | Satıra `-- sorgu-haritasi: yoksay kural_adi` ya da ekip ayarı |
 | Diyalekt yanlış | Kısa sorguda ipucu yok | Listeden elle seç |
@@ -299,7 +301,7 @@ Emin olunamayan karar ekranda, belgede, MCP yanıtlarında, proje taramasının 
 ## 7. Bilinen sınırlar ve sonraki adımlar
 
 - Prosedürel akış (IF/WHILE dalları) çizilmez; içindeki her sorgu ayrı ifade olarak okunur. IF/WHILE koşulundaki ve `SET`/`DECLARE` atamasındaki alt sorgu da ayrı ifadedir (çıktı sütunu yoktur, yalnız okuduğu tablolar görünür).
-- **Değişkenle kurulan** dinamik SQL (`N'SELECT … FROM ' + @tablo`) okunamaz; bildirilir. Sabit metinli olan 0.3.0'dan beri okunur.
+- **Parça parça kurulan** dinamik SQL (`SET @sql += N' WHERE …'`) 0.13.0'dan beri çalıştırılmadan yeniden kurulur ve okunur (yalnız SQL Server). Çalışırken belli olan ad `{@tablo}` diye işaretlenir, tahmin edilmez. Metnin tamamı bir parametreden, tablodan ya da imleçten geliyorsa okunamaz; bildirilir.
 - Şema yokken yordam değişkeni ile sütun her yazımda ayrılamaz: Oracle, Databricks, BigQuery ve PostgreSQL SQL işlevinde `s.tutar * oran` yazımındaki öneksiz parametre sütun, `sevk_miktar < siparis_miktar` yazımında parametreyle aynı adlı sütun değişken görünür. Notu çıkar, şema verilince düzelir. Ayrıntı: "Yordam değişkeni mi, sütun mu".
 - `INSERT … EXEC yordam`: yordamın içi bilinmez; sütun listesi yazıldıysa hedef sütunları yordama bağlanır.
 - Dinamik pivot (`IN (ANY)`, `IN (SELECT …)`) çıktı sütunları bilinmez; bildirilir.
@@ -330,7 +332,7 @@ Rapordaki sayı yanlışsa soru şudur: hangi durakta bozuldu? Zincir ileri değ
 
 **Nasıl sınandı?** Microsoft'un Wide World Importers örneği (422 dosya: kaynak veritabanı, SSIS, ambar, iki PBIX). Zincirin ulaştığı sütunlardan veritabanı betiğinde tanımı olan 800'ünün hepsi gerçekten vardı (`CREATE TABLE` ayrı bir okuyucuyla okundu). Bu sınama sütunun varlığını gösterir; doğru sütun olduğunu testlerdeki cevabı bilinen küçük projeler gösterir. Ayrıca 26 PBIP ve 88 PBIX açıldı.
 
-**Bilinen sınır:** Dinamik SQL ile doldurulan tablo, Power BI Dataflow ve başka bir Power BI modeline bağlanan rapor orada biter; ekranda söylenir. Bir durakta o sorgunun satır sayısını etkileyen bütün uyarıları görünür, yalnız değeri bozanlar (sıfıra bölme, çift sayım) sütuna göre ayıklanır.
+**Bilinen sınır:** Adı çalışırken belli olan tablo (dinamik SQL), Power BI Dataflow ve başka bir Power BI modeline bağlanan rapor orada biter; ekranda söylenir. Bir durakta o sorgunun satır sayısını etkileyen bütün uyarıları görünür, yalnız değeri bozanlar (sıfıra bölme, çift sayım) sütuna göre ayıklanır.
 
 ## 8. Mülakat soruları
 
@@ -373,7 +375,7 @@ Biçim: **Durum → Ne yaptım → Sonuç → Ne öğrendim.** Kodu Claude yazd�
 
 **"Okuyucunun gerçek dünyada çalıştığını nasıl gösterdin?"** Üç katmanda: önce elle yazılmış 43 sorgu, sonra 103 TPC-DS kıyaslama sorgusu, en son Microsoft'un WideWorldImporters SSDT projesi dahil 395 açık kaynak iş SQL dosyası. Gerçek dosyalarda ~925 "okunamadı" bildirimi çıktı; her birini kök nedenine göre grupladım. En büyük grup bir yanlış varsayımdı: bir UPDATE'in değiştirdiği iki sütunu tablonun tüm sütunları saymışım, bir sonraki ifadenin WHERE'i "çözülemedi" çıkıyordu (120+ bildirim). Bir başkası SSDT dosyalarının başındaki görünmez BOM karakteriydi. Kalan 63 bildirimin hepsi gerçekten okunamayan yerler; biri kaynaktaki gerçek bir yazım hatası (`FROM FROM`).
 
-**"Dinamik SQL'i nasıl okuyorsun, neden hepsini değil?"** Metin sabitse (`EXEC('…')` ya da önce sabitle doldurulan değişken) metni ayrı bir ayrıştırıcıyla okuyup konumları dış metne kaydırıyorum. Metin bir değişkenle birleştiriliyorsa (`' + @tablo`) çalışma anında ne olacağı bilinemez; tahmin etmek yerine "dinamik SQL" bildiriyorum. İç metin hatalı okunursa da yarım sonuç göstermiyorum, bildirime dönüyorum: yanlış harita, eksik haritadan kötüdür.
+**"Dinamik SQL'i nasıl okuyorsun, neden hepsini değil?"** SQL'i çalıştırmıyorum, metnin nasıl kurulduğunu izliyorum (`web/js/dinamik.js`). Değişkene yapılan bütün atamaları sırayla topluyorum (`=`, `+=`, `CONCAT`, `QUOTENAME`, `REPLACE`, `CASE`), EXEC anındaki metni kuruyorum ve ayrı bir ayrıştırıcıyla okuyorum. Bilinmeyen parça tablo adı yerindeyse `{@tablo}` işareti konur, değer yerindeyse değişken kalır, koşul yerindeyse boş bırakılır ve söylenir. IF dalları ayrı ayrı kurulur; EXEC hangi daldaysa yalnız o dalın metni kullanılır. **Neden bu yol:** iki kolay yol yanlıştı. Hiç okumamak gerçek yordamların yarısından fazlasını görünmez bırakıyordu; boşluğu tahmin etmek yanlış harita çizerdi. **Kararın sonucu:** metnin bir kısmı bilinmiyorsa risk kuralı çalışmaz. `DELETE FROM Log ` + `@kosul` için "WHERE yok" demek bilinmeyeni yok saymaktır. **Nasıl sınandı:** 2.000 rastgele yordam üretilip küçük bir yorumlayıcıyla gerçekten çalıştırıldı, kurulan metin harfi harfine karşılaştırıldı; ayrıca açık kaynak depolardaki metin çalıştıran EXEC'ler sayıldı (sınama tablosunda).
 
 **"Düzeltme önerisinin sorguyu bozmadığından nasıl eminsin?"** Önce yanlış bir ölçüt kullanmıştım: "öneri uygulanınca sorgu okunuyor ve bulgu kalkıyor mu?" 18 önerinin 18'i geçiyordu ama `COUNT(telefon)` → `COUNT(*)` sonucu değiştiriyordu. Şimdi (0.8.0) ölçüt sonucun kendisi: test, sorgunun önceki ve sonraki hâlini SQLite'ta küçük veriyle çalıştırıp satırları karşılaştırıyor. Sonucu değiştirmeyen üç yazım (paydaya `NULLIF`, `ORDER BY 2` → ad, türü şemada tarih olan sütunda `YEAR(x) = 2026` → aralık) tek düğmeyle uygulanıyor; ötekiler yalnız gösteriliyor. Tek tek doğru iki öneri birlikte sorguyu bozabildiği için (SELECT'teki ifade değişir, ORDER BY eskisi kalır) düğme, önerileri birlikte uygulanmış hâliyle yeniden çözümlüyor; yeni bulgu çıkarsa yalnız sınavı geçenleri yazıyor. SQLite bu bozuk sorguyu kabul ettiğinden aynı test PostgreSQL'de de koşuyor. Öneri, kuralın verdiği konumda birebir duruyorsa yazılıyor; aynı metnin başka yerdeki kopyasına dokunmuyor.
 
@@ -438,7 +440,7 @@ Biçim: **Durum → Ne yaptım → Sonuç → Ne öğrendim.** Kodu Claude yazd�
 | CTE | Sorgunun başında adı konmuş ara adım (`WITH … AS`) |
 | Sütun kökeni | Rapordaki sütunun kaynak tabloya kadar geri izi |
 | Çift sayım (fan-out) | Bire-çok join yüzünden tutarın satır sayısı kadar toplanması |
-| Dinamik SQL | Çalışırken metin olarak kurulan sorgu; önceden okunamaz |
+| Dinamik SQL | Çalışırken metin olarak kurulan sorgu; metnin görünen parçaları okunur, görünmeyeni söylenir |
 | Kontrol sorgusu | Bulgunun kaç satırı etkilediğini veride gösteren küçük sorgu |
 | Yanlış alarm | Doğru sorguya verilen uyarı; çoğalınca kimse uyarıya bakmaz |
 | CI | Her değişiklikte testleri GitHub'da çalıştıran düzen |

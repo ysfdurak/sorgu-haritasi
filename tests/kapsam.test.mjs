@@ -6,7 +6,8 @@ import { run } from '../web/js/core.js';
 import { CORPUS } from './corpus.mjs';
 
 const BILDIRILMELI = [
-  ['tsql', "DECLARE @s nvarchar(max) = 'SELECT * FROM ' + @tablo; EXEC(@s);", 'dynamicSql'], // değişkenle kurulan metin okunamaz
+  ['tsql', "DECLARE @s nvarchar(max) = 'SELECT * FROM ' + @tablo; EXEC(@s);", 'dynamicBuilt'], // hangi tablo olduğu bilinmez
+  ['tsql', 'EXEC(@s);', 'dynamicSql'], // metnin kendisi görünmüyor
   ['oracle', 'SELECT * FROM t PIVOT (SUM(b) FOR a IN (ANY)) p', 'pivot'], // dinamik pivot: sütunlar çalışınca belli olur
   ['tsql', 'IF 1 = 1 BEGIN SELECT a FROM t END', 'procedural'],
   ['postgres', "CREATE FUNCTION f() RETURNS int AS $$ return 1 $$ LANGUAGE plpython3u;", 'dollarBody'], // SQL dışı dil

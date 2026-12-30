@@ -4,6 +4,7 @@
 // ayrıştırmayı durdurmaz: atlanır, "issues" listesine yazılır ve kalan okunur.
 import { TR_FOLD, trFold } from './fold.js';
 import { tokenize, SLASH_CMD } from './lexer.js';
+import { dynamicModel, dynamicPos, ADYER } from './dinamik.js';
 
 const RESERVED = new Set(('SELECT FROM WHERE GROUP HAVING ORDER BY LIMIT OFFSET FETCH UNION INTERSECT EXCEPT MINUS JOIN INNER LEFT RIGHT FULL CROSS OUTER ON USING NATURAL APPLY WINDOW QUALIFY INTO AS AND OR NOT IN IS NULL LIKE ILIKE RLIKE REGEXP BETWEEN CASE WHEN THEN ELSE END WITH VALUES SET UPDATE DELETE INSERT CREATE ALTER DROP OPTION FOR CONNECT START PIVOT UNPIVOT RETURNING TOP DISTINCT ALL EXISTS LATERAL STRAIGHT_JOIN OVER DECLARE BEGIN IF WHILE EXEC EXECUTE MERGE TRUNCATE USE PRINT RETURN GRANT REVOKE COMMIT ROLLBACK TABLESAMPLE GO OUTPUT MATCH_RECOGNIZE').split(' '));
 const STMT_START = new Set('SELECT WITH INSERT UPDATE DELETE MERGE CREATE ALTER DROP DECLARE SET IF WHILE BEGIN END EXEC EXECUTE TRUNCATE USE PRINT RETURN GRANT REVOKE COMMIT ROLLBACK ELSE RAISERROR THROW OPEN CLOSE DEALLOCATE CALL EXPLAIN PRAGMA VACUUM ANALYZE COMMENT REPLACE'.split(' '));
@@ -169,9 +170,17 @@ function atananlar(k, d) {
 // Snowflake yazılmaz: belgelerinde aynı ad kuralı yok; sütun kanıtı yoksa değişken sayılır.
 const AYNI_AD = { mysql: 'degisken', oracle: 'sutun', databricks: 'sutun', bigquery: 'sutun' };
 
+// Bir ifade ağacındaki tablo adları (dalları karşılaştırmak için)
+function tabloAdlari(o, ad, gor = new WeakSet()) {
+  if (!o || typeof o !== 'object' || gor.has(o)) return; gor.add(o);
+  if (Array.isArray(o)) { for (const x of o) tabloAdlari(x, ad, gor); return; }
+  if (o.type === 'table' && o.name) ad.add(String(o.name.name || o.name).toLowerCase()); if (o.target && o.target.name) ad.add(String(o.target.name).toLowerCase()); if (Array.isArray(o.objects)) for (const x of o.objects) ad.add(String(x).toLowerCase());
+  for (const k in o) tabloAdlari(o[k], ad, gor);
+}
+
 class Parser {
   constructor(toks, dialect, sql, miras) {
-    this.k = toks; for (let i = 0; i < toks.length; i++) toks[i].i = i; this.i = 0; this.d = dialect; this.sql = sql; this.issues = []; this.lastEnd = 0; this.ids = 0; this.guard = 0; this.pre = []; this.post = []; this.namedOvers = []; this.subDepth = 0; this.plVars = new Set(); this.strVars = new Map(); this.scriptVars = new Set(); this.fetchler = new Set();
+    this.k = toks; for (let i = 0; i < toks.length; i++) toks[i].i = i; this.i = 0; this.d = dialect; this.sql = sql; this.issues = []; this.lastEnd = 0; this.ids = 0; this.guard = 0; this.pre = []; this.post = []; this.namedOvers = []; this.subDepth = 0; this.plVars = new Set(); this.scriptVars = new Set(); this.fetchler = new Set();
     this.alanlar = degiskenAlanlari(toks, dialect); this.miras = miras || null; if (this.alanlar.length || this.miras) { this.atanan = atananlar(toks, dialect); this.fetchler = this.atanan.fetch; }
   }
   // Aynı adda hangisi kazanır. PostgreSQL: SQL işlevinde sütun; PL/pgSQL'de #variable_conflict ne diyorsa o, yoksa sorgu "belirsiz" hatası verir (çalışan yordamda ad çakışmıyordur)
@@ -427,32 +436,24 @@ class Parser {
       let k = 1; if (this.isW(this.peek(1), 'IMMEDIATE')) k = 2;
       if (this.atOp('(', k)) k++;
       if (this.peek(k) && this.peek(k).t === 'word' && /^sp_executesql$/i.test(this.peek(k).v)) k++;
-      let lit = this.peek(k); const after = this.peek(k + 1);
-      if (lit && lit.t === 'param' && this.strVars.has(lit.v.toLowerCase().replace(TR_FOLD, trFold))) lit = this.strVars.get(lit.v.toLowerCase().replace(TR_FOLD, trFold));
-      const constant = lit && lit.t === 'str' && !(after && after.t === 'op' && ['+', '||'].includes(after.v)) && this.subDepth < 3;
+      const lit = this.peek(k), after = this.peek(k + 1);
+      const constant = lit && lit.t === 'str' && !(after && after.t === 'op' && ['+', '||'].includes(after.v)) && this.subDepth < 3 && !lit.v.includes(ADYER);
       if (constant) {
         const inner = this.subScript(lit, { strict: true });
         // Metin hatasız okunduysa (yalnız DDL de olsa) bildirim gerekmez; tablo okuyan ifadeler haritaya eklenir
         if (inner) { this.skipStatement(st); this.post.push(...inner.map(x => Object.assign(x, { dynamic: true }))); return null; }
       }
-      if (t && (t.t === 'str' || t.t === 'param' || (t.t === 'op' && t.v === '(') || (t.t === 'word' && /^(sp_executesql|IMMEDIATE)$/i.test(t.v)))) this.issue('dynamicSql', st);
+      // EXEC @sonuc = dbo.yordam …: dönüş değeri alınan sıradan yordam çağrısıdır, dinamik SQL değildir (yordam adı değişkendeyse bilinmez, bildirilir)
+      if (this.d === 'tsql' && t && t.t === 'param' && this.atOp('=', 2) && this.isNameTok(this.peek(3)) && !this.k.slice(this.i + 3, this.i + 10).some((x, n, L) => /^sp_executesql$/i.test(x.v) && !L.slice(0, n).some(q => q.t !== 'word' && q.t !== 'qid' && !(q.t === 'op' && q.v === '.')))) return this.skipStatement(st);
+      const kur = this.assembled(this.i); // parça parça kurulan metin
+      if (kur) { this.skipStatement(st); this.post.push(...kur.map(x => Object.assign(x, { dynamic: true }))); return null; }
+      if (t && (t.t === 'str' || t.t === 'param' || (t.t === 'op' && t.v === '(') || (t.t === 'word' && /^(sp_executesql|IMMEDIATE)$/i.test(t.v))) || (this.dyn && this.dyn.dinamik(this.i))) this.issue('dynamicSql', st);
     }
     // T-SQL tablo değişkeni: DECLARE @t TABLE (sütun tür, …) → şemaya girer, sonraki SELECT'ler sütunlarını bilir
     if (this.atW('DECLARE') && this.d === 'tsql' && this.peek(1) && this.peek(1).t === 'param' && (this.isW(this.peek(2), 'TABLE') || (this.isW(this.peek(2), 'AS') && this.isW(this.peek(3), 'TABLE')))) {
       this.next(); const v = this.next().v; this.eatW('AS'); this.next();
       if (this.atOp('(')) { const defs = this.columnDefs(); return this.span({ kind: 'create_table', target: { name: v, parts: [v], tableVar: true }, defs, meta: defs.meta, keys: defs.keys, query: null }, st); }
       return this.skipStatement(st);
-    }
-    if (this.atW('DECLARE', 'SET') && this.d === 'tsql' && this.peek(1) && this.peek(1).t === 'param') {
-      for (let j = 2; j < 9; j++) {
-        const t = this.peek(j); if (!t || (t.t === 'op' && t.v === ';')) break;
-        if (t.t === 'op' && (t.v === '=' || t.v === '+=')) {
-          const lit = this.peek(j + 1), nx = this.peek(j + 2);
-          const key = this.peek(1).v.toLowerCase().replace(TR_FOLD, trFold);
-          if (t.v === '=' && lit && lit.t === 'str' && !(nx && nx.t === 'op' && ['+', '||'].includes(nx.v))) this.strVars.set(key, lit); else this.strVars.delete(key);
-          break;
-        }
-      }
     }
     if (this.atW('DECLARE', 'SET') && this.d !== 'tsql' && this.d !== 'mysql' && !(this.d === 'oracle' && this.atW('SET'))) this.procNote(st); // Oracle'da SET, SQL*Plus ayarıdır
     if (this.atW('TRUNCATE') || (this.atW('DROP') && this.isW(this.peek(1), 'TABLE'))) {
@@ -724,7 +725,7 @@ class Parser {
     opts();
     if (this.atOp('(') && !this.looksQuery(1)) { columns = this.nameList(); opts(); }
     const outputInto = this.outputClause();
-    let query = null, execProc = null, dynamicSource = false;
+    let query = null, execProc = null, dynamicSource = false, kurulu = null;
     let noSource = false;
     if (from && this.atW('SELECT')) { this.pendingFrom = from; query = this.query(); this.pendingFrom = null; }
     else if (this.atW('WITH', 'SELECT') || (this.atOp('(') && this.looksQuery(1))) query = this.query();
@@ -736,19 +737,24 @@ class Parser {
       if (this.atW('SELECT')) { this.pendingFrom = fl; query = this.query(); this.pendingFrom = null; } else { this.issue('unsupported', f0, 'INSERT … FROM'); this.skipStatement(); }
     }
     else if (this.atW('EXEC', 'EXECUTE')) {
-      this.next();
+      const execAt = this.i; this.next();
       if (this.peek() && this.peek().t === 'param' && this.atOp('=', 1)) { this.next(); this.next(); }
-      // INSERT … EXEC('…') / EXEC sp_executesql N'…' | @sabitMetin: metin okunabiliyorsa satırların kaynağı odur
+      // INSERT … EXEC('…') / EXEC sp_executesql N'…': metin okunabiliyorsa satırların kaynağı odur
       let k = 0;
       if (this.atOp('(')) k = 1;
       else if (this.peek() && this.peek().t === 'word' && /^sp_executesql$/i.test(this.peek().v)) k = 1;
-      let lit = k ? this.peek(k) : null;
-      if (lit && lit.t === 'param' && this.strVars.has(lit.v.toLowerCase().replace(TR_FOLD, trFold))) lit = this.strVars.get(lit.v.toLowerCase().replace(TR_FOLD, trFold));
+      const lit = k ? this.peek(k) : null;
       const after = k ? this.peek(k + 1) : null;
-      if (lit && lit.t === 'str' && !(after && after.t === 'op' && ['+', '||'].includes(after.v)) && this.subDepth < 3) {
+      if (lit && lit.t === 'str' && !(after && after.t === 'op' && ['+', '||'].includes(after.v)) && this.subDepth < 3 && !lit.v.includes(ADYER)) {
         const inner = this.subScript(lit, { strict: true });
         const q = inner && inner.filter(x => x.kind !== 'other');
         if (q && q.length === 1 && q[0].kind === 'select' && q[0].query && !q[0].query.into) { query = q[0].query; dynamicSource = true; }
+      }
+      if (!query) {
+        const q = (this.assembled(execAt, st.i, true) || []).filter(x => x.kind !== 'other');
+        if (q.length) { query = q[0].query; dynamicSource = true; kurulu = q[0].assembled; }
+        // Öteki IF dallarındaki metinler: aynı hedefe ayrı bir ekleme olarak haritaya girer
+        for (const x of q.slice(1)) this.post.push({ kind: 'insert', target: { ...target }, columns, query: x.query, dynamic: true, assembled: x.assembled, s: st.s, end: x.query.end, line: st.line });
       }
       if (!query) {
         if (this.peek() && this.peek().t === 'word' && /^sp_executesql$/i.test(this.peek().v) || this.atOp('(')) this.issue('dynamicSql', st);
@@ -773,7 +779,7 @@ class Parser {
     if (this.d === 'mysql' && this.atW('AS')) { this.next(); this.ident(); if (this.atOp('(')) this.nameList(); } // VALUES (…) AS yeni(a, b) ON DUPLICATE KEY UPDATE …
     if (this.atW('ON')) this.skipStatement(null, true); // ON CONFLICT … DO UPDATE SET · ON DUPLICATE KEY UPDATE: ayrı bir UPDATE değil
     if (this.atW('RETURNING')) this.skipStatement();
-    return this.span({ kind: 'insert', target, columns, query, execProc, outputInto, ...(over && over.u === 'OVERWRITE' ? { overwrite: true } : {}), ...(dynamicSource ? { dynamic: true } : {}) }, st);
+    return this.span({ kind: 'insert', target, columns, query, execProc, outputInto, ...(over && over.u === 'OVERWRITE' ? { overwrite: true } : {}), ...(dynamicSource ? { dynamic: true } : {}), ...(kurulu ? { assembled: kurulu } : {}) }, st);
   }
   // Oracle: UPDATE (SELECT s.adet, h.fark FROM stok s JOIN …) SET … · DELETE FROM (SELECT * FROM log_t WHERE …): yazılan, alt sorgunun tablosudur.
   // Okunamayacak kadar karmaşıksa konum geri alınır ve null döner.
@@ -927,6 +933,45 @@ class Parser {
     for (const i of r.issues) if (this.issues.length < 500) this.issues.push({ ...i, line: i.line + lineBase });
     if (sub.procNoted) this.procNoted = true; if (sub.atanan) for (const x of sub.atanan.fetch) this.fetchler.add(x);
     return r.statements.filter(x => x.kind !== 'other' || STMT_START.has(x.keyword));
+  }
+  // T-SQL: parçalardan kurulan metni okur (dinamik.js). Dönen ifadelerde assembled: { full, holes, cond } bulunur; okunamadıysa null.
+  // full: metnin tamamı biliniyor (değer yerindeki değişken dışında bilinmeyen yok). Değilse "bilinmeyen kısmı var" bildirimi yazılır ve kural çalıştırılmaz.
+  assembled(i, dis = i, tek = false) {
+    if (this.d !== 'tsql' || this.subDepth >= 2) return null;
+    if (!this.dyn) this.dyn = dynamicModel(this.k);
+    const out = [], ad = new Set(), gorulen = new Set(); let ilk = null;
+    for (const v of this.dyn(i, dis)) {
+      const L = this.subAssembled(v); if (!L || (tek && L.filter(x => x.kind !== 'other').length !== 1) || (tek && !L.some(x => x.kind === 'select' && x.query && !x.query.into))) continue;
+      const adlar = new Set(); tabloAdlari(L, adlar);
+      const yazi = v.harita.filter(h => h.lit && h.tok.t === 'str' && h.tok.v.trim()).map(h => h.tok);
+      if (ilk && yazi.some(t => gorulen.has(t)) && ![...adlar].some(a => !ad.has(a))) continue; // öteki IF dalı aynı metne dayanıyor ve yeni tablo getirmiyorsa yinelenmez
+      for (const t of yazi) gorulen.add(t);
+      for (const a of adlar) ad.add(a); if (!ilk) ilk = v; out.push(...L);
+    }
+    if (!ilk) return null;
+    if (out.some(x => x.assembled && !x.assembled.full) || !out.length && (ilk.ad || ilk.eksik || ilk.kosul)) this.issue('dynamicBuilt', this.k[i], ilk.holes.map(h => h ? '@' + h : '…').join(', ') || 'IF');
+    return out;
+  }
+  subAssembled(v) {
+    const ham = new Map(), yer = n => dynamicPos(v.harita, n, tok => { let a = ham.get(tok); if (!a) { a = []; let j = tok.s + (/^[Nn]'/.test(this.sql.slice(tok.s, tok.s + 2)) ? 2 : tok.t === 'str' ? 1 : 0); for (let n = 0; n <= tok.v.length; n++) { a.push(j); j += tok.t === 'str' && tok.v[n] === "'" && this.sql[j + 1] === "'" ? 2 : 1; } ham.set(tok, a); } return a; });
+    const toks = tokenize(v.s, this.d), re = new RegExp(ADYER + '([\\p{L}\\p{N}_]*)', 'gu');
+    for (const t of toks) if (t.t !== 'str' && typeof t.v === 'string' && t.v.includes(ADYER)) { t.v = t.v.replace(re, (m, a) => a ? `{@${a}}` : '{…}'); if (t.u) t.u = t.v; t.t = t.t === 'word' ? 'qid' : t.t; }
+    const sub = new Parser(toks, this.d, v.s, null); sub.subDepth = this.subDepth + 1; sub.scriptVars = this.scriptVars;
+    let r; try { r = sub.script(); } catch { return null; }
+    if (r.issues.some(i => ['unexpected', 'expected', 'unsupported', 'tooDeep'].includes(i.code))) return null;
+    const satir = []; let n = 0; for (const x of v.s.split('\n')) { satir.push(n); n += x.length + 1; }
+    const satirNo = p => { let a = 0, b = satir.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (satir[m] <= p) a = m; else b = m - 1; } return a + 1; };
+    const seen = new WeakSet(), kaydir = o => {
+      if (!o || typeof o !== 'object' || seen.has(o)) return; seen.add(o);
+      if (Array.isArray(o)) { o.forEach(kaydir); return; }
+      if (typeof o.s === 'number') { const b = yer(o.s), ayni = o.line === satirNo(o.s); o.s = b.s; if (typeof o.line === 'number') o.line = ayni ? b.line : yer(satir[o.line - 1] ?? 0).line; } else if (typeof o.line === 'number') o.line = yer(satir[o.line - 1] ?? 0).line;
+      if (typeof o.end === 'number') o.end = Math.max(yer(Math.max(0, o.end - 1)).s + 1, typeof o.s === 'number' ? o.s : 0);
+      for (const k in o) if (k !== 's' && k !== 'end' && k !== 'line') kaydir(o[k]);
+    };
+    kaydir(r.statements);
+    for (const i of r.issues) if (this.issues.length < 500 && i.code !== 'procedural') this.issues.push({ ...i, line: yer(satir[i.line - 1] ?? 0).line });
+    const full = !v.ad && !v.eksik && !v.kosul;
+    return r.statements.filter(x => x.kind !== 'other' || STMT_START.has(x.keyword)).map(x => Object.assign(x, { assembled: { full, holes: v.holes, cond: v.kosul } }));
   }
   // PostgreSQL $$ gövdesi: SQL / PL/pgSQL ise içi okunur; başka dil (plpython…) ise bildirilir
   dollarBody(tok) {

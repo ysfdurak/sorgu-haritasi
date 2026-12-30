@@ -42,7 +42,7 @@ export function stmtStats(res, i, bulgu) {
   const out = st.result ? res.nodes.get(st.result) : null;
   const f = bulgu || res.findings.filter(x => x.stmt === i);
   return {
-    index: i, kind: st.kind, line: st.line, mappable: MAPPABLE.has(st.kind) && !!st.result, dynamic: !!st.dynamic, cursor: !!st.cursor,
+    index: i, kind: st.kind, line: st.line, mappable: MAPPABLE.has(st.kind) && !!st.result, dynamic: !!st.dynamic, ...(st.assembled ? { assembled: st.assembled } : {}), cursor: !!st.cursor,
     tables: tables.length, ctes: nodes.filter(n => n.kind === 'cte').length, subs: nodes.filter(n => n.kind === 'derived').length,
     cols: out ? out.order.length : 0, target: st.target || (out && out.kind !== 'result' ? out.name : null),
     high: f.filter(x => x.sev === 'high').length, mid: f.filter(x => x.sev === 'mid').length, info: f.filter(x => x.sev === 'info').length,
@@ -62,7 +62,7 @@ export function mainStatement(res) {
 export function serialize(res) {
   const nodes = [...res.nodes.values()].map(n => ({ id: n.id, stmt: n.stmt, kind: n.kind, name: n.name, line: n.line, s: n.s, end: n.end, op: n.op, subRole: n.subRole, where: n.where, recursive: n.recursive, fromStmt: n.fromStmt, temp: n.temp, schemaKnown: !!n.schema, unknownStar: n.unknownStars.length > 0, cols: n.order }));
   const cols = [...res.cols.values()].map(c => ({ key: c.key, node: c.node, name: c.name, kind: c.kind, expr: c.expr || '', deps: c.deps.map(d => ({ key: d.key, inferred: !!d.inferred, ambiguous: !!d.ambiguous, outer: !!d.outer })), inferred: !!c.inferred, missing: !!c.missing, union: c.union || null, line: c.line || null }));
-  const statements = res.statements.map(s => ({ index: s.index, kind: s.kind, line: s.line, s: s.s, end: s.end, keyword: s.keyword, target: s.target, result: s.result, nodes: s.nodes, ...(s.objects ? { objects: s.objects } : {}) }));
+  const statements = res.statements.map(s => ({ index: s.index, kind: s.kind, line: s.line, s: s.s, end: s.end, keyword: s.keyword, target: s.target, result: s.result, nodes: s.nodes, ...(s.objects ? { objects: s.objects } : {}), ...(s.assembled ? { assembled: s.assembled } : {}) }));
   return {
     dialect: res.dialect, detected: res.detected, ms: res.ms, statements, stats: res.stats, nodes, cols,
     edges: res.edges, condUses: res.condUses, findings: res.findings, suppressed: res.suppressed || [],
