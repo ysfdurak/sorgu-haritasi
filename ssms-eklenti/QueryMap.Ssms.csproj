@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- SSMS içinde çalışan panel. İki derleme, aynı kod:
+         dotnet build -c Release -p:Ssms=22   → SSMS 21/22 (64 bit), .vsix
+         dotnet build -c Release -p:Ssms=18   → SSMS 18/19/20 (32 bit, VS 2017 kabuğu), Extensions klasörüne kopyalanan dosyalar
+       SSMS'in kendi derlemelerine başvurulmaz; yalnız Visual Studio SDK'sının açık API'si kullanılır. -->
+  <PropertyGroup>
+    <Ssms Condition="'$(Ssms)' == ''">22</Ssms>
+    <TargetFramework>net472</TargetFramework>
+    <RootNamespace>QueryMap.Ssms</RootNamespace>
+    <AssemblyName>QueryMap.Ssms</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <UseWPF>true</UseWPF>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <BaseIntermediateOutputPath>obj\$(Ssms)\</BaseIntermediateOutputPath>
+    <OutputPath>bin\$(Ssms)\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\source.extension.vsixmanifest')), '&lt;Identity\b[^&gt;]*\bVersion="([^"]+)"').Groups[1].Value)</Version>
+    <VSSDKBuildToolsAutoSetup>true</VSSDKBuildToolsAutoSetup>
+    <GeneratePkgDefFile>true</GeneratePkgDefFile>
+    <UseCodebase>true</UseCodebase>
+    <CreateVsixContainer Condition="'$(Ssms)' == '22'">true</CreateVsixContainer>
+    <CreateVsixContainer Condition="'$(Ssms)' != '22'">false</CreateVsixContainer>
+    <IncludeAssemblyInVSIXContainer>true</IncludeAssemblyInVSIXContainer>
+    <IncludeDebugSymbolsInVSIXContainer>false</IncludeDebugSymbolsInVSIXContainer>
+    <DeployExtension>false</DeployExtension>
+    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MSB3277</MSBuildWarningsAsMessages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.VisualStudio.SDK" Version="17.14.40265" ExcludeAssets="runtime" Condition="'$(Ssms)' == '22'" />
+    <PackageReference Include="Microsoft.VisualStudio.SDK" Version="15.9.3" ExcludeAssets="runtime" Condition="'$(Ssms)' != '22'" />
+    <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="18.5.40034" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" GeneratePathProperty="true" ExcludeAssets="all" />
+    <Reference Include="Microsoft.Web.WebView2.Core"><HintPath>$(PkgMicrosoft_Web_WebView2)\lib\net462\Microsoft.Web.WebView2.Core.dll</HintPath></Reference>
+    <Reference Include="Microsoft.Web.WebView2.Wpf"><HintPath>$(PkgMicrosoft_Web_WebView2)\lib\net462\Microsoft.Web.WebView2.Wpf.dll</HintPath></Reference>
+    <Reference Include="System.Design" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="System.ComponentModel.Composition" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="src\*.cs" />
+    <None Include="source.extension.vsixmanifest" SubType="Designer" />
+    <VSCTCompile Include="Menu.vsct" ResourceName="Menus.ctmenu" />
+    <Content Include="panel\dist\*" Link="panel\%(Filename)%(Extension)" IncludeInVSIX="true" CopyToOutputDirectory="Always" />
+    <Content Include="..\LICENSE;..\NOTICE" Link="%(Filename).txt" IncludeInVSIX="true" CopyToOutputDirectory="Always" />
+  </ItemGroup>
+  <!-- WebView2'nin yerel yükleyicisi: 32 ve 64 bit ayrı klasörde (PanelDenetimi doğru olanı seçer) -->
+  <Target Name="WebView2Dosyalari" AfterTargets="ResolvePackageAssets" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <Content Include="$(PkgMicrosoft_Web_WebView2)\runtimes\win-x86\native\WebView2Loader.dll" Link="yukleyici\x86\WebView2Loader.dll" IncludeInVSIX="true" CopyToOutputDirectory="Always" />
+      <Content Include="$(PkgMicrosoft_Web_WebView2)\runtimes\win-x64\native\WebView2Loader.dll" Link="yukleyici\x64\WebView2Loader.dll" IncludeInVSIX="true" CopyToOutputDirectory="Always" />
+      <Content Include="$(PkgMicrosoft_Web_WebView2)\runtimes\win-arm64\native\WebView2Loader.dll" Link="yukleyici\arm64\WebView2Loader.dll" IncludeInVSIX="true" CopyToOutputDirectory="Always" />
+      <Content Include="$(PkgMicrosoft_Web_WebView2)\LICENSE.txt" Link="WebView2-LICENSE.txt" IncludeInVSIX="true" CopyToOutputDirectory="Always" />
+    </ItemGroup>
+  </Target>
+</Project>

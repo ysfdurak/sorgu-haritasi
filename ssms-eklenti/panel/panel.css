@@ -1,0 +1,25 @@
+:root{--bg:#fff;--sunken:#F3F6F8;--ink:#14262F;--muted:#526771;--line:#CAD6DC;--accent:#0B6478;--accent-ink:#fff;--soft:#E3F1F3;--high:#B5390D;--mid:#8A5A0B;--info:#526771;--edge:#7d929c}
+[data-tema=koyu]{--bg:#1F1F1F;--sunken:#2B2D30;--ink:#E8ECEE;--muted:#A9B7BE;--line:#45525A;--accent:#58C3D3;--accent-ink:#06232A;--soft:#143843;--high:#F4825A;--mid:#E3AE48;--info:#A9B7BE;--edge:#7F98A3}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;font:13px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+header{padding:8px 10px 0;border-bottom:1px solid var(--line)}p{margin:0}
+.ust{display:flex;gap:8px;align-items:baseline}.ust b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#ozet{margin:2px 0 6px;color:var(--muted)}#ozet .h{color:var(--high);font-weight:600}#ozet .m{color:var(--mid);font-weight:600}
+#ifadeKutu{display:flex;gap:6px;align-items:center;margin-bottom:6px;color:var(--muted)}select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:2px 4px;min-width:0;flex:1}[hidden]{display:none!important}
+.sekme{display:flex;gap:2px}.sekme button{font:inherit;border:0;background:none;color:var(--muted);padding:5px 10px;border-bottom:2px solid transparent;cursor:pointer}.sekme [aria-selected=true]{color:var(--ink);border-color:var(--accent);font-weight:600}
+main{flex:1;overflow:auto;padding:8px 10px;outline:0}
+button:focus-visible,select:focus-visible,.node:focus-visible rect{outline:2px solid var(--accent);outline-offset:1px}
+.bag{font:inherit;border:0;background:none;color:var(--accent);padding:0;cursor:pointer;text-align:left}.bag:hover{text-decoration:underline}
+.bul{border:1px solid var(--line);border-left:3px solid var(--info);border-radius:4px;margin-bottom:6px}.bul.high{border-left-color:var(--high)}.bul.mid{border-left-color:var(--mid)}
+.bas{display:flex;gap:8px;width:100%;font:inherit;color:inherit;background:none;border:0;padding:6px 8px;text-align:left;cursor:pointer}.bas:hover{background:var(--sunken)}.bas span:first-child{flex:1;overflow-wrap:anywhere}.bas .st{color:var(--muted);white-space:nowrap}
+.ic{padding:0 8px 8px;overflow-wrap:anywhere}.ic p+p{margin-top:5px}.ic pre{margin:5px 0 0;padding:5px 7px;background:var(--sunken);border-radius:4px;white-space:pre-wrap;font:12px/1.4 Consolas,monospace}
+.dug{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.dg{font:inherit;border:1px solid var(--accent);background:none;color:var(--accent);border-radius:4px;padding:3px 9px;cursor:pointer}.dg.ana{background:var(--accent);color:var(--accent-ink)}
+.et{font-size:12px;font-weight:600}.et.high{color:var(--high)}.et.mid{color:var(--mid)}.et.info{color:var(--info)}
+.sol{color:var(--muted)}.arac{display:flex;gap:6px;align-items:center;margin-bottom:6px}.arac .sol{flex:1}
+.kap{overflow:auto;border:1px solid var(--line);border-radius:4px}.det{margin-top:8px;border-top:1px solid var(--line);padding-top:8px}.det code{font:12px Consolas,monospace;color:var(--muted);overflow-wrap:anywhere}ul{margin:4px 0;padding-left:16px}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;vertical-align:top;padding:4px 8px 4px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}th{color:var(--muted);font-weight:600}
+#mesaj{padding:6px 10px;background:var(--soft);border-top:1px solid var(--line)}
+.qmap{font-family:inherit;display:block}.qmap .edge{fill:none;stroke:var(--edge);stroke-width:1.4}.qmap .edge.outer{stroke-dasharray:6 4}.qmap .edge.sub{stroke:var(--mid);stroke-dasharray:2 3}.qmap .edge.on{stroke:var(--accent);stroke-width:2.2}.qmap .arrhead{fill:var(--edge)}
+.qmap .chip rect{fill:var(--bg);stroke:var(--line)}.qmap .chip text{font-size:10.5px;fill:var(--ink);font-weight:600}.qmap .node{cursor:pointer;outline:0}.qmap .node rect{fill:var(--bg);stroke:var(--edge);stroke-width:1.2}.qmap .node:hover rect,.qmap .node.sel rect{stroke:var(--accent);stroke-width:2.4}
+.qmap .nm{font-size:13px;font-weight:600;fill:var(--ink)}.qmap .sb{font-size:11px;fill:var(--muted)}.qmap .k-cte rect{fill:var(--soft)}.qmap .k-derived rect,.qmap .k-func rect,.qmap .k-values rect{fill:var(--sunken);stroke-dasharray:4 3}
+.qmap .k-result rect,.qmap .k-target rect,.qmap .k-view rect{fill:var(--sunken);stroke:var(--ink)}.qmap .dim{opacity:.35}.qmap .bdg circle{fill:var(--high)}.qmap .bdg.mid circle{fill:var(--mid)}.qmap .bdg text{fill:var(--bg);font-size:11px;font-weight:700}
