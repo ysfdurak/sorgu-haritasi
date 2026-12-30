@@ -55,6 +55,13 @@ namespace QueryMap.Ssms
     static class Kayit
     {
         /// <summary>SSMS'in kendi günlüğüne (ActivityLog.xml, /log ile). Sorgu metni hiçbir zaman yazılmaz.</summary>
-        public static void Yaz(string ne, Exception hata) => ActivityLog.TryLogError("QueryMap", ne + ": " + hata.GetType().Name + " " + hata.Message + Environment.NewLine + hata.StackTrace);
+        static string son;
+        public static void Yaz(string ne, Exception hata)
+        {
+            string kisa = ne + hata.GetType().Name + hata.Message;
+            if (kisa == son) return; // yoklama yarım saniyede bir: aynı hata günlüğü doldurmasın
+            son = kisa;
+            ActivityLog.TryLogError("QueryMap", ne + ": " + hata.GetType().Name + " " + hata.Message + Environment.NewLine + hata.StackTrace);
+        }
     }
 }

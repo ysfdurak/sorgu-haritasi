@@ -25,19 +25,19 @@ namespace QueryMap.Ssms
         readonly DispatcherTimer saat = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(400) };
         bool basladi, hazir, bitti;
         // Sayfaya son verilen metin ve bir önceki yoklamada görülen metin
-        ITextSnapshot verilen, gorulen; string verilenAd; int surum, imlec; bool bosDendi;
+        ITextSnapshot verilen, gorulen; string verilenAd; int surum, imlec; bool bosDendi, hataDendi;
 
         public PanelDenetimi()
         {
             Loaded += (s, e) => Baslat();
-            saat.Tick += (s, e) => Dene("Sorgu okunamadı", Yokla);
+            saat.Tick += (s, e) => { if (!Dene("Sorgu okunamadı", Yokla) && !hataDendi) { hataDendi = true; Ver(new Mesaj { tip = "hata" }); } };
             VSColorTheme.ThemeChanged += TemaDegisti;
         }
 
-        void Dene(string ne, Action is_)
+        static bool Dene(string ne, Action is_)
         {
-            try { is_(); }
-            catch (Exception hata) { Kayit.Yaz(ne, hata); }
+            try { is_(); return true; }
+            catch (Exception hata) { Kayit.Yaz(ne, hata); return false; }
         }
 
         void Baslat()
@@ -122,7 +122,7 @@ namespace QueryMap.Ssms
                 bool yaziyor = verilen != null && verilen.TextBuffer == simdi.TextBuffer && gorulen != simdi;
                 gorulen = simdi;
                 if (yaziyor) return;
-                verilen = simdi; verilenAd = d.Ad; bosDendi = false; imlec = 0;
+                verilen = simdi; verilenAd = d.Ad; bosDendi = hataDendi = false; imlec = 0;
                 Ver(new Mesaj { tip = "sorgu", sql = simdi.GetText(), ad = d.Ad, surum = ++surum, koyu = Koyu() });
             }
             int satir = d.ImlecSatiri;

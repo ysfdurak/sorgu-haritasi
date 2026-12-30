@@ -22,12 +22,19 @@
     <CreateVsixContainer Condition="'$(Ssms)' != '22'">false</CreateVsixContainer>
     <IncludeAssemblyInVSIXContainer>true</IncludeAssemblyInVSIXContainer>
     <IncludeDebugSymbolsInVSIXContainer>false</IncludeDebugSymbolsInVSIXContainer>
+    <NoWarn>$(NoWarn);NU1605</NoWarn>
+    <WarningsNotAsErrors>NU1605</WarningsNotAsErrors>
     <DeployExtension>false</DeployExtension>
-    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MSB3277</MSBuildWarningsAsMessages>
+    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MSB3277;NU1605</MSBuildWarningsAsMessages>
   </PropertyGroup>
+  <ItemGroup>
+    <Duzenleyici15 Include="Microsoft.VisualStudio.CoreUtility;Microsoft.VisualStudio.Text.Data;Microsoft.VisualStudio.Text.Logic;Microsoft.VisualStudio.Text.UI;Microsoft.VisualStudio.Text.UI.Wpf;Microsoft.VisualStudio.Editor" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.VisualStudio.SDK" Version="17.14.40265" ExcludeAssets="runtime" Condition="'$(Ssms)' == '22'" />
     <PackageReference Include="Microsoft.VisualStudio.SDK" Version="15.9.3" ExcludeAssets="runtime" Condition="'$(Ssms)' != '22'" />
+    <!-- SDK 15.9.3 düzenleyici paketlerini 16.x'e yükseltir; SSMS 18'de yalnız 15.x var ("CoreUtility, Version=16.0.0.0 bulunamadı", 30 Aralık 2026) -->
+    <PackageReference Include="@(Duzenleyici15)" Version="15.8.525" ExcludeAssets="runtime" Condition="'$(Ssms)' != '22'" />
     <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="18.5.40034" PrivateAssets="all" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" GeneratePathProperty="true" ExcludeAssets="all" />

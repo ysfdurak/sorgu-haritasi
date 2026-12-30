@@ -1,10 +1,9 @@
 """Gerçek SSMS'te uçtan uca (yalnız Windows, .github/workflows/ssms-eklenti.yml): python ssms_duman.py <Ssms.exe> <görüntü klasörü>
-SSMS betikle açılır, Araçlar menüsünden panel açılır; paneldeki sayfaya hata ayıklama kapısından bağlanılıp şunlar denenir:
+SSMS betikle açılır, Araçlar menüsünden panel açılır; panel ekran okuyucunun gördüğü yoldan (UI Automation) okunur ve gerçek fareyle denenir:
 bulgular görünür · bulguya basınca imleç o satıra gider · düzeltme sorguya yazılır · Ctrl+Z geri alır · elle yazınca panel yenilenir."""
-import os, subprocess, sys, time
+import os, re, subprocess, sys, time
 from pathlib import Path
 from PIL import ImageGrab
-from playwright.sync_api import sync_playwright
 from pywinauto import Desktop, keyboard
 
 SSMS, CIKTI = sys.argv[1], Path(sys.argv[2])
@@ -40,7 +39,6 @@ def bekle(islev, sn=30, ara=.5):
 BETIK = Path(os.environ['TEMP']) / 'deneme.sql'
 SQL = "SELECT d.depo_adi, SUM(t.adet) AS toplam\r\nFROM dbo.toplama t\r\n  JOIN dbo.depo d ON d.id = t.depo_id\r\n  LEFT JOIN dbo.hedef h ON h.depo_id = d.id\r\nWHERE h.yil = 2026 AND d.kapanis = NULL\r\nGROUP BY d.depo_adi;\r\nGO\r\nUPDATE dbo.stok SET miktar = 0;\r\n"
 BETIK.write_bytes(b'\xef\xbb\xbf' + SQL.encode())
-os.environ['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = '--remote-debugging-port=9333'
 gunluk = CIKTI / 'ActivityLog.xml'
 s = None
 
@@ -71,10 +69,14 @@ def ac(ek):
             onceki = durum; print(durum, flush=True)
             for w in ws:
                 print('   ', yazilar(w), flush=True)
-        ana = next((w for w in ws if w.element_info.class_name != '#32770' and 'Management Studio' in w.window_text()), None)
+        # İlk açılış ekranı da aynı adı taşır; ana pencere menüsünden tanınır
+        ana = next((w for w in ws if 'Management Studio' in w.window_text() and any(x.window_text() in ('File', 'Dosya') for x in w.descendants(control_type='MenuItem'))), None)
+        atla = next((x for w in ws for x in w.descendants(control_type='Button') if x.window_text().startswith(('Skip', 'Start SQL', 'Start SSMS', 'Continue', 'Not now'))), None)
+        if atla:
+            print('geçiliyor:', atla.window_text(), flush=True); atla.click_input(); continue
         kutu = [w for w in ws if w is not ana]
         ic = [c for c in ana.children(control_type='Window')] if ana else []
-        if ana is None and any('nvalid' in t or 'Usage' in t or 'usage' in t for w in kutu for t in yazilar(w)):
+        if ana is None and any(w.element_info.class_name == '#32770' for w in kutu):
             s.kill(); return None
         if ana and ana.is_enabled() and not ic and not kutu:
             return ana
@@ -89,7 +91,7 @@ def ac(ek):
 
 
 ana = None
-for ek in (['-nosplash', '-log', str(gunluk)], ['-nosplash', '-log'], ['-nosplash'], []):
+for ek in (['-nosplash', '-log'], ['-nosplash'], []):
     ana = ac(ek)
     if ana:
         break
@@ -111,35 +113,45 @@ def menu():
 
 kontrol('Araçlar menüsünde komut var', bekle(menu, 60, 5), getattr(bekle, 'son', ''))
 time.sleep(12); cek('panel'); print('açık pencerede:', yazilar(ana, 120))
-with sync_playwright() as p:
-    b = bekle(lambda: p.chromium.connect_over_cdp('http://127.0.0.1:9333'), 60, 3)
-    kontrol('panel sayfası açıldı', bool(b), getattr(bekle, 'son', ''))
-    if b:
-        s1 = next(x for c in b.contexts for x in c.pages if 'querymap.invalid' in x.url)
-        kontrol('bulgular geldi', bekle(lambda: s1.locator('.bul').count() >= 3, 30), s1.inner_text('body'))
-        print(s1.inner_text('body'))
-        ilk = s1.locator('.bul').count()
-        s1.locator('.bas').nth(0).click(); time.sleep(1.5); cek('satira-git')
-        nl = s1.locator('.bul', has_text='NULL').filter(has_not_text='LEFT JOIN').first
-        nl.locator('.bas').click()
-        dz = s1.locator('.dg.ana').first; dz.click()
-        kontrol('düzeltme sorguya yazıldı', bekle(lambda: s1.locator('.bul').count() == ilk - 1, 15), s1.inner_text('body'))
-        cek('duzeltme')
-        ana.set_focus(); time.sleep(1); keyboard.send_keys('^z')
-        kontrol('Ctrl+Z geri aldı', bekle(lambda: s1.locator('.bul').count() == ilk, 15), s1.inner_text('body'))
-        keyboard.send_keys('^{END}'); keyboard.send_keys('DELETE FROM dbo.y;', with_spaces=True)
-        kontrol('yazınca panel yenilendi (kaydetmeden)', bekle(lambda: s1.locator('.bul').count() == ilk + 1, 15), s1.inner_text('body'))
-        s1.click('[data-sekme=harita]'); time.sleep(1); cek('harita')
-        s1.screenshot(path=str(CIKTI / 'panel-harita.png'))
-import re
+
+
+def bulgular():
+    """Paneldeki bulgu başlıkları: adı 'line N' ile biten düğmeler."""
+    return [x for x in ana.descendants(control_type='Button') if re.search(r'(line|satır) \d+$', x.window_text().strip()) and re.match(r'(High|Medium|Info|Yüksek|Orta|Bilgi)', x.window_text().strip())]
+
+
+def sayi():
+    return len(bulgular())
+
+
+def bas(ad):
+    x = next(x for x in ana.descendants(control_type='Button') + ana.descendants(control_type='TabItem') if re.search(ad, x.window_text()))
+    x.click_input(); time.sleep(1.5)
+
+
+kontrol('panel sorguyu okudu, bulgular geldi', bekle(lambda: sayi() >= 3, 60, 2), yazilar(ana, 400)[-60:])
+ilk = sayi()
+print([x.window_text() for x in bulgular()], flush=True)
+if ilk:
+    bulgular()[0].click_input(); time.sleep(1.5); cek('satira-git')
+    kontrol('bulgu açıldı', any('Suggestion' in t or 'Öneri' in t for t in yazilar(ana, 900)))
+    next(x for x in bulgular() if 'never true' in x.window_text() or 'hiçbir zaman' in x.window_text()).click_input(); time.sleep(1.5)
+    bas('Fix in query|Sorguda düzelt')
+    kontrol('düzeltme sorguya yazıldı', bekle(lambda: sayi() == ilk - 1, 15), [x.window_text() for x in bulgular()])
+    cek('duzeltme')
+    keyboard.send_keys('^z')   # odak düzeltmeden sonra sorguda olmalı
+    kontrol('Ctrl+Z geri aldı', bekle(lambda: sayi() == ilk, 15), [x.window_text() for x in bulgular()])
+    keyboard.send_keys('^{END}'); keyboard.send_keys('DELETE FROM dbo.y;', with_spaces=True)
+    kontrol('yazınca panel yenilendi (kaydetmeden)', bekle(lambda: sayi() == ilk + 1, 15), [x.window_text() for x in bulgular()])
+    bas('^(Map|Harita)$'); cek('harita')
+    kontrol('harita çizildi', any('dbo.y' in t or 'dbo.toplama' in t for t in yazilar(ana, 900)), yazilar(ana, 900)[-40:])
 for gunluk in [gunluk, *Path(os.environ['APPDATA'], 'Microsoft').glob('**/ActivityLog.xml')]:
     if not gunluk.exists():
         continue
     print('günlük:', gunluk)
     g = gunluk.read_bytes().decode('utf-16', 'replace')
-    for e in re.findall(r'<entry>.*?</entry>', g, re.S):
-        if 'QueryMap' in e or 'Query Map' in e or '7c1f0d52' in e.lower():
-            print(re.sub(r'\s+', ' ', e)[:900])
+    for e in [e for e in re.findall(r'<entry>.*?</entry>', g, re.S) if re.search('QueryMap|Query Map|7c1f0d52', e, re.I)][:25]:
+        print(re.sub(r'\s+', ' ', e)[:900])
 s.kill()
 print('Hata:', HATA) if HATA else print('SSMS dumanı: temiz')
 sys.exit(1 if HATA else 0)

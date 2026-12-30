@@ -1,5 +1,5 @@
 // SSMS paneli. Eklenti (C#) açık sorgunun metnini gönderir; çözümleme burada, web ile aynı çekirdekte yapılır.
-//   eklenti → panel: {tip:'sorgu', sql, ad, surum, koyu} · {tip:'bos', koyu} · {tip:'imlec', satir} · {tip:'sonuc', ok}
+//   eklenti → panel: {tip:'sorgu', sql, ad, surum, koyu} · {tip:'bos', koyu} · {tip:'imlec', satir} · {tip:'hata'} · {tip:'sonuc', ok}
 //   panel → eklenti: {tip:'hazir'} · {tip:'git', satir} · {tip:'degistir', surum, sql} · {tip:'kopyala', metin}
 import { hydrate, mainStatement, outputsOf, safeFix, applyFixes } from '../../web/js/core.js';
 import { t, findingText, checkSql, ruleLabel } from '../../web/js/i18n.js';
@@ -31,6 +31,7 @@ if (kopru) kopru.addEventListener('message', e => {
   if ('koyu' in m) document.documentElement.dataset.tema = m.koyu ? 'koyu' : 'acik';
   if (m.tip === 'sorgu') { const yeni = m.ad !== S.ad; S.sql = m.sql; S.ad = m.ad; S.surum = m.surum; if (yeni) { S.elle = false; S.acik = S.dugum = null; S.imlec = 0; } if (S.sql.trim()) cozumle(); else { S.no++; S.d = null; S.hata = ''; ciz(); } }
   else if (m.tip === 'bos') { S.no++; S.sql = S.ad = ''; S.d = null; S.hata = ''; ciz(); }
+  else if (m.tip === 'hata') { S.no++; S.d = null; S.hata = L('Sorgu penceresi okunamadı. SSMS sürümünüzle birlikte bize yazabilirsiniz: github.com/ysfdurak/sorgu-haritasi/issues', 'The query window could not be read. Please report it with your SSMS version: github.com/ysfdurak/sorgu-haritasi/issues'); ciz(); }
   else if (m.tip === 'imlec') { S.imlec = m.satir; const i = ifadeBul(m.satir); if (i != null && i !== S.ifade) { S.elle = false; S.ifade = i; S.dugum = null; ciz(); } }
   else if (m.tip === 'sonuc') bildir(m.ok ? L('Uygulandı. Geri almak için sorguda Ctrl+Z.', 'Applied. Press Ctrl+Z in the query to undo.') : L('Sorgu bu arada değişti; yeniden deneyin.', 'The query changed meanwhile; please try again.'));
 });
