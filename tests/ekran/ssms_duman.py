@@ -133,14 +133,14 @@ kontrol('panel sorguyu okudu, bulgular geldi', bekle(lambda: sayi() >= 3, 60, 2)
 ilk = sayi()
 print([x.window_text() for x in bulgular()], flush=True)
 if ilk:
-    bulgular()[0].click_input(); time.sleep(1.5); cek('satira-git')
+    next(x for x in bulgular() if 'never true' in x.window_text() or 'hiçbir zaman' in x.window_text()).click_input(); time.sleep(1.5); cek('satira-git')
     kontrol('bulgu açıldı', any('Suggestion' in t or 'Öneri' in t for t in yazilar(ana, 900)))
-    next(x for x in bulgular() if 'never true' in x.window_text() or 'hiçbir zaman' in x.window_text()).click_input(); time.sleep(1.5)
     bas('Fix in query|Sorguda düzelt')
     kontrol('düzeltme sorguya yazıldı', bekle(lambda: sayi() == ilk - 1, 15), [x.window_text() for x in bulgular()])
     cek('duzeltme')
     keyboard.send_keys('^z')   # odak düzeltmeden sonra sorguda olmalı
     kontrol('Ctrl+Z geri aldı', bekle(lambda: sayi() == ilk, 15), [x.window_text() for x in bulgular()])
+    bulgular()[-1].click_input(); time.sleep(1.5)   # odak yeniden sorguda, bulgunun satırında
     keyboard.send_keys('^{END}'); keyboard.send_keys('DELETE FROM dbo.y;', with_spaces=True)
     kontrol('yazınca panel yenilendi (kaydetmeden)', bekle(lambda: sayi() == ilk + 1, 15), [x.window_text() for x in bulgular()])
     bas('^(Map|Harita)$'); cek('harita')
