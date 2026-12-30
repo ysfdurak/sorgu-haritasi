@@ -1,0 +1,12 @@
+name: Ölçüm (geçici)
+on: { push: { branches: [olcum-tsql] } }
+permissions: { contents: read }
+jobs:
+  olc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: 10.0.x }
+      - run: dotnet tool install --global ErikEJ.DacFX.TSQLAnalyzer.Cli && python3 olcum-tsql/kos.py
