@@ -1,0 +1,13 @@
+{
+  "desc": "Finds SQL that runs without an error but returns wrong results: lost rows, double-counted totals, NULL traps. Column lineage, 8 dialects. Never runs your query, never goes online.",
+  "untrusted": "Query Map runs no queries and makes no network calls, so it also works in untrusted folders. Only the schema file setting is not read from folder settings.",
+  "cmd.document": "Create a document for this query",
+  "cmd.lineage": "Show column lineage",
+  "cmd.scan": "Scan the workspace (SQL, dbt, Power BI)",
+  "set.enabled": "Show findings in SQL files.",
+  "set.language": "Language of findings and reports.",
+  "set.language.auto": "Same as the VS Code display language",
+  "set.dialect": "SQL dialect. \"auto\" detects it from the query.",
+  "set.schemaFile": "Schema file, relative to the workspace folder: CREATE TABLE scripts, or the output of the schema query offered on the web app. Rules that depend on types and keys become exact.",
+  "set.delay": "Milliseconds to wait after you stop typing."
+}

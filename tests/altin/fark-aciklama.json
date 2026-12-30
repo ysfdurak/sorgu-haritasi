@@ -1,80 +1,26 @@
 [
  {
-  "tur": "bulgu + alwaysFalse",
-  "sayi": 30,
-  "ozet": "36a150f38ad5",
-  "neden": "Yeni kural (0.10.0). Aynı ifade aynı satırda iki koşulu birden sağlayamaz (t > 100 AND t < 10); sorgu hep boş döner."
- },
- {
-  "tur": "bulgu + caseUnreachable",
-  "sayi": 20,
-  "ozet": "4e578ad3ada2",
-  "neden": "Yeni kural (0.10.0). Önceki WHEN dalı sonrakini bütünüyle kapsıyor; sonraki dalın sonucu hiç görünmez."
- },
- {
-  "tur": "bulgu + existsUncorrelated",
-  "sayi": 20,
-  "ozet": "56c099ac14d3",
-  "neden": "Yeni kural (0.10.0). EXISTS içinde dıştaki tablonun sütunu yok; bütün satırlar gelir ya da hiçbiri gelmez."
- },
- {
-  "tur": "bulgu + monthNoYear",
-  "sayi": 17,
-  "ozet": "8109dc026312",
-  "neden": "Yeni kural (0.10.0). Aya göre gruplanıyor, yıl ne grupta ne süzgeçte; farklı yılların aynı ayı toplanır."
- },
- {
-  "tur": "bulgu + countElse",
-  "sayi": 15,
-  "ozet": "76861cc08693",
-  "neden": "Yeni kural (0.10.0). ELSE 0 da boş olmayan değerdir; COUNT her satırı sayar."
- },
- {
-  "tur": "bulgu + emptyRange",
-  "sayi": 14,
-  "ozet": "dbf5c8ff0d05",
-  "neden": "Yeni kural (0.10.0). BETWEEN büyük değerle başlıyor; aralık boş."
- },
- {
-  "tur": "bulgu + alwaysTrue",
-  "sayi": 8,
-  "ozet": "839f62c6b22c",
-  "neden": "Yeni kural (0.10.0). Değer iki sabite birden eşit olamaz; '<>' koşulları OR ile her satırda doğrudur."
- },
- {
-  "tur": "bulgu + sumDistinct",
-  "sayi": 5,
-  "ozet": "a196e554ada4",
-  "neden": "Yeni kural (0.10.0). SUM(DISTINCT x) kaydı değil değeri tekilleştirir; eşit tutarlı kayıtlar bir kez toplanır."
+  "tur": "bulgu − eqNull",
+  "sayi": 9,
+  "ozet": "95bfad886a2c",
+  "neden": "Yeni \"-- query-map: ignore kural\" ve \"ignore-file\" yorumları tanınıyor (0.10.1); önceki sürüm bu yorumu bilmediği için bulguyu gösteriyordu. Türkçe yorumda değişiklik yok."
  },
  {
   "tur": "bulgu önem sırası",
-  "sayi": 129,
-  "ozet": "162945ce2d10",
-  "neden": "Yalnız 0.10.0 ile gelen sekiz mantık kuralının bulguları listeye eklendi; var olan hiçbir bulgu kalkmadı ya da önem değiştirmedi."
+  "sayi": 9,
+  "ozet": "d24926e50d16",
+  "neden": "Yeni \"-- query-map: ignore kural\" ve \"ignore-file\" yorumları tanınıyor (0.10.1); önceki sürüm bu yorumu bilmediği için bulguyu gösteriyordu. Türkçe yorumda değişiklik yok."
  },
  {
   "tur": "puan",
-  "sayi": 129,
-  "ozet": "31d4e5065c58",
-  "neden": "Yeni bulgular puanı kurala göre düşürüyor (yüksek riskte en çok 50)."
+  "sayi": 9,
+  "ozet": "0cdded21b828",
+  "neden": "Yeni \"-- query-map: ignore kural\" ve \"ignore-file\" yorumları tanınıyor (0.10.1); önceki sürüm bu yorumu bilmediği için bulguyu gösteriyordu. Türkçe yorumda değişiklik yok."
  },
  {
-  "tur": "klasör: files",
-  "sayi": 1,
-  "ozet": "d715eda32e23",
-  "neden": "Klasör örneğindeki aylik.sql yılsız ay gruplaması içeriyor; dosyanın bulgu sayısı ve puanı değişti."
- },
- {
-  "tur": "klasör: totals",
-  "sayi": 1,
-  "ozet": "0293290697b2",
-  "neden": "Aynı dosyadaki monthNoYear notu toplam bilgi sayısını 0'dan 1'e çıkardı."
- },
- {
-  "tur": "klasör: ruleCounts",
-  "sayi": 1,
-  "ozet": "badb1e08f895",
-  "neden": "Kural sayımına monthNoYear eklendi (aylik.sql)."
+  "tur": "susturulan",
+  "sayi": 9,
+  "ozet": "a427cfc2d84c",
+  "neden": "Yeni \"-- query-map: ignore kural\" ve \"ignore-file\" yorumları tanınıyor (0.10.1); önceki sürüm bu yorumu bilmediği için bulguyu gösteriyordu. Türkçe yorumda değişiklik yok."
  }
 ]
