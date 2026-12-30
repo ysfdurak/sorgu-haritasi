@@ -141,8 +141,12 @@ if ilk:
     keyboard.send_keys('^z')   # odak düzeltmeden sonra sorguda olmalı
     kontrol('Ctrl+Z geri aldı', bekle(lambda: sayi() == ilk, 15), [x.window_text() for x in bulgular()])
     bulgular()[-1].click_input(); time.sleep(1.5)   # odak yeniden sorguda, bulgunun satırında
-    keyboard.send_keys('^{END}'); keyboard.send_keys('DELETE FROM dbo.y;', with_spaces=True)
-    kontrol('yazınca panel yenilendi (kaydetmeden)', bekle(lambda: sayi() == ilk + 1, 15), [x.window_text() for x in bulgular()])
+    try:
+        print('odak:', Desktop(backend='uia').window(active_only=True).get_focus().element_info)
+    except Exception as e:
+        print('odak okunamadı', repr(e)[:200])
+    keyboard.send_keys('^{END}{ENTER}'); time.sleep(1); keyboard.send_keys('DELETE FROM dbo.y;', with_spaces=True)
+    kontrol('yazınca panel yenilendi (kaydetmeden)', bekle(lambda: sayi() == ilk + 1, 25, 1), [t for t in yazilar(ana, 900) if 'DELETE' in t or 'dbo.y' in t] + [x.window_text() for x in bulgular()])
     bas('^(Map|Harita)$'); cek('harita')
     kontrol('harita çizildi', any('dbo.y' in t or 'dbo.toplama' in t for t in yazilar(ana, 900)), yazilar(ana, 900)[-40:])
 for gunluk in [gunluk, *Path(os.environ['APPDATA'], 'Microsoft').glob('**/ActivityLog.xml')]:

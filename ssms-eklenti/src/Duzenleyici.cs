@@ -16,6 +16,7 @@ namespace QueryMap.Ssms
     {
         public IVsWindowFrame Cerceve;
         public IWpfTextView Gorunum;
+        public IVsTextView Pencere;
         public string Ad;
 
         public static Duzenleyici Etkin()
@@ -34,7 +35,7 @@ namespace QueryMap.Ssms
             cerceve.GetProperty((int)__VSFPROPID.VSFPROPID_pszMkDocument, out object yol);
             string ad = ""; try { ad = Path.GetFileName(yol as string ?? ""); } catch (ArgumentException) { }
             bool sorgu = ad.EndsWith(".sql", StringComparison.OrdinalIgnoreCase) || w.TextBuffer.ContentType.TypeName.IndexOf("sql", StringComparison.OrdinalIgnoreCase) >= 0;
-            return sorgu ? new Duzenleyici { Cerceve = cerceve, Gorunum = w, Ad = ad } : null;
+            return sorgu ? new Duzenleyici { Cerceve = cerceve, Gorunum = w, Pencere = metin, Ad = ad } : null;
         }
 
         public ITextBuffer Metin => Gorunum.TextBuffer;
@@ -56,6 +57,8 @@ namespace QueryMap.Ssms
             Gorunum.Selection.Clear();
             Gorunum.Caret.MoveTo(yer);
             Gorunum.ViewScroller.EnsureSpanVisible(new SnapshotSpan(yer, 0), EnsureSpanVisibleOptions.AlwaysCenter);
+            // SSMS 18'de düzenleyici bir WinForms denetiminin içinde: WPF odağı tek başına klavyeyi panelden (WebView2) almaz
+            Pencere.SendExplicitFocus();
             Gorunum.VisualElement.Focus();
         }
 
