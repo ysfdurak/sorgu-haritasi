@@ -51,6 +51,7 @@ Uzun bir SQL sorgusunu ya da `.sql` betiğini çalıştırmadan okur ve üç şe
 - **Akış haritası:** seçilen tablonun kaynak tabloları, yazan ve okuyan dosyaları, sonraki tabloları ve Power BI sayfaları tek grafikte.
 - **Ekip ayarı:** `.sorgu-haritasi.json` ile kural kapatma, önem değiştirme ve dosya yok sayma (web, CLI, MCP, VS Code ortak). SQLFluff'ın `-- noqa` yorumu da tanınır.
 - **Hazır şema sorgusu:** 8 diyalekt için tek sorgu (tür, boş olabilirlik, birincil anahtar, açıklama). Kendi veritabanınızda çalıştırıp sonucu yapıştırırsınız; bağlantı gerekmez.
+- **SSMS menüsü:** Tools → Sorgu Haritası; bulgular Output penceresinde, harita isteğe bağlı ikinci komutla ([kurulum](docs/KURULUM.md)).
 - **VS Code eklentisi:** yazarken bulgu, hızlı düzeltme, yoksay, belge, köken ve çalışma alanı taraması ([vscode/README.md](vscode/README.md)).
 - **Rapor katmanı:** Power BI (`.tmdl`, `model.bim`, `.pbit`, `.pbix` içindeki sıkıştırılmış model dahil; kullanılmayan ölçü ve sütun kararı kardeş araç [Measure Sieve](https://measure-sieve.ysfdurak.com/)'in motoruyla), SSIS (`.dtsx`) ve SSRS (`.rdl`) içindeki SQL de okunur; "bu tablo değişirse hangi Power BI tablosu ya da SSIS adımı etkilenir" sorusu bu dosyaları kapsar.
 - **Sürüm karşılaştırma:** eski ve yeni sorgu arasındaki anlamsal fark ve etkisi (satır sayısı mı, değer mi, yalnız biçim mi değişir).
@@ -96,6 +97,7 @@ web/                 Tarayıcı sürümü (Cloudflare'de sorgu-haritasi.ysfdurak
   js/sample.js       Örnek: Yıldız Ev & Yaşam depo performans raporu (kurgusal)
   js/app.js          Arayüz
 mcp/                 MCP sunucusu (Node, stdio) ve CI komutu (cli.mjs)
+ssms/                SSMS menü komutu ve tek dosyalık harita sayfası
 vscode/              VS Code eklentisi (aynı çekirdek, esbuild ile tek dosya)
 tests/               Otomatik testler (43 sorguluk diyalekt seti, kurallar, bulanık test, MCP)
 docs/                Proje rehberi, MCP kurulumu
@@ -146,6 +148,7 @@ Query Map reads a long SQL query or `.sql` script without running it and shows t
 - **Suggested rewrites** for 18 cases. One click applies only those that do not change the result (`NULLIF` for division by zero, `ORDER BY 2` → name, `YEAR(t) = 2026` → range on a date column in the schema), undoable and tested by running both versions in SQLite. Rewrites that may change the result are shown, not applied.
 - **Quality score** per statement and file, and a **project scan**: read a whole folder of `.sql` files together, see who writes and who reads each table and what is affected (directly and indirectly) if a table or a column changes, metrics computed differently across files, and a business glossary from `MS_Description` / `COMMENT`. Power BI (`.tmdl`, `model.bim`, `.pbit`, Power Query inside `.pbix`), SSIS (`.dtsx`), SSRS (`.rdl`) and dbt `schema.yml` files are read with the SQL.
 - **Power BI semantic layer:** measures (DAX), relationships and report visuals; lineage from a SQL column to a Power BI column, measure and visual; unused measures and columns; 8 model rules. A **flow map** per table.
+- **SSMS menu command:** Tools → Query Map; findings in the Output window, map with an optional second command ([setup](docs/KURULUM.md)).
 - **Version diff**, **Excel export**, a **CI quality gate** (`node mcp/cli.mjs folder --esik yuksek`) with a PR impact comment (`--degisen`), a team settings file (`.sorgu-haritasi.json`, SQLFluff `noqa` compatible), a ready **schema query** for 8 dialects and a **VS Code extension**.
 - **Fault tolerant:** unknown parts (PIVOT, procedural code, dynamic SQL) are skipped and listed; queries inside procedure bodies are read one by one and temp tables are linked across statements.
 - Optional schema (CREATE TABLE scripts or INFORMATION_SCHEMA.COLUMNS) resolves `SELECT *` and unqualified columns.

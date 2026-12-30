@@ -3,6 +3,9 @@ updates:
   - package-ecosystem: npm
     directory: /mcp
     schedule: { interval: weekly }
+  - package-ecosystem: npm
+    directory: /ssms
+    schedule: { interval: weekly }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }

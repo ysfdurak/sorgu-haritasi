@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Sorgu Haritası · SSMS menüsüne ekleme</title>
+<style>
+body{font:16px/1.55 "Segoe UI",system-ui,sans-serif;color:#1b2b30;background:#fff;max-width:760px;margin:0 auto;padding:24px 20px 60px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:28px 0 8px}p{margin:8px 0}.bar{text-align:right}
+button{font:inherit;border:1px solid #0b6478;background:#fff;color:#0b6478;border-radius:6px;padding:6px 12px;cursor:pointer}button:focus-visible{outline:3px solid #0b647866}
+.alan{display:grid;grid-template-columns:130px 1fr auto;gap:8px;align-items:center;margin:8px 0}.alan b{font-weight:600}
+code{font:14px Consolas,monospace;background:#f1f6f7;border:1px solid #d5e2e5;border-radius:4px;padding:6px 8px;overflow-wrap:anywhere}
+ol{padding-left:22px}li{margin:6px 0}.not{border-left:3px solid #0b6478;padding:4px 12px;background:#f1f6f7}
+@media(max-width:600px){.alan{grid-template-columns:1fr auto}.alan b{grid-column:1/3}}
+[lang=en] .tr,[lang=tr] .en{display:none}
+</style></head><body>
+<div class="bar"><button id="dil" type="button">English</button></div>
+<h1><span class="tr">Sorgu Haritası'nı SSMS menüsüne ekleme</span><span class="en">Add Query Map to the SSMS menu</span></h1>
+<p class="tr">Yönetici yetkisi gerekmez. SSMS'e eklenti kurulmaz; menüye tek bir komut eklenir.</p>
+<p class="en">No administrator rights needed. Nothing is installed into SSMS; you add one menu command.</p>
+<p class="not tr">Bu klasörü önce kalıcı bir yere koyun (ör. Belgeler). Aşağıdaki yollar klasörün şu anki yerini gösterir; klasörü taşırsanız adımları yineleyin.</p>
+<p class="not en">Move this folder to a permanent place first (e.g. Documents). The paths below show where it is now; repeat the steps if you move it.</p>
+<h2><span class="tr">1. Menüye ekleyin</span><span class="en">1. Add the menu command</span></h2>
+<ol>
+<li><span class="tr">SSMS'te <b>Tools → External Tools…</b> (Araçlar → Dış Araçlar) penceresini açın, <b>Add</b> düğmesine basın.</span><span class="en">In SSMS open <b>Tools → External Tools…</b> and press <b>Add</b>.</span></li>
+<li><span class="tr">Kutuları aşağıdaki değerlerle doldurun.</span><span class="en">Fill in the boxes with the values below.</span></li>
+<li><span class="tr"><b>Use Output window</b> kutusunu işaretleyin, <b>OK</b>'e basın.</span><span class="en">Tick <b>Use Output window</b> and press <b>OK</b>.</span></li>
+</ol>
+<div class="alan"><b>Title</b><code id="a1"></code><button type="button" data-k="a1"></button></div>
+<div class="alan"><b>Command</b><code id="a2"></code><button type="button" data-k="a2"></button></div>
+<div class="alan"><b>Arguments</b><code id="a3"></code><button type="button" data-k="a3"></button></div>
+<div class="alan"><b>Initial directory</b><code id="a4"></code><button type="button" data-k="a4"></button></div>
+<p id="mesaj" role="status"></p>
+<h2><span class="tr">2. Kullanın</span><span class="en">2. Use it</span></h2>
+<ol>
+<li><span class="tr">Sorguyu kaydedin (Ctrl+S). Program kaydedilen dosyayı okur.</span><span class="en">Save the query (Ctrl+S). The program reads the saved file.</span></li>
+<li><span class="tr"><b>Tools → Sorgu Haritası</b>'na basın. Bulgular Output penceresinde satır numarasıyla çıkar; birine çift tıklayınca o satıra gidersiniz.</span><span class="en">Choose <b>Tools → Query Map</b>. Findings appear in the Output window with line numbers; double-click one to go to its line.</span></li>
+</ol>
+<p class="tr">Sorgunun haritasını da görmek isterseniz aynı değerlerle ikinci bir komut ekleyin (ör. "Sorgu Haritası: harita") ve Arguments kutusunun sonuna <code>--harita evet</code> yazın. Bu komut haritayı tarayıcıda açar.</p>
+<p class="en">To see the map of the query as well, add a second command with the same values (e.g. "Query Map: map") and put <code>--map yes</code> at the end of Arguments. That command opens the map in your browser.</p>
+<p class="tr">Output penceresinde Türkçe harfler bozuk çıkarsa <b>Treat output as Unicode</b> kutusunu işaretleyin ve Arguments kutusunun sonuna <code>--kod unicode</code> ekleyin.</p>
+<p class="en">If accented letters look wrong in the Output window, tick <b>Treat output as Unicode</b> and add <code>--kod unicode</code> at the end of Arguments.</p>
+<h2><span class="tr">3. Şemanızı tanıtın (isteğe bağlı)</span><span class="en">3. Add your schema (optional)</span></h2>
+<p class="tr">Tablo ve sütun türleri bilinirse <code>SELECT *</code> çözülür, NULL ve tür uyarıları daha doğru olur. <code>sema-sorgusu.sql</code> dosyasını SSMS'te açıp çalıştırın, sonucu <code>sema.csv</code> adıyla <code>%LOCALAPPDATA%\QueryMap</code> klasörüne kaydedin.</p>
+<p class="en">With table and column types, <code>SELECT *</code> is resolved and NULL and type warnings are more accurate. Open <code>sema-sorgusu.sql</code> in SSMS, run it, and save the result as <code>schema.csv</code> in <code>%LOCALAPPDATA%\QueryMap</code>.</p>
+<h2><span class="tr">Bilmeniz gerekenler</span><span class="en">Good to know</span></h2>
+<p class="tr">Program veritabanına bağlanmaz ve internete çıkmaz. Harita komutunu kullanırsanız son sorgunun bir kopyası <code>%LOCALAPPDATA%\QueryMap\harita</code> klasöründe durur, her çalıştırmada üstüne yazılır. Kaldırmak için menü komutunu ve iki klasörü silin.</p>
+<p class="en">The program does not connect to your database or the internet. If you use the map command, a copy of the last query stays in <code>%LOCALAPPDATA%\QueryMap\harita</code> and is overwritten on every run. To remove it, delete the menu command and both folders.</p>
+<script>
+const $=i=>document.getElementById(i);let d=(navigator.language||'').startsWith('tr')?'tr':'en';
+let k=decodeURIComponent(location.pathname).replace(/^\/(?=[A-Za-z]:)/,'').replace(/[^/]*$/,'').replace(/\/$/,'');
+if(location.host)k='//'+location.host+k;k=k.replace(/\//g,'\\');
+function ciz(){document.documentElement.lang=d;const tr=d==='tr';$('dil').textContent=tr?'English':'Türkçe';
+document.title=tr?'Sorgu Haritası · SSMS menüsüne ekleme':'Query Map · Add to the SSMS menu';
+$('a1').textContent=tr?'Sorgu Haritası':'Query Map';$('a2').textContent=k+'\\node.exe';$('a3').textContent='"'+k+'\\ssms.cjs" "$(ItemPath)" '+(tr?'--dil tr':'--lang en');$('a4').textContent='$(ItemDir)';
+for(const b of document.querySelectorAll('[data-k]')){b.textContent=tr?'Kopyala':'Copy';b.setAttribute('aria-label',b.textContent+': '+b.parentNode.firstElementChild.textContent)}$('mesaj').textContent=''}
+$('dil').onclick=()=>{d=d==='tr'?'en':'tr';ciz()};
+document.addEventListener('click',async e=>{const i=e.target.dataset&&e.target.dataset.k;if(!i)return;const m=$(i).textContent;let ok=true;
+try{await navigator.clipboard.writeText(m)}catch{const r=document.createRange();r.selectNodeContents($(i));const s=getSelection();s.removeAllRanges();s.addRange(r);try{ok=document.execCommand('copy')}catch{ok=false}}
+$('mesaj').textContent=d==='tr'?(ok?'Kopyalandı.':'Kopyalanamadı; metin seçildi, Ctrl+C ile kopyalayın.'):(ok?'Copied.':'Could not copy; the text is selected, press Ctrl+C.')});
+ciz();
+</script></body></html>

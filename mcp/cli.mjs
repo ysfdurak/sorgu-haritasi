@@ -19,7 +19,7 @@ import { ortakYukle } from '../web/js/pbiusage.js';
 await ortakYukle();
 import { runProject, projectMarkdown , changeImpact, changeImpactMarkdown } from '../web/js/project.js';
 import { parseConfig } from '../web/js/config.js';
-import { readProjectFile, PROJECT_EXT, BINARY_EXT } from '../web/js/readers.js';
+import { readProjectFile, PROJECT_EXT, BINARY_EXT, cozMetin } from '../web/js/readers.js';
 import { projectXlsx } from '../web/js/xlsx.js';
 import { t, findingText, ruleLabel } from '../web/js/i18n.js';
 
@@ -32,9 +32,7 @@ const say = (tr, en) => console.log(lang === 'tr' ? tr : en);
 if (!inputs.length || opt.yardim || opt.help) { say('Kullanım: node cli.mjs <klasör|dosya>... [--esik yuksek|orta|bilgi|yok] [--temel onceki.json] [--json sonuc.json] [--md rapor.md] [--xlsx rapor.xlsx] [--sema sema.sql] [--ayar .sorgu-haritasi.json] [--degisen a.sql,b.sql] [--diyalekt tsql] [--dil tr|en]', 'Usage: node cli.mjs <folder|file>... [--esik yuksek|orta|bilgi|yok] [--temel previous.json] [--json result.json] [--md report.md] [--xlsx report.xlsx] [--sema schema.sql] [--ayar .sorgu-haritasi.json] [--degisen a.sql,b.sql] [--diyalekt tsql] [--dil tr|en]'); process.exit(inputs.length ? 0 : 2); }
 
 async function readSql(p) {
-  const buf = await fs.readFile(p);
-  let s; try { s = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { s = new TextDecoder('windows-1254').decode(buf); }
-  return s.replace(/^﻿/, '');
+  return cozMetin(await fs.readFile(p));
 }
 // Web ve MCP ile aynı okuma kuralı: .sql, Power BI (.tmdl/.bim/.pbit/.pbix), SSIS, SSRS, dbt .yml/.md
 async function collect(p, base, out) {
