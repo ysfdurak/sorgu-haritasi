@@ -250,7 +250,7 @@ ul.rc li { display: flex; justify-content: space-between; border-bottom: 1px das
 @media (max-width: 640px) { .prgrid { grid-template-columns: 1fr } .prt th:nth-child(5), .prt td:nth-child(5), .prt th:nth-child(7), .prt td:nth-child(7) { display: none } }
 
 /* 0.5.0: proje modu, başlık çipleri, sayfalama, bulgu eylemleri */
-body.projmode #sql, body.projmode #schemaBox, body.projmode #cmpBox, body.projmode #runBtn, body.projmode #sampleBtn, body.projmode #fileBtn, body.projmode #folderBtn, body.projmode #clearBtn, body.projmode .inhead, body.projmode .input > p { display: none }
+body.projmode #sql, body.projmode #schemaBox, body.projmode #cmpBox, body.projmode #runBtn, body.projmode #sampleBtn, body.projmode #fileBtn, body.projmode #folderBtn, body.projmode #chainSampleBtn, body.projmode #clearBtn, body.projmode .inhead, body.projmode .input > p { display: none }
 .projbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px }
 .projbar span { font-weight: 500 }
 .pill { display: inline-block; border: 1px solid currentColor; border-radius: 12px; padding: 1px 10px; font-size: 14px; font-weight: 600; margin: 0 6px 4px 0 }

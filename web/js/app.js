@@ -79,7 +79,7 @@ function onResult(ev) {
   const m = ev.data; if (m.id !== S.req) return;
   if (m.progress) { $('status').textContent = L('pr.busy', { i: m.progress.i + 1, n: m.progress.n }); return; }
   $('runBtn').disabled = false; $('main').classList.remove('acilis');
-  if (m.ok && m.project) { S.project = m.data; S.prTable = null; S.trend = trendOf(m.data); $('status').textContent = L('done', { ms: m.data.ms }); renderProject(); return; }
+  if (m.ok && m.project) { S.project = m.data; S.prTable = null; S.trend = trendOf(m.data); $('status').textContent = L('done', { ms: m.data.ms }); renderProject(); if (S.zc) $('prTabs').scrollIntoView({ block: 'start' }); return; } // örnek proje: zincir ekranın altında kalmasın
   if (!m.ok) { $('status').textContent = ''; showErr(m.code === 'tooLarge' ? L('err.tooLarge') : m.code === 'tooManyFiles' ? L('err.tooManyFiles') : (m.message || 'Hata')); return; }
   const data = hydrate(m.data);
   S.data = data; S.node = null; S.hi = null; S.srcKey = null;
