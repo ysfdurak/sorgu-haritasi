@@ -7,6 +7,7 @@ import { walk, classify, AGG, snippet } from './analyze.js';
 import { children } from './parser.js';
 import { rejectsNulls, NUL } from './nulls.js';
 import { multipliers, bodyOf } from './fanout.js';
+import { logicFindings } from './logic.js';
 
 export const SEV_ORDER = { high: 0, mid: 1, info: 2 };
 const COMP = new Set(['=', '<>', '!=', '<', '>', '<=', '>=']);
@@ -118,6 +119,20 @@ export function runRules(res) {
     if (all.some(j => (/^(LEFT|FULL|OUTER APPLY)$/.test(j.kind) && j.right.includes(s)) || (/^(RIGHT|FULL)$/.test(j.kind) && j.left.includes(s)))) return false;
     return !!res.colNullable && res.colNullable(c) === false;
   };
+  // EXISTS'in içi dıştaki hiçbir sütunu anmıyor mu? Tablo adı yazılmamış sütun şemasız çözülemez, o zaman söylenmez.
+  const uncorrelated = x => {
+    const q = x.query; if (!q || q.s == null || !q.body || !q.body.items || !q.body.from || !q.body.from.length || (q.ctes || []).length) return false;
+    const inner = res.blocks.filter(o => o.sel && o.sel.s != null && o.sel.s >= q.s && o.sel.end <= q.end);
+    if (!inner.some(o => o.sel === q.body)) return false;
+    let free = true;
+    const see = e => walk(e, c => {
+      if (c.k === 'exists' || c.k === 'in' && c.query || c.k === 'sub' || c.k === 'query') return;
+      if (c.k === 'fn' && String(c.name).includes('.')) free = false; // c.n.value(…): sütunun kendi yöntemi dıştaki tabloya bağlı olabilir
+      if (c.k === 'col' && (!c.ref || c.ref.outer || c.ref.srcs || c.ref.unresolved || (c.parts.length === 1 && !(c.ref.src && fromSchema(c.ref.src))))) free = false;
+    });
+    for (const o of inner) { [o.sel.where, o.sel.having, ...o.sel.groupBy, ...o.joins.map(j => j.on)].forEach(e => e && see(e)); if (o !== inner.find(i => i.sel === q.body)) free = false; if (o.scope.sources.some(z => z.kind === 'func')) free = false; }
+    return free;
+  };
   const unchecked = new Set(); // çift sayımı şemasız denetlenemeyen ifadeler
   const outerLoss = new Map(); // blok → [bulgu]
   for (const b of res.blocks) if (b.sel || b.dml) { const l = outerJoinLoss(res, b, dialect); if (l.length) outerLoss.set(b, l); }
@@ -139,6 +154,15 @@ export function runRules(res) {
     b.joins.forEach(j => j.on && exprs.push(['JOIN', j.on]));
     const where = sel ? sel.where : b.dml ? b.dml.where : null;
 
+    // 42-49. Kendi içinde çelişen ya da sessizce yanlış sayan mantık (logic.js)
+    // Aynı tablonun iki kopyası (n1, n2) ayrı satırdır: sütun, tabloyla değil sorgudaki kopyasıyla eşlenir
+    const copy = e => (e && e.k === 'col' && e.ref && e.ref.src ? b.scope.sources.indexOf(e.ref.src) : '') + '|' + exprKey(e);
+    for (const f of logicFindings({ sel, exprs, key: copy, snip, src, group: sel ? flatGroup(sel.groupBy) : [], hasSources: b.scope.sources.length > 0, uncorrelated: x => uncorrelated(x) })) {
+      let params = f.params;
+      if (f.rule === 'emptyRange' && !f.params.not) { const [lo, hi] = f.fix[0].split('\u0001'), t = src(f.e), n = replaceIn(f.e, [[f.e.lo, hi], [f.e.hi, lo]]); if (n) params = fx(params, t, n, f.e); }
+      else if (f.fix && f.fix[1]) params = fx(params, f.fix[0], f.fix[1], f.fix[2]);
+      add(f.rule, f.sev, { ...at, line: f.e.line || b.line, s: f.e.s ?? b.s }, params);
+    }
     // 1a. Koşulu iki tarafı bağlamayan join
     for (const j of b.joins) {
       if (!['INNER', 'LEFT', 'RIGHT', 'FULL'].includes(j.kind) || j.natural || j.using) continue;
