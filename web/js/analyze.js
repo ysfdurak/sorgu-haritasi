@@ -693,9 +693,12 @@ class Analyzer {
     if (parts.length >= 2) {
       const q = low(parts[parts.length - 2]), full = low(parts.slice(0, -1).join('.'));
       let depth = 0;
-      for (let sc = scope; sc; sc = sc.parent, depth++) {
-        const src = sc.sources.find(s => s.aliasL === q) || sc.sources.find(s => !s.alias && (s.nameL === q || s.fullL === full)) || sc.sources.find(s => s.fullL === full);
-        if (src) return this.refTo(src, name, depth > 0, false);
+      // Takma ad verilen tablonun kendi adı gizlenir: "from l i" içinde l.pid dıştaki l'dir. Hiçbir yerde yoksa adın kendisi kabul edilir.
+      for (const gizli of [false, true]) { depth = 0;
+        for (let sc = scope; sc; sc = sc.parent, depth++) {
+          const src = gizli ? sc.sources.find(s => s.fullL === full) : sc.sources.find(s => s.aliasL === q) || sc.sources.find(s => !s.alias && (s.nameL === q || s.fullL === full));
+          if (src) return this.refTo(src, name, depth > 0, false);
+        }
       }
       // BigQuery yapı alanı: tablo.sütun.alan ya da sütun.alan. Yalnız BigQuery'de: diğer diyalektlerde "x.a"
       // tanımsız bir takma addır; yapı alanı sayılırsa hata sessizce yutulur ve köken yanlış tabloya bağlanırdı (GH-020).

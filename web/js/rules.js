@@ -35,7 +35,7 @@ function colsOf(e, skipAgg) {
   };
   go(e); return out;
 }
-const isNullLit = e => e && e.k === 'lit' && e.lt === 'null';
+const nullLit = e => e && e.k === 'lit' && e.lt === 'null';
 const hasCols = e => colsOf(e).length > 0;
 
 // --- 0.4.0 yardımcıları ---
@@ -75,6 +75,9 @@ export function runRules(res) {
   const pos = new Map(); // bulgu → metindeki konumu (yalnız ayıklama için; çıktıya girmez)
   const add = (rule, sev, at, params = {}) => { const f = { rule, sev, stmt: at.stmt, line: at.line, node: at.node, params }; pos.set(f, at.s); F.push(f); };
   const sql = res.sql;
+  // Şablonda ({{ var('x') }}) değeri bilinmeyen yere NULL konur; dosyada NULL yazmıyorsa kural NULL demez
+  const kaynak = e => (res.jinja && res.raw && e.s != null ? res.raw.slice(e.s, e.end) : null);
+  const isNullLit = e => nullLit(e) && (kaynak(e) == null || /^null$/i.test(kaynak(e).trim()));
   const snip = (e, m = 120) => snippet(sql, e, m);
   const name = s => s.alias ? (s.alias.toLowerCase().replace(TR_FOLD, trFold) === String(s.name).toLowerCase().replace(TR_FOLD, trFold).split('.').pop() ? s.name : `${s.alias} (${s.name})`) : s.name;
   const dialect = res.dialect;
@@ -122,6 +125,7 @@ export function runRules(res) {
   // EXISTS'in içi dıştaki hiçbir sütunu anmıyor mu? Tablo adı yazılmamış sütun şemasız çözülemez, o zaman söylenmez.
   const uncorrelated = x => {
     const q = x.query; if (!q || q.s == null || !q.body || !q.body.items || !q.body.from || !q.body.from.length || (q.ctes || []).length) return false;
+    if (/^\s*@/.test(src(q.body.from[0]))) return false; // EXISTS (SELECT 1 FROM @liste): tablo değişkeni bilerek açma/kapama olarak kullanılır
     const inner = res.blocks.filter(o => o.sel && o.sel.s != null && o.sel.s >= q.s && o.sel.end <= q.end);
     if (!inner.some(o => o.sel === q.body)) return false;
     let free = true;
@@ -156,8 +160,8 @@ export function runRules(res) {
 
     // 42-49. Kendi içinde çelişen ya da sessizce yanlış sayan mantık (logic.js)
     // Aynı tablonun iki kopyası (n1, n2) ayrı satırdır: sütun, tabloyla değil sorgudaki kopyasıyla eşlenir
-    const copy = e => colsOf(e).map(c => (c.ref && c.ref.src ? b.scope.sources.indexOf(c.ref.src) : '?')).join(',') + '|' + exprKey(e);
-    for (const f of logicFindings({ sel, exprs, key: copy, snip, src, group: sel ? flatGroup(sel.groupBy) : [], hasSources: b.scope.sources.length > 0, uncorrelated: x => uncorrelated(x) })) {
+    const copy = e => colsOf(e).map(c => (c.ref && c.ref.src ? b.scope.sources.indexOf(c.ref.src) : '?') + (c.ref && c.ref.field ? '.' + c.ref.field.toLowerCase() : '')).join(',') + '|' + exprKey(e);
+    for (const f of logicFindings({ sel, exprs, key: copy, snip, src, group: sel ? flatGroup(sel.groupBy) : [], hasSources: b.scope.sources.length > 0, uncorrelated: x => !/\{%|\{\{(?!-?\s*(?:ref|source)\s*\()/.test(kaynak(x) || '') && uncorrelated(x), caseSensitive: !['tsql', 'mysql'].includes(dialect), sablon: e => (kaynak(e) || '').includes('{{') })) {
       let params = f.params;
       if (f.rule === 'emptyRange' && !f.params.not) { const [lo, hi] = f.fix[0].split('\u0001'), t = src(f.e), n = replaceIn(f.e, [[f.e.lo, hi], [f.e.hi, lo]]); if (n) params = fx(params, t, n, f.e); }
       else if (f.fix && f.fix[1]) params = fx(params, f.fix[0], f.fix[1], f.fix[2]);
@@ -408,7 +412,7 @@ export function runRules(res) {
           if (risky.length >= 2) add('nullConcat', nullable && risky.some(p => nullable(p) === true) ? 'mid' : 'info', { ...at, line: x.line, s: x.s }, noFix(x, role, fx({ expr: snip(x, 90), cols: risky.map(p => p.parts.join('.')).join(', '), op: 'CONCAT' }, src(x), replaceIn(x, risky.map(p => [p, `${nz}(${src(p)}, '')`])), x)));
         }
         // 19. LAST_VALUE + ORDER BY, çerçeve yazılmamış: varsayılan çerçeve geçerli satırda biter
-        if (x.k === 'fn' && (x.u === 'LAST_VALUE' || x.u === 'NTH_VALUE') && x.over && x.over.order && x.over.order.length && !x.over.frame && !x.over.named) {
+        if (x.k === 'fn' && (x.u === 'LAST_VALUE' || x.u === 'NTH_VALUE') && x.over && x.over.order && x.over.order.length && !x.over.frame && !x.over.named && !/\bIGNORE\s+NULLS\b/i.test(src(x))) { // IGNORE NULLS: son dolu değeri taşıma kalıbı, bilerek geçerli satırda biter
           { const t0 = src(x); add('lastValueFrame', 'mid', { ...at, line: x.line, s: x.s }, fx({ expr: snip(x, 90), fn: x.u }, t0, /\)\s*$/.test(t0) ? t0.replace(/\)\s*$/, ' ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)') : null, x)); }
         }
         // 20. AND/OR önceliği: "a = 1 OR a = 2 AND b = 3" — AND önce bağlanır; aynı sütun OR'un iki yanında
@@ -534,7 +538,8 @@ export function runRules(res) {
   }
   // 30. Sütun sayısı tutmuyor: UNION kolları ve INSERT listesi. Okunamayan parçası olan ifadede söylenmez.
   const readOk = st => !res.issues.some(i => ['unexpected', 'expected', 'unsupported'].includes(i.code) && i.line >= st.line && i.line <= st.line + sql.slice(st.s, st.end).split('\n').length - 1);
-  for (const o of res.setOps || []) if (o.widths && o.widths[0] !== o.widths[1] && o.widths[0] && o.widths[1] && readOk(res.statements[o.stmt])) add('colCount', 'high', { stmt: o.stmt, line: o.line, s: o.s, node: o.node }, { what: 'set', op: o.op + (o.all ? ' ALL' : ''), a: o.widths[0], b: o.widths[1] });
+  const dongulu = st => !!(res.jinja && res.raw && st && /\{%-?\s*(?:for|call)\b/.test(res.raw.slice(st.s, st.end))); // döngü gövdesi bir kez okunur: sütun sayısı bilinmez
+  for (const o of res.setOps || []) if (!dongulu(res.statements[o.stmt]) && o.widths && o.widths[0] !== o.widths[1] && o.widths[0] && o.widths[1] && readOk(res.statements[o.stmt])) add('colCount', 'high', { stmt: o.stmt, line: o.line, s: o.s, node: o.node }, { what: 'set', op: o.op + (o.all ? ' ALL' : ''), a: o.widths[0], b: o.widths[1] });
   for (const st of res.statements) {
     const ps = st.kind === 'insert' && res.parsed.statements[st.index]; if (!ps || !ps.columns || !ps.columns.length || !ps.query || !ps.query.body || !readOk(st)) continue;
     const w = widthsOf(ps.query.body).find(x => x !== ps.columns.length);
@@ -725,7 +730,7 @@ function subqueryExcludesNull(q, dialect) {
   if (!sel || sel.items.length !== 1 || !sel.items[0].expr) return false;
   const e = sel.items[0].expr;
   // COALESCE(m.x, 0): yedek değer sabitse alt sorgu NULL döndüremez. Oracle'da boş metin ('') NULL'dur, yedek sayılmaz
-  if (e.k === 'fn' && ['COALESCE', 'IFNULL', 'ISNULL', 'NVL'].includes(e.u) && e.args.length > 1 && e.args.some(a => a.k === 'lit' && !isNullLit(a) && !(dialect === 'oracle' && isStrLit(a) && a.v === ''))) return true;
+  if (e.k === 'fn' && ['COALESCE', 'IFNULL', 'ISNULL', 'NVL'].includes(e.u) && e.args.length > 1 && e.args.some(a => a.k === 'lit' && !nullLit(a) && !(dialect === 'oracle' && isStrLit(a) && a.v === ''))) return true;
   const target = e.k === 'col' ? e.parts[e.parts.length - 1].toLowerCase().replace(TR_FOLD, trFold) : null;
   if (!target) return false;
   return conjuncts(sel.where).some(c => c.k === 'is' && c.not && c.what === 'NULL' && c.e.k === 'col' && c.e.parts[c.e.parts.length - 1].toLowerCase().replace(TR_FOLD, trFold) === target);

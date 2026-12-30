@@ -52,3 +52,38 @@ test('Mantığın kendisi bütün sayı çiftlerinde deneyle aynı', () => {
 test('TPC-DS 72: ölçütün kendi sorgusundaki COUNT(CASE … ELSE 0) bulunur', () => {
   assert.deepEqual(ad('SELECT i, count(CASE WHEN p IS NULL THEN 1 ELSE 0 END) no_promo, count(*) t FROM cs GROUP BY i', 'databricks'), ['countElse']);
 });
+
+// 30 Aralık 2026: 28 açık kaynak projenin 17 bin dosyasında çıkan yanlış alarmlar
+const kural = (sql, d) => run(sql, { dialect: d }).findings.map(f => f.rule);
+test('Yapı (STRUCT) alanları ayrı sütundur: uyg.ad = … AND uyg.kanal = … çelişki değil', () => {
+  for (const [q, d] of [["SELECT id FROM t WHERE uyg.ad = 'F' AND uyg.kanal = 'r'", 'bigquery'], ["SELECT id FROM t x WHERE x.a.b.c = 1 AND x.a.b.d = 2", 'databricks'], ["SELECT CASE WHEN a.b = 1 THEN 1 WHEN a.c = 1 THEN 2 END AS k FROM t", 'bigquery']]) assert.deepEqual(ad(q, d), [], q);
+  assert.deepEqual(ad("SELECT id FROM t x WHERE x.a.b = 'F' AND a.b = 'r'", 'bigquery'), ['alwaysFalse'], 'aynı alan yine bulunur');
+});
+test("Büyük/küçük harfi ayıran veritabanında 'i' ile 'I' ayrı daldır", () => {
+  const q = "SELECT CASE k WHEN 'i' THEN 1 WHEN 'I' THEN 2 END AS z FROM t";
+  assert.deepEqual(ad(q, 'postgres'), []); assert.deepEqual(ad(q, 'tsql'), ['caseUnreachable']);
+  assert.deepEqual(ad(q.replace("'I'", "'i'"), 'postgres'), ['caseUnreachable']);
+});
+test('dbt değişkeni NULL sayılmaz; dosyada yazan NULL yine bulunur', () => {
+  for (const q of ["SELECT id FROM t WHERE yil = {{ var('yil') }}", 'SELECT id FROM t WHERE yil <> {{ bu_yil }}', "SELECT id FROM t WHERE k NOT IN ({{ var('a') }}, 2)"]) assert.ok(!kural(q, 'postgres').some(r => r === 'eqNull' || r === 'notInNull'), q);
+  assert.ok(kural("SELECT id FROM {{ ref('t') }} WHERE yil = NULL", 'postgres').includes('eqNull'));
+  assert.ok(!kural("SELECT id FROM t WHERE EXISTS (SELECT 1 FROM b WHERE {% for k in ks %} b.{{ k }} = t.{{ k }} {% endfor %})", 'postgres').includes('existsUncorrelated'));
+  assert.ok(!kural('SELECT {% for c in cs %} {{ c }}, {% endfor %} b FROM t UNION ALL SELECT a, b, c, d FROM u', 'postgres').includes('colCount'));
+});
+test('LAST_VALUE … IGNORE NULLS son dolu değeri taşır, uyarılmaz', () => {
+  assert.ok(!kural('SELECT LAST_VALUE(a IGNORE NULLS) OVER (ORDER BY g) AS x FROM t', 'bigquery').includes('lastValueFrame'));
+  assert.ok(!kural('SELECT LAST_VALUE(a) IGNORE NULLS OVER (ORDER BY g) AS x FROM t', 'snowflake').includes('lastValueFrame'));
+  assert.ok(kural('SELECT LAST_VALUE(a) OVER (ORDER BY g) AS x FROM t', 'bigquery').includes('lastValueFrame'));
+});
+test('Uzun şablon bloğu okumayı yavaşlatmaz', () => {
+  const q = '{% set liste = [' + "{'ad': 'x', 'kod': 'y'},\n".repeat(1500) + "] %}\nSELECT " + Array.from({ length: 6 }, (_, i) => `'{{ k.a${i} }}' AS a${i}`).join(', ') + ' FROM t';
+  const t = Date.now(); run(q, { dialect: 'postgres' }); assert.ok(Date.now() - t < 1500, `${Date.now() - t} ms`);
+});
+test('Aynı tablonun içeride takma adlı kopyası: dıştaki ad dıştaki tabloyu gösterir', () => {
+  assert.deepEqual(ad('SELECT l.pid FROM l WHERE NOT EXISTS (SELECT 1 FROM l i WHERE i.pid = l.pid AND i.m > l.m)', 'postgres'), []);
+});
+test('Değeri şablondan gelen sabit ve tablo değişkeni', () => {
+  assert.deepEqual(ad("SELECT CASE WHEN u = '{{ var(\"a\") }}' THEN 1 WHEN u = '{{ var(\"b\") }}' THEN 2 END AS k FROM t", 'postgres'), []);
+  assert.deepEqual(ad("SELECT id FROM t WHERE u = '{{ x }}' AND u = 'b'", 'postgres'), []);
+  assert.deepEqual(ad('SELECT id FROM t WHERE NOT EXISTS (SELECT * FROM @liste) OR a = 1'), []);
+});

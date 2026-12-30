@@ -1,5 +1,18 @@
 # Sürüm notları
 
+## 0.10.2 · 30 Aralık 2026
+
+**Yanlış alarmlar düzeltildi.** Mozilla, Fivetran, MIMIC ve Dune'un da aralarında olduğu 28 açık kaynak projenin SQL dosyaları tarandı, çıkan yanlış alarmların nedenleri giderildi.
+
+- dbt değişkeni (`{{ var('yil') }}`) artık NULL sayılmaz; "= NULL hiç doğru olmaz" uyarısı yalnız dosyada NULL yazıyorsa çıkar.
+- BigQuery ve Databricks'te yapı alanları ayrı sütundur: `uygulama.ad = 'A' AND uygulama.kanal = 'B'` çelişki sayılmaz.
+- Büyük/küçük harfi ayıran veritabanlarında `WHEN 'i'` ile `WHEN 'I'` ayrı daldır. SQL Server ve MySQL'de uyarı sürer.
+- `LAST_VALUE(… IGNORE NULLS)` ve tablo değişkeniyle yazılan `EXISTS (SELECT … FROM @liste)` için uyarı verilmez.
+- Aynı tablo içeride takma adla yeniden kullanılınca dıştaki sütun doğru tabloya bağlanır.
+- Uzun şablon listesi olan dbt dosyası 33 saniye yerine bir saniyenin altında okunur.
+
+- **English.** Fewer false alarms, found by scanning the SQL of 28 open-source projects: dbt variables are no longer treated as NULL, STRUCT fields are separate columns, CASE labels are case-sensitive where the database is, and LAST_VALUE … IGNORE NULLS is not reported. A dbt file with a long Jinja list that took 33 seconds now takes under a second.
+
 ## 0.10.1 · 30 Aralık 2026
 
 **VS Code eklentisi mağazaya hazır, adı "Query Map" oldu.**

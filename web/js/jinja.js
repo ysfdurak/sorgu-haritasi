@@ -75,7 +75,7 @@ const adParca = (r, degisken) => { const m = /^(\w+)\((?:(\w+)[),])?/.exec(r); r
 function yerlestir(r, out, sql, bas, son, degisken) {
   let once = ''; for (let k = out.length - 1; k >= 0 && once.length < 4000; k--) once = out[k] + once;
   once = once.replace(/--[^\n]*|\/\*[^]*?\*\//g, ' ');
-  const bitisik = /\S$/.test(sql.slice(0, bas)) && !/[(,)]$/.test(sql.slice(0, bas)); once = once.replace(/\s+$/, '');
+  const bitisik = /\S$/.test(sql.slice(0, bas)) && !/[(,)]$/.test(sql.slice(0, bas)); once = once.trimEnd();
   let sonra = sql.slice(son, son + 2000).replace(/^(\s+|\{[%#][^]*?[%#]\}|--[^\n]*(\n|$))+/, x => /\{%-?\s*(elif|else)\b/.test(x) ? ';' : ''); if (sonra[0] === ';') sonra = ''; // ardındaki dal okunmuyor
   const makro = /^([\w]+)\(/.exec(r);
   if (/\.$/.test(once) || (/\bas$/i.test(once) && !bitisik)) return adParca(r, degisken); // takma ad, sütun adı ya da tür
@@ -128,8 +128,8 @@ export function dbtJinja(sql, model) {
     }
     if (skipping()) { out.push(bos(tok, m.index)); continue; }
     const inner = tok.slice(2, -2);
-    const prev = sql.slice(0, m.index).replace(/\s+$/, '').slice(-1), next = sql.slice(i).replace(/^\s+/, '')[0];
-    const ctx = prev === '(' && next === ')' && /\bas\s*\($/i.test(sql.slice(0, m.index).replace(/\s+$/, '')) ? 'body' : 'expr';
+    const prev = sql.slice(0, m.index).trimEnd().slice(-1), next = sql.slice(i).replace(/^\s+/, '')[0];
+    const ctx = prev === '(' && next === ')' && /\bas\s*\($/i.test(sql.slice(0, m.index).trimEnd()) ? 'body' : 'expr';
     let r;
     const ilk = /^\s*-?\s*((?:ref|source)\s*\((?:[^()'"]|'[^']*'|"[^"]*")*\))\s+if\s/.exec(inner);
     const rm = /^\s*-?\s*ref\s*\(([\s\S]*)\)\s*-?\s*$/.exec(ilk ? ilk[1] : inner); if (rm) { const a = args(rm[1]); refs.push(unq(a[a.length - 1] || '')); }

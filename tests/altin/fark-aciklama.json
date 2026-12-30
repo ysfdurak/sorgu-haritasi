@@ -1,26 +1,56 @@
 [
  {
+  "tur": "bulgu − caseUnreachable",
+  "sayi": 16,
+  "ozet": "451545333a9f",
+  "neden": "Büyük/küçük harfi ayıran veritabanında 'i' ile 'I' ayrı daldır ve değeri şablondan gelen sabit karşılaştırılmaz (0.10.2); önceki sürüm yanlış alarm veriyordu."
+ },
+ {
+  "tur": "bulgu − alwaysFalse",
+  "sayi": 13,
+  "ozet": "a430698c05a7",
+  "neden": "Yapı alanları (a.b, a.c) ayrı sütun sayılır, değeri şablondan gelen sabit karşılaştırılmaz (0.10.2); önceki sürüm iki alanı aynı sütun sanıp yanlış alarm veriyordu."
+ },
+ {
+  "tur": "bulgu − lastValueFrame",
+  "sayi": 10,
+  "ozet": "dde3c70e1426",
+  "neden": "LAST_VALUE … IGNORE NULLS son dolu değeri taşıma kalıbıdır, uyarılmaz (0.10.2)."
+ },
+ {
   "tur": "bulgu − eqNull",
+  "sayi": 10,
+  "ozet": "68bab5051d2b",
+  "neden": "Şablon değişkeni ({{ var('x') }}) NULL sayılmaz (0.10.2); dosyada yazan NULL'da değişiklik yok."
+ },
+ {
+  "tur": "bulgu − existsUncorrelated",
   "sayi": 9,
-  "ozet": "95bfad886a2c",
-  "neden": "Yeni \"-- query-map: ignore kural\" ve \"ignore-file\" yorumları tanınıyor (0.10.1); önceki sürüm bu yorumu bilmediği için bulguyu gösteriyordu. Türkçe yorumda değişiklik yok."
+  "ozet": "1757d5ac37ef",
+  "neden": "EXISTS içi şablonla üretiliyorsa, tablo değişkenine bakıyorsa ya da aynı tablonun takma adlı kopyasıysa söylenmez (0.10.2)."
+ },
+ {
+  "tur": "bulgu − notInNull",
+  "sayi": 5,
+  "ozet": "1bc38c1d7172",
+  "neden": "Listedeki şablon değişkeni NULL sayılmaz (0.10.2); dosyada yazan NULL'da değişiklik yok."
+ },
+ {
+  "tur": "bulgu − colCount",
+  "sayi": 4,
+  "ozet": "c5b56605d2b9",
+  "neden": "Sütunları {% for %} döngüsüyle üretilen UNION kolunda sütun sayısı bilinmez, söylenmez (0.10.2)."
  },
  {
   "tur": "bulgu önem sırası",
-  "sayi": 9,
-  "ozet": "d24926e50d16",
-  "neden": "Yeni \"-- query-map: ignore kural\" ve \"ignore-file\" yorumları tanınıyor (0.10.1); önceki sürüm bu yorumu bilmediği için bulguyu gösteriyordu. Türkçe yorumda değişiklik yok."
+  "sayi": 67,
+  "ozet": "8b3b4e01b1a8",
+  "neden": "Yalnız yukarıdaki yanlış alarmların düşmesinden (0.10.2): bulgu sayısı azalınca sıra ve puan değişti. Yeni bulgu yok."
  },
  {
   "tur": "puan",
-  "sayi": 9,
-  "ozet": "0cdded21b828",
-  "neden": "Yeni \"-- query-map: ignore kural\" ve \"ignore-file\" yorumları tanınıyor (0.10.1); önceki sürüm bu yorumu bilmediği için bulguyu gösteriyordu. Türkçe yorumda değişiklik yok."
- },
- {
-  "tur": "susturulan",
-  "sayi": 9,
-  "ozet": "a427cfc2d84c",
-  "neden": "Yeni \"-- query-map: ignore kural\" ve \"ignore-file\" yorumları tanınıyor (0.10.1); önceki sürüm bu yorumu bilmediği için bulguyu gösteriyordu. Türkçe yorumda değişiklik yok."
+  "sayi": 67,
+  "ozet": "a6bd3a383500",
+  "neden": "Yalnız yukarıdaki yanlış alarmların düşmesinden (0.10.2): bulgu sayısı azalınca sıra ve puan değişti. Yeni bulgu yok."
  }
 ]
