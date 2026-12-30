@@ -34,7 +34,10 @@ export function tokenize(sql, dialect = 'tsql') {
   const n = sql.length;
   let i = 0, line = 1, exec = false, sablon = -1; // exec: MySQL /*!50001 … */ içindeyiz
   const dq = dialect === 'mysql' || dialect === 'bigquery' || dialect === 'databricks' ? 'str' : 'qid'; // Spark/Databricks: "…" metindir
-  const push = (t, v, s, e, extra) => { const k = { t, v, s, e, line: lineAt(s), u: undefined, i: 0 }; if (extra) Object.assign(k, extra); out.push(k); };
+  // Yan yana yazılan metinler tek metindir: PostgreSQL'de araya satır sonu girerse, MySQL'de her zaman ('uzun ' ⏎ 'metin')
+  const bitisikMetin = dialect === 'postgres' || dialect === 'mysql';
+  const push = (t, v, s, e, extra) => {
+    if (bitisikMetin && t === 'str' && !extra) { const p = out[out.length - 1]; if (p && p.t === 'str' && !p.dollar && !p.open && p.e < s && (dialect === 'mysql' || sql.slice(p.e, s).includes('\n'))) { p.v += v; p.e = e; return; } } const k = { t, v, s, e, line: lineAt(s), u: undefined, i: 0 }; if (extra) Object.assign(k, extra); out.push(k); };
   const word = (v, s, e) => { out.push({ t: 'word', v, s, e, line: lineAt(s), u: v.toUpperCase(), i: 0 }); }; // i: ayrıştırıcının yazacağı sıra; baştan yer ayrılmazsa her belirteç yeniden boyutlanır
   // Satır numarası: başlangıç konumuna göre (her belirteçte baştan saymamak için artımlı)
   let lastPos = 0, lastLine = 1;
@@ -67,6 +70,18 @@ export function tokenize(sql, dialect = 'tsql') {
     if (sinir && c === '$' && sql.startsWith(sinir, i)) { push('op', ';', i, i + sinir.length); i += sinir.length; continue; }
     // boşluk
     if (c === ' ' || c === '\t' || c === '\r' || c === '\n' || c === '\f' || c === ' ' || c === '\uFEFF' || c === '\u200B') { i++; continue; } // BOM ve sıfır genişlikli boşluk da
+    // BigQuery / Databricks: r"…" ham metin, b"…" bayt; BigQuery'de """…""" ve '''…''' çok satırlı metin (içinde tek tırnak serbest)
+    if ((dialect === 'bigquery' || dialect === 'databricks') && (c === '"' || c === "'" || ((c === 'r' || c === 'R' || c === 'b' || c === 'B') && !WORD_CHAR.test(sql[i - 1] || ' ')))) {
+      const m = (dialect === 'bigquery' ? /^(?:[rb]|rb|br)?("""|'''|"|')/i : /^r(["'])/i).exec(sql.slice(i, i + 5));
+      if (m && (m[0].length > 1 || m[1].length === 3)) {
+        const q = m[1]; let j = i + m[0].length; while (j < n && !sql.startsWith(q, j)) j += sql[j] === '\\' ? 2 : 1;
+        const e = Math.min(n, j + q.length); push('str', sql.slice(i + m[0].length, Math.min(j, n)), i, e, j < n ? undefined : { open: true }); i = e; continue;
+      }
+    }
+    // psql değişkeni: :'ay' (metin) ve :"kolon" (ad)
+    if (c === ':' && dialect === 'postgres' && (sql[i + 1] === "'" || sql[i + 1] === '"') && sql[i - 1] !== ':' && !WORD_CHAR.test(sql[i - 1] || ' ')) {
+      const m = /^:(['"])(\w+)\1/.exec(sql.slice(i, i + 80)); if (m) { push('param', ':' + m[2], i, i + m[0].length); i += m[0].length; continue; }
+    }
     // Hızlı yol: sıradan sözcük (özel öneki olmayan harfle başlar; N'…', q'[…]', GO, PROMPT gibi durumlar aşağıda okunur)
     const cc = sql.charCodeAt(i);
     if (cc < 128 && HARF[cc] === 1 && sql[i + 1] !== "'" && !(dialect === 'tsql' && (cc === 71 || cc === 103)) && !(dialect === 'oracle' && (cc === 80 || cc === 112 || cc === 82 || cc === 114))) {
@@ -185,6 +200,8 @@ export function tokenize(sql, dialect = 'tsql') {
       push('num', m[0], s, j); i = j; continue;
     }
     // parametreler ve değişkenler
+    // T-SQL para sabiti: $123.45; tek başına $ sıfırdır
+    if (c === '$' && dialect === 'tsql') { const m = /^\$(\d+(?:\.\d+)?)?(?=\s*[),;+*\/-]|\s)/.exec(sql.slice(i, i + 40)); if (m) { push('num', m[1] || '0', s, i + m[0].length); i += m[0].length; continue; } }
     // T-SQL sözde adları: $PARTITION.islev(sutun), MERGE'te $action, $IDENTITY
     if (c === '$' && dialect === 'tsql') { const m = /^\$(PARTITION|ACTION|IDENTITY|ROWGUID|NODE_ID|EDGE_ID|FROM_ID|TO_ID)\b/i.exec(sql.slice(i, i + 12)); if (m) { push('word', m[0], s, i + m[0].length, { u: m[0].toUpperCase() }); i += m[0].length; continue; } }
     if (c === '@' && !(dialect === 'postgres' && sql[i + 1] === '@')) { // PostgreSQL'de @@ değişken öneki değil, metin araması işlecidir: vektor@@to_tsquery('x')

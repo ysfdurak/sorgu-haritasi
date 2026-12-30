@@ -4,6 +4,16 @@
 // böylece bulguların satır numaraları dosyadaki satırla aynı kalır.
 
 import { TR_FOLD, trFold } from './fold.js';
+// {{ config(post_hook='{{ gizle() }}') }}: tırnak içindeki }} parçayı bitirmez. Tırnaklar dengesizse (it's) ilk }} alınır.
+function sonu(sql, bas) {
+  const ilk = sql.indexOf('}}', bas + 2); if (ilk < 0) return -1;
+  let q = '';
+  for (let j = bas + 2; j < sql.length; j++) {
+    const c = sql[j];
+    if (q) { if (c === '\\') j++; else if (c === q) q = ''; } else if (c === "'" || c === '"') q = c; else if (c === '}' && sql[j + 1] === '}') return sql[j + 2] === '}' ? j + 3 : j + 2;
+  }
+  return ilk + 2;
+}
 export const JINJA_RE = /\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}|\{#[\s\S]*?#\}/;
 export const hasJinja = sql => /\{\{[\s\S]*?\}\}|\{%-?\s*(if|for|set|macro|call|config|snapshot|materialization)\b/.test(sql);
 
@@ -34,6 +44,14 @@ function args(src) {
   return out.filter(a => !/^\w+\s*=/.test(a)); // ad=değer biçimli seçenekler (ör. version=2) atlanır
 }
 
+// Makroya verilen değer: 'sutun' → sutun (soy kaybolmasın), iç çağrı → iç çağrı, içinde tırnak ya da süzgeç olan → bilinmez
+function deger(x) {
+  const t = /^(['"])([^]*)\1$/.exec(x), v = unq(x);
+  if (t && !t[2].includes(t[1])) return /^[A-Za-z_][\w.]*$/.test(v) && !DATE_PARTS.has(v.toLowerCase().replace(TR_FOLD, trFold)) ? v : /['"\\]/.test(t[2]) ? 'NULL' : `'${t[2]}'`;
+  const m = /^([\w.]+)\s*\(([^]*)\)$/.exec(x);
+  if (m) { const ad = m[1].split('.').pop(); return `${/^(?:safe_|try_)?cast$|^(?:try_)?convert$|^extract$/i.test(ad) ? ad + '_' : ad}(${args(m[2]).map(deger).join(', ')})`; }
+  return /[[{~|'"]/.test(x) ? 'NULL' : x;
+}
 // {{ … }} ifadesinin SQL karşılığı. ctx: parçanın tek başına bir alt sorgu gövdesi olup olmadığı.
 function expr(inner, ctx, model) {
   let s = inner.trim().replace(/^-|-$/g, '').trim();
@@ -41,7 +59,7 @@ function expr(inner, ctx, model) {
   // ref('a') if kosul else ref('b'): {% if %} gibi ilk dal okunur
   if ((m = /^((?:ref|source)\s*\((?:[^()'"]|'[^']*'|"[^"]*")*\))\s+if\s/.exec(s))) s = m[1];
   if ((m = /^ref\s*\(([\s\S]*)\)$/.exec(s))) { const a = args(m[1]); return temizAd(unq(a[a.length - 1] || 'model')); }
-  if ((m = /^source\s*\(([\s\S]*)\)$/.exec(s))) { const a = args(m[1]).map(unq); return a.slice(0, 2).map(x => /^\d/.test(x) ? '`' + x + '`' : x).join('.'); }
+  if ((m = /^source\s*\(([\s\S]*)\)$/.exec(s))) { const a = args(m[1]).map(unq); return a.slice(0, 2).map(x => /['"~+]/.test(x) ? temizAd(x) : /^\d|[^\w.$]/.test(x) ? '`' + x + '`' : x).join('.'); } // source('oneinch_' + ag, …): bilinen parçası
   if ((m = /^'([^']*)'(\s+if\s[^]*)?$|^"([^"]*)"(\s+if\s[^]*)?$/.exec(s))) return /\bnot\s+loop\.last\b/.test(s) ? '' : (m[1] ?? m[3]).trim(); // {{ ' as ad' if loop.first else '' }}
   if (/^config\s*\(/.test(s)) return '';
   if (s === 'this' || /^this\./.test(s)) return model || 'this_model';
@@ -51,11 +69,9 @@ function expr(inner, ctx, model) {
   if (ctx === 'body') { const n = (/^([\w.]+)/.exec(s) || [, 'macro'])[1].split('.').pop(); return `select * from ${n}()`; }
   if ((m = /^([\w.]+)\s*\(([\s\S]*)\)$/.exec(s))) {
     const name = m[1].split('.').pop();
-    const a = args(m[2]).map(x => {
-      const v = unq(x);
-      if (/^['"]/.test(x) && /^[A-Za-z_][\w.]*$/.test(v) && !DATE_PARTS.has(v.toLowerCase().replace(TR_FOLD, trFold))) return v; // 'sutun' → sutun (soy kaybolmasın)
-      return /[[{~|]/.test(x) || /^".*'.*"$/.test(x) ? 'NULL' : x.replace(/"/g, "'");
-    });
+    const a = args(m[2]).map(deger);
+    // Makro gövdesi bilinmez: safe_cast('tutar', type_numeric()) SQL'in CAST'i değildir, sıradan işlev gibi okunur
+    if (/^(?:safe_|try_)?cast$|^(?:try_)?convert$|^extract$/i.test(name)) return `${name}_(${a.join(', ')})`;
     return `${name}(${a.join(', ')})`;
   }
   if (/^[A-Za-z_][\w.]*$/.test(s)) return 'NULL';
@@ -70,6 +86,8 @@ const SURDUREN = /^(?:as|and|or|not|in|is|like|ilike|rlike|regexp|similar|betwee
 const YILDIZ = /(?:^|[,.(]|\b(?:select|distinct|all|top\s+\d+|top\s*\(\s*\d+\s*\)))\s*\*$/i;
 // Adın yanına ya da içine yazılan parça: makronun ürettiği ad bilinmez; ilk değişmez değeri, o yoksa makro adı yazılır
 const adParca = (r, degisken) => { const m = /^(\w+)\((?:(\w+)[),])?/.exec(r); return m ? (m[2] && m[2] !== 'NULL' ? m[2] : m[1]) : r === 'NULL' ? degisken || 'ad' : r; };
+// Metin "with a as ( … )" ile mi bitiyor: son parantez bir CTE gövdesi mi?
+const cteSonu = once => { if (!/\)$/.test(once)) return false; let d = 0, k = once.length - 1; for (; k >= 0; k--) { if (once[k] === ')') d++; else if (once[k] === '(' && --d === 0) break; } return k > 0 && /(?:\bwith(?:\s+recursive)?|,)\s+["`\w]+\s*(?:\([^()]*\)\s*)?as\s*(?:(?:not\s+)?materialized\s*)?$/i.test(once.slice(Math.max(0, k - 300), k)); };
 // Makronun ya da değişkenin ürettiği metin bilinmez; yerine konan parça bulunduğu yere uymalı, yoksa kalan sorgu okunamaz.
 // Tamamlanmış bir değerin ardından gelen parça sütun değil ek yan tümcedir: seçim listesinde virgüllü makro, iki sorgu arasında UNION, ötekiler boş.
 function yerlestir(r, out, sql, bas, son, degisken) {
@@ -78,6 +96,7 @@ function yerlestir(r, out, sql, bas, son, degisken) {
   const bitisik = /\S$/.test(sql.slice(0, bas)) && !/[(,)]$/.test(sql.slice(0, bas)); once = once.trimEnd();
   let sonra = sql.slice(son, son + 2000).replace(/^(\s+|\{[%#][^]*?[%#]\}|--[^\n]*(\n|$))+/, x => /\{%-?\s*(elif|else)\b/.test(x) ? ';' : ''); if (sonra[0] === ';') sonra = ''; // ardındaki dal okunmuyor
   const makro = /^([\w]+)\(/.exec(r);
+  if (r === 'NULL' && /\bover\s*\($/i.test(once)) return ''; // over ({{ pencere }})
   if (/\.$/.test(once) || (/\bas$/i.test(once) && !bitisik)) return adParca(r, degisken); // takma ad, sütun adı ya da tür
   if (r === 'NULL' && degisken && sql[son] === '.' && sql[bas - 1] !== "'") return degisken; // {{ proje }}.{{ sema }}.tablo
   if (makro && (/\w/.test(sql[bas - 1] || '') || /[\w.(]/.test(sql[son] || ''))) return adParca(r); // s_{{ m() }}_t, {{ m('x') }}.tablo, {{ m() }}(sutun)
@@ -86,6 +105,7 @@ function yerlestir(r, out, sql, bas, son, degisken) {
   if (bitisik) return r;
   if (!once || /;$/.test(once)) return !sonra || /^[;{]/.test(sonra) ? (makro ? `select * from ${makro[1]}()` : '') : r; // tek başına makro
   if (!/[\w)"`'\]*]$/.test(once) || ANAHTAR.test(once) || (/\*$/.test(once) && !YILDIZ.test(once))) return r; // * çarpmaysa parça işlenendir
+  if (makro && cteSonu(once)) return !sonra || /^;/.test(sonra) ? `select * from ${makro[1]}()` : ''; // with a as (…) {{ m() }}: makro ya kalan CTE'leri ya da son sorguyu üretir
   if (makro && /^(select|with)\b/i.test(sonra)) return /except|minus/i.test(makro[1]) ? 'EXCEPT' : /intersect/i.test(makro[1]) ? 'INTERSECT' : 'UNION';
   if (/^['"\d]/.test(sonra)) return '=';
   const y = once.match(YAN), yan = y ? y[y.length - 1].toLowerCase() : '';
@@ -105,7 +125,7 @@ export function dbtJinja(sql, model) {
   const bosluk = []; // etiket, yorum ve okunmayan dalların yerleri: [baş, son]
   const bos = (metin, bas) => { const b = bosluk[bosluk.length - 1]; if (metin) { if (b && b[1] === bas) b[1] += metin.length; else bosluk.push([bas, bas + metin.length]); } return blank(metin); };
   const stack = []; // {kind, skip} — if: ilk dal tutulur, else/elif dalları boşaltılır; macro/test gövdeleri boşaltılır
-  const listeler = new Set();
+  const listeler = new Set(), secim = new Map(); // koşul → doğru mu sayıldı: {% if is_incremental() %} where … {% endif %}{% if not is_incremental() %} where … {% endif %} çiftinin yalnız ilki okunur
   const skipping = () => stack.some(f => f.skip);
   const re = /\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}|\{#[\s\S]*?#\}/g;
   let m;
@@ -113,14 +133,18 @@ export function dbtJinja(sql, model) {
     let before = sql.slice(i, m.index);
     if (bekleyen) before = before.replace(/[ \t]/g, x => (bekleyen > 0 ? (bekleyen--, '\n') : x));
     out.push(skipping() ? bos(before, i) : before);
-    const tok = m[0]; i = m.index + tok.length;
+    let tok = m[0]; if (tok.startsWith('{{')) { const e = sonu(sql, m.index); if (e > m.index + tok.length) { tok = sql.slice(m.index, e); re.lastIndex = e; } } i = m.index + tok.length;
     if (tok.startsWith('{#')) { out.push(bos(tok, m.index)); continue; }
     if (tok.startsWith('{%')) {
       const body = tok.slice(2, -2).replace(/^-|-$/g, '').trim();
       const kw = (/^(\w+)/.exec(body) || [])[1] || '';
       if (['if', 'for', 'call', 'filter', 'raw'].includes(kw)) { const l = kw === 'for' ? /\bin\s+([\w.]+)\s*$/.exec(body) : null; if (l) listeler.add(l[1]);
         const dolu = kw === 'if' ? /^if\s+(?:not\s+([\w.]+)|([\w.]+)\s*\|\s*length\s*==\s*0)\s*$/.exec(body) : null; // liste boşsa: gövdesi okunan döngünün öteki seçeneği
-        const son = !!dolu && ((dolu[1] || dolu[2]) === 'loop.last' || listeler.has(dolu[1] || dolu[2])); stack.push({ kind: kw, skip: son, ters: son }); } // döngü gövdesi bir kez okunur: son tur, ayraçsız
+        const kosul = kw === 'if' ? /^if\s+(not\s+)?([\w.]+\s*(?:\(\s*\))?)\s*$/.exec(body) : null; let ters2 = false;
+        if (kosul && !/^loop\./.test(kosul[2]) && !listeler.has(kosul[2])) { const ad = kosul[2].replace(/\s/g, ''), dogru = !kosul[1]; if (!secim.has(ad)) { if (!skipping()) secim.set(ad, dogru); } else ters2 = secim.get(ad) !== dogru; }
+        const ilkTur = kw === 'if' && /^if\s+(?:not\s+loop\.first|loop\.index0?\s*(?:>\s*[01]|!=\s*[01]|>=\s*[12]))\s*$/.test(body); // döngü gövdesi bir kez okunur: ilk turdur
+        const son = ters2 || ilkTur || !!dolu && ((dolu[1] || dolu[2]) === 'loop.last' || listeler.has(dolu[1] || dolu[2])); stack.push({ kind: kw, skip: son, ters: son }); } // döngü gövdesi bir kez okunur: son tur, ayraçsız
+      else if (kw === 'set' && !/=/.test(body)) stack.push({ kind: 'set', skip: true }); // {% set x %} … {% endset %}: gövde bir değişkene yazılır, bu sorgunun parçası değildir
       else if (['macro', 'test', 'materialization', 'docs', 'snapshot'].includes(kw)) stack.push({ kind: kw, skip: kw !== 'snapshot' });
       else if (kw === 'elif' || kw === 'else') { const f = stack[stack.length - 1]; if (f && f.kind === 'if') f.skip = !f.ters || kw === 'elif'; else if (f && f.kind === 'for') f.skip = true; } // for … else: liste boşsa çalışan dal
       else if (/^end/.test(kw)) stack.pop();
@@ -128,8 +152,8 @@ export function dbtJinja(sql, model) {
     }
     if (skipping()) { out.push(bos(tok, m.index)); continue; }
     const inner = tok.slice(2, -2);
-    const prev = sql.slice(0, m.index).trimEnd().slice(-1), next = sql.slice(i).replace(/^\s+/, '')[0];
-    const ctx = prev === '(' && next === ')' && /\bas\s*\($/i.test(sql.slice(0, m.index).trimEnd()) ? 'body' : 'expr';
+    const oncesi = sql.slice(Math.max(0, m.index - 2000), m.index).replace(/--[^\n]*(?:\n|$)|\/\*[^]*?\*\/|\{#[^]*?#\}/g, ' ').trimEnd(), sonrasi = /^(?:\s|--[^\n]*\n|\{#[^]*?#\}|\/\*[^]*?\*\/)*\)/.test(sql.slice(i, i + 2000));
+    const ctx = sonrasi && /\bas\s*\($/i.test(oncesi) ? 'body' : 'expr';
     let r;
     const ilk = /^\s*-?\s*((?:ref|source)\s*\((?:[^()'"]|'[^']*'|"[^"]*")*\))\s+if\s/.exec(inner);
     const rm = /^\s*-?\s*ref\s*\(([\s\S]*)\)\s*-?\s*$/.exec(ilk ? ilk[1] : inner); if (rm) { const a = args(rm[1]); refs.push(unq(a[a.length - 1] || '')); }
