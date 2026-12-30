@@ -11,7 +11,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import { run, outputsOf, mainStatement, traceUp, traceDown, applyFixes } from '../web/js/core.js';
-import { readProjectFile, PROJECT_EXT, BINARY_EXT } from '../web/js/readers.js';
+import { readProjectFile, PROJECT_EXT, BINARY_EXT, cozMetin } from '../web/js/readers.js';
 import { SCHEMA_QUERIES } from '../web/js/schemaquery.js';
 import { t, findingText, ruleLabel, checkSql, diffText, diffSummary, diffHasText, DIFF_GROUPS } from '../web/js/i18n.js';
 import { ortakYukle } from '../web/js/pbiusage.js';
@@ -49,9 +49,7 @@ async function readText(p) {
   if (!/\.(sql|txt)$/i.test(p)) throw new Error('Yalnız .sql ve .txt dosyaları okunur / only .sql and .txt files.');
   const real = await checkPath(p); const st = await fs.stat(real);
   if (st.size > MAX_BYTES) throw new Error('Dosya çok büyük (en çok 2 MB) / file too large.');
-  const buf = await fs.readFile(real);
-  let s; try { s = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { s = new TextDecoder('windows-1254').decode(buf); }
-  return s.replace(/^﻿/, '');
+  return cozMetin(await fs.readFile(real));
 }
 const text = s => ({ content: [{ type: 'text', text: s }] });
 const SRC = {
