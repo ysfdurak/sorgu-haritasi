@@ -1,5 +1,16 @@
 # Sürüm notları
 
+## 0.12.0 · 30 Aralık 2026
+
+**SQL Server Management Studio (SSMS) menüsünden çalışır.** Sorguyu kaydedin, Tools menüsünden "Sorgu Haritası"nı seçin: bulgular Output penceresinde satır numarasıyla çıkar, çift tıklayınca o satıra gider, harita tarayıcıda açılır.
+
+- SSMS'e eklenti kurulmaz, yönetici yetkisi gerekmez. Paketi (`sorgu-haritasi-0.12.0-ssms.zip`) açın, `KURULUM.html` sayfasındaki değerleri Tools → External Tools penceresine yapıştırın.
+- Veritabanına bağlanmaz, internete çıkmaz. Açılan harita sayfası da ağa kapalıdır. İsteğe bağlı şema dosyası (`sema.csv`) verilirse `SELECT *` ve tür uyarıları da çalışır.
+- SSMS 18'de denendi. Aynı menü yeni sürümlerde de var ama SSMS 21 ve 22'de henüz denenmedi. Kaydedilmemiş değişiklikler okunmaz.
+- Web, komut satırı ve MCP: SSMS'in "Unicode" (UTF-16) kaydettiği `.sql` dosyaları artık doğru okunur.
+
+- **English.** Runs from the SQL Server Management Studio (SSMS) menu: save the query, choose Tools → Query Map, and findings appear in the Output window with line numbers (double-click to jump) while the map opens in your browser. Nothing is installed into SSMS and no administrator rights are needed: unzip the package and follow `KURULUM.html` (it has an English view). It does not connect to your database or the internet. Tested in SSMS 18; not yet tested in SSMS 21 and 22. `.sql` files saved as Unicode (UTF-16) are now read correctly everywhere.
+
 ## 0.11.0 · 30 Aralık 2026
 
 **"Yüksek" artık yalnız hata olduğu sorgudan anlaşılan yerde çıkar.** Açık kaynak kodda 240 yüksek uyarıyı tek tek okuduk: %14'ü yanlış alarm, %81'i doğru ama zararsızdı. Kurallar buna göre düzeltildi ve hiç kullanılmamış depolarda yeniden denendi. 7.752 dosyalık son grupta yüksek uyarı sayısı 1.844'ten 491'e indi. Uyarılar silinmedi, kanıtı sorguda olmayanlar "Orta"ya geçti.

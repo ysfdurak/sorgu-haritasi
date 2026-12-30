@@ -2,7 +2,7 @@
   "name": "query-map",
   "displayName": "Query Map: SQL logic checks and lineage",
   "description": "%desc%",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "publisher": "ysfdurak",
   "license": "Apache-2.0",
   "repository": {

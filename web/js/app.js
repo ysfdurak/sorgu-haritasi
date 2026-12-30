@@ -13,14 +13,16 @@ import { sqlHtml } from './sqlview.js';
 import { sampleSql } from './sample.js';
 import { summaryText, riskText, docMarkdown, issueList, assumedText } from './docgen.js';
 import { DIALECTS } from './lexer.js';
-import { readProjectFile, PROJECT_EXT } from './readers.js';
+import { readProjectFile, PROJECT_EXT, cozMetin } from './readers.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const MAX_CHARS = 2_000_000;
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* yok */ } } };
 
-const qsLang = new URLSearchParams(location.search).get('lang');
+// Tek dosyalık sürüm (SSMS menüsü): sorgu sayfanın içinde gelir, çözümleyici işçi de sayfaya gömülüdür (file:// adresinde ayrı dosya yüklenemez)
+const ILK = (() => { try { return JSON.parse(document.getElementById('ilkSorgu').textContent); } catch { return null; } })();
+const qsLang = new URLSearchParams(location.search).get('lang') || (ILK && ILK.dil);
 const S = {
   lang: qsLang === 'en' || qsLang === 'tr' ? qsLang : (store.get('sh.lang') || 'tr'),
   data: null, sqlText: '', stmt: 0, tab: 'map', node: null, view: null,
@@ -38,7 +40,8 @@ function applyStatic() {
   for (const el of document.querySelectorAll('[data-i18n-attr]')) for (const pair of el.dataset.i18nAttr.split(',')) { const [a, k] = pair.split(':'); el.setAttribute(a, L(k)); }
   $('langSwitch').setAttribute('lang', S.lang === 'tr' ? 'en' : 'tr');
   document.title = S.lang === 'tr' ? 'Sorgu Haritası · SQL sorgusunun haritası, sütun kökeni ve riskleri' : 'Query Map · Map, column lineage and risks of a SQL query';
-  document.querySelector('.brand h1').textContent = S.lang === 'tr' ? 'Sorgu Haritası' : 'Query Map';
+  document.querySelector('.brand h1').textContent = $('altAd').textContent = S.lang === 'tr' ? 'Sorgu Haritası' : 'Query Map';
+  if (ILK && ILK.dosya) document.title = ILK.dosya + ' · ' + $('altAd').textContent;
   fillDialects();
   $('sampleBadge').textContent = S.lang === 'tr' ? 'Örnek sorgu' : 'Sample query';
 }
@@ -54,7 +57,7 @@ const fixOpts = () => ({ dialect: S.data.dialect, schema: [$('schema').value, S.
 
 // --- çözümleme ---
 let worker = null;
-try { worker = new Worker('js/worker.js', { type: 'module' }); worker.onmessage = onResult; worker.onerror = () => { worker = null; }; } catch { worker = null; }
+try { const gomulu = document.getElementById('gomuluIsci'); worker = gomulu ? new Worker(URL.createObjectURL(new Blob([gomulu.textContent], { type: 'text/javascript' }))) : new Worker('js/worker.js', { type: 'module' }); worker.onmessage = onResult; worker.onerror = () => { worker = null; }; } catch { worker = null; }
 async function analyzeNow() {
   const sql = $('sql').value;
   hideErr();
@@ -647,7 +650,7 @@ $('sql').addEventListener('keydown', ev => { if ((ev.ctrlKey || ev.metaKey) && e
 $('sql').addEventListener('input', () => { markStale(); if (S.sample) { S.sample = false; $('sampleBadge').hidden = true; } });
 $('oldSql').addEventListener('input', markStale);
 // Yazılan sorgu hiçbir yere kaydedilmez (gizlilik notu); sayfa yenilenirken ya da kapanırken tarayıcı sorar
-window.addEventListener('beforeunload', ev => { if (!S.sample && $('sql').value.trim()) ev.preventDefault(); });
+window.addEventListener('beforeunload', ev => { if (!S.sample && $('sql').value.trim() && !(ILK && $('sql').value === ILK.sql)) ev.preventDefault(); });
 $('sampleBtn').addEventListener('click', () => { keepText(); loadSample(); });
 $('restoreBtn').addEventListener('click', () => {
   const o = S.lost; if (!o) return; S.lost = null; $('lostBar').hidden = true;
@@ -679,10 +682,7 @@ async function readFile(f) {
   if (!/\.(sql|txt)$/i.test(f.name)) { showErr(L('err.fileType')); return; }
   if (f.size > MAX_CHARS * 2) { showErr(L('err.tooLarge')); return; }
   try {
-    const buf = await f.arrayBuffer();
-    let text;
-    try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { text = new TextDecoder('windows-1254').decode(buf); }
-    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    const text = cozMetin(await f.arrayBuffer());
     keepText();
     $('sql').value = text; S.sample = false; $('sampleBadge').hidden = true; S.fromProject = null; S.extraSchema = ''; S.undo = null; S.fixMsg = ''; analyzeNow();
   } catch { showErr(L('err.file')); }
@@ -700,9 +700,11 @@ function loadSample() {
   S.sample = true; $('sampleBadge').hidden = false; analyzeNow();
 }
 
+if (ILK) $('gizlilik').dataset.i18n = 'in.privacyDosya';
 applyStatic();
 // Örnek sorgu HTML'de hazır durur (ilk ekran betikleri beklemesin); betik gelene kadar kullanıcı kutuya yazdıysa üstüne yazılmaz.
-if ($('sql').value === $('sql').defaultValue) loadSample(); else analyzeNow();
+if (ILK) { $('sql').value = ILK.sql; ILK.sql = $('sql').value; /* satır sonları kutuda \n olur */ $('schema').value = ILK.sema || ''; $('dialect').value = ILK.diyalekt || 'auto'; analyzeNow(); }
+else if ($('sql').value === $('sql').defaultValue) loadSample(); else analyzeNow();
 export { S, DICT };
 
 // Akış haritasındaki kutular klavyeyle de açılır (Enter / boşluk)

@@ -12,7 +12,7 @@ Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod
 | Kimin için | Devraldığı raporun SQL'ini anlamaya çalışan analist ve BI geliştiricisi, sorgu inceleyen ekip lideri, Kesit SQL'de öğrenen kişi |
 | Canlı | https://sorgu-haritasi.ysfdurak.com |
 | Depo | https://github.com/ysfdurak/sorgu-haritasi |
-| Durum | 0.11.0 (30 Aralık 2026); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
+| Durum | 0.12.0 (30 Aralık 2026); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
 | Kapsam | 49 SQL kuralı, 8 Power BI model kuralı, 8 diyalekt, 10 MCP aracı |
 
 ## 2. Sorun ve kararlar
@@ -42,7 +42,7 @@ flowchart LR
   P --> A[analyze.js<br/>tabloları ve sütunları bağlar]
   A --> R[rules.js<br/>49 kural]
   R --> U[Web: harita, köken, riskler]
-  R --> M[MCP, komut satırı, VS Code]
+  R --> M[MCP, komut satırı, VS Code, SSMS menüsü]
   K[Klasör: SQL, dbt, Power BI, SSIS] --> PR[project.js<br/>dosyalar arası bağ]
   PR --> A
 ```
@@ -146,6 +146,7 @@ Son satır kuralın asıl zor yeri. `FROM siparis LEFT JOIN musteri` sorgusunda 
 - **`flowmap.js` (0.6.0):** Sabit beş katmanlı, kendi çizdiğimiz SVG (kaynak → yazan → tablo → okuyan → sonraki). Genel bir graf yerleşim kütüphanesi kullanmadık. "Bu tablo nereden gelip nereye gidiyor" sorusunun cevabı zaten katmanlı ve sabit yapı okunması en kolay olanı. Boş katman çizilmez; her katmanda en çok 10 kutu gösterilir, fazlası "+N".
 - **`config.js` (0.6.0):** `.sorgu-haritasi.json` okunur. Kural kapatma ve önem değiştirme bulgu üretildikten sonra uygulanır; kurallar ayardan habersizdir. Bu yüzden web, CLI, MCP ve VS Code'da aynı sonuç çıkar. Dosya desenlerindeki `**` ve `*` düzenli ifadeye çevrilir.
 - **`schemaquery.js` (0.6.0):** Diyalekt başına hazır şema sorgusu. Testte bu sorguların hepsi kendi okuyucumuzla okunur: aracın kendi önerdiği SQL'i okuyamaması utanç verici olurdu.
+- **`ssms/` (0.12.0):** SSMS'in External Tools menüsü bir program ve dosya yolu çalıştırır, çıktısını Output penceresinde gösterir. `ssms.mjs` dosyayı okur, çekirdeği çalıştırır ve bulguları `dosya(satır,sütun): warning kural: metin` biçiminde yazar; Visual Studio bu biçimi tanıdığı için çift tıklama satıra gider. Harita için `build.mjs` web uygulamasını tek HTML'e toplar (çözümleyici işçi de içinde, çünkü `file://` adresinde ayrı dosya yüklenemez) ve sorgu bu sayfaya gömülür. Neden gerçek eklenti değil? Microsoft SSMS'te üçüncü taraf eklentileri desteklemiyor; menü yolu her sürümde aynı ve kurumda yönetici yetkisi istemiyor. Neden kendi `.exe`'miz değil? İmzasız program Windows uyarısı çıkarır; Node'un imzalı `node.exe`'si çıkarmaz. SSMS 18'de denenince iki şey düzeldi: pencere çıktıyı konsol (857) değil ANSI (1254) kod sayfasıyla okuyor, ve sona kaydığı için özet en sona alındı.
 - **`vscode/` (0.6.0):** `adapter.mjs` vscode API'sinden bağımsızdır (bulgu → tanılama, öneri, yoksay), bu yüzden düz Node testinde sınanır. `extension.mjs` yalnız bağlantı kodudur. esbuild çekirdekle birlikte tek CommonJS dosyası üretir; `vscode` modülü dışarıda kalır.
 - **`app.js`:** Tüm ekran metinleri `esc()` ile kaçışlanır; tablo ve sütun adları kullanıcıdan gelir. CSP satır içi `style` yasakladığı için köken zincirindeki girinti `d0…d8` sınıflarıyla verilir (bunu CSP'li yerel sunucuda yapılan test yakaladı).
 
@@ -182,6 +183,7 @@ Son satır kuralın asıl zor yeri. `FROM siparis LEFT JOIN musteri` sorgusunda 
 | 0.6.0: .pbix'ten yalnız Power Query okunduğunda | Yanlış alarm yok | İlk turda her görsel "olmayan alan" (sütunsuz model) → eksik modelde alan denetimi kapatıldı | ✓ |
 | 0.6.0: Databricks, 82 defter dosyası | Bildirim yalnız gerçekten okunamayan yerde | 156 → 5; ilk ölçümde `CREATE OR REFRESH` sessizce atlanıyordu (az bildirim = iyi sanılmasın) | ✓ |
 | 0.6.0: hazır şema sorguları | Kendi okuyucumuzla hatasız | 8/8 | ✓ |
+| 0.12.0: SSMS menü komutu | Bulgular Output'ta, çift tıklama satıra gider, Türkçe harfler doğru | SSMS 18, Windows 11 ✓ (21 ve 22 **[doğrulanacak]**) | ✓ |
 | 0.6.0: VS Code eklentisi | Etkinleşir, tanılama ve hızlı düzeltme | Sahte vscode API'siyle ve gerçek VS Code motorunda (code-server, 0.10.1) ✓ | ✓ |
 | Gerçek bir iş sorgusunu (SSMS'ten kopyalanmış) Windows'ta yapıştırma | Okunur, harita mantıklı | **[doğrulanacak]** | — |
 | Canlı adres ve güvenlik başlıkları | — | **[yayından sonra]** | — |

@@ -8,6 +8,7 @@ Paketler her sürümde GitHub'da: https://github.com/ysfdurak/sorgu-haritasi/rel
 |---|---|
 | `sorgu-haritasi-<sürüm>-web.zip` | Tarayıcı sürümü (iç ağdaki web sunucusuna) |
 | `sorgu-haritasi-<sürüm>.vsix` | VS Code eklentisi |
+| `sorgu-haritasi-<sürüm>-ssms.zip` | SQL Server Management Studio menüsü (Windows, 64 bit) |
 | `sorgu-haritasi-<sürüm>-kaynak.zip` | MCP sunucusu (Claude Desktop) ve komut satırı (CI) |
 | `SHA256SUMS.txt` | İndirilen dosyaların bozulmadığını doğrulamak için |
 
@@ -58,6 +59,12 @@ code --install-extension sorgu-haritasi-<sürüm>.vsix
 ```
 
 Kurumda toplu dağıtım için `.vsix` dosyası paylaşılan bir klasöre konabilir. Eklenti internete çıkmaz.
+
+### SQL Server Management Studio (SSMS)
+
+SSMS paketini kalıcı bir klasöre açın ve içindeki `KURULUM.html` sayfasını izleyin: Tools → External Tools penceresine tek bir komut eklenir. Yönetici yetkisi gerekmez, SSMS'e eklenti kurulmaz. Paketteki `node.exe`, Node.js'in OpenJS imzalı resmi dosyasıdır. Kurumda tek kopya ortak bir klasörde durabilir; her kullanıcı menü komutunu kendisi ekler. SSMS 18'de denendi.
+
+Program veritabanına bağlanmaz ve internete çıkmaz. Son sorgunun ve şemanın bir kopyası kullanıcının bilgisayarında (`%LOCALAPPDATA%\QueryMap`) kalır, her çalıştırmada üstüne yazılır.
 
 ## 3. MCP sunucusu (Claude Desktop) ve komut satırı
 

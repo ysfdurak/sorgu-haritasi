@@ -1,7 +1,7 @@
 # Sürüm paketi: DURUM.md'deki sürüm artınca kendiliğinden; elle de GitHub'da Actions → "Sürüm paketi" → Run workflow (main dalı).
 #   1) Sürüm mcp/package.json'dan okunur; vscode/package.json, mcp/server.mjs, DURUM.md ve RELEASE_NOTES.md aynı sürümü göstermeli (yoksa durur).
 #   2) Testler geçmeli; ortak Power BI okuyucu Measure Sieve ile aynı olmalı.
-#   3) Yüklenenler: web zip'i (kurum içi web sunucusu), VS Code eklentisi (.vsix), kaynak zip'i (MCP + komut satırı), SHA256SUMS.txt.
+#   3) Yüklenenler: web zip'i (kurum içi web sunucusu), VS Code eklentisi (.vsix), SSMS menü paketi, kaynak zip'i (MCP + komut satırı), SHA256SUMS.txt.
 # Etiket (v<sürüm>) Release oluşturulurken açılır. Aynı sürüm daha önce yayımlandıysa durur.
 name: Sürüm paketi
 on:
@@ -35,6 +35,7 @@ jobs:
             if [ "$GITHUB_EVENT_NAME" = push ]; then echo "::notice::v$S zaten yayımlanmış; yayın atlandı."; echo "yayimla=hayir" >> "$GITHUB_OUTPUT"; exit 0; fi
             echo "v$S zaten yayımlanmış; önce sürümü yükseltin"; exit 1
           fi
+          test "$(node -p "require('./ssms/package.json').version")" = "$S" || { echo "ssms/package.json sürümü $S değil"; exit 1; }
           test "$(node -p "require('./vscode/package.json').version")" = "$S" || { echo "vscode/package.json sürümü $S değil"; exit 1; }
           grep -q "version: '$S'" mcp/server.mjs || { echo "mcp/server.mjs sürümü $S değil"; exit 1; }
           grep -q "| \*\*Sürüm\*\* | $S |" DURUM.md || { echo "DURUM.md sürümü $S değil"; exit 1; }
@@ -57,6 +58,9 @@ jobs:
           (cd "$RUNNER_TEMP/web" && zip -qr "$C/sorgu-haritasi-$S-web.zip" "sorgu-haritasi-$S-web")
           git archive --format=zip --prefix="sorgu-haritasi-$S/" -o "$C/sorgu-haritasi-$S-kaynak.zip" HEAD
           for z in "$C"/*.zip "$C"/*.vsix; do b=$(stat -c %s "$z"); [ "$b" -lt 20971520 ] || { echo "$z çok büyük ($b bayt)"; unzip -l "$z" | sort -nr | head; exit 1; }; done
+          # İçinde node.exe var; ötekilerin sınırından ayrı denetlenir
+          bash ssms/paketle.sh "$C/sorgu-haritasi-$S-ssms.zip"
+          [ "$(stat -c %s "$C/sorgu-haritasi-$S-ssms.zip")" -lt 62914560 ] || { echo "SSMS paketi çok büyük"; exit 1; }
           (cd "$C" && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
           echo "C=$C" >> "$GITHUB_ENV"
           awk -v s="## $S " 'index($0,s)==1{f=1;next} /^## [0-9]/{if(f)exit} f' RELEASE_NOTES.md > notlar.md
