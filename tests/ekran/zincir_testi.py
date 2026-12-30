@@ -20,6 +20,8 @@ with sync_playwright() as p:
         s.click('#chainSampleBtn'); s.wait_for_selector('.zc .zcs', timeout=20000)
         ok(s.locator('.zcs').count() == 6, n + 'altı durak', s.locator('.zcs').count())
         s.wait_for_function("[...document.querySelectorAll('.zcw2 summary')].every(x => !/dropErrors/.test(x.textContent))", timeout=8000)
+        ok(-2 <= s.evaluate("document.getElementById('prTabs').getBoundingClientRect().top") < 300, n + 'örnek açılınca zincir ekranda', s.evaluate("document.getElementById('prTabs').getBoundingClientRect().top"))
+        ok(s.locator('#chainSampleBtn').is_hidden(), n + 'örnek düğmesi açık projede görünmez')
         ok(s.locator('.zcw2 li').count() == 2, n + 'yolda iki uyarı', s.locator('.zcw2').all_inner_texts())
         t = s.locator('#project').inner_text(); ok(not re.search(r'\bzc\.|undefined|\{n\}|\{x\}|NaN', t), n + 'çevrilmemiş anahtar yok', re.findall(r'\bzc\.\S+', t))
         if dil == 'en': ok(not re.search('[çğışöüÇĞİŞÖÜ]', t), n + 'Türkçe harf yok', re.findall(r'\S*[çğışöüÇĞİŞÖÜ]\S*', t)[:5])
