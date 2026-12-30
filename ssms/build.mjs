@@ -17,10 +17,12 @@ const degis = (a, b) => { const y = h.replace(a, () => b); if (y === h) throw ne
 // connect-src yok: sayfa hiçbir adrese istek atamaz
 degis('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'">\n<meta name="robots" content="noindex">`);
 for (const r of [/<link rel="canonical"[^>]*>\n/, /<link rel="alternate"[^>]*>\n/, /<link rel="alternate"[^>]*>\n/, /<link rel="alternate"[^>]*>\n/, /<link rel="manifest"[^>]*>\n/, /<link rel="apple-touch-icon"[^>]*>\n/, /<script src="geri-bildirim\.js"[^>]*><\/script>\n/]) degis(r, '');
+// Gömmeden önce sayfada yalnız bu üç yerel dosya kalmış olmalı; index.html'e yenisi eklenirse paketleme durur
+const dis = [...h.matchAll(/(?:src|href)="(?!https:|data:|#)([^"]+)"/g)].map(m => m[1]).join();
+if (dis !== 'fonts/fonts.css,app.css,js/app.js') throw new Error('tek dosyalık sayfada beklenmeyen dış dosya: ' + dis);
 degis('<link rel="stylesheet" href="fonts/fonts.css">', `<style>${yazi}</style>`);
 degis('<link rel="stylesheet" href="app.css">', `<style>${oku(path.join(W, 'app.css'))}</style>`);
 degis('<script type="module" src="js/app.js"></script>', `<script type="application/json" id="ilkSorgu">/*ILK_SORGU*/</script>\n<script type="text/plain" id="gomuluIsci">${isci}</script>\n<script>${uyg}</script>`);
-if (/(src|href)="(?!https:|data:|#)[^"]+"/.test(h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, ''))) throw new Error('tek dosyalık sayfada dış dosya kaldı');
 fs.writeFileSync(path.join(D, 'harita-kalip.html'), h);
 fs.writeFileSync(path.join(D, 'sema-sorgusu.sql'), '\ufeff' + `-- Kendi veritabanınızda çalıştırın; sonuç ızgarasına sağ tıklayıp "Save Results As" ile sema.csv adıyla kaydedin.\n-- Run it in your own database; right-click the results grid, choose "Save Results As" and name it sema.csv.\n-- Klasör / Folder: %LOCALAPPDATA%\\QueryMap\n` + SCHEMA_QUERIES.tsql + '\n');
 for (const f of ['LICENSE', 'NOTICE']) fs.copyFileSync(path.join(K, '..', f), path.join(D, f));
