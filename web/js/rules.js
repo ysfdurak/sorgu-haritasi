@@ -1033,7 +1033,7 @@ function tsqlRules2(res, add, h) {
           else if (!d && from > 0 && op(x, ',')) kotu = true;
         }
         const s = from > 0 ? tk.slice(from + 1, j) : [];
-        if (from > 0 && !kotu && !ayni && sutun && adMi(s[0]) && !/^(#|sys$|inserted$|deleted$|information_schema$|openjson|openquery|openrowset)/i.test(s[0].v) && !op(tk[from + 2], '(') && !s.some(x => op(x, '(') || (adMi(x) && TEK_SATIR_ADI.test(x.v)))) add('assignManyRows', 'mid', at(n), { v: n.v, table: tabloAdi(s), ...(s.some(x => x.t === 'word' && x.u === 'ORDER') ? { sirali: true } : {}) });
+        if (from > 0 && !kotu && !ayni && sutun && adMi(s[0]) && !/^(#|sys$|inserted$|deleted$|information_schema$|openjson|openquery|openrowset)/i.test(s[0].v) && !op(tk[from + 2], '(') && !s.some(x => op(x, '(') || (adMi(x) && TEK_SATIR_ADI.test(x.v))) && !tk.slice(0, i).some((x, q) => adMi(x) && x.v.toLowerCase() === s[0].v.toLowerCase() && AD(tk[q + 1]) === 'AS' && op(tk[q + 2], '('))) add('assignManyRows', 'mid', at(n), { v: n.v, table: tabloAdi(s), ...(s.some(x => x.t === 'word' && x.u === 'ORDER') ? { sirali: true } : {}) });
       }
       // '31.12.2026' / '01/02/2026': günün ve ayın yeri oturum diline bağlı
       if (t.t === 'str' && /^\d{1,2}[./-]\d{1,2}[./-]\d{4}(\s|$)/.test(t.v)) {
