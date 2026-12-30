@@ -1,132 +1,56 @@
 [
  {
-  "tur": "bulgu + oldTypes",
-  "sayi": 21,
-  "ozet": "3a749bf38990",
-  "neden": "T-SQL'e yeni kural: Eski metin türü. Yalnız T-SQL'de söylenir. (0.13.0)"
+  "tur": "klasör: files",
+  "sayi": 56,
+  "ozet": "525ef64b4bc1",
+  "neden": "Tek zincir (0.13.0): sütun akışı adım adım tutuluyor (geçici tablo, yordam çıktısı, INSERT … EXEC, SSIS eşlemesi); Power BI tablosunun kaynağı Power Query adımlarından okunuyor."
  },
  {
-  "tur": "bulgu + rowcountLeft",
-  "sayi": 17,
-  "ozet": "59e4b2ee6f04",
-  "neden": "T-SQL'e yeni kural: Açık kalan SET ROWCOUNT. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + assignManyRows",
-  "sayi": 16,
-  "ozet": "cf7eed5abfb8",
-  "neden": "T-SQL'e yeni kural: Değişkene çok satırdan atama. Yalnız T-SQL'de söylenir. (0.13.0)",
-  "eski_neden": "T-SQL'e yeni kural: Değişkene çok satırdan atama. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + tranNoCommit",
-  "sayi": 14,
-  "ozet": "3d9d6d344bea",
-  "neden": "T-SQL'e yeni kural: Kapanmayan işlem. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + sqlInjection",
-  "sayi": 14,
-  "ozet": "8a630da26727",
-  "neden": "T-SQL'e yeni kural: Parametre çalıştırılan metne ekleniyor. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + fetchMismatch",
-  "sayi": 12,
-  "ozet": "8233896af7d2",
-  "neden": "T-SQL'e yeni kural: FETCH sütun sayısı tutmuyor. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + hardPassword",
-  "sayi": 11,
-  "ozet": "62bd3c32c599",
-  "neden": "T-SQL'e yeni kural: Koda yazılmış parola. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + ageByYear",
-  "sayi": 11,
-  "ozet": "751885f14104",
-  "neden": "T-SQL'e yeni kural: DATEDIFF ile yaş. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + dateLanguage",
-  "sayi": 11,
-  "ozet": "96d8a817e0cb",
-  "neden": "T-SQL'e yeni kural: Dile bağlı tarih yazımı. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + unicodeLiteral",
-  "sayi": 11,
-  "ozet": "1d552f0dcd69",
-  "neden": "T-SQL'e yeni kural: N'siz özel harf. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + tranNoCatch",
-  "sayi": 11,
-  "ozet": "0ab86f8d833b",
-  "neden": "T-SQL'e yeni kural: Hata yakalamasız işlem. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + floatMoney",
-  "sayi": 11,
-  "ozet": "c9ce93bc2b7e",
-  "neden": "T-SQL'e yeni kural: Tutar için FLOAT. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + cursorLeak",
-  "sayi": 11,
-  "ozet": "8ea778d28c68",
-  "neden": "T-SQL'e yeni kural: Bırakılmayan imleç. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + scalarManyRows",
-  "sayi": 11,
-  "ozet": "1f18cae39ebf",
-  "neden": "T-SQL'e yeni kural: Tek değer beklenen yerde çok satır. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + countExists",
-  "sayi": 11,
-  "ozet": "498a01ddc751",
-  "neden": "T-SQL'e yeni kural: Var mı diye COUNT. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + isnullTruncate",
-  "sayi": 10,
-  "ozet": "61e9952ba957",
-  "neden": "T-SQL'e yeni kural: ISNULL metni kesiyor. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + selfCompare",
-  "sayi": 10,
-  "ozet": "49980768dba9",
-  "neden": "T-SQL'e yeni kural: Sütun kendisiyle karşılaştırılıyor. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + ansiNullsOff",
-  "sayi": 8,
-  "ozet": "2c625ac0329d",
-  "neden": "T-SQL'e yeni kural: ANSI_NULLS kapalı. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + ifNoBegin",
+  "tur": "klasör: powerbi",
   "sayi": 7,
-  "ozet": "19d93ace3bf2",
-  "neden": "T-SQL'e yeni kural: BEGIN'siz IF. Yalnız T-SQL'de söylenir. (0.13.0)",
-  "eski_neden": "T-SQL'e yeni kural: BEGIN'siz IF. Yalnız T-SQL'de söylenir. (0.13.0)"
+  "ozet": "16961e8f89d1",
+  "neden": "Power BI sütununa Power Query adımları, formülü ve doğru SQL kaynağı eklendi; yeniden adlandırılmış sütun artık veritabanındaki adına bağlanıyor. Kaynağı başka sorguda duran Power BI tablosu da artık okunuyor."
  },
  {
-  "tur": "bulgu önem sırası",
-  "sayi": 228,
-  "ozet": "a2233ee7e5ea",
-  "neden": "Yalnız 19 yeni T-SQL kuralının listeye ve puana etkisi. (0.13.0)",
-  "eski_neden": "Yalnız 19 yeni T-SQL kuralının listeye ve puana etkisi. (0.13.0)"
+  "tur": "klasör: totals",
+  "sayi": 7,
+  "ozet": "358f5b791965",
+  "neden": "Varlık bölümlü (DirectLake) Power BI tablosu artık tüketici sayılıyor; haksız SSIS adım adı uyarısı düştü. Kaynağı başka sorguda duran Power BI tablosu da artık okunuyor."
  },
  {
-  "tur": "puan",
-  "sayi": 206,
-  "ozet": "64237877ddbd",
-  "neden": "Yalnız 19 yeni T-SQL kuralının listeye ve puana etkisi. (0.13.0)",
-  "eski_neden": "Yalnız 19 yeni T-SQL kuralının listeye ve puana etkisi. (0.13.0)"
+  "tur": "klasör: tables",
+  "sayi": 4,
+  "ozet": "a2a8c55685c0",
+  "neden": "Varlık bölümünün okuduğu veritabanı tablosu listeye girdi. Kaynağı başka sorguda duran Power BI tablosu da artık okunuyor."
+ },
+ {
+  "tur": "klasör: score",
+  "sayi": 4,
+  "ozet": "ece20b536cb0",
+  "neden": "Varlık bölümlü tablo artık okunan bir parça olduğu için puanı var. Kaynağı başka sorguda duran Power BI tablosu da artık okunuyor."
+ },
+ {
+  "tur": "klasör: değişen dosya etkisi",
+  "sayi": 4,
+  "ozet": "917ea02c7423",
+  "neden": "Varlık bölümlü model artık taranan dosyalar arasında görünüyor. Kaynağı başka sorguda duran Power BI tablosu da artık okunuyor."
+ },
+ {
+  "tur": "MCP proje_tara",
+  "sayi": 4,
+  "ozet": "35d4ac58b23c",
+  "neden": "Haksız SSIS adım adı uyarısı düştü. Kaynağı başka sorguda duran Power BI tablosu da artık okunuyor."
+ },
+ {
+  "tur": "klasör: ruleCounts",
+  "sayi": 2,
+  "ozet": "18a0225aa378",
+  "neden": "SSIS adımı 'Siparis' deyip Siparis_Staging'e yazıyorsa artık 'yanlış tablo' denmiyor."
+ },
+ {
+  "tur": "klasör: glossary",
+  "sayi": 2,
+  "ozet": "216b3abc9104",
+  "neden": "Açıklama mirası bir önceki adımı gösteriyor (stg.siparis), en baştaki tabloyu değil; metin aynı."
  }
 ]

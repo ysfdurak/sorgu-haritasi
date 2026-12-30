@@ -86,8 +86,8 @@ test('DEN-05 İddia = kanıt: README, site kartı ve DURUM\'daki sayılar koddan
   assert.deepEqual(Object.keys(RULE_LABELS.tr).sort(), Object.keys(RULE_LABELS.en).sort(), 'TR ve EN kural adları eşit');
   const readme = R('README.md');
   assert.match(readme, /74 SQL kuralı \+ 8 Power BI model kuralı/); assert.match(readme, /Sekiz diyalekt/); assert.match(readme, /Eight dialects/);
-  const server = R('mcp/server.mjs'); assert.equal((server.match(/server\.registerTool\('/g) || []).length, 10, 'MCP 10 araç');
-  assert.match(R('DURUM.md'), /MCP 10 araç/);
+  const server = R('mcp/server.mjs'); assert.equal((server.match(/server\.registerTool\('/g) || []).length, 11, 'MCP 11 araç');
+  assert.match(R('DURUM.md'), /MCP 11 araç/);
   // Tek kaynak: eklenti lisansı depo lisansının birebir kopyası, sürümler eşit
   assert.equal(R('vscode/LICENSE'), R('LICENSE')); assert.equal(R('vscode/NOTICE'), R('NOTICE'));
   assert.equal(JSON.parse(R('vscode/package.json')).version, JSON.parse(R('mcp/package.json')).version);
