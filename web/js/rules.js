@@ -1027,13 +1027,13 @@ function tsqlRules2(res, add, h) {
           else if (x.t === 'param' && from < 0 && x.v.toLowerCase() === n.v.toLowerCase()) ayni = true;
           else if (!d && x.t === 'word') {
             if (xu === 'FROM') from = j; else if (/^(WHERE|TOP|GROUP|HAVING|JOIN|UNION|APPLY|PIVOT)$/.test(xu)) { kotu = true; break; }
-            else if (from > 0 && j > from + 1 && /^(SELECT|SET|IF|ELSE|END|BEGIN|EXEC|EXECUTE|INSERT|UPDATE|DELETE|DECLARE|PRINT|RETURN|WHILE|RAISERROR|MERGE|OPEN|COMMIT|WITH|TRUNCATE|DROP|CREATE)$/.test(xu)) break;
+            else if ((from < 0 || j > from + 1) && /^(SELECT|SET|IF|ELSE|END|BEGIN|EXEC|EXECUTE|INSERT|UPDATE|DELETE|DECLARE|PRINT|RETURN|WHILE|RAISERROR|MERGE|OPEN|COMMIT|WITH|TRUNCATE|DROP|CREATE)$/.test(xu) && !(from < 0 && xu === 'END')) break;
             else if (from < 0 && !op(tk[j + 1], '(') && xu !== 'NULL') sutun = true;
           } else if (!d && x.t === 'qid' && from < 0) sutun = true;
           else if (!d && from > 0 && op(x, ',')) kotu = true;
         }
         const s = from > 0 ? tk.slice(from + 1, j) : [];
-        if (from > 0 && !kotu && !ayni && sutun && adMi(s[0]) && !/^(#|sys$|inserted$|deleted$|information_schema$|openjson|openquery|openrowset)/i.test(s[0].v) && !op(tk[from + 2], '(') && !s.some(x => op(x, '(') || (adMi(x) && TEK_SATIR_ADI.test(x.v)))) add('assignManyRows', 'mid', at(n), { v: n.v, table: tabloAdi(s) });
+        if (from > 0 && !kotu && !ayni && sutun && adMi(s[0]) && !/^(#|sys$|inserted$|deleted$|information_schema$|openjson|openquery|openrowset)/i.test(s[0].v) && !op(tk[from + 2], '(') && !s.some(x => op(x, '(') || (adMi(x) && TEK_SATIR_ADI.test(x.v)))) add('assignManyRows', 'mid', at(n), { v: n.v, table: tabloAdi(s), ...(s.some(x => x.t === 'word' && x.u === 'ORDER') ? { sirali: true } : {}) });
       }
       // '31.12.2026' / '01/02/2026': günün ve ayın yeri oturum diline bağlı
       if (t.t === 'str' && /^\d{1,2}[./-]\d{1,2}[./-]\d{4}(\s|$)/.test(t.v)) {
@@ -1041,7 +1041,7 @@ function tsqlRules2(res, add, h) {
         const cevir = (op(o, '(') && /CAST$/.test(AD(oo)) && AD(n) === 'AS' && TARIH_TURU.test(AD(tk[i + 2]))) || (op(o, ',') && TARIH_TURU.test(AD(oo)) && /CONVERT$/.test(AD(tk[i - 4])) && op(n, ')'));
         const bitis = AD(o) === 'BETWEEN' || (AD(o) === 'AND' && oo && oo.t === 'str' && AD(tk[i - 3]) === 'BETWEEN');
         const karsi = o && o.t === 'op' && KARSI.has(o.v) && ((v && TARIH_TURU.test(v.tur)) || (TARIH_TURU.test(AD(oo)) && !op(tk[i - 1], ',')) || (adMi(oo) && /(date|time|tarih|zaman|gun|day)/i.test(oo.v)));
-        if (cevir || bitis || karsi) { const [a, b, y] = t.v.split(/[./\-\s]/), iki = +a <= 12 && +b <= 12 && +a !== +b; add('dateLanguage', 'mid', at(t), { lit: t.v, two: iki, a: `${y}-${b.padStart(2, '0')}-${a.padStart(2, '0')}`, b: `${y}-${a.padStart(2, '0')}-${b.padStart(2, '0')}` }); }
+        const [a, b, y] = t.v.split(/[./\-\s]/); if (+a !== +b && (cevir || bitis || karsi)) { const iki = +a <= 12 && +b <= 12; add('dateLanguage', 'mid', at(t), { lit: t.v, two: iki, a: `${y}-${b.padStart(2, '0')}-${a.padStart(2, '0')}`, b: `${y}-${a.padStart(2, '0')}-${b.padStart(2, '0')}` }); }
       }
       if (t.t === 'word' && u === 'BEGIN' && /^(TRAN|TRANSACTION)$/.test(AD(n))) {
         let yaz = 0; for (let j = i + 2; j < tk.length && !(tk[j].t === 'word' && tk[j].u === 'COMMIT'); j++) if (tk[j].t === 'word' && /^(INSERT|UPDATE|DELETE|MERGE)$/.test(tk[j].u) && !/^(ON|FOR|AFTER|OF|THEN)$/.test(AD(tk[j - 1])) && !op(tk[j + 1], '(')) yaz++;
@@ -1050,9 +1050,9 @@ function tsqlRules2(res, add, h) {
       }
       // IF koşul ⏎ ifade1 ⏎ ifade2: iki satır da içerden yazılmış ama BEGIN yok
       if (t.t === 'word' && (u === 'IF' || u === 'ELSE' || u === 'WHILE') && satirBasi(t) != null) {
-        const g0 = satirBasi(t); let d = 0, a = -1;
+        const g0 = satirBasi(t); let d = 0, a = -1; // IF @debug = 1 PRINT … ⏎ EXEC …: PRINT'le başlayan bilerek yazılmıştır
         for (let j = i + 1; j < tk.length; j++) { if (op(tk[j], '(')) d++; else if (op(tk[j], ')')) d--; else if (!d && tk[j].t === 'word' && /^(PRINT|SET|EXEC|EXECUTE|RAISERROR|DELETE|UPDATE|INSERT|BEGIN|SELECT|IF|RETURN|DECLARE|WITH|DROP|CREATE|TRUNCATE|THROW|GOTO|BREAK|ALTER|MERGE|FETCH|CONTINUE)$/.test(tk[j].u)) { a = j; break; } }
-        const A = tk[a], g1 = A && /^(PRINT|SET|EXEC|EXECUTE|DELETE|UPDATE|INSERT)$/.test(A.u) ? satirBasi(A) : null;
+        const A = tk[a], g1 = A && /^(SET|EXEC|EXECUTE|DELETE|UPDATE|INSERT)$/.test(A.u) ? satirBasi(A) : null;
         if (g1 != null && g1.startsWith(g0) && g1.length > g0.length) {
           d = 0;
           for (let j = a + 1; j < tk.length; j++) {
@@ -1060,7 +1060,7 @@ function tsqlRules2(res, add, h) {
             const B = tk[j]; if (d || B.t !== 'word') continue;
             const g2 = satirBasi(B); if (g2 == null) continue;
             if (g2.length <= g0.length) break; // blok bitti
-            if (/^(PRINT|SET|EXEC|EXECUTE|DELETE|UPDATE|INSERT|SELECT|RETURN|RAISERROR)$/.test(B.u) && g2 === g1 && !(B.u === 'SET' && A.u === 'UPDATE') && !(A.u === 'INSERT' && /^(SELECT|EXEC|EXECUTE)$/.test(B.u)) && !/^(UNION|ALL|EXCEPT|INTERSECT|AS|ELSE)$/.test(AD(tk[j - 1])) && !op(tk[j - 1], ',')) { add('ifNoBegin', 'mid', at(B), { kw: u, a: h.kisa(sql.slice(A.s, tk[Math.min(a + 5, tk.length - 1)].e)), b: h.kisa(sql.slice(B.s, tk[Math.min(j + 5, tk.length - 1)].e)) }); }
+            if (/^(PRINT|SET|EXEC|EXECUTE|DELETE|UPDATE|INSERT|SELECT|RETURN|RAISERROR)$/.test(B.u) && g2 === g1 && !(B.u === 'SET' && A.u === 'UPDATE') && !(A.u === 'INSERT' && /^(SELECT|EXEC|EXECUTE)$/.test(B.u)) && !/^(UNION|ALL|EXCEPT|INTERSECT|AS|ELSE)$/.test(AD(tk[j - 1])) && !op(tk[j - 1], ',') && !/\n[ \t\r]*\n/.test(sql.slice(tk[j - 1].e, B.s))) { add('ifNoBegin', 'mid', at(B), { kw: u, a: h.kisa(sql.slice(A.s, tk[Math.min(a + 5, tk.length - 1)].e)), b: h.kisa(sql.slice(B.s, tk[Math.min(j + 5, tk.length - 1)].e)) }); }
             break;
           }
         }
@@ -1100,7 +1100,7 @@ function tsqlRules2(res, add, h) {
       // Tutar için FLOAT; TEXT/NTEXT/IMAGE
       if ((adMi(t) || t.t === 'param') && adMi(n) && (o && (op(o, '(') || op(o, ',') || /^(DECLARE|ADD)$/.test(AD(o))))) {
         const k = op(tk[i + 2], '(') ? tk[i + 5] : tk[i + 2], son = !k || op(k, ',') || op(k, ')') || op(k, '=') || op(k, ';') || /^(NOT|NULL|DEFAULT|CONSTRAINT|COLLATE|PRIMARY|IDENTITY|CHECK)$/.test(AD(k));
-        if (son && /^(FLOAT|REAL)$/.test(AD(n)) && /(amount|price|(?<!tree|query|plan)cost|balance|salary|tutar|fiyat|bakiye|maliyet|ucret|maas)$/i.test(t.v)) add('floatMoney', 'mid', at(t), { col: t.v, type: n.v.toLowerCase() });
+        if (son && /^(FLOAT|REAL)$/.test(AD(n)) && /(amount|price|balance|salary|tutar|fiyat|bakiye|maliyet|ucret|maas)$/i.test(t.v)) add('floatMoney', 'mid', at(t), { col: t.v, type: n.v.toLowerCase() });
         else if (son && /^(TEXT|NTEXT|IMAGE)$/.test(AD(n))) if (ilk('eski' + AD(n))) add('oldTypes', 'info', at(n), { type: n.v.toLowerCase(), to: AD(n) === 'IMAGE' ? 'varbinary(max)' : AD(n) === 'NTEXT' ? 'nvarchar(max)' : 'varchar(max)' });
       }
       if (t.t === 'word' && u === 'ANSI_NULLS' && AD(n) === 'OFF') if (ilk('ansi')) add('ansiNullsOff', 'mid', at(t), {});

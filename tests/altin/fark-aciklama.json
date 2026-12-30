@@ -12,6 +12,13 @@
   "neden": "T-SQL'e yeni kural: Açık kalan SET ROWCOUNT. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
+  "tur": "bulgu + assignManyRows",
+  "sayi": 16,
+  "ozet": "cf7eed5abfb8",
+  "neden": "T-SQL'e yeni kural: Değişkene çok satırdan atama. Yalnız T-SQL'de söylenir. (0.13.0)",
+  "eski_neden": "T-SQL'e yeni kural: Değişkene çok satırdan atama. Yalnız T-SQL'de söylenir. (0.13.0)"
+ },
+ {
   "tur": "bulgu + tranNoCommit",
   "sayi": 14,
   "ozet": "3d9d6d344bea",
@@ -22,12 +29,6 @@
   "sayi": 14,
   "ozet": "8a630da26727",
   "neden": "T-SQL'e yeni kural: Parametre çalıştırılan metne ekleniyor. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + assignManyRows",
-  "sayi": 12,
-  "ozet": "16baca8fe250",
-  "neden": "T-SQL'e yeni kural: Değişkene çok satırdan atama. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
   "tur": "bulgu + fetchMismatch",
@@ -42,22 +43,10 @@
   "neden": "T-SQL'e yeni kural: Koda yazılmış parola. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
-  "tur": "bulgu + countExists",
+  "tur": "bulgu + ageByYear",
   "sayi": 11,
-  "ozet": "498a01ddc751",
-  "neden": "T-SQL'e yeni kural: Var mı diye COUNT. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + scalarManyRows",
-  "sayi": 11,
-  "ozet": "1f18cae39ebf",
-  "neden": "T-SQL'e yeni kural: Tek değer beklenen yerde çok satır. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + floatMoney",
-  "sayi": 11,
-  "ozet": "c9ce93bc2b7e",
-  "neden": "T-SQL'e yeni kural: Tutar için FLOAT. Yalnız T-SQL'de söylenir. (0.13.0)"
+  "ozet": "751885f14104",
+  "neden": "T-SQL'e yeni kural: DATEDIFF ile yaş. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
   "tur": "bulgu + dateLanguage",
@@ -66,10 +55,22 @@
   "neden": "T-SQL'e yeni kural: Dile bağlı tarih yazımı. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
+  "tur": "bulgu + unicodeLiteral",
+  "sayi": 11,
+  "ozet": "1d552f0dcd69",
+  "neden": "T-SQL'e yeni kural: N'siz özel harf. Yalnız T-SQL'de söylenir. (0.13.0)"
+ },
+ {
   "tur": "bulgu + tranNoCatch",
   "sayi": 11,
   "ozet": "0ab86f8d833b",
   "neden": "T-SQL'e yeni kural: Hata yakalamasız işlem. Yalnız T-SQL'de söylenir. (0.13.0)"
+ },
+ {
+  "tur": "bulgu + floatMoney",
+  "sayi": 11,
+  "ozet": "c9ce93bc2b7e",
+  "neden": "T-SQL'e yeni kural: Tutar için FLOAT. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
   "tur": "bulgu + cursorLeak",
@@ -78,22 +79,16 @@
   "neden": "T-SQL'e yeni kural: Bırakılmayan imleç. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
-  "tur": "bulgu + ageByYear",
+  "tur": "bulgu + scalarManyRows",
   "sayi": 11,
-  "ozet": "751885f14104",
-  "neden": "T-SQL'e yeni kural: DATEDIFF ile yaş. Yalnız T-SQL'de söylenir. (0.13.0)"
+  "ozet": "1f18cae39ebf",
+  "neden": "T-SQL'e yeni kural: Tek değer beklenen yerde çok satır. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
-  "tur": "bulgu + unicodeLiteral",
+  "tur": "bulgu + countExists",
   "sayi": 11,
-  "ozet": "1d552f0dcd69",
-  "neden": "T-SQL'e yeni kural: N'siz özel harf. Yalnız T-SQL'de söylenir. (0.13.0)"
- },
- {
-  "tur": "bulgu + selfCompare",
-  "sayi": 10,
-  "ozet": "49980768dba9",
-  "neden": "T-SQL'e yeni kural: Sütun kendisiyle karşılaştırılıyor. Yalnız T-SQL'de söylenir. (0.13.0)"
+  "ozet": "498a01ddc751",
+  "neden": "T-SQL'e yeni kural: Var mı diye COUNT. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
   "tur": "bulgu + isnullTruncate",
@@ -102,10 +97,10 @@
   "neden": "T-SQL'e yeni kural: ISNULL metni kesiyor. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
-  "tur": "bulgu + ifNoBegin",
-  "sayi": 9,
-  "ozet": "3426e3ae1f95",
-  "neden": "T-SQL'e yeni kural: BEGIN'siz IF. Yalnız T-SQL'de söylenir. (0.13.0)"
+  "tur": "bulgu + selfCompare",
+  "sayi": 10,
+  "ozet": "49980768dba9",
+  "neden": "T-SQL'e yeni kural: Sütun kendisiyle karşılaştırılıyor. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
   "tur": "bulgu + ansiNullsOff",
@@ -114,15 +109,24 @@
   "neden": "T-SQL'e yeni kural: ANSI_NULLS kapalı. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
+  "tur": "bulgu + ifNoBegin",
+  "sayi": 7,
+  "ozet": "19d93ace3bf2",
+  "neden": "T-SQL'e yeni kural: BEGIN'siz IF. Yalnız T-SQL'de söylenir. (0.13.0)",
+  "eski_neden": "T-SQL'e yeni kural: BEGIN'siz IF. Yalnız T-SQL'de söylenir. (0.13.0)"
+ },
+ {
   "tur": "bulgu önem sırası",
-  "sayi": 226,
-  "ozet": "42ca17ceb1ea",
-  "neden": "Yalnız 19 yeni T-SQL kuralının listeye ve puana etkisi. (0.13.0)"
+  "sayi": 228,
+  "ozet": "a2233ee7e5ea",
+  "neden": "Yalnız 19 yeni T-SQL kuralının listeye ve puana etkisi. (0.13.0)",
+  "eski_neden": "Yalnız 19 yeni T-SQL kuralının listeye ve puana etkisi. (0.13.0)"
  },
  {
   "tur": "puan",
-  "sayi": 204,
-  "ozet": "4b49d1385742",
-  "neden": "Yalnız 19 yeni T-SQL kuralının listeye ve puana etkisi. (0.13.0)"
+  "sayi": 206,
+  "ozet": "64237877ddbd",
+  "neden": "Yalnız 19 yeni T-SQL kuralının listeye ve puana etkisi. (0.13.0)",
+  "eski_neden": "Yalnız 19 yeni T-SQL kuralının listeye ve puana etkisi. (0.13.0)"
  }
 ]
