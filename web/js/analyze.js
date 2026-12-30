@@ -625,6 +625,8 @@ class Analyzer {
       if (!x) return;
       if (x.k === 'col') {
         let r = x.degisken ? this.degiskenMi(x, scope, role) : this.resolve(x.parts, scope, role);
+        // Tablo adı verilmemiş coğrafi sütunun özelliği (Konum.Lat): "Konum" takma ad değil sütundur
+        if (r.unresolved && x.parts.length === 2 && /^(Lat|Long|STX|STY|STSrid|HasZ|HasM|M|Z)$/.test(x.parts[1])) { const g = this.resolve([x.parts[0]], scope, role); if (g.keys) r = g; }
         if (r.karar) this.varsayilan(x, r.karar);
         // Değişken: T-SQL'deki @p gibi davranır; köken, koşul ve bulgu üretmez
         if (x.degisken && !r.keys && !r.alias) { x.k = 'param'; x.v = x.parts.join('.'); return; }
@@ -928,14 +930,15 @@ export function classify(e) {
 
 // --- köken sorguları ---
 // Bir sütunun kaynak tablo sütunlarına kadar zinciri (yukarı)
-export function traceUp(res, key, max = 400) {
+// adim: geçici tablo ve aynı betikte daha önce yazılmış tabloda durur (tek zincir her adımı ayrı gösterir)
+export function traceUp(res, key, max = 400, adim = false) {
   const steps = []; const leaves = new Map(); const seen = new Set();
   const go = (k, depth, via) => {
     if (seen.has(k) || steps.length > max) return; seen.add(k);
     const c = res.cols.get(k); if (!c) return;
     const n = res.nodes.get(c.node);
     steps.push({ key: k, depth, via, col: c, node: n });
-    if (n.kind === 'table' && !c.deps.length) { leaves.set(k, { col: c, node: n, inferred: !!via?.inferred, ambiguous: !!via?.ambiguous, rows: !!via?.rows || c.name === '*' && !via?.inferred }); return; }
+    if (n.kind === 'table' && (!c.deps.length || (adim && n.fromStmt != null))) { leaves.set(k, { col: c, node: n, inferred: !!via?.inferred, ambiguous: !!via?.ambiguous, rows: !!via?.rows || c.name === '*' && !via?.inferred }); return; }
     for (const d of c.deps) go(d.key, depth + 1, d);
   };
   go(key, 0, null);
@@ -958,8 +961,8 @@ export function traceDown(res, key) {
   return { values: [...values], finals, conds };
 }
 // İfade sonucu sütunları ve kaynak yaprakları
-export function outputsOf(res, stmtIndex) {
+export function outputsOf(res, stmtIndex, adim = false) {
   const st = res.statements[stmtIndex]; if (!st || !st.result) return [];
   const n = res.nodes.get(st.result);
-  return n.order.map(k => { const c = res.cols.get(k); const t = traceUp(res, k); return { key: k, name: c.name, kind: c.kind, expr: c.expr, sources: t.leaves.map(l => ({ table: l.node.name, column: l.col.name, inferred: !!(l.inferred || l.col.inferred), ambiguous: !!l.ambiguous, rows: !!l.rows })) }; });
+  return n.order.map(k => { const c = res.cols.get(k); const t = traceUp(res, k, 400, adim); return { key: k, name: c.name, kind: c.kind, expr: c.expr, sources: t.leaves.map(l => ({ table: l.node.name, column: l.col.name, inferred: !!(l.inferred || l.col.inferred), ambiguous: !!l.ambiguous, rows: !!l.rows })) }; });
 }

@@ -62,7 +62,7 @@ SQL metni ──► lexer.js ──► belirteçler (tür, değer, satır)
               rules.js ──► bulgular (önem, satır, düğüm, parametreler)
                   │
       core.js: run() ─┬─► worker.js → app.js (harita SVG, köken, riskler, SQL, belge)
-                      └─► mcp/server.mjs (10 araç)
+                      └─► mcp/server.mjs (11 araç)
 
 0.4.0 — proje taraması (project.js) ve puan (score.js):
 
@@ -317,6 +317,20 @@ Emin olunamayan karar ekranda, belgede, MCP yanıtlarında, proje taramasının 
 - ~~VS Code eklentisi gerçek pencerede denenmedi~~ 4 ve 7 Aralık'ta Windows'ta denendi (0.7.1 ve 0.7.2). Pazar yerine yayın için yayıncı hesabı gerekir **[kullanıcı]**.
 - Güvenilmeyen (kısıtlı mod) klasörde VS Code, Türkçe harfleri ve `·` işaretini raporda kutu içinde gösterir (`editor.unicodeHighlight` varsayılanı). Hata değil; klasöre güvenince kalkar.
 - Eklenti komutları yalnız komut paletinden (Ctrl+Shift+P) açılıyor; menü ve kısayol yok **[eklenebilir]**.
+
+### Tek zincir nasıl çalışıyor (0.13.0)
+
+Rapordaki sayı yanlışsa soru şudur: hangi durakta bozuldu? Zincir ileri değil **geriye** yürür.
+
+1. `mquery.js` Power Query metnini çalıştırmadan okur. Her `Table.*` işlevi "bu ad bir önceki adımda hangi addı?" sorusuna cevap veren küçük bir işlev döndürür; sütun sorulduğunda işlevler içten dışa açılır. Bütün sütunları önceden hesaplamaya gerek kalmaz, `SELECT *` gibi listesi bilinmeyen kaynakta da çalışır.
+2. `project.js` sütun akışını adım adım tutar: geçici tablo, yordamın döndürdüğü sütun, `INSERT … EXEC` ve SSIS eşlemesi ayrı duraktır. Aynı adlı `#t` dosyalar arasında karışmasın diye anahtarına dosya sırası eklenir.
+3. `zincir.js` görselden başlayıp kaynağa yürür, sonra aynı tablonun sütunlarını tek durakta toplar.
+
+**Neden "izlenemedi" ayrı bir durum?** Tabloyu dolduran bir dosya var ama sütun okunamıyorsa zincir orada "kaynak" diyemez; derse kullanıcı aramayı yanlış yerde bitirir.
+
+**Nasıl sınandı?** Microsoft'un Wide World Importers örneği (422 dosya: kaynak veritabanı, SSIS, ambar, iki PBIX). Zincirin ulaştığı sütunlardan veritabanı betiğinde tanımı olan 800'ünün hepsi gerçekten vardı (`CREATE TABLE` ayrı bir okuyucuyla okundu). Bu sınama sütunun varlığını gösterir; doğru sütun olduğunu testlerdeki cevabı bilinen küçük projeler gösterir. Ayrıca 26 PBIP ve 88 PBIX açıldı.
+
+**Bilinen sınır:** Dinamik SQL ile doldurulan tablo, Power BI Dataflow ve başka bir Power BI modeline bağlanan rapor orada biter; ekranda söylenir. Bir durakta o sorgunun satır sayısını etkileyen bütün uyarıları görünür, yalnız değeri bozanlar (sıfıra bölme, çift sayım) sütuna göre ayıklanır.
 
 ## 8. Mülakat soruları
 

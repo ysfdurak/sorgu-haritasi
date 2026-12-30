@@ -99,6 +99,13 @@ export function msModelToBim(m) {
 export async function unpackPowerBI(name, bytes, opts = {}) {
   try { return await unpack(name, bytes, opts); } catch (e) { if (e && e.code === 'tooLarge') return { note: 'tooLarge' }; throw e; }
 }
+// DataMashup: 4 bayt sürüm, 4 bayt paket uzunluğu, ardından iç ZIP; sorgular Formulas/Section1.m dosyasında
+async function mashup(b, get) {
+  const mash = get('DataMashup'), raw = mash ? await zipRead(b, mash) : null; if (!raw) return null;
+  const inner = raw.subarray(8, 8 + u32(raw, 4)), ie = zipEntries(inner), sec = ie && ie.find(e => /Formulas\/Section1\.m$/i.test(e.name));
+  const s = sec ? await zipRead(inner, sec) : null; if (!s) return null;
+  const bim = sectionToBim(decodeText(s)); return bim.model.tables.length ? bim : null;
+}
 async function unpack(name, bytes, opts) {
   const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const ents = zipEntries(b); if (!ents) return { note: 'notZip' };
@@ -116,19 +123,18 @@ async function unpack(name, bytes, opts) {
   if (dm) {
     try {
       const raw = await zipRead(b, dm, MAX_DATAMODEL);
-      if (raw && raw.length) { const m = await (opts.modelReader || ortakOkuyucu)(raw); if (m && m.tables && m.tables.length) return { text: JSON.stringify(msModelToBim(m)), layout, pbir, full: true, msModel: m }; }
+      if (raw && raw.length) { const m = await (opts.modelReader || ortakOkuyucu)(raw); if (m && m.tables && m.tables.length) {
+        const bim = msModelToBim(m);
+        // Eski .pbix: modelde sorgu yerine yalnız bağlantı kimliği durur, Power Query metni DataMashup'tadır (ada göre eşlenir)
+        if (bim.model.tables.some(t => !t.partitions.length)) {
+          const sec = await mashup(b, get).catch(() => null), by = new Map(((sec && sec.model.tables) || []).map(t => [t.name, t.partitions]));
+          for (const t of bim.model.tables) if (!t.partitions.length && by.has(t.name)) { t.partitions = by.get(t.name); by.delete(t.name); }
+          const has = new Set(bim.model.expressions.map(x => x.name)); for (const [name, p] of by) if (!has.has(name)) bim.model.expressions.push({ name, kind: 'm', expression: p[0].source.expression });
+        }
+        return { text: JSON.stringify(bim), layout, pbir, full: true, msModel: m }; } }
     } catch (e) { if (e && e.code === 'tooLarge') throw e; /* korumalı/bozuk: Power Query parçasına düş */ }
   }
-  const mash = get('DataMashup');
-  if (mash) {
-    const raw = await zipRead(b, mash);
-    if (raw) {
-      // Biçim: 4 bayt sürüm, 4 bayt paket uzunluğu, ardından iç ZIP
-      const len = u32(raw, 4); const inner = raw.subarray(8, 8 + len);
-      const ie = zipEntries(inner);
-      const sec = ie && ie.find(e => /Formulas\/Section1\.m$/i.test(e.name));
-      if (sec) { const s = await zipRead(inner, sec); if (s) { const bim = sectionToBim(decodeText(s)); if (bim.model.tables.length) return { text: JSON.stringify(bim), layout, pbir, partial: true }; } }
-    }
-  }
+  const bim = await mashup(b, get);
+  if (bim) return { text: JSON.stringify(bim), layout, pbir, partial: true };
   return { note: 'pbixCompressed', layout, pbir };
 }
