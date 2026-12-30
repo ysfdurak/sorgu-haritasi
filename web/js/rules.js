@@ -156,7 +156,7 @@ export function runRules(res) {
 
     // 42-49. Kendi içinde çelişen ya da sessizce yanlış sayan mantık (logic.js)
     // Aynı tablonun iki kopyası (n1, n2) ayrı satırdır: sütun, tabloyla değil sorgudaki kopyasıyla eşlenir
-    const copy = e => (e && e.k === 'col' && e.ref && e.ref.src ? b.scope.sources.indexOf(e.ref.src) : '') + '|' + exprKey(e);
+    const copy = e => colsOf(e).map(c => (c.ref && c.ref.src ? b.scope.sources.indexOf(c.ref.src) : '?')).join(',') + '|' + exprKey(e);
     for (const f of logicFindings({ sel, exprs, key: copy, snip, src, group: sel ? flatGroup(sel.groupBy) : [], hasSources: b.scope.sources.length > 0, uncorrelated: x => uncorrelated(x) })) {
       let params = f.params;
       if (f.rule === 'emptyRange' && !f.params.not) { const [lo, hi] = f.fix[0].split('\u0001'), t = src(f.e), n = replaceIn(f.e, [[f.e.lo, hi], [f.e.hi, lo]]); if (n) params = fx(params, t, n, f.e); }

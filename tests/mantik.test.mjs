@@ -9,10 +9,10 @@ const YENI = ['alwaysFalse', 'alwaysTrue', 'emptyRange', 'caseUnreachable', 'cou
 const say = (sql, d = 'tsql', schema = '') => run(sql, { dialect: d, schema }).findings.filter(f => YENI.includes(f.rule));
 const ad = (...a) => say(...a).map(f => f.rule);
 const VAR = {
-  alwaysFalse: ["SELECT id FROM s WHERE durum = 'A' AND durum = 'B'", 'SELECT id FROM s WHERE t > 100 AND t < 10', "SELECT id FROM s WHERE x = 1 AND (t >= 5 AND 5 > t)", "SELECT a.id FROM a JOIN b ON b.id = a.id AND b.t = 1 AND b.t = 2", "SELECT id FROM s WHERE gun >= '2026-02-01' AND gun < '2026-01-01'"],
+  alwaysFalse: ["SELECT id FROM s WHERE durum = 'A' AND durum = 'B'", 'SELECT id FROM s WHERE t > 100 AND t < 10', 'SELECT id FROM s WHERE YEAR(gun) = 2025 AND YEAR(gun) = 2026', "SELECT id FROM s WHERE x = 1 AND (t >= 5 AND 5 > t)", "SELECT a.id FROM a JOIN b ON b.id = a.id AND b.t = 1 AND b.t = 2", "SELECT id FROM s WHERE gun >= '2026-02-01' AND gun < '2026-01-01'"],
   alwaysTrue: ["SELECT id FROM s WHERE durum <> 'A' OR durum <> 'B'", 'SELECT id FROM s WHERE x = 1 AND (t <> 1 OR t != 2)'],
   emptyRange: ['SELECT id FROM s WHERE t BETWEEN 100 AND 10', "SELECT id FROM s WHERE gun BETWEEN '2026-12-31' AND '2026-01-01'", 'SELECT CASE WHEN t BETWEEN 9 AND 1 THEN 1 END AS k FROM s'],
-  caseUnreachable: ["SELECT CASE WHEN t > 0 THEN 'k' WHEN t > 100 THEN 'b' END AS x FROM s", "SELECT CASE durum WHEN 'A' THEN 1 WHEN 'a ' THEN 2 END AS x FROM s", "SELECT CASE WHEN t <= 10 THEN 1 WHEN t = 5 THEN 2 END AS x FROM s"],
+  caseUnreachable: ["SELECT CASE WHEN t > 0 THEN 'k' WHEN t > 100 THEN 'b' END AS x FROM s", "SELECT CASE durum WHEN 'A' THEN 1 WHEN 'a ' THEN 2 END AS x FROM s", "SELECT CASE WHEN t <= 10 THEN 1 WHEN t = 5 THEN 2 END AS x FROM s", "SELECT m, CASE WHEN SUM(t) > 0 THEN 'k' WHEN SUM(t) > 1000 THEN 'b' END AS x FROM s GROUP BY m"],
   countElse: ["SELECT COUNT(CASE WHEN durum = 'A' THEN 1 ELSE 0 END) AS n FROM s", "SELECT m, COUNT(CASE WHEN durum = 'A' THEN 'e' ELSE '' END) AS n FROM s GROUP BY m"],
   sumDistinct: ['SELECT m, SUM(DISTINCT t) AS n FROM s GROUP BY m'],
   existsUncorrelated: ["SELECT m.ad FROM musteri m WHERE EXISTS (SELECT 1 FROM siparis s WHERE s.durum = 'A')", 'SELECT m.ad FROM musteri m WHERE NOT EXISTS (SELECT 1 FROM siparis s)'],
@@ -27,6 +27,7 @@ test('Susması gereken yazımlar', () => {
     "SELECT a.id FROM ulke a JOIN ulke b ON b.id = a.kom WHERE a.ad = 'TR' AND b.ad = 'DE'", // aynı tablonun iki kopyası
     "SELECT CASE WHEN a.t = 0 THEN 1 WHEN b.t = 0 THEN 2 END AS x FROM s a JOIN s b ON b.id = a.ust",
     "SELECT id FROM s WHERE durum <> 'A' AND durum <> 'B'", 'SELECT id FROM s WHERE t <> 1 OR u <> 2', "SELECT id FROM s WHERE durum <> 'A' OR durum <> 'a'",
+    'SELECT id FROM s WHERE RAND() > 5 AND RAND() < 1', 'SELECT id FROM s WHERE YEAR(gun) = 2025 AND MONTH(gun) = 1', 'SELECT CASE WHEN SUM(a.t) > 0 THEN 1 WHEN SUM(b.t) > 5 THEN 2 END AS x FROM s a JOIN s b ON b.id = a.ust',
     'SELECT id FROM s WHERE t BETWEEN 10 AND 100', 'SELECT id FROM s WHERE t BETWEEN @a AND 1', "SELECT id FROM s WHERE kod BETWEEN 'Z' AND 'A'",
     "SELECT CASE WHEN t > 100 THEN 'b' WHEN t > 0 THEN 'k' END AS x FROM s", "SELECT CASE WHEN t > 0 THEN 1 WHEN u > 100 THEN 2 END AS x FROM s", "SELECT CASE WHEN t > 0 AND u = 1 THEN 1 WHEN t > 100 THEN 2 END AS x FROM s",
     "SELECT COUNT(CASE WHEN durum = 'A' THEN 1 END) AS n FROM s", "SELECT SUM(CASE WHEN durum = 'A' THEN 1 ELSE 0 END) AS n FROM s", "SELECT COUNT(CASE WHEN durum = 'A' THEN 1 ELSE NULL END) AS n FROM s", "SELECT COUNT(DISTINCT CASE WHEN durum = 'A' THEN 1 ELSE 0 END) AS n FROM s", "SELECT COUNT(CASE WHEN durum = 'A' THEN 1 ELSE t END) AS n FROM s",

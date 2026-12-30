@@ -16,11 +16,20 @@ export function constOf(e) {
   if ((e.lt === 'str' || e.lt === 'date') && typeof e.v === 'string') return ISO.test(e.v) ? { t: 'date', v: e.v.replace('T', ' ') } : e.lt === 'str' ? { t: 'str', v: e.v.trimEnd().toLowerCase() } : null;
   return null;
 }
-/** "sütun işleç sabit" → { col, op, c }; sabit soldaysa çevrilir. */
+/** Aynı satırda hep aynı değeri veren ifade: sütun ya da SUM(x), YEAR(t) gibi sütunlu hesap. RAND(), parametre ve alt sorgu değil. */
+function steady(e) {
+  if (!e || e.s == null) return false;
+  if (e.k === 'col') return true;
+  if (!['fn', 'bin', 'cast'].includes(e.k)) return false;
+  let cols = 0, ok = true;
+  walk(e, x => { if (x.k === 'col') cols++; else if (!['fn', 'bin', 'cast', 'lit', 'star'].includes(x.k) || (x.k === 'fn' && /RAND|NEWID|UUID|NEXTVAL|NEXT_VALUE|SEQ|SLEEP/i.test(x.u))) ok = false; });
+  return ok && cols > 0;
+}
+/** "ifade işleç sabit" → { col, op, c }; sabit soldaysa çevrilir. */
 export function atom(e) {
   if (!e || e.k !== 'bin' || e.not || !FLIP[e.op]) return null;
-  if (e.l && e.l.k === 'col') { const c = constOf(e.r); if (c) return { col: e.l, op: e.op === '!=' ? '<>' : e.op, c }; }
-  if (e.r && e.r.k === 'col') { const c = constOf(e.l), op = FLIP[e.op]; if (c) return { col: e.r, op: op === '!=' ? '<>' : op, c }; }
+  if (steady(e.l)) { const c = constOf(e.r); if (c) return { col: e.l, op: e.op === '!=' ? '<>' : e.op, c }; }
+  if (steady(e.r)) { const c = constOf(e.l), op = FLIP[e.op]; if (c) return { col: e.r, op: op === '!=' ? '<>' : op, c }; }
   return null;
 }
 const chain = (e, op) => (e && e.k === 'bin' && e.op === op ? [...chain(e.l, op), ...chain(e.r, op)] : [e]);
