@@ -139,16 +139,27 @@ class Kurucu:
 def _isaretle(e, ad): return ("is", ad, e)
 
 
+def _dolduruyor(e, takma):
+    """Dış tablonun boş satırı seçim listesinde karşılanıyor mu: COALESCE(dış sütun, …) ya da CASE WHEN dış sütun IS NULL."""
+    if not isinstance(e, (tuple, list)): return False
+    icerir = lambda x: isinstance(x, (tuple, list)) and ((len(x) > 1 and x[0] == "kol" and x[1] == takma) or any(icerir(y) for y in x))
+    if e and e[0] == "fn" and e[1] == "COALESCE" and icerir(e[2][0]): return True
+    if e and e[0] == "bosmu" and not e[2] and icerir(e[1]): return True
+    return any(_dolduruyor(x, takma) for x in e)
+
+
+# 30 Aralık 2026 kararı: "yüksek" yalnız hata olduğu sorgudan anlaşılıyorsa. LEFT JOIN'i eleyen süzgeç çoğu zaman bilerek yazılır (240 uyarı elle okundu):
+# boş satır seçim listesinde karşılanıyorsa yüksek, değilse orta. NOT IN alt sorgusunda NULL gelebileceği bilinmiyorsa orta.
 def risk_left_where(k):
     q = k.duz(3, ()); t, s_, on = q.bag[0]; q.bag = [("LEFT", s_, on)] + [("LEFT", a, b) for _, a, b in q.bag[1:]]
     q.kosul = k.filtre(q.kaynak) + [_isaretle(esit(k.sut(s_, "m") or k.sut(s_, "a"), ("metin", "A") if k.sut(s_, "m") else ("sayi", 1)), "r")]
-    return q, [("leftToInner", "high", "r")]
+    return q, [("leftToInner", "high" if any(_dolduruyor(e, s_.takma) for e, _ in q.sec) else "mid", "r")]
 
 
 def risk_not_in(k):
     q = k.duz(1); t1, c1, _, _ = k.r.choice(BAG); i = Tablo(t1, "ic1")
     q.kosul.append(_isaretle(("icinde", kol(q.kaynak, TABLO[q.kaynak.ad][1][0][0]), Sorgu(i, [(kol(i, c1), c1)]), True), "r"))
-    return q, [("notInNull", "high", "r")]
+    return q, [("notInNull", "mid", "r")]
 
 
 def risk_esit_null(k):

@@ -816,7 +816,7 @@ class Parser {
         const s0 = this.peek();
         let col;
         if (this.atOp('(')) { col = { k: 'row', items: this.nameList().map(n => ({ k: 'col', parts: [n] })) }; }
-        else col = this.primary();
+        else { col = this.primary(); if (this.atOp('[')) this.skipBalanced(); } // PostgreSQL: SET dizi[2] = NULL
         // T-SQL XML/CLR yöntemi: SET Kolon.modify('…') — atama değil, yerinde değişiklik
         if (col && col.k === 'fn' && !this.atOp('=') && !this.atOp('+=') && !this.atOp('-=')) { sets.push(this.span({ col: { k: 'col', parts: col.name.split('.').slice(0, -1) }, e: col }, s0)); continue; }
         if (this.atOp('=') || this.atOp('+=') || this.atOp('-=') || this.atOp('*=')) this.next(); else this.issue('expected', this.peek(), '=');
@@ -1126,7 +1126,7 @@ class Parser {
       this.next(); this.ifNotExists();
       const target = this.objectName(true);
       let defs = null, query = null;
-      if (this.atOp('(') && !this.looksQuery(1)) defs = this.columnDefs();
+      if (this.atOp('(') && !this.looksQuery(1)) { const benzer = this.isW(this.peek(1), 'LIKE'); defs = this.columnDefs(); if (benzer) defs.benzer = true; } // CREATE TABLE a (LIKE b): sütunları yazılı değil, bilinmiyor
       // Databricks/Spark: USING DELTA, PARTITIONED BY, CLUSTER BY, LOCATION, TBLPROPERTIES, OPTIONS, SCHEDULE …
       while (this.atW('WITH', 'ON', 'TEXTIMAGE_ON', 'ENGINE', 'DEFAULT', 'CHARSET', 'COLLATE', 'TABLESPACE', 'PARTITION', 'PARTITIONED', 'CLUSTER', 'OPTIONS', 'DISTRIBUTED', 'COMMENT', 'USING', 'LOCATION', 'TBLPROPERTIES', 'SCHEDULE', 'ROW', 'STORED', 'MASK', 'TRIGGER') && !this.looksQuery(1) && !(this.atW('WITH') && this.isW(this.peek(1), 'RECURSIVE'))) {
         if (this.atW('ON') && this.isW(this.peek(1), 'COMMIT')) { this.next(); this.next(); this.eatW('DELETE', 'PRESERVE', 'DROP'); this.eatW('ROWS', 'DEFINITION'); continue; } // DELETE ROWS yeni bir DELETE ifadesi değildir
@@ -1477,6 +1477,7 @@ class Parser {
     if (this.atW('ASOF', 'SEMI', 'ANTI') && this.isW(this.peek(1), 'JOIN')) { this.next(); this.next(); return { kind: 'LEFT', natural }; }
     if (this.atW('DIRECTED') && this.isW(this.peek(1), 'JOIN')) this.next();
     if (this.d === 'databricks' && this.atW('LEFT', 'INNER') && this.isW(this.peek(1), 'ASOF') && this.isW(this.peek(2), 'JOIN')) { const k = this.next().u; this.next(); this.next(); return { kind: k, natural }; }
+    if (this.d === 'oracle' && this.atW('JOIN') && this.isW(this.peek(1), 'TO') && this.isW(this.peek(2), 'ONE') && this.atOp('(', 3)) { this.next(); this.next(); this.next(); return { kind: 'CROSS', natural }; } // Oracle 23ai: JOIN TO ONE (d, l) — bağ yabancı anahtardan kurulur, ON yazılmaz
     if (this.atW('JOIN')) { this.next(); kind = 'INNER'; }
     else if (this.atW('STRAIGHT_JOIN')) { this.next(); kind = 'INNER'; }
     else if (this.atW('INNER')) { this.next(); while (this.atW(...JOIN_HINT)) this.next(); if (this.eatW('JOIN')) kind = 'INNER'; }
@@ -2030,6 +2031,7 @@ class Parser {
       if (this.d === 'tsql' && this.atW('BULK') && this.peek(1) && this.peek(1).t === 'str') this.next(); // OPENROWSET(BULK 'dosya', FORMAT = 'PARQUET')
       if (this.d === 'tsql' && last === 'OPENROWSET' && this.isIdent(this.peek()) && this.atOp('=', 1)) { this.next(); this.next(); if (this.atOp('(')) this.skipBalanced(); else this.unary(); this.eatOp(','); continue; } // seçenek: ad = değer
       if (this.atW('PARTITION') && this.isW(this.peek(1), 'BY')) { this.next(); this.next(); fn.args.push(...this.exprList()); continue; } // APPROX_RANK(PARTITION BY a ORDER BY …)
+      if (this.d === 'oracle' && last === 'XMLELEMENT' && !fn.args.length && this.isNameTok(this.peek()) && this.peek(1) && this.peek(1).t === 'op' && (this.peek(1).v === ',' || this.peek(1).v === ')')) { this.next(); if (this.eatOp(',')) continue; break; } // XMLELEMENT("ROWSET", …): öğe adı, sütun değil
       if (this.d === 'oracle' && this.atW('KEY') && this.peek(1) && this.peek(1).t === 'str') this.next(); // JSON_OBJECT(KEY 'ad' VALUE ad)
       if (this.atW('SEPARATOR')) { this.next(); this.unary(); continue; }
       if (this.atW('LANGUAGE') && this.d === 'tsql') { this.next(); this.unary(); continue; } // CONTAINSTABLE(…, LANGUAGE @dil)
@@ -2058,6 +2060,7 @@ class Parser {
         const kw = this.next().u;
         if (kw === 'AS') { this.type(); continue; }
         if (kw === 'WITH' || kw === 'WITHOUT') { this.eatW('CONDITIONAL', 'UNCONDITIONAL'); if (this.atW('ARRAY') && this.isW(this.peek(1), 'WRAPPER')) this.next(); } // JSON_QUERY(… WITH ARRAY WRAPPER)
+        if (kw === 'RETURNING' && this.eatW('CONTENT')) continue; // XMLQUERY(… RETURNING CONTENT)
         if (kw === 'ON') this.eatW('NULL'); // ABSENT ON NULL
         if (kw === 'USING' && this.isNameTok(this.peek())) { this.next(); continue; }
         if (kw === 'COLUMNS') {
@@ -2077,7 +2080,7 @@ class Parser {
     }
     this.expectOp(')');
     // tarih bölümü bağımsız değişkenleri (DATEADD(day, ...)) sütun değildir
-    if (DATEPART_FNS.has(last)) fn.args = fn.args.map(a => a.k === 'col' && a.parts.length === 1 && DATE_UNIT.test(a.parts[0]) ? { k: 'lit', lt: 'unit', v: a.parts[0], s: a.s, end: a.end, line: a.line } : a);
+    if (DATEPART_FNS.has(last)) fn.args = fn.args.map((a, i) => a.k === 'col' && !(i > 0 && ((fn.args[0].k === 'lit' && fn.args[0].lt === 'str') || (fn.args[0].k === 'col' && fn.args[0].parts.length === 1 && DATE_UNIT.test(fn.args[0].parts[0]) && !/^date$/i.test(fn.args[0].parts[0])))) && a.parts.length === 1 && DATE_UNIT.test(a.parts[0]) ? { k: 'lit', lt: 'unit', v: a.parts[0], s: a.s, end: a.end, line: a.line } : a);
     return this.afterCall(fn, st);
   }
   // Snowflake / Databricks: FILTER(dizi, x -> x > esik), REDUCE(dizi, 0, (toplam, x) -> toplam + x). Ok işaretinin solundaki adlar sütun değildir.

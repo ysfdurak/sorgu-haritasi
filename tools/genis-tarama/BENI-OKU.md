@@ -17,3 +17,5 @@ pip install sqlglot && python3 $D/tools/genis-tarama/glot.py   # okunan tablolar
 - Düzey kabadır: `sozdizimi` (sqlfluff örnekleri), `baslangic` (Kaggle Learn, LeetCode, ders depoları), `orta` (örnek veritabanı, belge, eğitim), `ileri` (üretimdeki dbt, yordam ve bakım betikleri).
 - Dune Spellbook Trino'dur; en yakın lehçe olarak PostgreSQL ile okunur.
 - İndirilen SQL depoya konmaz: lisansları ayrı ayrıdır.
+
+**Kuralı düzelttikten sonra hiç kullanılmamış bir grupta dene.** 0.11.0'da kurallar aynı örneklerle düzeltilip ölçülünce yanlış alarm 41'den 3'e inmiş göründü; hiç bakılmamış 40 depoda ise yüksek uyarıların yarıdan çoğu yanlış alarmdı. Ölçüm için yeni depo listesi açılır, sonuçlar depo başına da bakılır (tek deponun yinelenen kalıbı payı bozar). Düşen uyarılardan da rastgele örnek okunur: susturma gerçek hatayı da saklamış olabilir.

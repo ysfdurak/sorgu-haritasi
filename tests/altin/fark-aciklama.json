@@ -1,283 +1,248 @@
 [
  {
   "tur": "bulgu − groupByMissing",
-  "sayi": 334,
-  "ozet": "56795458c88d",
-  "neden": "GROUP BY'daki ifade, seçilen ifadenin aynısıysa ve takma ad içindeki sütunla aynıysa eksik sütun söylenmez; şemalı işlev, makro ve yarım okunan sorguda da söylenmez (0.10.2, geniş sınama)."
+  "sayi": 129,
+  "ozet": "5328a53990ef",
+  "neden": "GROUP BY'daki ifade seçilenle aynıysa (tablo adıyla ya da adsız), işlev parametresi, döngü değişkeni ya da şablon boşluğuysa, Oracle'da ORDER BY seçilen ifadelerden kurulduysa eksik sütun söylenmez. (0.11.0)"
  },
  {
   "tur": "bulgu − cartesianJoin",
-  "sayi": 104,
-  "ozet": "2a0cd21c52de",
-  "neden": "Bağ WHERE'de, alt sorguda ya da yapı alanındaysa, öteki taraf UNNEST/işlevse ya da sorgu yarım okunduysa bağlantısız birleşim denmez (0.10.2, geniş sınama)."
- },
- {
-  "tur": "bulgu − dmlNoWhere",
-  "sayi": 40,
-  "ozet": "62042a9449c7",
-  "neden": "WHERE yazılı ama ifade yarım okunduysa 'WHERE yok' denmez; WHERE hiç yoksa uyarı sürer (0.10.2, geniş sınama)."
+  "sayi": 76,
+  "ozet": "91ecb701ef74",
+  "neden": "ON 1=0 satır çoğaltmaz; bağ WHERE'de ya da OR dallarındaysa, T-SQL'de ON sonraki halkadaysa, JOIN TO ONE'da ya da (LIKE …) tablosunun sütunu bilinmiyorsa bağlantısız denmez. (0.11.0)"
  },
  {
   "tur": "bulgu − cartesianComma",
-  "sayi": 17,
-  "ozet": "d7012136396d",
-  "neden": "UNNEST, MERGE … ON FALSE ve MySQL UPDATE t a JOIN t b bağlantısız sayılmaz (0.10.2, geniş sınama).",
-  "eski_neden": "UNNEST, VALUES, MERGE … ON FALSE ve MySQL UPDATE t a JOIN t b bağlantısız sayılmaz (0.10.2, geniş sınama)."
- },
- {
-  "tur": "bulgu − caseUnreachable",
-  "sayi": 16,
-  "ozet": "451545333a9f",
-  "neden": "Büyük/küçük harfi ayıran veritabanında 'i' ile 'I' ayrı daldır ve değeri şablondan gelen sabit karşılaştırılmaz (0.10.2); önceki sürüm yanlış alarm veriyordu."
- },
- {
-  "tur": "bulgu − alwaysFalse",
-  "sayi": 13,
-  "ozet": "a430698c05a7",
-  "neden": "Yapı alanları (a.b, a.c) ayrı sütun sayılır, değeri şablondan gelen sabit karşılaştırılmaz (0.10.2); önceki sürüm iki alanı aynı sütun sanıp yanlış alarm veriyordu."
- },
- {
-  "tur": "bulgu + unusedJoin",
-  "sayi": 12,
-  "ozet": "f71c6b8b636a",
-  "neden": "USING sütunu artık soldaki tabloya bağlanıyor; sağdaki tablonun başka sütunu kullanılmıyorsa ON ile yazılandaki gibi söylenir (0.10.2, geniş sınama)."
- },
- {
-  "tur": "bulgu − ambiguousCol",
-  "sayi": 11,
-  "ozet": "a9d7f6c6755f",
-  "neden": "USING sütunu soldaki tabloya bağlanır, belirsiz değildir (0.10.2, geniş sınama)."
- },
- {
-  "tur": "bulgu − lastValueFrame",
-  "sayi": 10,
-  "ozet": "dde3c70e1426",
-  "neden": "LAST_VALUE … IGNORE NULLS son dolu değeri taşıma kalıbıdır, uyarılmaz (0.10.2)."
- },
- {
-  "tur": "bulgu − eqNull",
-  "sayi": 10,
-  "ozet": "68bab5051d2b",
-  "neden": "Şablon değişkeni ({{ var('x') }}) NULL sayılmaz (0.10.2); dosyada yazan NULL'da değişiklik yok."
- },
- {
-  "tur": "bulgu − leftToInner",
-  "sayi": 9,
-  "ozet": "2ce444860024",
-  "neden": "USING sütunu soldaki tablodan gelir, eşi olmayan satırda doludur; koşulu makro üretiyorsa bilinmez (0.10.2, geniş sınama)."
- },
- {
-  "tur": "bulgu − existsUncorrelated",
-  "sayi": 9,
-  "ozet": "1757d5ac37ef",
-  "neden": "EXISTS içi şablonla üretiliyorsa, tablo değişkenine bakıyorsa ya da aynı tablonun takma adlı kopyasıysa söylenmez (0.10.2)."
- },
- {
-  "tur": "bulgu − notInNull",
-  "sayi": 5,
-  "ozet": "1bc38c1d7172",
-  "neden": "Listedeki şablon değişkeni NULL sayılmaz (0.10.2); dosyada yazan NULL'da değişiklik yok."
- },
- {
-  "tur": "bulgu − unusedCte",
-  "sayi": 5,
-  "ozet": "069d0de1f83f",
-  "neden": "Adım makroya adıyla veriliyorsa ({{ tekille('a') }}) kullanılıyordur (0.10.2, geniş sınama)."
- },
- {
-  "tur": "bulgu + unusedCte",
-  "sayi": 5,
-  "ozet": "1abafa2de80f",
-  "neden": "CTE listesinden sonra gelen makro artık okunuyor; adı hiçbir yerde geçmeyen adım söylenir (0.10.2, geniş sınama)."
+  "sayi": 23,
+  "ozet": "a3cc6f4259d1",
+  "neden": "Tek satırlık Oracle görünümleri, TOP 1 / LIMIT 1 alt sorguları, EXISTS içinden kurulan bağ ve Oracle JSON nokta yazımı bağlantısız sayılmaz. (0.11.0)"
  },
  {
   "tur": "bulgu − fanOut",
+  "sayi": 14,
+  "ozet": "842b2daa60d9",
+  "neden": "GROUP BY'daki sabit ve öteki tablonun anahtarını tamamlayan sütunlar hesaba katılır; ara adım tek satır verir. (0.11.0)"
+ },
+ {
+  "tur": "bulgu + ambiguousCol",
+  "sayi": 10,
+  "ozet": "290a6a40d3f0",
+  "neden": "DATE_TRUNC('day', minute) içindeki minute ve sütunları bilinmeyen (LIKE …) tablosunun sütunu artık sütun olarak okunur; hangi tablodan geldiği yazılmadığı bilgi olarak söylenir. (0.11.0)"
+ },
+ {
+  "tur": "bulgu − dmlNoWhere",
+  "sayi": 8,
+  "ozet": "4eb5371ac3a1",
+  "neden": "UPDATE takma_ad FROM (SELECT TOP 1 … WHERE …) takma_ad: süzgeç alt sorguda yazılı. (0.11.0)"
+ },
+ {
+  "tur": "bulgu − leftToInner",
   "sayi": 5,
-  "ozet": "e94c22a6657c",
-  "neden": "WITH c (ad, toplam) başlığındaki adlar ara adımın sütun adıdır; gruplanmış adım tek satır verir (0.10.2, geniş sınama)."
+  "ozet": "12693b625e05",
+  "neden": "İki yanı da tek satır olan FULL JOIN (COUNT karşılaştırması) eşleşmeyen satır vermez. (0.11.0)"
  },
  {
-  "tur": "bulgu + cartesianComma",
+  "tur": "bulgu − eqNull",
+  "sayi": 5,
+  "ozet": "8a571e1a676d",
+  "neden": "PostgreSQL dizi öğesine atama (SET b[2] = NULL) karşılaştırma değildir; WHERE a = NULL uyarısı sürer. (0.11.0)"
+ },
+ {
+  "tur": "bulgu − unusedJoin",
   "sayi": 4,
-  "ozet": "d4fe1d183b9e",
-  "neden": "Oracle veri madenciliği işlevleri artık okunuyor; altındaki FROM t, c gerçekten bağlantısız (0.10.2, geniş sınama)."
+  "ozet": "569aeebdfb1b",
+  "neden": "Oracle JOIN TO ONE (d, l) artık okunur; TO adlı tablo sanılmaz. (0.11.0)"
  },
  {
-  "tur": "bulgu − colCount",
-  "sayi": 4,
-  "ozet": "c5b56605d2b9",
-  "neden": "Sütunları {% for %} döngüsüyle üretilen UNION kolunda sütun sayısı bilinmez, söylenmez (0.10.2)."
+  "tur": "bulgu düzeyi leftToInner",
+  "sayi": 506,
+  "ozet": "71ee0132957f",
+  "neden": "Boş satırın beklendiği sorgudan anlaşılmıyorsa orta (0.11.0 düzey kararı); COALESCE, FULL JOIN karşılaştırması ve 'OR … IS NULL' yüksek kalır."
  },
  {
-  "tur": "bulgu + leadingWildcard",
-  "sayi": 3,
-  "ozet": "6b1245dfbc22",
-  "neden": "BigQuery r\"%…\" metni artık okunuyor (0.10.2, geniş sınama)."
- },
- {
-  "tur": "köken",
-  "sayi": 147,
-  "ozet": "6f69639f1483",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
- },
- {
-  "tur": "bildirim − unexpected",
-  "sayi": 118,
-  "ozet": "fb94b9c4af79",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
- },
- {
-  "tur": "ifadeler",
-  "sayi": 96,
-  "ozet": "0c0280bcb37a",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
- },
- {
-  "tur": "birleşim",
-  "sayi": 80,
-  "ozet": "fe8eda0ef876",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
- },
- {
-  "tur": "tablolar",
-  "sayi": 71,
-  "ozet": "69984721ef47",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
- },
- {
-  "tur": "bildirim − expected",
-  "sayi": 55,
-  "ozet": "c3b941c171db",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
- },
- {
-  "tur": "bildirim − unresolved",
-  "sayi": 47,
-  "ozet": "8ac5177e999c",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+  "tur": "bulgu düzeyi notInNull",
+  "sayi": 120,
+  "ozet": "33c16d7077d5",
+  "neden": "NULL gelebileceği şemadan ya da dış birleşimden bilinmiyorsa orta (0.11.0 düzey kararı)."
  },
  {
   "tur": "bulgu düzeyi cartesianJoin",
-  "sayi": 23,
-  "ozet": "a7f596ff34d9",
-  "neden": "ON TRUE bilerek yazılmıştır, adıyla aranan ya da gruplanıp sabitlenen tek satır çoğaltmaz: bilgi düzeyine indi; ON 1 = 1, koda gömülü id ve durum, yıl, tür süzgeci yine önemli (0.10.2, geniş sınama).",
-  "eski_neden": "ON 1 = 1 bilerek yazılmıştır, anahtarıyla ya da adıyla aranan tek satır çoğaltmaz: bilgi düzeyine indi; durum, yıl, tür süzgeci yine önemli (0.10.2, geniş sınama)."
+  "sayi": 68,
+  "ozet": "4254b923d617",
+  "neden": "ON 1=1, tek yanlı LEFT JOIN ve kendi anahtarı sabit tek kayıt orta (0.11.0 düzey kararı); başka kimliğe sabitleme yüksek kalır."
  },
  {
   "tur": "bulgu düzeyi cartesianComma",
-  "sayi": 20,
-  "ozet": "815ad39d254d",
-  "neden": "Anahtarıyla ya da adıyla aranan tek satır ve SELECT 1 FROM E1 a, E1 b satır üretme kalıbı bilgi düzeyine indi (0.10.2, geniş sınama)."
+  "sayi": 54,
+  "ozet": "ea07a527d755",
+  "neden": "Hiç koşulu olmayan çarpım, VALUES listesi, kendisiyle çarpım ve kendi anahtarı sabit tek kayıt orta (0.11.0 düzey kararı); WHERE s.durum = 'A' ile unutulan bağ yüksek kalır."
+ },
+ {
+  "tur": "köken",
+  "sayi": 18,
+  "ozet": "dd9c4630c351",
+  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
+ },
+ {
+  "tur": "bildirim − unresolved",
+  "sayi": 14,
+  "ozet": "864d3f0b0efd",
+  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
+ },
+ {
+  "tur": "bulgu düzeyi fanOut",
+  "sayi": 10,
+  "ozet": "668533a22ef7",
+  "neden": "Öteki tarafın çoğaldığı şemadaki anahtardan bilinmiyorsa orta (0.11.0 düzey kararı)."
  },
  {
   "tur": "bulgu düzeyi groupByMissing",
-  "sayi": 10,
-  "ozet": "723eea22e0e1",
-  "neden": "PostgreSQL, MySQL ve SQLite'ta birincil anahtar bilinmiyorsa sorgu geçerli olabilir: orta düzeye indi (0.10.2, geniş sınama).",
-  "eski_neden": "PostgreSQL, MySQL ve SQLite'ta birincil anahtar bilinmiyorsa sorgu geçerli olabilir: orta düzeye indi (0.10.2, geniş sınama)."
- },
- {
-  "tur": "bildirim − unknownAlias",
   "sayi": 6,
-  "ozet": "f33b19193257",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+  "ozet": "3e633fe082f5",
+  "neden": "MySQL'de gruplanan sütuna eşitlenen tablonun sütunları belirli olabilir: orta. (0.11.0)"
  },
  {
-  "tur": "öneri nullConcat",
+  "tur": "bulgu düzeyi caseUnreachable",
+  "sayi": 5,
+  "ozet": "f12ab6d1b01a",
+  "neden": "Yinelenen dal aynı sonucu veriyorsa bilgi. (0.11.0)"
+ },
+ {
+  "tur": "bulgu düzeyi eqNull",
+  "sayi": 5,
+  "ozet": "ca639c85c9e9",
+  "neden": "İki yanı da yazılı değer (1 = NULL): bilgi. (0.11.0)"
+ },
+ {
+  "tur": "bildirim − expected",
+  "sayi": 5,
+  "ozet": "c497c9367b1b",
+  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
+ },
+ {
+  "tur": "tablolar",
   "sayi": 4,
-  "ozet": "53c703510d40",
-  "neden": "Metin birleştirme ifadesi artık GROUP BY'daki ifadenin aynısı olarak görülüyor, öneri onu tek başına değiştirmez (0.10.2, geniş sınama)."
+  "ozet": "b6bf0f64712f",
+  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
  },
  {
-  "tur": "bulgu satırı ambiguousCol",
-  "sayi": 1,
-  "ozet": "82932de5a836",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+  "tur": "birleşim",
+  "sayi": 4,
+  "ozet": "954990999779",
+  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
  },
  {
-  "tur": "bildirim ≠ unresolved",
-  "sayi": 1,
-  "ozet": "f15009b9174e",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+  "tur": "öneri orderByOrdinal",
+  "sayi": 3,
+  "ozet": "3fb9c27b5d8a",
+  "neden": "SQL*Plus '/' satırından sonraki kısa komutlar (CL BRE) ORDER BY'ın parçası sayılmaz. (0.11.0)"
  },
  {
-  "tur": "bildirim ≠ unexpected",
-  "sayi": 1,
-  "ozet": "5f0be9b7b8ef",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
- },
- {
-  "tur": "bildirim + unresolved",
-  "sayi": 1,
-  "ozet": "c9c61eee05ab",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
- },
- {
-  "tur": "puan",
-  "sayi": 767,
-  "ozet": "9326b968cd91",
-  "neden": "Yalnız yukarıdaki değişikliklerden: bulgu ve okunamayan parça azalınca puan ve sıra değişir (0.10.2, geniş sınama).",
-  "eski_neden": "Yalnız yukarıdaki değişikliklerden: bulgu ve okunamayan parça azalınca puan ve sıra değişir (0.10.2, geniş sınama)."
+  "tur": "bildirim − unexpected",
+  "sayi": 3,
+  "ozet": "217a1656c5e0",
+  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
  },
  {
   "tur": "bulgu önem sırası",
-  "sayi": 653,
-  "ozet": "628c604e242a",
-  "neden": "Yalnız yukarıdaki değişikliklerden: bulgu ve okunamayan parça azalınca puan ve sıra değişir (0.10.2, geniş sınama).",
-  "eski_neden": "Yalnız yukarıdaki değişikliklerden: bulgu ve okunamayan parça azalınca puan ve sıra değişir (0.10.2, geniş sınama)."
+  "sayi": 1030,
+  "ozet": "77d6c75cfb93",
+  "neden": "Yalnız yukarıdaki değişikliklerden: düzeyi değişen bulgunun sırası. (0.11.0)"
  },
  {
-  "tur": "sayaçlar",
-  "sayi": 103,
-  "ozet": "3a586bc619d1",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+  "tur": "puan",
+  "sayi": 1017,
+  "ozet": "b46417a5f6af",
+  "neden": "Yalnız yukarıdaki değişikliklerden: yüksekten ortaya inen bulgu daha az puan düşürür. (0.11.0)"
  },
  {
   "tur": "sütun türü",
-  "sayi": 98,
-  "ozet": "4852bdc7749d",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
- },
- {
-  "tur": "sütun ifadesi",
-  "sayi": 97,
-  "ozet": "8e620b661d14",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
- },
- {
-  "tur": "ifade sırası",
-  "sayi": 96,
-  "ozet": "8baf5a1f365d",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
- },
- {
-  "tur": "sütun sırası",
-  "sayi": 87,
-  "ozet": "a6e31356e915",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
- },
- {
-  "tur": "haritadaki satır",
-  "sayi": 79,
-  "ozet": "7d48c29b5600",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+  "sayi": 34,
+  "ozet": "c4dcd36913a2",
+  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
  },
  {
   "tur": "koşulda kullanım",
-  "sayi": 71,
-  "ozet": "81987fe185ee",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+  "sayi": 22,
+  "ozet": "c433f9d9efc0",
+  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
+ },
+ {
+  "tur": "sütun ifadesi",
+  "sayi": 8,
+  "ozet": "885bc8693119",
+  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
+ },
+ {
+  "tur": "haritadaki satır",
+  "sayi": 4,
+  "ozet": "7d9af2e4eb06",
+  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
+ },
+ {
+  "tur": "sayaçlar",
+  "sayi": 4,
+  "ozet": "cd6a8bb071e2",
+  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
+ },
+ {
+  "tur": "sürüm farkı",
+  "sayi": 4,
+  "ozet": "2d02bd347164",
+  "neden": "Yalnız yukarıdaki düzey değişikliklerinden. (0.11.0)"
+ },
+ {
+  "tur": "klasör: files",
+  "sayi": 2,
+  "ozet": "a2bcc6346e6d",
+  "neden": "Yalnız yukarıdaki düzey değişikliklerinden. (0.11.0)"
+ },
+ {
+  "tur": "klasör: totals",
+  "sayi": 2,
+  "ozet": "d9053dbf952b",
+  "neden": "Yalnız yukarıdaki düzey değişikliklerinden. (0.11.0)"
+ },
+ {
+  "tur": "klasör: ruleCounts",
+  "sayi": 1,
+  "ozet": "319d5beb07cf",
+  "neden": "Yalnız yukarıdaki değişikliklerden. (0.11.0)"
+ },
+ {
+  "tur": "bulgu metni TR groupByMissing",
+  "sayi": 6,
+  "ozet": "e4c5118c0ada",
+  "neden": "Artık yalnız gerçekten eksik sütunların adı yazılır. (0.11.0)"
+ },
+ {
+  "tur": "bulgu metni EN groupByMissing",
+  "sayi": 6,
+  "ozet": "37f9a9917bf3",
+  "neden": "Artık yalnız gerçekten eksik sütunların adı yazılır. (0.11.0)"
  },
  {
   "tur": "bulgu metni TR ambiguousCol",
-  "sayi": 14,
-  "ozet": "15655f568c4c",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+  "sayi": 4,
+  "ozet": "362b10cb36f2",
+  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
  },
  {
   "tur": "bulgu metni EN ambiguousCol",
-  "sayi": 14,
-  "ozet": "ab801515965d",
-  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+  "sayi": 4,
+  "ozet": "8f0f8c80dfb0",
+  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
+ },
+ {
+  "tur": "bulgu metni TR orderByOrdinal",
+  "sayi": 3,
+  "ozet": "b27d3e269dd0",
+  "neden": "SQL*Plus '/' satırından sonraki kısa komutlar ORDER BY'ın parçası sayılmaz. (0.11.0)"
+ },
+ {
+  "tur": "bulgu metni EN orderByOrdinal",
+  "sayi": 3,
+  "ozet": "78386d1f9383",
+  "neden": "SQL*Plus '/' satırından sonraki kısa komutlar ORDER BY'ın parçası sayılmaz. (0.11.0)"
  }
 ]
