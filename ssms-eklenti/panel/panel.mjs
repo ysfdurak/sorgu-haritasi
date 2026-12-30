@@ -27,6 +27,7 @@ const cozumle = () => isci.postMessage({ id: ++S.no, sql: S.sql, dialect: 'tsql'
 function ifadeBul(satir) { if (!satir || !S.d) return null; let b = null; for (const st of S.d.statements) if (st.line <= satir && S.d.stats[st.index] && S.d.stats[st.index].mappable) b = st.index; return b; }
 
 if (kopru) kopru.addEventListener('message', e => {
+  if (e.source && e.source !== kopru) return; // yalnız eklentinin kendisi; web sayfaları bu köprüye yazamaz
   const m = e.data;
   if ('koyu' in m) document.documentElement.dataset.tema = m.koyu ? 'koyu' : 'acik';
   if (m.tip === 'sorgu') { const yeni = m.ad !== S.ad; S.sql = m.sql; S.ad = m.ad; S.surum = m.surum; if (yeni) { S.elle = false; S.acik = S.dugum = null; S.imlec = 0; } if (S.sql.trim()) cozumle(); else { S.no++; S.d = null; S.hata = ''; ciz(); } }
