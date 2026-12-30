@@ -13,7 +13,7 @@ export function constOf(e) {
   if (e.k === 'un' || (e.k === 'other' && e.items && e.items.length === 1)) return null;
   if (e.k !== 'lit') return null;
   if (e.lt === 'num' && /^-?\d+(\.\d+)?$/.test(String(e.v))) return { t: 'num', v: Number(e.v) };
-  if ((e.lt === 'str' || e.lt === 'date') && typeof e.v === 'string') return ISO.test(e.v) ? { t: 'date', v: e.v.replace('T', ' ') } : e.lt === 'str' ? { t: 'str', v: e.v.trimEnd().toLowerCase() } : null;
+  if ((e.lt === 'str' || e.lt === 'date') && typeof e.v === 'string') return ISO.test(e.v) ? { t: 'date', v: e.v.replace('T', ' ') } : e.lt === 'str' ? { t: 'str', v: e.v.trimEnd().toLowerCase(), ham: e.v.trimEnd() } : null;
   return null;
 }
 /** Aynı satırda hep aynı değeri veren ifade: sütun ya da SUM(x), YEAR(t) gibi sütunlu hesap. RAND(), parametre ve alt sorgu değil. */
@@ -80,7 +80,8 @@ const partOf = x => {
  */
 export function logicFindings(ctx) {
   const { sel, exprs, key, snip, src } = ctx, F = [], push = (rule, sev, e, params, fix) => F.push({ rule, sev, e, params, fix });
-  const groupByCol = list => { const m = new Map(); for (const e of list) { const a = atom(e); if (!a) continue; const k = key(a.col); if (!m.has(k)) m.set(k, []); m.get(k).push({ ...a, e }); } return m; };
+  const sablon = ctx.sablon || (() => false); // {{ var('x') }} içeren sabitin değeri bilinmez
+  const groupByCol = list => { const m = new Map(); for (const e of list) { const a = atom(e); if (!a || sablon(e)) continue; const k = key(a.col); if (!m.has(k)) m.set(k, []); m.get(k).push({ ...a, e }); } return m; };
 
   for (const [role, root] of exprs) {
     if (role === 'WHERE' || role === 'JOIN' || role === 'HAVING' || role === 'QUALIFY') {
@@ -97,7 +98,7 @@ export function logicFindings(ctx) {
     }
     walk(root, x => {
       // 44. Uçları ters BETWEEN: BETWEEN 100 AND 10 hiç satır döndürmez
-      if (x.k === 'between') {
+      if (x.k === 'between' && !sablon(x)) {
         const lo = constOf(x.lo), hi = constOf(x.hi);
         if (lo && hi && lo.t === hi.t && lo.t !== 'str' && cmp(lo.v, hi.v) > 0 && !/\bSYMMETRIC\b/i.test(src(x))) push('emptyRange', 'high', x, { expr: snip(x), not: !!x.not }, [`${src(x.lo)}\u0001${src(x.hi)}`, null, x]);
       }
@@ -106,8 +107,8 @@ export function logicFindings(ctx) {
         const seen = [];
         for (const w of x.whens || []) {
           const a = x.operand ? (constOf(w.when) ? { op: '=', c: constOf(w.when), k: 'operand' } : null) : (t => (t ? { ...t, k: key(t.col) } : null))(atom(w.when));
-          if (!a) continue;
-          const prev = seen.find(p => p.a.k === a.k && covers(p.a, a));
+          if (!a || sablon(w.when)) continue;
+          const prev = seen.find(p => p.a.k === a.k && covers(p.a, a) && !(ctx.caseSensitive && a.c.t === 'str' && p.a.op === a.op && p.a.c.ham !== a.c.ham)); // 'i' ile 'I' çoğu veritabanında ayrı değerdir
           if (prev) { push('caseUnreachable', 'high', w.when, { a: snip(prev.w.when, 60), b: snip(w.when, 60), then: w.then ? snip(w.then, 40) : '' }); break; }
           seen.push({ a, w });
         }

@@ -1,5 +1,22 @@
 # Sürüm notları
 
+## 0.10.2 · 30 Aralık 2026
+
+**Yanlış alarmlar ve okunamayan yazımlar düzeltildi.** Mozilla, Fivetran, MIMIC, Dune, Spark ve Microsoft örneklerinin de aralarında olduğu açık kaynak projelerden ve Kaggle'ın resmi SQL derslerinden 38.841 SQL örneği tarandı (8 veritabanı, başlangıçtan ileri düzeye). Bir parçası okunamayan örnek 3.124'ten 632'ye, önemli uyarı (WHERE'siz silme ve güncelleme dışında) 5.079'dan 2.001'e indi.
+
+- "GROUP BY'da yok" uyarısı, gruplanan ifade seçilenle aynıysa çıkmaz: `lower(eposta) AS eposta … GROUP BY lower(eposta)`.
+- "Tablolar bağlı değil" uyarısı `UNNEST`, yapı alanı, alt sorguyla kurulan bağ, SQL Server `MATCH` ve MySQL `UPDATE a JOIN b` için çıkmaz. `FROM siparis s, musteri m WHERE s.durum = 'A'` gibi unutulmuş birleştirme yine önemli uyarıdır.
+- `USING (id)` sütunu soldaki tablodan sayılır; "LEFT JOIN fiilen INNER" yanlış alarmı düştü.
+- Artık okunan yazımlar: BigQuery `r"…"`, `'''…'''` ve `STRUCT<…>(…)`; psql `:'degisken'`; T-SQL `geometry::Method()` ve `$` para değeri; Oracle `PREDICTION` ailesi; dbt'de `post_hook`, `{% set %}…{% endset %}`, CTE listesinden sonra makro ve `{% if is_incremental() %}` dalları.
+- dbt değişkeni (`{{ var('yil') }}`) artık NULL sayılmaz; "= NULL hiç doğru olmaz" uyarısı yalnız dosyada NULL yazıyorsa çıkar.
+- BigQuery ve Databricks'te yapı alanları ayrı sütundur: `uygulama.ad = 'A' AND uygulama.kanal = 'B'` çelişki sayılmaz.
+- Büyük/küçük harfi ayıran veritabanlarında `WHEN 'i'` ile `WHEN 'I'` ayrı daldır. SQL Server ve MySQL'de uyarı sürer.
+- `LAST_VALUE(… IGNORE NULLS)` ve tablo değişkeniyle yazılan `EXISTS (SELECT … FROM @liste)` için uyarı verilmez.
+- Aynı tablo içeride takma adla yeniden kullanılınca dıştaki sütun doğru tabloya bağlanır.
+- Uzun şablon listesi olan dbt dosyası 33 saniye yerine bir saniyenin altında okunur.
+
+- **English.** Fewer false alarms and fewer unread parts, found by scanning 38,841 SQL samples from open-source projects and Kaggle's SQL courses (8 databases, beginner to advanced): samples with an unread part fell from 3,124 to 632, high-severity warnings (excluding UPDATE/DELETE without WHERE) from 5,079 to 2,001. dbt variables are no longer treated as NULL, STRUCT fields are separate columns, CASE labels are case-sensitive where the database is, and LAST_VALUE … IGNORE NULLS is not reported. A dbt file with a long Jinja list that took 33 seconds now takes under a second.
+
 ## 0.10.1 · 30 Aralık 2026
 
 **VS Code eklentisi mağazaya hazır, adı "Query Map" oldu.**

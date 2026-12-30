@@ -7,7 +7,9 @@ import { TR_FOLD, trFold } from './fold.js';
 import { parse, children, subqueries } from './parser.js';
 import { detectDialect } from './lexer.js';
 
-export const AGG = new Set('SUM COUNT AVG MIN MAX COUNT_BIG STDEV STDEVP VAR VARP STRING_AGG GROUP_CONCAT LISTAGG ARRAY_AGG MEDIAN PERCENTILE_CONT PERCENTILE_DISC ANY_VALUE BOOL_AND BOOL_OR EVERY APPROX_COUNT_DISTINCT CHECKSUM_AGG GROUPING GROUPING_ID STDDEV STDDEV_POP STDDEV_SAMP VARIANCE VAR_POP VAR_SAMP JSON_AGG JSONB_AGG JSON_ARRAYAGG JSON_OBJECTAGG BIT_AND BIT_OR XMLAGG MODE COUNTIF LOGICAL_AND LOGICAL_OR APPROX_QUANTILES CORR COVAR_POP COVAR_SAMP REGR_SLOPE'.split(' '));
+export const AGG = new Set('SUM COUNT AVG MIN MAX COUNT_BIG STDEV STDEVP VAR VARP STRING_AGG GROUP_CONCAT LISTAGG ARRAY_AGG MEDIAN PERCENTILE_CONT PERCENTILE_DISC ANY_VALUE BOOL_AND BOOL_OR EVERY APPROX_COUNT_DISTINCT CHECKSUM_AGG GROUPING GROUPING_ID STDDEV STDDEV_POP STDDEV_SAMP VARIANCE VAR_POP VAR_SAMP JSON_AGG JSONB_AGG JSON_ARRAYAGG JSON_OBJECTAGG BIT_AND BIT_OR XMLAGG MODE COUNTIF LOGICAL_AND LOGICAL_OR APPROX_QUANTILES CORR COVAR_POP COVAR_SAMP REGR_SLOPE REGR_INTERCEPT REGR_R2 REGR_COUNT REGR_AVGX REGR_AVGY REGR_SXX REGR_SYY REGR_SXY COUNT_IF AVG_IF SUM_IF MIN_BY MAX_BY ARG_MIN ARG_MAX APPROX_TOP_COUNT APPROX_TOP_SUM APPROX_TOP_K APPROX_PERCENTILE APPROX_COUNT APPROX_SUM APPROX_RANK PERCENTILE PERCENTILE_APPROX ARRAY_CONCAT_AGG ARRAY_UNION_AGG ARRAY_UNIQUE_AGG OBJECT_AGG JSON_OBJECT_AGG JSONB_OBJECT_AGG JSON_GROUP_ARRAY JSON_GROUP_OBJECT MAP_AGG RANGE_AGG COLLECT COLLECT_LIST COLLECT_SET FIRST LAST ARBITRARY MEASURE BOOLOR_AGG BOOLAND_AGG BITOR_AGG BITAND_AGG BITXOR_AGG BIT_XOR SKEWNESS KURTOSIS SKEW STATS_MODE WM_CONCAT HLL HLL_ACCUMULATE'.split(' '));
+// Adından toplama işlevi olduğu anlaşılan, listede olmayan işlevler (eklenti ve kullanıcı işlevleri): benim_agg, approx_…, tdigest_…
+export const aggLike = u => AGG.has(u) || /_AGG(REGATE)?$|^(APPROX_|HLL_|TDIGEST|COLLECT_|REGR_)/.test(u);
 
 const low = s => String(s || '').toLowerCase().replace(TR_FOLD, trFold);
 // Şema kaydı gerçekten bu nesnenin mi? satis.Urun ile web.Urun yalnız son adıyla eşleşir ama ayrı nesnelerdir
@@ -64,6 +66,8 @@ export function analyze(sql, opts = {}) {
 }
 
 // --- şema ---
+// lower(eposta) AS eposta … GROUP BY lower(eposta): GROUP BY'daki eposta takma ad değil, tablonun sütunudur
+const kendiAdi = (e, ln) => { let var_ = false; const gez = x => { if (var_ || !x || typeof x !== 'object') return; if (Array.isArray(x)) return x.forEach(gez); if (x.k === 'col') { if (low(x.parts[x.parts.length - 1]) === ln) var_ = true; return; } if (x.type === 'select' || x.body) return; for (const k in x) if (k !== 'ref') gez(x[k]); }; if (e && e.k !== 'col') gez(e); return var_; };
 class Schema {
   constructor() { this.full = new Map(); this.last = new Map(); this.adas = new Map(); this.count = 0; }
   add(parts, columns, from, meta, keys) {
@@ -495,6 +499,11 @@ class Analyzer {
     };
     const leaf = (it, edgeLabel, cond, lateral) => {
       if (it.type === 'join') return join(it, edgeLabel, cond);
+      // BigQuery: FROM t, t.dizi AS x = CROSS JOIN UNNEST(t.dizi). İlk parça önceki bir kaynağın adıysa tablo değil o satırın dizisidir.
+      if (it.type === 'table' && this.d === 'bigquery' && it.parts.length > 1 && scope.sources.some(s => (s.aliasL || s.nameL) === low(it.parts[0]))) {
+        const col = { k: 'col', parts: it.parts, s: it.s, end: it.end, line: it.line };
+        it = { ...it, type: 'func', name: 'UNNEST', parts: ['UNNEST'], fn: { k: 'fn', name: 'UNNEST', u: 'UNNEST', args: [col], s: it.s, end: it.end, line: it.line } };
+      }
       if (it.type === 'table') {
         const parts = it.parts;
         let cte = parts.length === 1 ? env.ctes.get(low(parts[0])) : null;
@@ -601,6 +610,7 @@ class Analyzer {
       leaf(j.right, (j.natural ? 'NATURAL ' : '') + jl, j.on ? this.snip(j.on, 200) : j.using ? `USING (${j.using.join(', ')})` : null, apply);
       const right = rAt();
       for (const s of right) s.joinKind = j.kind;
+      if (j.using) for (const c of j.using) { const k = low(c); scope.birlesik ||= new Map(); if (!scope.birlesik.has(k) || j.kind === 'RIGHT') scope.birlesik.set(k, j.kind === 'FULL' ? null : j.kind === 'RIGHT' ? right : left); }
       if (block) block.joins.push({ kind: j.kind, natural: j.natural, on: j.on, using: j.using, left, right, line: j.line, s: j.s, end: j.end });
       return null;
     };
@@ -693,9 +703,12 @@ class Analyzer {
     if (parts.length >= 2) {
       const q = low(parts[parts.length - 2]), full = low(parts.slice(0, -1).join('.'));
       let depth = 0;
-      for (let sc = scope; sc; sc = sc.parent, depth++) {
-        const src = sc.sources.find(s => s.aliasL === q) || sc.sources.find(s => !s.alias && (s.nameL === q || s.fullL === full)) || sc.sources.find(s => s.fullL === full);
-        if (src) return this.refTo(src, name, depth > 0, false);
+      // Takma ad verilen tablonun kendi adı gizlenir: "from l i" içinde l.pid dıştaki l'dir. Hiçbir yerde yoksa adın kendisi kabul edilir.
+      for (const gizli of [false, true]) { depth = 0;
+        for (let sc = scope; sc; sc = sc.parent, depth++) {
+          const src = gizli ? sc.sources.find(s => s.fullL === full) : (parts.length > 2 && (this.d === 'bigquery' || this.d === 'databricks') ? null : sc.sources.find(s => s.aliasL === q)) || sc.sources.find(s => !s.alias && (s.nameL === q || s.fullL === full));
+          if (src) return this.refTo(src, name, depth > 0, false);
+        }
       }
       // BigQuery yapı alanı: tablo.sütun.alan ya da sütun.alan. Yalnız BigQuery'de: diğer diyalektlerde "x.a"
       // tanımsız bir takma addır; yapı alanı sayılırsa hata sessizce yutulur ve köken yanlış tabloya bağlanırdı (GH-020).
@@ -722,13 +735,16 @@ class Analyzer {
     if (this.ciktiAdi && role === 'ORDER BY' && scope.outNames && !scope.outAliases.has(ln)) { const o = scope.outNames.get(ln); if (o && o.parts.length > 1) return this.resolve(o.parts, scope, role); }
     let depth = 0, kanitsiz = false;
     for (let sc = scope; sc; sc = sc.parent, depth++) {
-      if (depth === 0 && (role === 'ORDER BY' || role === 'GROUP BY' || role === 'HAVING' || role === 'QUALIFY') && sc.outAliases.has(ln)) {
+      if (depth === 0 && (role === 'ORDER BY' || role === 'GROUP BY' || role === 'HAVING' || role === 'QUALIFY') && sc.outAliases.has(ln) && !(role === 'GROUP BY' && kendiAdi(sc.outAliases.get(ln), ln))) {
         const withCol = sc.sources.filter(s => s.known && s.colNames.has(ln));
         if (role === 'ORDER BY' || !withCol.length) return { alias: true, name };
       }
       // UNNEST(dizi) AS k [WITH OFFSET AS sira]: tek başına "k" ve "sira" o kaynağın kendisidir
       const own = sc.sources.find(s => s.kind === 'func' && (s.aliasL === ln || (s.srcItem && s.srcItem.offsetAlias && low(s.srcItem.offsetAlias) === ln)));
       if (own) return this.refTo(own, name, depth > 0, false);
+      // USING (id): tek başına "id" birleşmiş sütundur; LEFT ve INNER JOIN'de değeri soldaki tablodan gelir, sağda eşi olmayan satırda da doludur
+      const bir = sc.birlesik && sc.birlesik.get(ln);
+      if (bir && bir.length) { const s = bir.find(x => x.known && x.colNames.has(ln)) || bir.find(x => !x.known); if (s) return this.refTo(s, name, depth > 0, !s.known && bir.length > 1); }
       const withCol = sc.sources.filter(s => s.known && s.colNames.has(ln));
       if (withCol.length === 1) return this.refTo(withCol[0], name, depth > 0, false);
       if (withCol.length > 1) return this.multi(withCol, name, depth > 0);
@@ -858,6 +874,7 @@ class Analyzer {
       const full = low(tgt.parts.join('.'));
       const same = scope.sources.filter(s => s.kind === 'table' && (s.fullL === full || low((s.parts || []).join('.')) === full));
       if (same.length === 1) aliasSrc = same[0];
+      else if (tgt.alias) aliasSrc = same.find(s => s.aliasL === low(tgt.alias)) || null; // MySQL: UPDATE t a JOIN t b ON … SET a.x = b.x — hedef, FROM'daki a'dır
     }
     if (aliasSrc) { out.name = aliasSrc.name; out.aliasOf = aliasSrc.node.id; if (aliasSrc.kind === 'table') info.target = aliasSrc.name; } // cümlede ve listede takma ad değil tablo adı (SQH-07)
     else if (tgt && tgt.type !== 'unknown') { const g = this.from(tgt, scope, env, out, st.kind.toUpperCase(), null, block); block.fromGroups.unshift(g); block.targetSrc = g[0]; }

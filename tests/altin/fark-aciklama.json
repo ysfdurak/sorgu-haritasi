@@ -1,26 +1,283 @@
 [
  {
-  "tur": "bulgu − eqNull",
-  "sayi": 9,
-  "ozet": "95bfad886a2c",
-  "neden": "Yeni \"-- query-map: ignore kural\" ve \"ignore-file\" yorumları tanınıyor (0.10.1); önceki sürüm bu yorumu bilmediği için bulguyu gösteriyordu. Türkçe yorumda değişiklik yok."
+  "tur": "bulgu − groupByMissing",
+  "sayi": 334,
+  "ozet": "56795458c88d",
+  "neden": "GROUP BY'daki ifade, seçilen ifadenin aynısıysa ve takma ad içindeki sütunla aynıysa eksik sütun söylenmez; şemalı işlev, makro ve yarım okunan sorguda da söylenmez (0.10.2, geniş sınama)."
  },
  {
-  "tur": "bulgu önem sırası",
+  "tur": "bulgu − cartesianJoin",
+  "sayi": 104,
+  "ozet": "2a0cd21c52de",
+  "neden": "Bağ WHERE'de, alt sorguda ya da yapı alanındaysa, öteki taraf UNNEST/işlevse ya da sorgu yarım okunduysa bağlantısız birleşim denmez (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bulgu − dmlNoWhere",
+  "sayi": 40,
+  "ozet": "62042a9449c7",
+  "neden": "WHERE yazılı ama ifade yarım okunduysa 'WHERE yok' denmez; WHERE hiç yoksa uyarı sürer (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bulgu − cartesianComma",
+  "sayi": 17,
+  "ozet": "d7012136396d",
+  "neden": "UNNEST, MERGE … ON FALSE ve MySQL UPDATE t a JOIN t b bağlantısız sayılmaz (0.10.2, geniş sınama).",
+  "eski_neden": "UNNEST, VALUES, MERGE … ON FALSE ve MySQL UPDATE t a JOIN t b bağlantısız sayılmaz (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bulgu − caseUnreachable",
+  "sayi": 16,
+  "ozet": "451545333a9f",
+  "neden": "Büyük/küçük harfi ayıran veritabanında 'i' ile 'I' ayrı daldır ve değeri şablondan gelen sabit karşılaştırılmaz (0.10.2); önceki sürüm yanlış alarm veriyordu."
+ },
+ {
+  "tur": "bulgu − alwaysFalse",
+  "sayi": 13,
+  "ozet": "a430698c05a7",
+  "neden": "Yapı alanları (a.b, a.c) ayrı sütun sayılır, değeri şablondan gelen sabit karşılaştırılmaz (0.10.2); önceki sürüm iki alanı aynı sütun sanıp yanlış alarm veriyordu."
+ },
+ {
+  "tur": "bulgu + unusedJoin",
+  "sayi": 12,
+  "ozet": "f71c6b8b636a",
+  "neden": "USING sütunu artık soldaki tabloya bağlanıyor; sağdaki tablonun başka sütunu kullanılmıyorsa ON ile yazılandaki gibi söylenir (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bulgu − ambiguousCol",
+  "sayi": 11,
+  "ozet": "a9d7f6c6755f",
+  "neden": "USING sütunu soldaki tabloya bağlanır, belirsiz değildir (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bulgu − lastValueFrame",
+  "sayi": 10,
+  "ozet": "dde3c70e1426",
+  "neden": "LAST_VALUE … IGNORE NULLS son dolu değeri taşıma kalıbıdır, uyarılmaz (0.10.2)."
+ },
+ {
+  "tur": "bulgu − eqNull",
+  "sayi": 10,
+  "ozet": "68bab5051d2b",
+  "neden": "Şablon değişkeni ({{ var('x') }}) NULL sayılmaz (0.10.2); dosyada yazan NULL'da değişiklik yok."
+ },
+ {
+  "tur": "bulgu − leftToInner",
   "sayi": 9,
-  "ozet": "d24926e50d16",
-  "neden": "Yeni \"-- query-map: ignore kural\" ve \"ignore-file\" yorumları tanınıyor (0.10.1); önceki sürüm bu yorumu bilmediği için bulguyu gösteriyordu. Türkçe yorumda değişiklik yok."
+  "ozet": "2ce444860024",
+  "neden": "USING sütunu soldaki tablodan gelir, eşi olmayan satırda doludur; koşulu makro üretiyorsa bilinmez (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bulgu − existsUncorrelated",
+  "sayi": 9,
+  "ozet": "1757d5ac37ef",
+  "neden": "EXISTS içi şablonla üretiliyorsa, tablo değişkenine bakıyorsa ya da aynı tablonun takma adlı kopyasıysa söylenmez (0.10.2)."
+ },
+ {
+  "tur": "bulgu − notInNull",
+  "sayi": 5,
+  "ozet": "1bc38c1d7172",
+  "neden": "Listedeki şablon değişkeni NULL sayılmaz (0.10.2); dosyada yazan NULL'da değişiklik yok."
+ },
+ {
+  "tur": "bulgu − unusedCte",
+  "sayi": 5,
+  "ozet": "069d0de1f83f",
+  "neden": "Adım makroya adıyla veriliyorsa ({{ tekille('a') }}) kullanılıyordur (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bulgu + unusedCte",
+  "sayi": 5,
+  "ozet": "1abafa2de80f",
+  "neden": "CTE listesinden sonra gelen makro artık okunuyor; adı hiçbir yerde geçmeyen adım söylenir (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bulgu − fanOut",
+  "sayi": 5,
+  "ozet": "e94c22a6657c",
+  "neden": "WITH c (ad, toplam) başlığındaki adlar ara adımın sütun adıdır; gruplanmış adım tek satır verir (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bulgu + cartesianComma",
+  "sayi": 4,
+  "ozet": "d4fe1d183b9e",
+  "neden": "Oracle veri madenciliği işlevleri artık okunuyor; altındaki FROM t, c gerçekten bağlantısız (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bulgu − colCount",
+  "sayi": 4,
+  "ozet": "c5b56605d2b9",
+  "neden": "Sütunları {% for %} döngüsüyle üretilen UNION kolunda sütun sayısı bilinmez, söylenmez (0.10.2)."
+ },
+ {
+  "tur": "bulgu + leadingWildcard",
+  "sayi": 3,
+  "ozet": "6b1245dfbc22",
+  "neden": "BigQuery r\"%…\" metni artık okunuyor (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "köken",
+  "sayi": 147,
+  "ozet": "6f69639f1483",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bildirim − unexpected",
+  "sayi": 118,
+  "ozet": "fb94b9c4af79",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "ifadeler",
+  "sayi": 96,
+  "ozet": "0c0280bcb37a",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "birleşim",
+  "sayi": 80,
+  "ozet": "fe8eda0ef876",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "tablolar",
+  "sayi": 71,
+  "ozet": "69984721ef47",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bildirim − expected",
+  "sayi": 55,
+  "ozet": "c3b941c171db",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bildirim − unresolved",
+  "sayi": 47,
+  "ozet": "8ac5177e999c",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bulgu düzeyi cartesianJoin",
+  "sayi": 23,
+  "ozet": "a7f596ff34d9",
+  "neden": "ON TRUE bilerek yazılmıştır, adıyla aranan ya da gruplanıp sabitlenen tek satır çoğaltmaz: bilgi düzeyine indi; ON 1 = 1, koda gömülü id ve durum, yıl, tür süzgeci yine önemli (0.10.2, geniş sınama).",
+  "eski_neden": "ON 1 = 1 bilerek yazılmıştır, anahtarıyla ya da adıyla aranan tek satır çoğaltmaz: bilgi düzeyine indi; durum, yıl, tür süzgeci yine önemli (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bulgu düzeyi cartesianComma",
+  "sayi": 20,
+  "ozet": "815ad39d254d",
+  "neden": "Anahtarıyla ya da adıyla aranan tek satır ve SELECT 1 FROM E1 a, E1 b satır üretme kalıbı bilgi düzeyine indi (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bulgu düzeyi groupByMissing",
+  "sayi": 10,
+  "ozet": "723eea22e0e1",
+  "neden": "PostgreSQL, MySQL ve SQLite'ta birincil anahtar bilinmiyorsa sorgu geçerli olabilir: orta düzeye indi (0.10.2, geniş sınama).",
+  "eski_neden": "PostgreSQL, MySQL ve SQLite'ta birincil anahtar bilinmiyorsa sorgu geçerli olabilir: orta düzeye indi (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bildirim − unknownAlias",
+  "sayi": 6,
+  "ozet": "f33b19193257",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "öneri nullConcat",
+  "sayi": 4,
+  "ozet": "53c703510d40",
+  "neden": "Metin birleştirme ifadesi artık GROUP BY'daki ifadenin aynısı olarak görülüyor, öneri onu tek başına değiştirmez (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bulgu satırı ambiguousCol",
+  "sayi": 1,
+  "ozet": "82932de5a836",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bildirim ≠ unresolved",
+  "sayi": 1,
+  "ozet": "f15009b9174e",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bildirim ≠ unexpected",
+  "sayi": 1,
+  "ozet": "5f0be9b7b8ef",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bildirim + unresolved",
+  "sayi": 1,
+  "ozet": "c9c61eee05ab",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
  },
  {
   "tur": "puan",
-  "sayi": 9,
-  "ozet": "0cdded21b828",
-  "neden": "Yeni \"-- query-map: ignore kural\" ve \"ignore-file\" yorumları tanınıyor (0.10.1); önceki sürüm bu yorumu bilmediği için bulguyu gösteriyordu. Türkçe yorumda değişiklik yok."
+  "sayi": 767,
+  "ozet": "9326b968cd91",
+  "neden": "Yalnız yukarıdaki değişikliklerden: bulgu ve okunamayan parça azalınca puan ve sıra değişir (0.10.2, geniş sınama).",
+  "eski_neden": "Yalnız yukarıdaki değişikliklerden: bulgu ve okunamayan parça azalınca puan ve sıra değişir (0.10.2, geniş sınama)."
  },
  {
-  "tur": "susturulan",
-  "sayi": 9,
-  "ozet": "a427cfc2d84c",
-  "neden": "Yeni \"-- query-map: ignore kural\" ve \"ignore-file\" yorumları tanınıyor (0.10.1); önceki sürüm bu yorumu bilmediği için bulguyu gösteriyordu. Türkçe yorumda değişiklik yok."
+  "tur": "bulgu önem sırası",
+  "sayi": 653,
+  "ozet": "628c604e242a",
+  "neden": "Yalnız yukarıdaki değişikliklerden: bulgu ve okunamayan parça azalınca puan ve sıra değişir (0.10.2, geniş sınama).",
+  "eski_neden": "Yalnız yukarıdaki değişikliklerden: bulgu ve okunamayan parça azalınca puan ve sıra değişir (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "sayaçlar",
+  "sayi": 103,
+  "ozet": "3a586bc619d1",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "sütun türü",
+  "sayi": 98,
+  "ozet": "4852bdc7749d",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "sütun ifadesi",
+  "sayi": 97,
+  "ozet": "8e620b661d14",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "ifade sırası",
+  "sayi": 96,
+  "ozet": "8baf5a1f365d",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "sütun sırası",
+  "sayi": 87,
+  "ozet": "a6e31356e915",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "haritadaki satır",
+  "sayi": 79,
+  "ozet": "7d48c29b5600",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "koşulda kullanım",
+  "sayi": 71,
+  "ozet": "81987fe185ee",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bulgu metni TR ambiguousCol",
+  "sayi": 14,
+  "ozet": "15655f568c4c",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
+ },
+ {
+  "tur": "bulgu metni EN ambiguousCol",
+  "sayi": 14,
+  "ozet": "ab801515965d",
+  "neden": "Yeni okunan yazımlardan (ham metin, STRUCT<…>, makro konumları, psql değişkeni, T-SQL tür yöntemi, Oracle işlevleri): önceden okunamayan parça tablo ve sütuna bağlandı (0.10.2, geniş sınama)."
  }
 ]
