@@ -43,10 +43,11 @@ export function fromM(m) {
 
 // TMDL'de "source =" ya da "expression X =" değerinin metni: aynı satırdaki kısım ve ondan daha içerideki satırlar
 const ind = l => { let n = 0; for (const c of l) { if (c === '\t') n += 4; else if (c === ' ') n++; else break; } return n; };
-function block(lines, i, rest) {
+// obj: "expression X =" bir nesnedir, kendi özellikleri bir düzey içeride durur; "source =" ise özelliktir, altındaki her satır ifadedir
+function block(lines, i, rest, obj = false) {
   const base = ind(lines[i]), out = [rest.replace(/^\s*```/, '')]; let j = i + 1;
   if (/^\s*```/.test(rest)) { for (; j < lines.length && !/^\s*```\s*$/.test(lines[j]); j++) out.push(lines[j]); return out.join('\n').trim(); }
-  const body = rest.trim() ? base : base + 4; // ifade alt satırda başlıyorsa özelliklerden bir düzey daha içeridedir
+  const body = obj && !rest.trim() ? base + 4 : base;
   for (; j < lines.length; j++) { if (!lines[j].trim()) { out.push(''); continue; } if (ind(lines[j]) <= body) break; out.push(lines[j]); }
   return out.join('\n').trim();
 }
@@ -57,7 +58,7 @@ export function modelQueries(name, text) {
     const L = String(text).replace(/\r/g, '').split('\n'); let t = null, ent = null;
     L.forEach((l, i) => {
       let m; const lv = ind(l);
-      if (lv === 0 && l.trim()) { ent = null; t = (m = /^table\s+(.+?)\s*$/.exec(l)) ? { name: m[1].replace(/^'(.*)'$/, '$1').replace(/''/g, "'"), exprs: [], sqls: [], entities: [] } : null; if (t) tables.push(t); if ((m = /^expression\s+('(?:[^']|'')+'|\S+)\s*=(.*)$/.exec(l))) shared.push([m[1].replace(/^'(.*)'$/, '$1').replace(/''/g, "'"), block(L, i, m[2])]); return; }
+      if (lv === 0 && l.trim()) { ent = null; t = (m = /^table\s+(.+?)\s*$/.exec(l)) ? { name: m[1].replace(/^'(.*)'$/, '$1').replace(/''/g, "'"), exprs: [], sqls: [], entities: [] } : null; if (t) tables.push(t); if ((m = /^expression\s+('(?:[^']|'')+'|\S+)\s*=(.*)$/.exec(l))) shared.push([m[1].replace(/^'(.*)'$/, '$1').replace(/''/g, "'"), block(L, i, m[2], true)]); return; }
       if (!t) return;
       if (/^\s*partition\s/.test(l)) { ent = /=\s*entity\s*$/.test(l) ? { name: null, schema: null, from: null } : null; if (ent) t.entities.push(ent); t.part = lv; t.dax = /=\s*calculated\s*$/.test(l) ? '' : null; return; }
       if (t.part != null && lv <= t.part && l.trim()) { t.part = null; ent = null; }

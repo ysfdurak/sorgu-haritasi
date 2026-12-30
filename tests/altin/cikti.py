@@ -21,6 +21,10 @@ PBI = {_M + "tables/S.tmdl": "table S\n\tcolumn A\n\t\tdataType: int64\n\t\tsour
        "P/M.Report/definition.pbir": '{"version":"1.0","datasetReference":{"byPath":{"path":"../M.SemanticModel"}}}', _P + "pages/p1/page.json": '{"name":"p1","displayName":"Ana"}',
        _P + "pages/p1/visuals/v1/visual.json": _g("v1", "Measure", "S", "M1"), _P + "pages/p1/visuals/v2/visual.json": _g("v2", "Column", "S", "Silinen"), _P + "pages/p1/visuals/v3/visual.json": _g("v3", "Measure", "S", "Rap"),
        _P + "bookmarks/b1.bookmark.json": '{"name":"b1","displayName":"b","explorationState":{"sections":{"p1":{"visualContainers":{}}}}}', _P + "reportExtensions.json": '{"name":"extension","entities":[{"name":"S","measures":[{"name":"Rap","dataType":"Double","expression":"[M7] * 2"}]}]}'}
+# Zincir: ham → #a → ozet → Power Query (yeniden adlandırma, hatalı satırları atma) → ölçü → görsel
+ZINCIR = {"yukle.sql": "CREATE PROCEDURE dbo.yukle AS BEGIN\nSELECT h.brut, h.kdv INTO #a FROM dbo.ham h;\nINSERT INTO dbo.ozet (net, adet) SELECT a.brut - a.kdv, 1 FROM #a a;\nINSERT INTO dbo.baska (x) SELECT z.adet FROM dbo.ham z;\nEND",
+          _M + "tables/S.tmdl": "table S\n\tmeasure Top = SUM(S[Net])\n\tcolumn Net\n\t\tdataType: decimal\n\t\tsourceColumn: Net\n\tpartition S = m\n\t\tmode: import\n\t\tsource =\n\t\t\tlet\n\t\t\t\tK = Sql.Database(\"s\", \"d\"),\n\t\t\t\tO = K{[Schema=\"dbo\",Item=\"ozet\"]}[Data],\n\t\t\t\tR = Table.RenameColumns(O, {{\"net\", \"Net\"}}),\n\t\t\t\tE = Table.RemoveRowsWithErrors(R)\n\t\t\tin\n\t\t\t\tE\n",
+          "P/M.Report/definition.pbir": PBI["P/M.Report/definition.pbir"], _P + "pages/p1/page.json": '{"name":"p1","displayName":"Ana"}', _P + "pages/p1/visuals/v1/visual.json": _g("v1", "Measure", "S", "Top")}
 def _b(kural, dz, satir): return {"rule": kural, "sev": dz, "line": satir}  # JSON'da bu alanları taşıyan nesne
 def _yok(x): return {"yok": x if isinstance(x, dict) else {"rule": x}}
 _akis = lambda ad, k, h: f'<DTS:Executable DTS:ObjectName="{ad}"><DTS:ObjectData><pipeline><components><component componentClassID="Microsoft.OLEDBSource" name="K"><properties>{k}</properties></component><component componentClassID="Microsoft.OLEDBDestination" name="H"><properties><property name="OpenRowset">{h}</property></properties></component></components></pipeline></DTS:ObjectData></DTS:Executable>'
@@ -110,6 +114,13 @@ MCP = [
  ("powerbi_etkisi: sütun seçilir", "powerbi_etkisi", {"klasor": "{k}", "oge": "T[B]", "dil": "en", **ts}, {"ölçü yok": (r"M\d\]", Y), "sayfa yok": (r"Ana", Y)}, {"dosyalar": "PBI"}),
  ("powerbi_etkisi: yer imi ve rapor ölçüsüyle kullanılmayanlar", "powerbi_etkisi", {"klasor": "{k}", **ts}, {"kullanılmayan": (r"Kullanılmayan ölçüler: S\[M3\], S\[M5\], S\[M6\], S\[M8\], S\[M9\](?!,)", V), "rapor ölçüsü bozuk sanılmaz": (r"Rap\]", Y), "silinen alan": (r"S\[Silinen\]", V)}, {"dosyalar": "PBI"}),
  ("powerbi_etkisi: olmayan öğe", "powerbi_etkisi", {"klasor": "{k}", "oge": "S[Olmayan]", **ts}, {"sayfa": (r"Ana|v1", Y)}, {"dosyalar": "PBI"}),
+ # zinciri_izle: geriye yürüyüş. Doğru uçlar elle bulundu: son.ciro ← ara.tutar ← ham.tutar; Net ← net ← ara.tutar - ara.kdv ← ham.brut, ham.kdv
+ ("zinciri_izle: veritabanı sütunu", "zinciri_izle", {"klasor": "{k}", "sutun": "dbo.son.ciro", **ts}, {"ara durak": (r"dbo\.ara", V), "kaynak": (r"dbo\.ham", V), "yazan dosya": (r"b\.sql:1", V), "okuyan dosya": (r"c\.sql", Y)}, {"dosyalar": AKIS}),
+ ("zinciri_izle: görselden kaynağa", "zinciri_izle", {"klasor": "{k}", "gorsel": "Ana / card", **ts}, {"ölçü": (r"S\[Top\]", V), "ambar": (r"dbo\.ozet", V), "geçici tablo": (r"#a", V), "kaynak sütunlar": (r"dbo\.ham.*brut, kdv", V), "ilgisiz kaynak": (r"dbo\.baska|adet", Y), "satır atan sorgu": (r"Hatalı satırları atan sorgu", V)}, {"dosyalar": "ZINCIR"}),
+ ("zinciri_izle: ölçü, İngilizce", "zinciri_izle", {"klasor": "{k}", "oge": "S[Top]", "dil": "en", "diyalekt": "tsql"}, {"kaynak": (r"dbo\.ham", V), "Türkçe kalmış": (r"[çğışöüİ]", Y)}, {"dosyalar": "ZINCIR"}),
+ ("zinciri_izle: görsel listesi", "zinciri_izle", {"klasor": "{k}", **ts}, {"görsel": (r"Ana / card", V), "tablo adı": (r"dbo\.", Y)}, {"dosyalar": "ZINCIR"}),
+ ("zinciri_izle: desen dışındaki dosya zincire girmez", "zinciri_izle", {"klasor": "{k}", "desen": "tmdl$", "oge": "S[Top]", **ts}, {"ambar": (r"dbo\.ozet", V), "okunmayan dosya": (r"dbo\.ham", Y)}, {"dosyalar": "ZINCIR"}),
+ ("zinciri_izle: olmayan sütun", "zinciri_izle", {"klasor": "{k}", "sutun": "dbo.yok.x", **ts}, {"durak": (r"dbo\.(ara|ham)", Y)}, {"dosyalar": AKIS}),
 ]
 YUK, ORT, BIL, TEM = {"x.sql": "SELECT s.a\nFROM t s\nWHERE s.b = NULL"}, {"x.sql": "SELECT s.a\nFROM t s\nWHERE UPPER(s.b) = 'A'"}, {"x.sql": "SELECT s.a\nFROM t s\nWHERE s.b LIKE '%a'"}, {"x.sql": "SELECT s.a\nFROM t s"}
 def kapi(d, e): return ["--diyalekt", d, *(["--esik", e] if e else [])]
@@ -141,6 +152,7 @@ def cikti_sorulari(st):
     for konu, arac, arg, bak, *ek in MCP:
         o = dict(ek[0]) if ek else {}
         if o.get("dosyalar") == "PBI": o["dosyalar"] = PBI
+        if o.get("dosyalar") == "ZINCIR": o["dosyalar"] = ZINCIR
         if o.get("dosyalar") == "KATMAN": o["dosyalar"] = KATMAN
         if o.get("dosyalar") == "BI": o["dosyalar"] = bi_dosya(m); arg = {k: v.replace("@OLGU", olgu) for k, v in arg.items()}
         st.ekle("zor", "MCP " + konu, "", None, {"hatali": bool(o.get("hata")), **({"bak": {k: v[1] for k, v in bak.items()}} if bak else {}), **({"dosya": "uygun"} if "olmali" in o or "olmamali" in o else {})}, tur="mcpsor", arac=arac, arg=arg, desen={k: v[0] for k, v in bak.items()}, **{k: v for k, v in o.items() if k != "hata"})

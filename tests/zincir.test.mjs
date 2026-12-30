@@ -129,6 +129,14 @@ test('Power BI kaynağı: varlık bölümü tablo, Analysis Services başka mode
   assert.deepEqual(ends(T('HT[M HT]'), 'source'), ['gold.fact.a']); assert.equal(T('PR[M PR]').ends.none, 1);
 });
 
+test('TMDL: "source =" altındaki ifade bir ya da iki düzey içeride olabilir; paylaşılan sorgunun özellikleri ifadeye karışmaz', () => {
+  for (const d of ['\t\t\t', '\t\t\t\t', '            ']) {
+    const P = runProject([{ name: 'M.SemanticModel/definition/tables/S.tmdl', sql: `table S\n\tcolumn Net\n\t\tsourceColumn: Net\n\tpartition S = m\n\t\tmode: import\n\t\tsource =\n${d}let\n${d}    K = Ortak,\n${d}    R = Table.RenameColumns(K, {{"net", "Net"}})\n${d}in\n${d}    R\n\n\tannotation PBI_X = Table\n` },
+      { name: 'M.SemanticModel/definition/expressions.tmdl', sql: 'expression Ortak =\n\t\tlet K = Sql.Database("s","d"), T = K{[Schema="dbo",Item="ozet"]}[Data] in T\n\tlineageTag: 1\n\n\tannotation A = B\n' }], { dialect: 'tsql' });
+    assert.deepEqual(P.powerbi[0].columns[0].sql, ['dbo.ozet.net'], JSON.stringify(d));
+  }
+});
+
 test('Döngü, uzun zincir ve sınır: durur, kesildiğini söyler', () => {
   const D = traceBack(sqlP({ 'a.sql': 'INSERT INTO dbo.a (x) SELECT x FROM dbo.b;', 'b.sql': 'INSERT INTO dbo.b (x) SELECT x FROM dbo.a;' }), { col: 'dbo.a.x' });
   assert.equal(D.nodes.length, 2); assert.equal(stationsOf(D).length, 2);

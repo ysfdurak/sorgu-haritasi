@@ -1,21 +1,45 @@
 [
  {
   "tur": "klasör: files",
-  "sayi": 52,
-  "ozet": "7ba06ba28cc3",
+  "sayi": 56,
+  "ozet": "525ef64b4bc1",
   "neden": "Tek zincir (0.13.0): sütun akışı adım adım tutuluyor (geçici tablo, yordam çıktısı, INSERT … EXEC, SSIS eşlemesi); Power BI tablosunun kaynağı Power Query adımlarından okunuyor."
  },
  {
   "tur": "klasör: powerbi",
-  "sayi": 4,
-  "ozet": "31e347b53f6f",
-  "neden": "Power BI sütununa Power Query adımları, formülü ve doğru SQL kaynağı eklendi; yeniden adlandırılmış sütun artık veritabanındaki adına bağlanıyor."
+  "sayi": 7,
+  "ozet": "16961e8f89d1",
+  "neden": "Power BI sütununa Power Query adımları, formülü ve doğru SQL kaynağı eklendi; yeniden adlandırılmış sütun artık veritabanındaki adına bağlanıyor. Kaynağı başka sorguda duran Power BI tablosu da artık okunuyor."
  },
  {
   "tur": "klasör: totals",
+  "sayi": 7,
+  "ozet": "358f5b791965",
+  "neden": "Varlık bölümlü (DirectLake) Power BI tablosu artık tüketici sayılıyor; haksız SSIS adım adı uyarısı düştü. Kaynağı başka sorguda duran Power BI tablosu da artık okunuyor."
+ },
+ {
+  "tur": "klasör: tables",
   "sayi": 4,
-  "ozet": "c6b7b685ca9a",
-  "neden": "Varlık bölümlü (DirectLake) Power BI tablosu artık tüketici sayılıyor; haksız SSIS adım adı uyarısı düştü."
+  "ozet": "a2a8c55685c0",
+  "neden": "Varlık bölümünün okuduğu veritabanı tablosu listeye girdi. Kaynağı başka sorguda duran Power BI tablosu da artık okunuyor."
+ },
+ {
+  "tur": "klasör: score",
+  "sayi": 4,
+  "ozet": "ece20b536cb0",
+  "neden": "Varlık bölümlü tablo artık okunan bir parça olduğu için puanı var. Kaynağı başka sorguda duran Power BI tablosu da artık okunuyor."
+ },
+ {
+  "tur": "klasör: değişen dosya etkisi",
+  "sayi": 4,
+  "ozet": "917ea02c7423",
+  "neden": "Varlık bölümlü model artık taranan dosyalar arasında görünüyor. Kaynağı başka sorguda duran Power BI tablosu da artık okunuyor."
+ },
+ {
+  "tur": "MCP proje_tara",
+  "sayi": 4,
+  "ozet": "35d4ac58b23c",
+  "neden": "Haksız SSIS adım adı uyarısı düştü. Kaynağı başka sorguda duran Power BI tablosu da artık okunuyor."
  },
  {
   "tur": "klasör: ruleCounts",
@@ -28,29 +52,5 @@
   "sayi": 2,
   "ozet": "216b3abc9104",
   "neden": "Açıklama mirası bir önceki adımı gösteriyor (stg.siparis), en baştaki tabloyu değil; metin aynı."
- },
- {
-  "tur": "klasör: tables",
-  "sayi": 1,
-  "ozet": "cdac30c30381",
-  "neden": "Varlık bölümünün okuduğu veritabanı tablosu listeye girdi."
- },
- {
-  "tur": "klasör: score",
-  "sayi": 1,
-  "ozet": "8b26c3f8fa03",
-  "neden": "Varlık bölümlü tablo artık okunan bir parça olduğu için puanı var."
- },
- {
-  "tur": "klasör: değişen dosya etkisi",
-  "sayi": 1,
-  "ozet": "d6fb1a0d30bc",
-  "neden": "Varlık bölümlü model artık taranan dosyalar arasında görünüyor."
- },
- {
-  "tur": "MCP proje_tara",
-  "sayi": 1,
-  "ozet": "b452d4234f6f",
-  "neden": "Haksız SSIS adım adı uyarısı düştü."
  }
 ]
