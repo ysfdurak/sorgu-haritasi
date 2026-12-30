@@ -11,3 +11,4 @@ ornekler/
 !tests/fixtures/*.csv
 *.vsix
 __pycache__/
+node_modules
