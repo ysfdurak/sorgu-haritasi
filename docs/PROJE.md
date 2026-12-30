@@ -12,7 +12,7 @@ Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod
 | Kimin için | Devraldığı raporun SQL'ini anlamaya çalışan analist ve BI geliştiricisi, sorgu inceleyen ekip lideri, Kesit SQL'de öğrenen kişi |
 | Canlı | https://sorgu-haritasi.ysfdurak.com |
 | Depo | https://github.com/ysfdurak/sorgu-haritasi |
-| Durum | 0.10.2 (30 Aralık 2026); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
+| Durum | 0.11.0 (30 Aralık 2026); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
 | Kapsam | 49 SQL kuralı, 8 Power BI model kuralı, 8 diyalekt, 10 MCP aracı |
 
 ## 2. Sorun ve kararlar
@@ -27,6 +27,7 @@ Sorun: Devralınan 200-400 satırlık, iç içe CTE'li bir sorguda "Net Tutar ne
 | Şema yoksa tahmin etme, "belirsiz" de | İki tablolu sorguda tablo adı yazılmamış `x` sütununun hangi tablodan geldiğini sorgudan bilemeyiz. Yanlış köken, köken yokluğundan daha zararlı | Rastgele ilk tabloyu seçmek |
 | Kurallar "olabilir" der | Veri görülmüyor: kullanılmayan bir LEFT JOIN eşleşme tekilse zararsız, değilse toplamları şişirir. Kesin konuşmak yanlış alarmda güveni bitirir | Kesin hüküm |
 | Yanlış alarm, kaçan bulgu kadar hata | Her kuralın "bulmamalı" örneği de var; 43 gerçekçi sorguda çıkan her bulgu tek tek gözden geçirildi (LATERAL ON true, BigQuery UNNEST, DISTINCT ON, _PARTITIONDATE yanlış alarmları bu sayede bulundu) | Yalnız pozitif test |
+| "Yüksek" yalnız hata olduğu sorgudan anlaşılınca (0.11.0) | 0.10.2'nin yüksek uyarılarının %81'i doğru ama zararsızdı (bilerek yazılmış LEFT JOIN + WHERE, NULL'sız sütunda NOT IN). Her şeye kırmızı diyen araca bakılmaz olur. Kanıt sorguda yoksa uyarı "Orta"da kalır, silinmez. WHERE'siz UPDATE/DELETE yüksek kaldı: yanlışsa geri dönüşü yok |
 | Tek sorguda puan değil en yüksek risk (0.8.4) | Tabloyu boşaltan DELETE 80/100 alıyordu; puana bakan "iyi" sanırdı. Puan yalnız proje taramasında, hangi dosyaya önce bakılacağını sıralamak için kaldı ve yüksek riskte 50'yi geçmiyor | Ağırlıkları artırmak: yine tek rakam, yine nedeni görünmez |
 | "Risk yok" yalnız her şey okunduysa (0.8.4) | Atlanan yerde DROP bile olabilir | Atlananı kapalı kutuda söylemek |
 | Ölçüm yok, paylaşılabilir bağlantı yok | "Sorgu cihazdan çıkmaz" sözü; sorgu adres çubuğuna konursa yanlışlıkla paylaşılabilir | Bağlantıyla paylaşım |

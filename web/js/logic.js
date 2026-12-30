@@ -109,7 +109,7 @@ export function logicFindings(ctx) {
           const a = x.operand ? (constOf(w.when) ? { op: '=', c: constOf(w.when), k: 'operand' } : null) : (t => (t ? { ...t, k: key(t.col) } : null))(atom(w.when));
           if (!a || sablon(w.when)) continue;
           const prev = seen.find(p => p.a.k === a.k && covers(p.a, a) && !(ctx.caseSensitive && a.c.t === 'str' && p.a.op === a.op && p.a.c.ham !== a.c.ham)); // 'i' ile 'I' çoğu veritabanında ayrı değerdir
-          if (prev) { push('caseUnreachable', 'high', w.when, { a: snip(prev.w.when, 60), b: snip(w.when, 60), then: w.then ? snip(w.then, 40) : '' }); break; }
+          if (prev) { push('caseUnreachable', prev.w.then && w.then && src(prev.w.then) === src(w.then) ? 'info' : 'high', w.when, { a: snip(prev.w.when, 60), b: snip(w.when, 60), then: w.then ? snip(w.then, 40) : '' }); break; }
           seen.push({ a, w });
         }
       }

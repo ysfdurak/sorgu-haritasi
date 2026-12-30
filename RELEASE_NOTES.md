@@ -1,5 +1,20 @@
 # Sürüm notları
 
+## 0.11.0 · 30 Aralık 2026
+
+**"Yüksek" artık yalnız hata olduğu sorgudan anlaşılan yerde çıkar.** Açık kaynak kodda 240 yüksek uyarıyı tek tek okuduk: %14'ü yanlış alarm, %81'i doğru ama zararsızdı. Kurallar buna göre düzeltildi ve hiç kullanılmamış depolarda yeniden denendi. 7.752 dosyalık son grupta yüksek uyarı sayısı 1.844'ten 491'e indi. Uyarılar silinmedi, kanıtı sorguda olmayanlar "Orta"ya geçti.
+
+- `LEFT JOIN` sonrası `WHERE` süzgeci: boş satır beklendiği sorgudan belliyse yüksek (o tablonun sütunu `COALESCE` ile dolduruluyor, `FULL JOIN` ile iki liste karşılaştırılıyor, `n.ad IS NULL OR …` yazılmış). Değilse orta.
+- `NOT IN (SELECT …)`: sütunun NULL olabildiği şemadan ya da dış birleşimden biliniyorsa yüksek, değilse orta.
+- `JOIN sozluk v ON v.sozluk_id = 'L'` gibi tek kayıt alan bağ orta. `ON v.sirket_id = 1` yüksek kalır.
+- `WHERE`'siz `UPDATE` ve `DELETE` yüksek kalır.
+- "GROUP BY'da yok" yanlış alarmları azaldı: tablo adıyla ve adsız yazılan aynı sütun, coğrafi toplamalar (`ST_UNION`), Oracle'da `SELECT DISTINCT ad … ORDER BY LOWER(ad)`.
+- `ON 1 = 0`, alt sorgudan kurulan bağ, `LIMIT 1` ve `TOP 1` alt sorguları "tablolar bağlı değil" uyarısı vermez.
+- Artık okunan yazımlar: Oracle `JOIN TO ONE (…)`, `XMLELEMENT("AD", …)`, SQL*Plus kısa komutları; PostgreSQL `SET dizi[2] = NULL` ve `CREATE TABLE a (LIKE b)`.
+- Dosya puanları yükselebilir: yüksek uyarısı ortaya inen sorgu daha az puan kaybeder.
+
+- **English.** "High" now means the query itself shows the mistake. We read 240 high warnings in open-source code one by one: 14% were false alarms and 81% were correct but harmless. After the fix, high warnings in 7,752 files from repositories we had never used fell from 1,844 to 491. Nothing was removed for lack of proof: those warnings are now Medium. UPDATE and DELETE without WHERE stay High. Quality scores may go up. Newly read syntax: Oracle `JOIN TO ONE`, `XMLELEMENT("NAME", …)`, PostgreSQL array assignment and `CREATE TABLE a (LIKE b)`.
+
 ## 0.10.2 · 30 Aralık 2026
 
 **Yanlış alarmlar ve okunamayan yazımlar düzeltildi.** Mozilla, Fivetran, MIMIC, Dune, Spark ve Microsoft örneklerinin de aralarında olduğu açık kaynak projelerden ve Kaggle'ın resmi SQL derslerinden 38.841 SQL örneği tarandı (8 veritabanı, başlangıçtan ileri düzeye). Bir parçası okunamayan örnek 3.124'ten 632'ye, önemli uyarı (WHERE'siz silme ve güncelleme dışında) 5.079'dan 2.001'e indi.

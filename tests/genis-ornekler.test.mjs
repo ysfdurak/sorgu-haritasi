@@ -67,7 +67,7 @@ const BULGU = [
   ['bigquery', 'cartesianJoin', 'SELECT i.t FROM `p.d.ana` x JOIN `p.d.bilgi` AS cpu ON cpu.ad = ortam.sistem.cpu.ad', null],
   ['tsql', 'cartesianComma', 'WITH E1(N) AS (SELECT 1 UNION ALL SELECT 1), E2(N) AS (SELECT 1 FROM E1 a, E1 b) SELECT N FROM E2', 'info'],
   ['tsql', 'cartesianJoin', 'SELECT f.a, s.b FROM Fatura f JOIN Satir s ON f.FaturaID = f.FaturaID', 'high'],
-  ['mysql', 'cartesianComma', 'SELECT a.x, b.y FROM a, b', 'high'],
+  ['mysql', 'cartesianComma', 'SELECT a.x, b.y FROM a, b', 'mid'],
   // Unutulmuş birleştirme: durum, yıl, tür süzgeci tabloyu tek satıra indirmez
   ['tsql', 'cartesianComma', "SELECT s.id, m.ad FROM siparis s, musteri m WHERE s.durum = 'A'", 'high'],
   ['postgres', 'cartesianComma', 'SELECT s.id, m.ad FROM siparis s, musteri m WHERE s.yil = 2025 AND m.aktif = 1', 'high'],
@@ -88,16 +88,16 @@ const BULGU = [
   ['postgres', 'groupByMissing', 'CREATE TABLE k (key text primary key, ad text);\nSELECT a.key, a.ad, count(*) FROM k a GROUP BY a.key', null],
   ['mysql', 'groupByMissing', 'SELECT urun_id, urun_ad FROM Satis JOIN Urun USING (urun_id) GROUP BY 1 HAVING COUNT(1) = 2', 'mid'],
   ['mysql', 'groupByMissing', 'SELECT s.durum, s.bolge, SUM(s.t) AS t FROM satis s GROUP BY s.durum', 'high'],
-  ['tsql', 'cartesianJoin', 'SELECT s.id, m.ad FROM satis s LEFT JOIN musteri m ON m.id = 5', 'high'],
+  ['tsql', 'cartesianJoin', 'SELECT s.id, m.ad FROM satis s LEFT JOIN musteri m ON m.id = 5', 'mid'],
   ['tsql', 'groupByMissing', 'SELECT a, b, SUM(c) AS t FROM x GROUP BY a', 'high'],
   ['oracle', 'groupByMissing', "SELECT a||' -> '||b AS k, count(*) AS n FROM t GROUP BY a||'->'||b", 'high'],
   // USING sütunu soldaki tablodan gelir, eşi olmayan satırda da doludur
   ['postgres', 'leftToInner', 'WITH c AS (SELECT d, count(*) AS n FROM z GROUP BY d) SELECT x, n FROM a LEFT JOIN c USING (d) WHERE d = 1', null],
-  ['postgres', 'leftToInner', 'WITH c AS (SELECT d, count(*) AS n FROM z GROUP BY d) SELECT x, n FROM a LEFT JOIN c USING (d) WHERE n > 1', 'high'],
+  ['postgres', 'leftToInner', 'WITH c AS (SELECT d, count(*) AS n FROM z GROUP BY d) SELECT x, n FROM a LEFT JOIN c USING (d) WHERE n > 1', 'mid'],
   ['databricks', 'leftToInner', "SELECT a.x, k.ad FROM {{ ref('a') }} a LEFT JOIN {{ ref('k') }} k ON a.id = k.id WHERE {{ yalniz_arama('k.ad', 'a.tur') }}", null],
   // Sütun adları CTE başlığında verilen ara adım tek satır verir
   ['tsql', 'fanOut', 'WITH c1 (db, t) AS (SELECT ad, COUNT(*) FROM w GROUP BY ad), c2 (db, u) AS (SELECT ad, COUNT(*) FROM z GROUP BY ad) SELECT c1.db, SUM(c1.t) AS t, SUM(c2.u) AS u FROM c1 JOIN c2 ON c1.db = c2.db GROUP BY c1.db', null],
-  ['tsql', 'fanOut', 'WITH c1 AS (SELECT a, COUNT(*) AS t FROM w GROUP BY a), c2 AS (SELECT a, b, COUNT(*) AS u FROM z GROUP BY a, b) SELECT c1.a, SUM(c1.t) AS t FROM c1 JOIN c2 ON c1.a = c2.a GROUP BY c1.a', 'high'],
+  ['tsql', 'fanOut', 'WITH c1 AS (SELECT a, COUNT(*) AS t FROM w GROUP BY a), c2 AS (SELECT a, b, COUNT(*) AS u FROM z GROUP BY a, b) SELECT c1.a, SUM(c1.t) AS t FROM c1 JOIN c2 ON c1.a = c2.a GROUP BY c1.a', 'mid'],
   // WHERE yazılı ama ifade yarım okunduysa "WHERE yok" denmez; WHERE hiç yazılmamışsa denir
   ['databricks', 'dmlNoWhere', 'UPDATE hedef SET id = diger? WHERE id = 1', null],
   ['databricks', 'dmlNoWhere', 'DELETE FROM hedef', 'high'],

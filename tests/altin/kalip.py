@@ -105,6 +105,11 @@ DEFTER = [
     ("kalite-puani: ortalama yuvarlanır", ["tsql", "postgres"], "SELECT s.x / s.y AS oran FROM {a} s;\nSELECT k.x / k.y AS oran FROM {b} k;\nSELECT m.id FROM {c} m;", dict(oku="{a} {b} {c}", yaz="", ifade=3, puan=99, bulgu=[("divZero", "info", 1), ("divZero", "info", 2)])),
     ("defter-hucresi: hücre satırı ifadeyi bitirir, ardından OPTIMIZE", ["databricks"], "-- Databricks notebook source\nSELECT s.id FROM {a} s\n\n-- COMMAND ----------\n\nOPTIMIZE {b} ZORDER BY (id)", dict(oku="{a}", kok={"1.id": "{a}.id"}, bulgu=[])),
     ("defter-hucresi: hücre satırı ifadeyi bitirir, araya DESCRIBE", ["databricks"], "CREATE OR REPLACE TABLE {h} AS SELECT s.id FROM {a} s\n\n-- COMMAND ----------\n\nDESCRIBE DETAIL {h}\n\n-- COMMAND ----------\n\nSELECT k.id FROM {b} k", dict(oku="{a} {b}", yaz="{h}", bulgu=[])),
+    # 30 Aralık 2026 kararı: "yüksek" yalnız hata olduğu sorgudan anlaşılıyorsa
+    ("onem: boş satır COALESCE ile beklenirken WHERE eliyor", ["tsql", "postgres"], "SELECT s.id, COALESCE(m.puan, 0) AS puan\nFROM {a} s\nLEFT JOIN {b} m ON m.id = s.musteri_id\nWHERE m.bolge = 'EGE'", dict(oku="{a} {b}", yaz="", bulgu=[("leftToInner", "high", 4)])),
+    ("onem: soldakine göre sayım, sağdakini WHERE eliyor", ["tsql", "mysql"], "SELECT m.ad, COUNT(s.id) AS n\nFROM {a} m\nLEFT JOIN {b} s ON s.musteri_id = m.id\nWHERE s.tur = 1\nGROUP BY m.ad", dict(oku="{a} {b}", yaz="", bulgu=[("leftToInner", "high", 4)])),
+    ("onem: NOT IN alt sorgusunda dış birleşimin boş tarafı", ["postgres", "oracle"], "SELECT s.id\nFROM {a} s\nWHERE s.kod NOT IN (SELECT k.kod FROM {b} m LEFT JOIN {c} k ON k.musteri_id = m.id)", dict(oku="{a} {b} {c}", yaz="", bulgu=[("notInNull", "high", 3)])),
+    ("onem: ON iki sütunu karşılaştırıyor ama yanlış tablodan", ["postgres", "snowflake"], "SELECT p.id, q.zaman\nFROM {a} p\nLEFT JOIN {b} x ON x.id = p.id\nLEFT JOIN {c} q ON x.id = p.id", dict(oku="{a} {b} {c}", yaz="", bulgu=[("cartesianJoin", "high", 4)])),
 ]
 
 # Bozuk ya da okunamayan girdi: araç susmamalı (okunamayan=True). saglam: bozuk ifadenin yanındaki sağlam ifadelerin tabloları kaybolmamalı.

@@ -7,7 +7,7 @@ import { TR_FOLD, trFold } from './fold.js';
 import { parse, children, subqueries } from './parser.js';
 import { detectDialect } from './lexer.js';
 
-export const AGG = new Set('SUM COUNT AVG MIN MAX COUNT_BIG STDEV STDEVP VAR VARP STRING_AGG GROUP_CONCAT LISTAGG ARRAY_AGG MEDIAN PERCENTILE_CONT PERCENTILE_DISC ANY_VALUE BOOL_AND BOOL_OR EVERY APPROX_COUNT_DISTINCT CHECKSUM_AGG GROUPING GROUPING_ID STDDEV STDDEV_POP STDDEV_SAMP VARIANCE VAR_POP VAR_SAMP JSON_AGG JSONB_AGG JSON_ARRAYAGG JSON_OBJECTAGG BIT_AND BIT_OR XMLAGG MODE COUNTIF LOGICAL_AND LOGICAL_OR APPROX_QUANTILES CORR COVAR_POP COVAR_SAMP REGR_SLOPE REGR_INTERCEPT REGR_R2 REGR_COUNT REGR_AVGX REGR_AVGY REGR_SXX REGR_SYY REGR_SXY COUNT_IF AVG_IF SUM_IF MIN_BY MAX_BY ARG_MIN ARG_MAX APPROX_TOP_COUNT APPROX_TOP_SUM APPROX_TOP_K APPROX_PERCENTILE APPROX_COUNT APPROX_SUM APPROX_RANK PERCENTILE PERCENTILE_APPROX ARRAY_CONCAT_AGG ARRAY_UNION_AGG ARRAY_UNIQUE_AGG OBJECT_AGG JSON_OBJECT_AGG JSONB_OBJECT_AGG JSON_GROUP_ARRAY JSON_GROUP_OBJECT MAP_AGG RANGE_AGG COLLECT COLLECT_LIST COLLECT_SET FIRST LAST ARBITRARY MEASURE BOOLOR_AGG BOOLAND_AGG BITOR_AGG BITAND_AGG BITXOR_AGG BIT_XOR SKEWNESS KURTOSIS SKEW STATS_MODE WM_CONCAT HLL HLL_ACCUMULATE'.split(' '));
+export const AGG = new Set('ST_UNION ST_COLLECT_AGG ST_EXTENT ST_MEMUNION PRODUCT QUANTILE MAX_BY MIN_BY ARG_MAX ARG_MIN ENVELOPEAGGREGATE UNIONAGGREGATE COLLECTIONAGGREGATE CONVEXHULLAGGREGATE ST_COLLECT ST_UNION_AGG SUM COUNT AVG MIN MAX COUNT_BIG STDEV STDEVP VAR VARP STRING_AGG GROUP_CONCAT LISTAGG ARRAY_AGG MEDIAN PERCENTILE_CONT PERCENTILE_DISC ANY_VALUE BOOL_AND BOOL_OR EVERY APPROX_COUNT_DISTINCT CHECKSUM_AGG GROUPING GROUPING_ID STDDEV STDDEV_POP STDDEV_SAMP VARIANCE VAR_POP VAR_SAMP JSON_AGG JSONB_AGG JSON_ARRAYAGG JSON_OBJECTAGG BIT_AND BIT_OR XMLAGG MODE COUNTIF LOGICAL_AND LOGICAL_OR APPROX_QUANTILES CORR COVAR_POP COVAR_SAMP REGR_SLOPE REGR_INTERCEPT REGR_R2 REGR_COUNT REGR_AVGX REGR_AVGY REGR_SXX REGR_SYY REGR_SXY COUNT_IF AVG_IF SUM_IF MIN_BY MAX_BY ARG_MIN ARG_MAX APPROX_TOP_COUNT APPROX_TOP_SUM APPROX_TOP_K APPROX_PERCENTILE APPROX_COUNT APPROX_SUM APPROX_RANK PERCENTILE PERCENTILE_APPROX ARRAY_CONCAT_AGG ARRAY_UNION_AGG ARRAY_UNIQUE_AGG OBJECT_AGG JSON_OBJECT_AGG JSONB_OBJECT_AGG JSON_GROUP_ARRAY JSON_GROUP_OBJECT MAP_AGG RANGE_AGG COLLECT COLLECT_LIST COLLECT_SET FIRST LAST ARBITRARY MEASURE BOOLOR_AGG BOOLAND_AGG BITOR_AGG BITAND_AGG BITXOR_AGG BIT_XOR SKEWNESS KURTOSIS SKEW STATS_MODE WM_CONCAT HLL HLL_ACCUMULATE'.split(' '));
 // Adından toplama işlevi olduğu anlaşılan, listede olmayan işlevler (eklenti ve kullanıcı işlevleri): benim_agg, approx_…, tdigest_…
 export const aggLike = u => AGG.has(u) || /_AGG(REGATE)?$|^(APPROX_|HLL_|TDIGEST|COLLECT_|REGR_)/.test(u);
 
@@ -35,7 +35,7 @@ export function analyze(sql, opts = {}) {
   const parsed = parse(sql, dialect);
   const schema = new Schema();
   if (opts.schema && opts.schema.trim()) schema.addText(opts.schema, dialect);
-  for (const st of parsed.statements) if (st.kind === 'create_table' && st.defs && st.target) schema.add(st.target.parts, st.defs, 'script', st.meta, st.keys);
+  for (const st of parsed.statements) if (st.kind === 'create_table' && st.defs && !st.defs.benzer && st.target) schema.add(st.target.parts, st.defs, 'script', st.meta, st.keys);
   const A = new Analyzer(sql, parsed, schema, dialect);
   A.run();
   // 0.4.0: kurallar için sütun türü / NULL olabilirlik sorgusu. Doğrudan geçen sütunlarda (CTE, alt sorgu) kaynağa kadar izlenir.
@@ -89,7 +89,7 @@ class Schema {
   }
   addText(text, dialect) {
     if (/\bCREATE\s+(OR\s+REPLACE\s+)?(TEMP\w*\s+)?TABLE\b/i.test(text)) {
-      for (const st of parse(text, dialect).statements) if (st.kind === 'create_table' && st.defs) this.add(st.target.parts, st.defs, 'schema', st.meta, st.keys);
+      for (const st of parse(text, dialect).statements) if (st.kind === 'create_table' && st.defs && !st.defs.benzer) this.add(st.target.parts, st.defs, 'schema', st.meta, st.keys);
       return;
     }
     // INFORMATION_SCHEMA çıktısı ya da "tablo,sütun" satırları
@@ -717,6 +717,8 @@ class Analyzer {
         const head = this.resolve(parts.slice(0, 2), scope, role);
         if (head.keys) return Object.assign(head, { field: parts.slice(2).join('.') });
       }
+      // Oracle JSON nokta yazımı: b.metadata."KEY"."EMPNO" — sütun metadata'dır, kaynak b
+      if (parts.length >= 3 && this.d === 'oracle') for (let sc = scope, dp = 0; sc; sc = sc.parent, dp++) { const src = sc.sources.find(s => s.aliasL === low(parts[0])); if (src) return Object.assign(this.refTo(src, parts[1], dp > 0, false), { field: parts.slice(2).join('.') }); }
       if (parts.length >= 2 && (this.d === 'bigquery' || this.d === 'databricks')) { // Databricks/Spark: struct alanı da a.b.c
         // takma.yapi.alan (t.adres.il, proje.veri.tablo.adres.il): önce baştaki kaynak aranır; yoksa "t" tablonun bir sütunu sanılıyordu
         for (let k = parts.length - 2; k >= 1; k--) {
@@ -907,12 +909,14 @@ export function prefixGuess(srcs, ln) {
   return tables.size === 1 && hit.length >= 1 ? hit[0] : null;
 }
 
+// mozfun.glam.percentile(…): şemalı kullanıcı işlevi, adı toplama işlevine benzese de toplama değildir (SAFE.SUM, sys.sum, geography::UnionAggregate toplamadır)
+export const toplar = x => AGG.has(x.u) && (!/[^:]\.[^.]+$/.test(String(x.name || '')) || /^(safe|sys|pg_catalog|dbms_\w+)\./i.test(x.name) || /::/.test(x.name));
 export function classify(e) {
   if (!e) return 'const';
   if (e.k === 'col') return 'direct';
   let agg = false, win = false, hasCol = false, sub = false;
   walk(e, x => {
-    if (x.k === 'fn') { if (x.over) win = true; else if (AGG.has(x.u)) agg = true; }
+    if (x.k === 'fn') { if (x.over) win = true; else if (toplar(x) || (x.orderArgs && /^(RANK|DENSE_RANK|PERCENT_RANK|CUME_DIST)$/.test(x.u))) agg = true; }
     if (x.k === 'col') hasCol = true;
     if (x.k === 'subq' || x.k === 'exists' || (x.k === 'in' && x.query)) sub = true;
   });

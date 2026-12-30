@@ -92,6 +92,7 @@ const cteSonu = once => { if (!/\)$/.test(once)) return false; let d = 0, k = on
 // Makronun ya da değişkenin ürettiği metin bilinmez; yerine konan parça bulunduğu yere uymalı, yoksa kalan sorgu okunamaz.
 // Tamamlanmış bir değerin ardından gelen parça sütun değil ek yan tümcedir: seçim listesinde virgüllü makro, iki sorgu arasında UNION, ötekiler boş.
 function yerlestir(r, out, sql, bas, son, degisken) {
+  r = r.replace(/([(,]\s*)var(\s*\()/gi, '$1va_$2'); // m(var('x')): dbt değişkeni, VAR (varyans) toplaması değil
   let once = ''; for (let k = out.length - 1; k >= 0 && once.length < 4000; k--) once = out[k] + once;
   once = once.replace(/--[^\n]*|\/\*[^]*?\*\//g, ' ');
   const bitisik = /\S$/.test(sql.slice(0, bas)) && !/[(,)]$/.test(sql.slice(0, bas)); once = once.trimEnd();

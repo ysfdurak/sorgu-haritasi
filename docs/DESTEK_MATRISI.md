@@ -104,6 +104,19 @@ Ortak:
 
 35 yazımı biz seçtik; bağımsız bir ölçüt değildir. Yalnız hatalı yazımda çıkıp doğrusunda çıkmayan ve sorunu adıyla söyleyen bulgu sayıldı, biçim ve dizin önerileri sayılmadı. Şemaya bağlı olanlarda şema verildi. İki aracın asıl amacı bu değildir: FlowScope sütun kökeni, 38 lehçe ve SQLFluff biçim kuralları sunar, SQL Crack sorgu akışını çizer. Söylenmeyen beş yazım: NULL'u da dışlayan `<>`, joker'siz LIKE, sütun listesiz INSERT, birden çok satır dönebilen alt sorgu ve LEFT JOIN sonrası ortalama.
 
+**Yüksek riskli uyarıların ne kadarı doğru (0.11.0, 30 Aralık 2026):** Uyarılar kaynak kodda tek tek okunup üçe ayrıldı: yanlış alarm, doğru ama zararsız ya da bilerek yazılmış, gerçek hata.
+
+| Küme | Sürüm | Yüksek uyarı | Okunan | Yanlış alarm | Doğru ama zararsız | Gerçek hata |
+|---|---|---|---|---|---|---|
+| Geniş sınamanın kümesi (veritabanı motorlarının kendi testleri hariç) | 0.10.2 | 1.418 | 240 | %14 (±3) | %81 (±4) | %5 (±2) |
+| İkinci grup: hiç kullanılmamış depolar, 4.211 dosya | 0.11.0'ın ilk hâli | 332 | 160 | yaklaşık %58 | – | – |
+| Üçüncü grup: hiç kullanılmamış depolar, 7.752 dosya | 0.11.0'ın ikinci hâli | 565 (0.10.2'de 1.844) | 185 | %5 | %87 | %8 |
+| Üçüncü grup, WHERE'siz UPDATE/DELETE hariç | aynı | 179 | 155 | %17 | %58 | %25 |
+
+İkinci gruptaki %58'in neredeyse tamamı tek deponun yinelediği tek kalıptı (`RIGHT JOIN … ON 1=0`); düzeltildi. Bu grup, kuralları yalnız baktığımız örneklere uydurduğumuzu gösterdi, bu yüzden üçüncü grup açıldı. Üçüncü grupta çıkan nedenlerin çoğu da düzeltildi (yayımlanan sürümde o grupta 491 yüksek uyarı var), ama düzeltmeden sonra yeni bir grupla ölçülmedi: tablodaki son iki satır düzeltmeden önceki hâldir.
+Önemi düşürülen ya da kalkan 1.355 uyarıdan rastgele 57'si de okundu: biri gerçek hataydı ve yeniden yüksek yapıldı. İlk ölçümdeki 20 gerçek hatanın 19'u yüksek, biri orta düzeyde duruyor.
+Sınırlar: etiketleri tek kişi değil tek yapay zekâ okuması (Claude) koydu, ikinci bir göz bakmadı; örnekler açık kaynak koddur; üçüncü gruptaki gerçek hataların çoğu tek yapımcının (Fivetran) aynı kalıpla yazılmış karşılaştırma testleridir (FULL JOIN'den sonra eksik satırı eleyen WHERE); ölçüm, söylenmeyen hataları göstermez.
+
 **Geniş sınama (0.10.2, 30 Aralık 2026):** Açık kaynak projelerden, Kaggle Learn'ün resmi SQL derslerinden (GitHub kopyası, 62 sorgu) ve sqlfluff örneklerinden 38.841 SQL örneği, yaklaşık 350.000 ifade. Yayındaki 0.10.1 ile aynı örneklerde:
 
 | Lehçe | Örnek | Bir parçası okunamayan | Önemli uyarı |
