@@ -31,7 +31,7 @@ jobs:
   dene:
     needs: derle
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 45   # neden: SSMS 22 kurulumu tek başına 10-15 dakika sürüyor, ardından panel denemesi koşuyor
     strategy:
       fail-fast: false
       matrix: { ssms: ['18', '22'] }
