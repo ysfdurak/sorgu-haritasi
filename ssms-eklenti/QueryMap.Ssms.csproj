@@ -12,7 +12,6 @@
     <UseWPF>true</UseWPF>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <GenerateDependencyFile>false</GenerateDependencyFile>
-    <BaseIntermediateOutputPath>obj\$(Ssms)\</BaseIntermediateOutputPath>
     <OutputPath>bin\$(Ssms)\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\source.extension.vsixmanifest')), '&lt;Identity\b[^&gt;]*\bVersion="([^"]+)"').Groups[1].Value)</Version>

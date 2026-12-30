@@ -1,0 +1,7 @@
+<Project>
+  <!-- İki derlemenin ara dosyaları karışmasın (SDK sürümleri farklı); Microsoft.Common.props'tan önce verilmeli -->
+  <PropertyGroup>
+    <Ssms Condition="'$(Ssms)' == ''">22</Ssms>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj\$(Ssms)\</BaseIntermediateOutputPath>
+  </PropertyGroup>
+</Project>
