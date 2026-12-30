@@ -32,18 +32,18 @@ ol{padding-left:22px}li{margin:6px 0}.not{border-left:3px solid #0b6478;padding:
 <h2><span class="tr">2. Kullanın</span><span class="en">2. Use it</span></h2>
 <ol>
 <li><span class="tr">Sorguyu kaydedin (Ctrl+S). Program kaydedilen dosyayı okur.</span><span class="en">Save the query (Ctrl+S). The program reads the saved file.</span></li>
-<li><span class="tr"><b>Tools → Sorgu Haritası</b>'na basın. Bulgular Output penceresinde satır numarasıyla çıkar, harita tarayıcıda açılır.</span><span class="en">Choose <b>Tools → Query Map</b>. Findings appear in the Output window with line numbers and the map opens in your browser.</span></li>
+<li><span class="tr"><b>Tools → Sorgu Haritası</b>'na basın. Bulgular Output penceresinde satır numarasıyla çıkar; birine çift tıklayınca o satıra gidersiniz.</span><span class="en">Choose <b>Tools → Query Map</b>. Findings appear in the Output window with line numbers; double-click one to go to its line.</span></li>
 </ol>
-<p class="tr">Harita istemiyorsanız Arguments kutusunun sonuna <code>--harita hayir</code> ekleyin.</p>
-<p class="en">If you do not want the map, add <code>--map no</code> at the end of Arguments.</p>
+<p class="tr">Sorgunun haritasını da görmek isterseniz aynı değerlerle ikinci bir komut ekleyin (ör. "Sorgu Haritası: harita") ve Arguments kutusunun sonuna <code>--harita evet</code> yazın. Bu komut haritayı tarayıcıda açar.</p>
+<p class="en">To see the map of the query as well, add a second command with the same values (e.g. "Query Map: map") and put <code>--map yes</code> at the end of Arguments. That command opens the map in your browser.</p>
 <p class="tr">Output penceresinde Türkçe harfler bozuk çıkarsa <b>Treat output as Unicode</b> kutusunu işaretleyin ve Arguments kutusunun sonuna <code>--kod unicode</code> ekleyin.</p>
 <p class="en">If accented letters look wrong in the Output window, tick <b>Treat output as Unicode</b> and add <code>--kod unicode</code> at the end of Arguments.</p>
 <h2><span class="tr">3. Şemanızı tanıtın (isteğe bağlı)</span><span class="en">3. Add your schema (optional)</span></h2>
 <p class="tr">Tablo ve sütun türleri bilinirse <code>SELECT *</code> çözülür, NULL ve tür uyarıları daha doğru olur. <code>sema-sorgusu.sql</code> dosyasını SSMS'te açıp çalıştırın, sonucu <code>sema.csv</code> adıyla <code>%LOCALAPPDATA%\QueryMap</code> klasörüne kaydedin.</p>
 <p class="en">With table and column types, <code>SELECT *</code> is resolved and NULL and type warnings are more accurate. Open <code>sema-sorgusu.sql</code> in SSMS, run it, and save the result as <code>schema.csv</code> in <code>%LOCALAPPDATA%\QueryMap</code>.</p>
 <h2><span class="tr">Bilmeniz gerekenler</span><span class="en">Good to know</span></h2>
-<p class="tr">Program veritabanına bağlanmaz ve internete çıkmaz. Son sorgunun bir kopyası <code>%LOCALAPPDATA%\QueryMap\harita</code> klasöründe durur, her çalıştırmada üstüne yazılır. Kaldırmak için menü komutunu ve iki klasörü silin.</p>
-<p class="en">The program does not connect to your database or the internet. A copy of the last query stays in <code>%LOCALAPPDATA%\QueryMap\harita</code> and is overwritten on every run. To remove it, delete the menu command and both folders.</p>
+<p class="tr">Program veritabanına bağlanmaz ve internete çıkmaz. Harita komutunu kullanırsanız son sorgunun bir kopyası <code>%LOCALAPPDATA%\QueryMap\harita</code> klasöründe durur, her çalıştırmada üstüne yazılır. Kaldırmak için menü komutunu ve iki klasörü silin.</p>
+<p class="en">The program does not connect to your database or the internet. If you use the map command, a copy of the last query stays in <code>%LOCALAPPDATA%\QueryMap\harita</code> and is overwritten on every run. To remove it, delete the menu command and both folders.</p>
 <script>
 const $=i=>document.getElementById(i);let d=(navigator.language||'').startsWith('tr')?'tr':'en';
 let k=decodeURIComponent(location.pathname).replace(/^\/(?=[A-Za-z]:)/,'').replace(/[^/]*$/,'').replace(/\/$/,'');

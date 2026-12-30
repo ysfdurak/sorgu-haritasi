@@ -64,7 +64,7 @@ Kurumda toplu dağıtım için `.vsix` dosyası paylaşılan bir klasöre konabi
 
 SSMS paketini kalıcı bir klasöre açın ve içindeki `KURULUM.html` sayfasını izleyin: Tools → External Tools penceresine tek bir komut eklenir. Yönetici yetkisi gerekmez, SSMS'e eklenti kurulmaz. Paketteki `node.exe`, Node.js'in OpenJS imzalı resmi dosyasıdır. Kurumda tek kopya ortak bir klasörde durabilir; her kullanıcı menü komutunu kendisi ekler. SSMS 18'de denendi.
 
-Program veritabanına bağlanmaz ve internete çıkmaz. Son sorgunun ve şemanın bir kopyası kullanıcının bilgisayarında (`%LOCALAPPDATA%\QueryMap`) kalır, her çalıştırmada üstüne yazılır.
+Program veritabanına bağlanmaz ve internete çıkmaz. İsteğe bağlı harita komutu kullanılırsa son sorgunun ve şemanın bir kopyası kullanıcının bilgisayarında (`%LOCALAPPDATA%\QueryMap`) kalır, her çalıştırmada üstüne yazılır.
 
 ## 3. MCP sunucusu (Claude Desktop) ve komut satırı
 

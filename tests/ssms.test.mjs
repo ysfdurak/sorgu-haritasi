@@ -18,7 +18,7 @@ const kos = (icerik, ek = [], ad = 'rapor 1.sql') => {
 };
 
 test('bulgu satırı dosya(satır,sütun): biçiminde, önemliden başlayarak; harita açılır', () => {
-  const r = kos(SQL);
+  const r = kos(SQL, ['--harita', 'evet']);
   assert.equal(r.kod, 0);
   assert.ok(r.metin.includes(`${r.d}(4,1): warning leftToInner: [Yüksek]`), r.metin);
   assert.ok(r.metin.includes(`${r.d}(6,1): warning dmlNoWhere: [Yüksek]`), r.metin);
@@ -40,8 +40,8 @@ test('okunamayan parça söylenir, temiz denmez', () => {
   const r = kos('SELECT a FROM t WHERE (a = ;\r\n'); assert.match(r.metin, /okunamadı/); assert.doesNotMatch(r.metin, /bulunmadı/);
   assert.match(kos('SELECT t.a FROM dbo.t AS t;').metin, /risk kalıbı bulunmadı/);
 });
-test('harita kapatılabilir; şema ve ekip ayarı kullanılır', () => {
-  assert.equal(kos(SQL, ['--harita', 'hayir']).acilan, null); assert.equal(kos(SQL, ['--map', 'no']).acilan, null);
+test('tarayıcı yalnız istenince açılır; şema ve ekip ayarı kullanılır', () => {
+  assert.equal(kos(SQL).acilan, null); assert.equal(kos(SQL, ['--map', 'no']).acilan, null); assert.ok(kos(SQL, ['--map', 'yes']).acilan);
   fs.mkdirSync(path.join(K, 'yerel', 'QueryMap'), { recursive: true });
   const s = path.join(K, 'yerel', 'QueryMap', 'sema.csv'); fs.writeFileSync(s, 'TABLE_SCHEMA;TABLE_NAME;COLUMN_NAME;DATA_TYPE;IS_NULLABLE\r\ndbo;siparis;id;int;NO\r\n');
   assert.match(kos(SQL).metin, /Şema: 1 tablo \(sema\.csv\)/); fs.rmSync(s);

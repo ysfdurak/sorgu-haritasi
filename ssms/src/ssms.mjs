@@ -1,5 +1,5 @@
 // SSMS "External Tools" menüsünden çalışır: açık .sql dosyasını okur, bulguları SSMS'in Output penceresine yazar,
-// haritayı tarayıcıda açar. Çekirdek web ile aynıdır; veritabanına bağlanmaz, ağa çıkmaz.
+// --harita evet verilirse haritayı tarayıcıda açar. Çekirdek web ile aynıdır; veritabanına bağlanmaz, ağa çıkmaz.
 //   node.exe ssms.cjs <dosya.sql> [--dil tr|en] [--harita evet|hayir] [--diyalekt tsql] [--sema dosya] [--kod sayfası]
 import fs from 'node:fs';
 import os from 'node:os';
@@ -64,7 +64,7 @@ export function rapor(dosya, sql, res, lang) {
     for (const i of okunmayan.slice(0, 10)) S.push(`${dosya}(${i.line || 1},1): message ${tr ? 'okunamadı' : 'unread'}: ${(satirlar[(i.line || 1) - 1] || '').trim().slice(0, 120)}`);
     S.push('');
   }
-  if (bul.length > EN_COK) S.push(tr ? `${bul.length - EN_COK} bulgu daha var; hepsi haritada.` : `${bul.length - EN_COK} more findings; see the map.`, '');
+  if (bul.length > EN_COK) S.push(tr ? `Önemi daha düşük ${bul.length - EN_COK} bulgu daha var.` : `${bul.length - EN_COK} more findings of lower severity.`, '');
   for (const f of bul.slice(0, EN_COK).reverse()) {
     const ft = findingText(f, lang), ham = satirlar[(f.line || 1) - 1] || '', sut = ham.length - ham.trimStart().length + 1;
     S.push(`${dosya}(${f.line || 1},${sut}): ${f.sev === 'info' ? 'message' : 'warning'} ${f.rule}: [${t(lang, 'sev.' + f.sev)}] ${String(ft.title).replace(/\s*[\r\n]+\s*/g, ' ')}`);
@@ -105,7 +105,8 @@ export function calistir(argv, { kok = __dirname, yaz, ac, simdi = Date.now() } 
   let res; try { res = run(sql, { dialect: o.diyalekt || 'tsql', schema: sema, config }); } catch (e) { yaz([...bas, (tr ? 'Çözümlenemedi: ' : 'Could not be analyzed: ') + (e.code || e.message)]); return 2; }
   if (sema) bas.push(tr ? `Şema: ${res.schema ? res.schema.tables : 0} tablo (${path.basename(semaYolu)})` : `Schema: ${res.schema ? res.schema.tables : 0} tables (${path.basename(semaYolu)})`);
   const son = [];
-  if (!/^(hay[ıi]r|no|0)$/i.test(o.harita || 'evet')) {
+  // Tarayıcı yalnız istenince açılır: her çalıştırmada yeni sekme açılması işi bölüyordu (kullanıcı, 30 Aralık 2026)
+  if (/^(evet|yes|1)$/i.test(o.harita || 'hayir')) {
     try {
       const k = path.join(veriKlasoru(), 'harita'); fs.mkdirSync(k, { recursive: true });
       const h = path.join(k, 'harita.html'); // hep aynı dosyanın üstüne yazılır: diskte yalnız son sorgunun kopyası kalır

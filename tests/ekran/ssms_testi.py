@@ -35,7 +35,7 @@ def calistir(sql, dil):
     d = gecici / 'rapor 1.sql'
     d.write_text(sql, encoding='utf-16')
     ortam = dict(os.environ, LOCALAPPDATA=str(gecici / 'yerel'), PATH=os.environ['PATH'])
-    c = subprocess.run(['node', str(paket / 'ssms.cjs'), str(d), '--dil', dil], capture_output=True, env=ortam, timeout=60)
+    c = subprocess.run(['node', str(paket / 'ssms.cjs'), str(d), '--dil', dil, '--harita', 'evet'], capture_output=True, env=ortam, timeout=60)
     assert c.returncode == 0, c
     return (gecici / 'yerel/QueryMap/harita/harita.html').as_uri(), c.stdout.decode()
 
