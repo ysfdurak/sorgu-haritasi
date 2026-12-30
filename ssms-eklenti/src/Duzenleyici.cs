@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
 using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.ComponentModelHost;
 using Microsoft.VisualStudio.Editor;
@@ -57,10 +59,24 @@ namespace QueryMap.Ssms
             Gorunum.Selection.Clear();
             Gorunum.Caret.MoveTo(yer);
             Gorunum.ViewScroller.EnsureSpanVisible(new SnapshotSpan(yer, 0), EnsureSpanVisibleOptions.AlwaysCenter);
+            Odakla();
+            // Tıklama paneldeyken işlenir; tarayıcı fare bırakılınca odağı geri alabilir. Bittikten sonra bir kez daha verilir.
+            var saat = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(120) };
+            saat.Tick += (s, e) => { saat.Stop(); try { ThreadHelper.ThrowIfNotOnUIThread(); if (!Gorunum.IsClosed) Odakla(); } catch (Exception hata) { Kayit.Yaz("Odak verilemedi", hata); } };
+            saat.Start();
+        }
+
+        void Odakla()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
             // SSMS 18'de düzenleyici bir WinForms denetiminin içinde: WPF odağı tek başına klavyeyi panelden (WebView2) almaz
             Pencere.SendExplicitFocus();
             Gorunum.VisualElement.Focus();
+            IntPtr h = Pencere.GetWindowHandle();
+            if (h != IntPtr.Zero && !Gorunum.HasAggregateFocus) SetFocus(h);
         }
+
+        [DllImport("user32.dll")] static extern IntPtr SetFocus(IntPtr pencere);
 
         /// <summary>Yalnız değişen parçayı yazar; tek Ctrl+Z ile geri alınır.</summary>
         public bool Degistir(string yeni)

@@ -120,6 +120,26 @@ def bulgular():
     return [x for x in ana.descendants(control_type='Button') if re.search(r'(line|satır) \d+$', x.window_text().strip()) and re.match(r'(High|Medium|Info|Yüksek|Orta|Bilgi)', x.window_text().strip())]
 
 
+def odak(ne):
+    """Klavyenin gittiği pencere (sınıf adları, içten dışa) ve sorgu metninin sonu."""
+    import ctypes
+    from ctypes import wintypes as w
+    class G(ctypes.Structure):
+        _fields_ = [('cb', w.DWORD), ('flags', w.DWORD), ('a', w.HWND), ('f', w.HWND), ('c', w.HWND), ('m', w.HWND), ('s', w.HWND), ('k', w.HWND), ('r', w.RECT)]
+    u = ctypes.windll.user32; u.GetParent.restype = w.HWND; u.GetParent.argtypes = [w.HWND]; u.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
+    g = G(cb=ctypes.sizeof(G)); u.GetGUIThreadInfo(0, ctypes.byref(g)); h, ad = g.f, []
+    while h and len(ad) < 8:
+        b = ctypes.create_unicode_buffer(120); u.GetClassNameW(h, b, 120); ad.append(b.value); h = u.GetParent(h)
+    print('odak', ne, ad, flush=True)
+    for x in ana.descendants(control_type='Edit') + ana.descendants(control_type='Document'):
+        try:
+            m = x.iface_text.DocumentRange.GetText(-1)
+            if 'dbo.toplama' in m:
+                print('  sorgu metni sonu:', repr(m[-90:]), flush=True)
+        except Exception:
+            pass
+
+
 def sayi():
     return len(bulgular())
 
@@ -141,11 +161,8 @@ if ilk:
     keyboard.send_keys('^z')   # odak düzeltmeden sonra sorguda olmalı
     kontrol('Ctrl+Z geri aldı', bekle(lambda: sayi() == ilk, 15), [x.window_text() for x in bulgular()])
     bulgular()[-1].click_input(); time.sleep(1.5)   # odak yeniden sorguda, bulgunun satırında
-    try:
-        print('odak:', Desktop(backend='uia').window(active_only=True).get_focus().element_info)
-    except Exception as e:
-        print('odak okunamadı', repr(e)[:200])
-    keyboard.send_keys('^{END}{ENTER}'); time.sleep(1); keyboard.send_keys('DELETE FROM dbo.y;', with_spaces=True)
+    odak('bulgudan sonra')
+    keyboard.send_keys('^{END}{ENTER}'); time.sleep(1); keyboard.send_keys('DELETE FROM dbo.y;', with_spaces=True); time.sleep(2); odak('yazınca'); cek('yazinca')
     kontrol('yazınca panel yenilendi (kaydetmeden)', bekle(lambda: sayi() == ilk + 1, 25, 1), [t for t in yazilar(ana, 900) if 'DELETE' in t or 'dbo.y' in t] + [x.window_text() for x in bulgular()])
     bas('^(Map|Harita)$'); cek('harita')
     kontrol('harita çizildi', any('dbo.y' in t or 'dbo.toplama' in t for t in yazilar(ana, 900)), yazilar(ana, 900)[-40:])
