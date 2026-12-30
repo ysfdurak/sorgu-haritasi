@@ -8,6 +8,7 @@ import { children, subqueries } from './parser.js';
 import { rejectsNulls, NUL } from './nulls.js';
 import { multipliers, bodyOf, keyByName, uniqueBy } from './fanout.js';
 import { logicFindings } from './logic.js';
+import { tsqlRules } from './tsqlrules.js';
 
 export const SEV_ORDER = { high: 0, mid: 1, info: 2 };
 const COMP = new Set(['=', '<>', '!=', '<', '>', '<=', '>=']);
@@ -414,6 +415,7 @@ export function runRules(res) {
     for (const j of b.joins) {
       if (j.kind === 'CROSS' || /APPLY/.test(j.kind)) continue;
       for (const s of j.right) {
+        if (dialect === 'tsql' && /^(inserted|deleted)$/i.test(s.name || '')) continue; // tetikleyicide değişen satırlara süzme: join'in kendisi amaçtır
         const otherJoins = s.joinUses ? [...s.joinUses].filter(x => x !== j) : [];
         if (s.otherUse || s.starUsed || otherJoins.length || s.node.id === b.consumer) continue; // özyinelemeli adımın kendine bağı: kaldırılırsa özyineleme biter
         add('unusedJoin', 'mid', { ...at, line: j.line, s: j.s, node: s.node.id }, { table: name(s), join: `${j.kind} JOIN` });
@@ -514,6 +516,11 @@ export function runRules(res) {
         // 19. LAST_VALUE + ORDER BY, çerçeve yazılmamış: varsayılan çerçeve geçerli satırda biter
         if (x.k === 'fn' && (x.u === 'LAST_VALUE' || x.u === 'NTH_VALUE') && x.over && x.over.order && x.over.order.length && !x.over.frame && !x.over.named && !/\bIGNORE\s+NULLS\b/i.test(src(x))) { // IGNORE NULLS: son dolu değeri taşıma kalıbı, bilerek geçerli satırda biter
           { const t0 = src(x); add('lastValueFrame', 'mid', { ...at, line: x.line, s: x.s }, fx({ expr: snip(x, 90), fn: x.u }, t0, /\)\s*$/.test(t0) ? t0.replace(/\)\s*$/, ' ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)') : null, x)); }
+        }
+        // 31. Yürüyen toplam, çerçeve yazılmamış: varsayılan RANGE eşit sıradaki satırları birlikte toplar (T-SQL)
+        if (dialect === 'tsql' && x.k === 'fn' && (x.u === 'SUM' || x.u === 'COUNT' || x.u === 'AVG' || x.u === 'COUNT_BIG') && x.over && x.over.order && x.over.order.length && !x.over.frame && !x.over.named) {
+          const son = x.over.order.map(o => o.e).filter(e => e && e.k === 'col'), tekil = son.some(e => /(^|_)(id|key|no|guid|rn|rownum|row_num)$|[a-z](ID|Id|Key|No)$/i.test(e.parts[e.parts.length - 1]));
+          const t0 = src(x); if (son.length && !tekil) add('rangeFrame', 'info', { ...at, line: x.line, s: x.s }, fx({ expr: snip(x, 90), fn: x.u }, t0, /\)\s*$/.test(t0) ? t0.replace(/\)\s*$/, ' ROWS UNBOUNDED PRECEDING)') : null, x));
         }
         // 20. AND/OR önceliği: "a = 1 OR a = 2 AND b = 3" — AND önce bağlanır; aynı sütun OR'un iki yanında
         if (x.k === 'bin' && x.op === 'OR') {
@@ -664,6 +671,11 @@ export function runRules(res) {
       add('mergeDeleteBySource', st.sourceFiltered ? 'high' : 'mid', { stmt: st.index, line: st.line, s: st.s, node: st.result }, chk({ table: st.target, filtered: !!st.sourceFiltered }, q));
     }
     if (st.kind === 'other' && /ISOLATION\s+LEVEL\s+READ\s+UNCOMMITTED/i.test(sql.slice(st.s, st.end))) add('nolock', 'mid', { stmt: st.index, line: st.line, s: st.s, node: null }, { table: 'SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED' });
+  }
+  if (dialect === 'tsql') {
+    const metin = new Map(); // CAST'in içindeki tek sütun: şemaya göre türü, bilinmiyorsa null
+    if (res.colType) for (const b of res.blocks) if (b.sel) for (const e of [...b.sel.items.map(it => it.expr), b.sel.where].filter(Boolean)) walk(e, x => { if (x.k === 'cast' && x.e && x.e.k === 'col') { const ty = res.colType(x.e); if (ty && x.e.end != null) metin.set(x.e.end, /char|text|xml|json|uniqueid/i.test(ty) ? (/\(\s*([12]?\d|30)\s*\)/.test(ty) ? 'kisa' : 'metin') : /money|float|real/i.test(ty) || /(decimal|numeric)\s*\(\s*\d+\s*,\s*[1-9]/i.test(ty) ? 'kesir' : 'sayi'); } });
+    tsqlRules(res, add, { fx, readOk, colKind: s0 => { for (const [e, v] of metin) if (e > s0 && e - s0 < 140 && !/[^\w\[\]"$#\u0080-\uffff ]/.test(sql.slice(s0, e))) return v; return null; } });
   }
   // Yinelenenleri ayıkla: aynı yerin (kural, ifade, konum, parametre) iki kez gezilmesi. Konum satır değil karakterdir: satırla ayıklanınca
   // tek satıra yazılmış sorguda iki ayrı UNION tek bulgu oluyor, bulgu sayısı ve puan yazım düzenine göre değişiyordu (27 Aralık 2026).
