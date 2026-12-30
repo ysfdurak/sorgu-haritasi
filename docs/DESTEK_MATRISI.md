@@ -119,4 +119,4 @@ Ortak:
 | **Toplam** | **38.841** | **3.124 → 632** | **5.079 → 2.001** |
 
 Önemli uyarı sayısına WHERE'siz UPDATE/DELETE katılmadı (kurulum ve test betiklerinde bilerek yazılır). Yalnız sorgu içeren 6.107 örnekte okunan tablo kümesi sqlglot ile %99,2 aynı.
-Sınırlar: kalan uyarıların hepsi elle okunmadı, her lehçe ve kural için rastgele örnek okundu; "doğru uyarı oranı" diye bir sayı verilmez. Databricks'te kalanların çoğu Spark'ın bilerek hatalı yazılmış test sorguları. SQLite ve başlangıç düzeyi PostgreSQL örnekleri az. Dune Spellbook Trino'dur, PostgreSQL ile okundu. Yeniden koşma: `tools/genis-tarama/BENI-OKU.md`.
+Sınırlar: kalan uyarıların hepsi elle okunmadı, her lehçe ve kural için rastgele örnek okundu; "doğru uyarı oranı" diye bir sayı verilmez. Databricks'te kalanların çoğu Spark'ın kendi test sorgularından gelir (sınır durumları için yazılmış). SQLite ve başlangıç düzeyi PostgreSQL örnekleri az. Dune Spellbook Trino'dur, PostgreSQL ile okundu. Yeniden koşma: `tools/genis-tarama/BENI-OKU.md`.
