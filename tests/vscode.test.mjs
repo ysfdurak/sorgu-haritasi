@@ -1,7 +1,7 @@
 // 0.6.0: VS Code eklentisi — uyarlayıcı (saf işlevler) ve paketlenmiş eklentinin sahte vscode API'siyle duman testi
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import Module from 'node:module';
 import path from 'node:path';
@@ -27,7 +27,7 @@ test('Uyarlayıcı: bulgu → satır/sütun aralığı, önem, mesaj; öneri ve 
 });
 
 test('Paketlenmiş eklenti: etkinleşir, açık SQL belgesine tanılama yazar, hızlı düzeltme önerir', { skip: !existsSync(DIST) && 'önce: cd vscode && npm install && node build.mjs' }, async () => {
-  const set = new Map(); const cmds = new Map(); let provider = null; const ayar = { dil: 'auto' }; let ayarDegisti = null;
+  const set = new Map(); const cmds = new Map(); let provider = null; const ayar = { language: 'auto' }; let ayarDegisti = null;
   class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
   class Diagnostic { constructor(r, m, s) { this.range = r; this.message = m; this.severity = s; } }
   class CodeAction { constructor(t, k) { this.title = t; this.kind = k; } }
@@ -54,12 +54,30 @@ test('Paketlenmiş eklenti: etkinleşir, açık SQL belgesine tanılama yazar, h
     assert.ok(!acts.some(a => /Öneriyi uygula/.test(a.title))); assert.ok(acts.some(a => /sonucu değiştirebilir/.test(a.title) && a.command.arguments[0] === 'tel IS NULL'));
     const dz = ds.find(d => d.code === 'divZero'); assert.ok(provider.provideCodeActions(doc, dz.range, { diagnostics: [dz] }).some(a => /Öneriyi uygula/.test(a.title) && a.edit.ops[0][1].includes('NULLIF(SUM(a), 0)')));
     assert.ok(acts.some(a => /yoksay/.test(a.title) && a.edit.ops[0][2].includes('-- sorgu-haritasi: yoksay eqNull')));
-    assert.deepEqual([...cmds.keys()].sort(), ['sorguHaritasi.belge', 'sorguHaritasi.koken', 'sorguHaritasi.kontrolKopyala', 'sorguHaritasi.projeTara']);
+    assert.deepEqual([...cmds.keys()].sort(), ['queryMap.copyText', 'queryMap.document', 'queryMap.lineage', 'queryMap.scanWorkspace']);
     assert.match(eq.message, /Öneri:/, 'arayüz Türkçe: bulgu Türkçe');
     // Dil ayarı: arayüz Türkçe olsa bile 'en' seçilince bulgu İngilizceye döner, ayar değişince yeniden denetlenir
-    ayar.dil = 'en'; ayarDegisti({ affectsConfiguration: s => s === 'sorguHaritasi' });
+    ayar.language = 'en'; ayarDegisti({ affectsConfiguration: s => s === 'queryMap' });
     await new Promise(r => setTimeout(r, 50));
     assert.match(set.get('file:///a.sql').find(d => d.code === 'eqNull').message, /Suggestion:/, 'dil ayarı uygulanır');
     ext.deactivate();
   } finally { Module._load = orig; }
+});
+test('İngilizce yoksay yorumu "query-map: ignore": eklenti yazar, çekirdek tanır; Türkçesi de geçerli kalır', () => {
+  const sql = 'SELECT a.x\nFROM a\nWHERE a.y = NULL';
+  for (const [l, re] of [['en', /^-- query-map: ignore eqNull\n$/], ['tr', /^-- sorgu-haritasi: yoksay eqNull\n$/]]) {
+    const ig = ignoreEdit(sql, 2, 'eqNull', l); assert.match(ig.insert, re);
+    const L = sql.split('\n'); L.splice(ig.line, 0, ig.insert.trimEnd());
+    assert.equal(analyze(L.join('\n'), { dialect: 'tsql' }).res.findings.some(f => f.rule === 'eqNull'), false, l);
+  }
+  assert.equal(analyze('-- query-map: ignore-file eqNull\n\n\n' + sql, { dialect: 'tsql' }).res.findings.some(f => f.rule === 'eqNull'), false);
+});
+test('Mağaza paketi: her %anahtar% iki dilde var, ayarlar kodda okunuyor, komutlar kayıtlı', () => {
+  const R = p => readFileSync(new URL('../vscode/' + p, import.meta.url), 'utf8'), pkg = JSON.parse(R('package.json')), src = R('src/extension.mjs');
+  const keys = [...new Set([...R('package.json').matchAll(/"%([\w.]+)%"/g)].map(m => m[1]))].sort();
+  for (const f of ['package.nls.json', 'package.nls.tr.json']) assert.deepEqual(Object.keys(JSON.parse(R(f))).sort(), keys, f);
+  for (const k of Object.keys(pkg.contributes.configuration.properties)) assert.ok(src.includes(`get('${k.replace('queryMap.', '')}'`), k);
+  for (const c of pkg.contributes.commands) assert.ok(src.includes(`registerCommand('${c.command}'`), c.command);
+  assert.ok(pkg.keywords.length <= 30); assert.ok(existsSync(new URL('../vscode/' + pkg.icon, import.meta.url)));
+  assert.doesNotMatch(R('README.md'), /!\[[^\]]*\]\((?!https:)|\.svg\)/, 'mağazada görseller https ve SVG değil');
 });

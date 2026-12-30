@@ -604,7 +604,7 @@ document.addEventListener('click', (ev) => {
       const f = S.data.findings[+pe.dataset.ignore]; if (!f) return;
       const lines = S.sqlText.split('\n'); const i = Math.max(0, f.line - 1);
       if (i >= lines.length) return;
-      lines[i] = lines[i].replace(/\s+$/, '') + `  -- sorgu-haritasi: ${S.lang === 'tr' ? 'yoksay' : 'ignore'} ${f.rule}`;
+      lines[i] = lines[i].replace(/\s+$/, '') + `  -- ${S.lang === 'tr' ? 'sorgu-haritasi: yoksay' : 'query-map: ignore'} ${f.rule}`;
       S.undo = S.sqlText; $('sql').value = lines.join('\n'); S.fixMsg = L('risk.ignored', { r: f.rule }); S.keepTab = 'risks'; analyzeNow(); return;
     }
     if (pe.dataset.undo && S.undo != null) { $('sql').value = S.undo; S.undo = null; S.fixMsg = ''; S.keepTab = 'risks'; analyzeNow(); return; }

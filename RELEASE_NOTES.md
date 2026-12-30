@@ -1,5 +1,16 @@
 # Sürüm notları
 
+## 0.10.1 · 30 Aralık 2026
+
+**VS Code eklentisi mağazaya hazır, adı "Query Map" oldu.**
+
+- Komutlar ve ayarlar VS Code'un diline göre İngilizce ya da Türkçe görünür. Önceden yalnız Türkçeydi.
+- Ayar adları değişti: `sorguHaritasi.dil` → `queryMap.language`, `etkin` → `enabled`, `diyalekt` → `dialect`, `semaDosyasi` → `schemaFile`, `gecikmeMs` → `delay`.
+- **Eski .vsix'i kurduysan** önce onu kaldır: `code --uninstall-extension ysfdurak.sorgu-haritasi`. İkisi birden kuruluysa her bulgu iki kez çıkar.
+- İngilizce kullanımda yoksay yorumu `-- query-map: ignore kural` olarak yazılır. `-- sorgu-haritasi: yoksay kural` da geçerli kalır.
+
+- **English.** The VS Code extension is now called Query Map; commands and settings follow the VS Code display language. Setting names changed (see above). If you installed an older .vsix, uninstall it first: `code --uninstall-extension ysfdurak.sorgu-haritasi`. The ignore comment can be written as `-- query-map: ignore rule`.
+
 ## 0.10.0 · 30 Aralık 2026
 
 **Sekiz yeni kural: sorgu hata vermez ama sonuç yanlıştır.** SQL kuralı sayısı 49 oldu.

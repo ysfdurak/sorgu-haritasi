@@ -12,7 +12,7 @@ Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod
 | Kimin için | Devraldığı raporun SQL'ini anlamaya çalışan analist ve BI geliştiricisi, sorgu inceleyen ekip lideri, Kesit SQL'de öğrenen kişi |
 | Canlı | https://sorgu-haritasi.ysfdurak.com |
 | Depo | https://github.com/ysfdurak/sorgu-haritasi |
-| Durum | 0.10.0 (30 Aralık 2026); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
+| Durum | 0.10.1 (30 Aralık 2026); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
 | Kapsam | 49 SQL kuralı, 8 Power BI model kuralı, 8 diyalekt, 10 MCP aracı |
 
 ## 2. Sorun ve kararlar
@@ -181,7 +181,7 @@ Son satır kuralın asıl zor yeri. `FROM siparis LEFT JOIN musteri` sorgusunda 
 | 0.6.0: .pbix'ten yalnız Power Query okunduğunda | Yanlış alarm yok | İlk turda her görsel "olmayan alan" (sütunsuz model) → eksik modelde alan denetimi kapatıldı | ✓ |
 | 0.6.0: Databricks, 82 defter dosyası | Bildirim yalnız gerçekten okunamayan yerde | 156 → 5; ilk ölçümde `CREATE OR REFRESH` sessizce atlanıyordu (az bildirim = iyi sanılmasın) | ✓ |
 | 0.6.0: hazır şema sorguları | Kendi okuyucumuzla hatasız | 8/8 | ✓ |
-| 0.6.0: VS Code eklentisi | Etkinleşir, tanılama ve hızlı düzeltme | Sahte vscode API'siyle ✓; gerçek VS Code'da **[doğrulanacak]** | ◐ |
+| 0.6.0: VS Code eklentisi | Etkinleşir, tanılama ve hızlı düzeltme | Sahte vscode API'siyle ve gerçek VS Code motorunda (code-server, 0.10.1) ✓ | ✓ |
 | Gerçek bir iş sorgusunu (SSMS'ten kopyalanmış) Windows'ta yapıştırma | Okunur, harita mantıklı | **[doğrulanacak]** | — |
 | Canlı adres ve güvenlik başlıkları | — | **[yayından sonra]** | — |
 

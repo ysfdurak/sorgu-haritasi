@@ -117,16 +117,17 @@ const same = (a, b) => a.outs === b.outs && b.issues <= a.issues && [...b.rules]
 
 // 0.5.0: satır içi yoksayma. Ekip bilinçli bir kalıbı (ör. raporlama kopyasında NOLOCK) her taramada görmek istemez.
 //   -- sorgu-haritasi: yoksay nolock, countColumn      → o satırdaki ve bir alt satırdaki bulgular
+//   -- query-map: ignore nolock                         → aynısının İngilizcesi
 //   -- sorgu-haritasi: dosyada yoksay selectStar        → bütün betik
 //   İngilizce: ignore / ignore-file. "*" bütün kurallar demektir.
-const SUP_RE = /--\s*sorgu-haritasi\s*:\s*(dosyada\s+yoksay|yoksay|ignore-file|ignore)\s+([\w*,\s]+)/i;
+const SUP_RE = /--\s*(?:sorgu-haritasi|query-map)\s*:\s*(dosyada\s+yoksay|yoksay|ignore-file|ignore)\s+([\w*,\s]+)/i;
 export function suppressions(sql) {
   const lines = sql.split('\n'); const byLine = new Map(); const file = new Set();
   lines.forEach((l, i) => {
     // 0.6.0: SQLFluff uyumu: "-- noqa" (satırdaki her bulgu) ya da "-- noqa: kural1,kural2" yalnız aynı satır için
     const nq = /--\s*noqa\b(?!\s*:\s*(?:disable|enable)=)(?:\s*:\s*([\w*,\s]+))?/i.exec(l);
     if (nq) { const rules = nq[1] ? nq[1].split(/[,\s]+/).filter(Boolean).map(r => r.toLowerCase().replace(TR_FOLD, trFold)) : ['*']; if (!byLine.has(i + 1)) byLine.set(i + 1, new Set()); rules.forEach(r => byLine.get(i + 1).add(r)); }
-    if (!/sorgu-haritasi/i.test(l)) return;
+    if (!/sorgu-haritasi|query-map/i.test(l)) return;
     const m = SUP_RE.exec(l); if (!m) return;
     const rules = m[2].split(/[,\s]+/).filter(Boolean).map(r => r.toLowerCase().replace(TR_FOLD, trFold));
     if (/dosyada|file/i.test(m[1])) { rules.forEach(r => file.add(r)); return; }
