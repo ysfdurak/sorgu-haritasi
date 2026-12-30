@@ -39,7 +39,7 @@ test('QUOTENAME\'den geçen parametre ve çalıştırılmayan ileti metni enjeks
 });
 test('öteki lehçelerde söylenmez', () => { for (const d of ['postgres', 'mysql', 'oracle', 'bigquery']) for (const [, sql] of ORNEK) assert.deepEqual(bul(sql, d), [], d + ' ' + sql); });
 test('gerçek depolarda çıkan gereksiz uyarılar susar', () => {
-  for (const sql of ["IF @debug = 1\n  PRINT @sql;\n  EXEC (@sql);", "SELECT f.a FROM dbo.f f WHERE f.tarih BETWEEN '1/1/2005' AND '1/1/2007'", 'SELECT @bas = GETDATE();\nINSERT INTO dbo.x (a) SELECT y.a FROM dbo.y y', 'CREATE TABLE #q (sort_cost float, est_subtree_cost float)', 'IF @n > 0\n  SET @a = 1;\n\n  SET @b = 2;']) assert.deepEqual(bul(sql).map(f => f.rule), [], sql);
+  for (const sql of ['SELECT @id = AppId FROM dbo.uygulama WITH (TABLOCKX)\nWHERE ad = @ad', "IF @debug = 1\n  PRINT @sql;\n  EXEC (@sql);", "SELECT f.a FROM dbo.f f WHERE f.tarih BETWEEN '1/1/2005' AND '1/1/2007'", 'SELECT @bas = GETDATE();\nINSERT INTO dbo.x (a) SELECT y.a FROM dbo.y y', 'CREATE TABLE #q (sort_cost float, est_subtree_cost float)', 'IF @n > 0\n  SET @a = 1;\n\n  SET @b = 2;']) assert.deepEqual(bul(sql).map(f => f.rule), [], sql);
 });
 test('ORDER BY ile atama: ilk değil son satır gelir, metin bunu söyler', () => {
   const [f] = bul('SELECT @id = s.id FROM dbo.magaza s ORDER BY s.sira'); assert.equal(f.rule, 'assignManyRows'); assert.match(findingText(f, 'tr').title, /son satır/); assert.match(findingText(f, 'en').title, /last row/);

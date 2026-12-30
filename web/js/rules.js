@@ -1027,7 +1027,7 @@ function tsqlRules2(res, add, h) {
           else if (x.t === 'param' && from < 0 && x.v.toLowerCase() === n.v.toLowerCase()) ayni = true;
           else if (!d && x.t === 'word') {
             if (xu === 'FROM') from = j; else if (/^(WHERE|TOP|GROUP|HAVING|JOIN|UNION|APPLY|PIVOT)$/.test(xu)) { kotu = true; break; }
-            else if ((from < 0 || j > from + 1) && /^(SELECT|SET|IF|ELSE|END|BEGIN|EXEC|EXECUTE|INSERT|UPDATE|DELETE|DECLARE|PRINT|RETURN|WHILE|RAISERROR|MERGE|OPEN|COMMIT|WITH|TRUNCATE|DROP|CREATE)$/.test(xu) && !(from < 0 && xu === 'END')) break;
+            else if ((from < 0 || j > from + 1) && /^(SELECT|SET|IF|ELSE|END|BEGIN|EXEC|EXECUTE|INSERT|UPDATE|DELETE|DECLARE|PRINT|RETURN|WHILE|RAISERROR|MERGE|OPEN|COMMIT|WITH|TRUNCATE|DROP|CREATE)$/.test(xu) && !(from < 0 && xu === 'END') && !(xu === 'WITH' && op(tk[j + 1], '('))) break; // WITH (NOLOCK) tablo ipucudur, yeni ifade değil
             else if (from < 0 && !op(tk[j + 1], '(') && xu !== 'NULL') sutun = true;
           } else if (!d && x.t === 'qid' && from < 0) sutun = true;
           else if (!d && from > 0 && op(x, ',')) kotu = true;
