@@ -53,7 +53,7 @@ test('TPC-DS 72: ölçütün kendi sorgusundaki COUNT(CASE … ELSE 0) bulunur',
   assert.deepEqual(ad('SELECT i, count(CASE WHEN p IS NULL THEN 1 ELSE 0 END) no_promo, count(*) t FROM cs GROUP BY i', 'databricks'), ['countElse']);
 });
 
-// 30 Aralık 2026: 28 açık kaynak projenin 17 bin dosyasında çıkan yanlış alarmlar
+// 30 Aralık 2026: 28 açık kaynak projenin yaklaşık 20 bin dosyasında çıkan yanlış alarmlar
 const kural = (sql, d) => run(sql, { dialect: d }).findings.map(f => f.rule);
 test('Yapı (STRUCT) alanları ayrı sütundur: uyg.ad = … AND uyg.kanal = … çelişki değil', () => {
   for (const [q, d] of [["SELECT id FROM t WHERE uyg.ad = 'F' AND uyg.kanal = 'r'", 'bigquery'], ["SELECT id FROM t x WHERE x.a.b.c = 1 AND x.a.b.d = 2", 'databricks'], ["SELECT CASE WHEN a.b = 1 THEN 1 WHEN a.c = 1 THEN 2 END AS k FROM t", 'bigquery']]) assert.deepEqual(ad(q, d), [], q);
