@@ -87,6 +87,8 @@ const BULGU = [
   ['bigquery', 'groupByMissing', 'SELECT _TABLE_SUFFIX AS c, COUNT(0) AS f, t FROM `a.b.c_*` JOIN (SELECT _TABLE_SUFFIX AS c, COUNT(0) AS t FROM `a.b.c_*` GROUP BY c) USING (c) GROUP BY c, t', null],
   ['postgres', 'groupByMissing', 'CREATE TABLE k (key text primary key, ad text);\nSELECT a.key, a.ad, count(*) FROM k a GROUP BY a.key', null],
   ['mysql', 'groupByMissing', 'SELECT urun_id, urun_ad FROM Satis JOIN Urun USING (urun_id) GROUP BY 1 HAVING COUNT(1) = 2', 'mid'],
+  ['mysql', 'groupByMissing', 'SELECT s.durum, s.bolge, SUM(s.t) AS t FROM satis s GROUP BY s.durum', 'high'],
+  ['tsql', 'cartesianJoin', 'SELECT s.id, m.ad FROM satis s LEFT JOIN musteri m ON m.id = 5', 'high'],
   ['tsql', 'groupByMissing', 'SELECT a, b, SUM(c) AS t FROM x GROUP BY a', 'high'],
   ['oracle', 'groupByMissing', "SELECT a||' -> '||b AS k, count(*) AS n FROM t GROUP BY a||'->'||b", 'high'],
   // USING sütunu soldaki tablodan gelir, eşi olmayan satırda da doludur

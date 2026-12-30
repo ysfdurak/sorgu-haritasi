@@ -108,15 +108,15 @@ Ortak:
 
 | Lehçe | Örnek | Bir parçası okunamayan | Önemli uyarı |
 |---|---|---|---|
-| SQL Server | 5.925 | 192 → 78 | 324 → 212 |
-| PostgreSQL (Trino dahil) | 11.488 | 2.093 → 110 | 2.009 → 717 |
-| MySQL | 1.455 | 18 → 14 | 185 → 99 |
+| SQL Server | 5.925 | 192 → 78 | 324 → 230 |
+| PostgreSQL (Trino dahil) | 11.488 | 2.093 → 110 | 2.009 → 728 |
+| MySQL | 1.455 | 18 → 14 | 185 → 103 |
 | Oracle | 3.192 | 142 → 69 | 139 → 100 |
 | BigQuery | 7.495 | 331 → 139 | 1.405 → 204 |
-| Snowflake | 6.950 | 166 → 138 | 254 → 86 |
+| Snowflake | 6.950 | 166 → 138 | 254 → 99 |
 | Databricks / Spark | 1.992 | 173 → 75 | 754 → 530 |
 | SQLite | 344 | 9 → 9 | 9 → 7 |
-| **Toplam** | **38.841** | **3.124 → 632** | **5.079 → 1.955** |
+| **Toplam** | **38.841** | **3.124 → 632** | **5.079 → 2.001** |
 
 Önemli uyarı sayısına WHERE'siz UPDATE/DELETE katılmadı (kurulum ve test betiklerinde bilerek yazılır). Yalnız sorgu içeren 6.107 örnekte okunan tablo kümesi sqlglot ile %99,2 aynı.
 Sınırlar: kalan uyarıların hepsi elle okunmadı, her lehçe ve kural için rastgele örnek okundu; "doğru uyarı oranı" diye bir sayı verilmez. Databricks'te kalanların çoğu Spark'ın bilerek hatalı yazılmış test sorguları. SQLite ve başlangıç düzeyi PostgreSQL örnekleri az. Dune Spellbook Trino'dur, PostgreSQL ile okundu. Yeniden koşma: `tools/genis-tarama/BENI-OKU.md`.

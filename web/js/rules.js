@@ -172,13 +172,13 @@ export function runRules(res) {
     const okundu = x => { const st = res.statements[x.stmt]; return !st || !res.issues.some(i => (i.code === 'unexpected' || i.code === 'expected') && x.sel && i.line >= x.sel.line && i.line <= x.sel.line + sql.slice(x.sel.s, x.sel.end).split('\n').length - 1); };
     const uretilen = s => s.kind === 'func' || s.kind === 'values';
     // Tablodan sabitle seçilen satır (p.ad = 'compatible'): çoğunlukla tek satırlık bilgi araması; kesin söylenemez, bilgi düzeyinde kalır
-    // Kaynaktan tek satır aranıyor: sabitle eşitlenen sütun onun anahtarı ya da adı (ayar.ad = 'KDV', kur.id = 5) ya da "güncel satır" bayrağıdır.
+    // Kaynaktan tek satır aranıyor: sabitle eşitlenen sütun onun anahtarı ya da adı (ayar.ad = 'KDV', kur.id = @id; koda gömülü m.id = 5 sayılmaz) ya da "güncel satır" bayrağıdır.
     // Durum, yıl, tür gibi sütunlar sayılmaz: FROM siparis s, musteri m WHERE s.durum = 'A' unutulmuş birleştirmedir.
     const adSutunu = /^(id|ad|ad[iı]|kod|kodu|name|code|key|slug|isim|param\w*|setting\w*|config\w*)$|(^|_)(name|ad[iı])$/i, guncel = /guncel|current|latest|^son(_|$)/i;
     // GROUP BY'lı ara adım, bütün grup sütunları sabitlenmişse tek satırdır: LEFT JOIN sayfa_sayisi m ON m.cihaz = 'mobil'
     const sabitli = (s, cs) => cs.flatMap(c => c && c.k === 'bin' && c.op === '=' && !c.not ? [[c.l, c.r], [c.r, c.l]] : []).filter(([x, y]) => x && y && x.k === 'col' && x.ref && x.ref.src === s && (y.k === 'lit' || y.k === 'param')).map(p => p[0]);
     const grupTek = (s, cs) => { const l = s.kind !== 'table' ? sabitli(s, cs) : []; const u = l.length ? uniqueBy(res, s, l, (blk, e) => exprKey(e)) : null; return !!u && u.one; };
-    const tekSatirAranan = (s, cs) => grupTek(s, cs) || cs.some(c => c && c.k === 'bin' && c.op === '=' && !c.not && [[c.l, c.r], [c.r, c.l]].some(([x, y]) => x && y && x.k === 'col' && x.ref && x.ref.src === s && (y.k === 'lit' || y.k === 'param') && (adSutunu.test(x.parts[x.parts.length - 1]) || guncel.test(x.parts[x.parts.length - 1]) || keyByName(res, s, x) || (s.node.schemaKeys || []).some(k => k.cols.length === 1 && k.cols[0] === String(x.parts[x.parts.length - 1]).toLowerCase())))) || cs.some(c => c && c.k === 'col' && c.ref && c.ref.src === s && guncel.test(c.parts[c.parts.length - 1])); // … ya da ON kur.guncel_mi
+    const tekSatirAranan = (s, cs) => grupTek(s, cs) || cs.some(c => c && c.k === 'bin' && c.op === '=' && !c.not && [[c.l, c.r], [c.r, c.l]].some(([x, y]) => x && y && x.k === 'col' && x.ref && x.ref.src === s && (y.k === 'param' || (y.k === 'lit' && !/id$/i.test(x.parts[x.parts.length - 1]))) && (adSutunu.test(x.parts[x.parts.length - 1]) || guncel.test(x.parts[x.parts.length - 1]) || keyByName(res, s, x) || (s.node.schemaKeys || []).some(k => k.cols.length === 1 && k.cols[0] === String(x.parts[x.parts.length - 1]).toLowerCase())))) || cs.some(c => c && c.k === 'col' && c.ref && c.ref.src === s && guncel.test(c.parts[c.parts.length - 1])); // … ya da ON kur.guncel_mi
     const low = x => String(x).toLowerCase().replace(TR_FOLD, trFold);
     const hepDogru = e => (e.k === 'lit' && e.lt === 'bool' && e.v === 'TRUE') || (e.k === 'bin' && e.op === '=' && e.l.k === 'lit' && e.r.k === 'lit' && e.l.v === e.r.v); // ON TRUE, ON 1 = 1: çapraz birleşim bilerek yazılmış
     const hicDogru = e => e.k === 'bin' && e.op === '=' && e.l.k === 'lit' && e.r.k === 'lit' && e.l.v !== e.r.v; // ON 1 = 0
@@ -203,7 +203,7 @@ export function runRules(res) {
       const touchesRight = j.right.some(s => used.has(s)), touchesLeft = [...used].some(s => !j.right.includes(s)); // FROM a, UNNEST(a.x) JOIN b ON a.id = b.id: a virgülün solunda olsa da bağlar
       const correlated = colsOf(j.on).some(c => c.ref && c.ref.outer);
       if (colsOf(j.on).some(c => !c.ref || c.ref.srcs || c.ref.unresolved || (!c.ref.src && !c.ref.outer && !c.ref.degisken))) continue; // hangi tablodan geldiği yazılmamış sütun bağlıyor olabilir
-      if (!(touchesRight && (touchesLeft || correlated))) add('cartesianJoin', hepDogru(j.on) || j.right.every(uretilen) || j.right.every(s => tekSatirAranan(s, [...conjuncts(j.on), ...conjuncts(where)])) ? 'info' : 'high', { ...at, line: j.line, s: j.s, node: j.right[0] ? j.right[0].node.id : at.node }, { join: `${j.kind} JOIN`, right: j.right.map(name).join(', '), cond: snip(j.on) });
+      if (!(touchesRight && (touchesLeft || correlated))) add('cartesianJoin', (hepDogru(j.on) && j.on.k === 'lit') || j.right.every(uretilen) || j.right.every(s => tekSatirAranan(s, [...conjuncts(j.on), ...conjuncts(where)])) ? 'info' : 'high', { ...at, line: j.line, s: j.s, node: j.right[0] ? j.right[0].node.id : at.node }, { join: `${j.kind} JOIN`, right: j.right.map(name).join(', '), cond: snip(j.on) });
     }
     // 1b. Virgüllü FROM'da birbirine bağlanmayan gruplar
     const grafik = dialect === 'tsql' && where && /\bMATCH\s*\(/i.test(src(where) || ''); // SQL Server grafik tablosu: WHERE MATCH(Kisi-(oturur)->Sehir) tabloları bağlar
@@ -226,7 +226,7 @@ export function runRules(res) {
       // tek satırlık kaynaklar (GROUP BY'sız toplama alt sorgusu, tek satırlık VALUES, DUAL) bilerek çarpılır
       // Yalnız parametre/sabit alan tablo fonksiyonu (OPENJSON(@json), STRING_SPLIT(@liste, ',')): UPDATE … FROM kalıbında bilinçlidir
       const paramFunc = s => s.kind === 'func' && s.srcItem && s.srcItem.fn && !s.srcItem.fn.args.some(hasCols);
-      const singleRow = g => g.length === 1 && (/^dual$/i.test(g[0].name) || isSingleRow(res, g[0]) || paramFunc(g[0]) || (g[0].kind === 'values' && groups.some(o => o !== g))); // UNNEST([10, 25]), generate_series(1, 9), VALUES (…): satır çoğaltmak için bilerek yazılır
+      const singleRow = g => g.length === 1 && (/^dual$/i.test(g[0].name) || isSingleRow(res, g[0]) || paramFunc(g[0])); // UNNEST([10, 25]), generate_series(1, 9): satır çoğaltmak için bilerek yazılır; çok satırlı VALUES çarpımdır, söylenir
       const roots = new Set(groups.map((g, i) => singleRow(g) ? -1 : find(i)).filter(r => r >= 0));
       if (roots.size > 1) {
         const comps = [...roots].map(r => groups.filter((g, i) => find(i) === r && !singleRow(g)).flat().map(name).join(' + '));
@@ -299,7 +299,7 @@ export function runRules(res) {
       for (const o of b.orderBy || []) if (!isIntLit(o.e)) look(o.e);
       // Birincil anahtar bilinmiyorsa (şema verilmemiş) ve eksik sütunların tablosundan bir sütun gruplanmışsa sorgu geçerli olabilir
       const grupKaynak = new Set(flatGroup(sel.groupBy).map(g => g.k === 'lit' && g.lt === 'num' ? (sel.items[+g.v - 1] || {}).expr : g).filter(g => g && g.k === 'col' && g.ref).flatMap(g => g.ref.srcs || [g.ref.src]));
-      const belki = missing.length && ['postgres', 'mysql', 'sqlite'].includes(dialect) && eksik.every(c => (c.ref.srcs || [c.ref.src]).some(k => k && k.kind === 'table' && !(k.node.schemaKeys || []).length && !k.known && grupKaynak.has(k)));
+      const belki = missing.length && ['postgres', 'mysql', 'sqlite'].includes(dialect) && eksik.every(c => (c.ref.srcs || [c.ref.src]).some(k => k && k.kind === 'table' && !(k.node.schemaKeys || []).length && !k.known && grupKaynak.has(k))) && [...flatGroup(sel.groupBy)].map(g => g.k === 'lit' && g.lt === 'num' ? (sel.items[+g.v - 1] || {}).expr : g).some(g => g && g.k === 'col' && /(^|_)(id|key|no|kod|kodu|code|uuid)$|[a-z]I[dD]$/i.test(g.parts[g.parts.length - 1])); // GROUP BY durum anahtar olamaz: önemli kalır
       if (missing.length) add('groupByMissing', belki ? 'mid' : 'high', at, { cols: [...new Set(missing)].join(', '), lenient: dialect === 'mysql' || dialect === 'sqlite', ...(dialect === 'postgres' ? { pg: true } : {}) });
     }
     // 5b. SELECT DISTINCT … ORDER BY ifade: ifade seçim listesinde aynen yoksa hata verir

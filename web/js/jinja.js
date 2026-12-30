@@ -14,6 +14,7 @@ function sonu(sql, bas) {
   }
   return ilk + 2;
 }
+const yorumsuz = t => t.replace(/--[^\n]*(?:\n|$)|\/\*[^]*?\*\/|\{#[^]*?#\}/g, ' ');
 export const JINJA_RE = /\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}|\{#[\s\S]*?#\}/;
 export const hasJinja = sql => /\{\{[\s\S]*?\}\}|\{%-?\s*(if|for|set|macro|call|config|snapshot|materialization)\b/.test(sql);
 
@@ -152,7 +153,7 @@ export function dbtJinja(sql, model) {
     }
     if (skipping()) { out.push(bos(tok, m.index)); continue; }
     const inner = tok.slice(2, -2);
-    const oncesi = sql.slice(Math.max(0, m.index - 2000), m.index).replace(/--[^\n]*(?:\n|$)|\/\*[^]*?\*\/|\{#[^]*?#\}/g, ' ').trimEnd(), sonrasi = /^(?:\s|--[^\n]*\n|\{#[^]*?#\}|\/\*[^]*?\*\/)*\)/.test(sql.slice(i, i + 2000));
+    const oncesi = yorumsuz(sql.slice(Math.max(0, m.index - 2000), m.index)).trimEnd(), sonrasi = yorumsuz(sql.slice(i, i + 2000)).trimStart().startsWith(')');
     const ctx = sonrasi && /\bas\s*\($/i.test(oncesi) ? 'body' : 'expr';
     let r;
     const ilk = /^\s*-?\s*((?:ref|source)\s*\((?:[^()'"]|'[^']*'|"[^"]*")*\))\s+if\s/.exec(inner);
