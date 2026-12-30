@@ -1,62 +1,128 @@
 [
  {
-  "tur": "bulgu + insertNoColumns",
-  "sayi": 167,
-  "ozet": "a23c2705adbf",
-  "neden": "T-SQL: sütun adı yazılmamış INSERT artık bilgi düzeyinde söylenir; geçici tablo, tablo değişkeni ve INSERT … EXEC dışında. (0.13.0)"
+  "tur": "bulgu + oldTypes",
+  "sayi": 21,
+  "ozet": "3a749bf38990",
+  "neden": "T-SQL'e yeni kural: Eski metin türü. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
-  "tur": "bulgu + typeNoLength",
-  "sayi": 33,
-  "ozet": "d044aff0c9ea",
-  "neden": "T-SQL: uzunluksuz varchar/nvarchar/varbinary değişkende 1, CAST içinde 30 karakterde keser; türü bilinen kısa değerlerde söylenmez. (0.13.0)"
+  "tur": "bulgu + rowcountLeft",
+  "sayi": 17,
+  "ozet": "59e4b2ee6f04",
+  "neden": "T-SQL'e yeni kural: Açık kalan SET ROWCOUNT. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
-  "tur": "bulgu + rangeFrame",
-  "sayi": 23,
-  "ozet": "c9da0b93756f",
-  "neden": "T-SQL: çerçevesiz yürüyen toplam eşit sıradaki satırları birlikte toplar; sıra sütunu tekil görünüyorsa söylenmez. (0.13.0)"
+  "tur": "bulgu + tranNoCommit",
+  "sayi": 14,
+  "ozet": "3d9d6d344bea",
+  "neden": "T-SQL'e yeni kural: Kapanmayan işlem. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
-  "tur": "bulgu + decimalNoScale",
-  "sayi": 20,
-  "ozet": "9decedb88f78",
-  "neden": "T-SQL: yalın decimal (18,0)'dır, ondalığı yuvarlar; bölme için sayıyı ondalığa çeviren yazımda söylenmez. (0.13.0)"
+  "tur": "bulgu + sqlInjection",
+  "sayi": 14,
+  "ozet": "8a630da26727",
+  "neden": "T-SQL'e yeni kural: Parametre çalıştırılan metne ekleniyor. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
-  "tur": "bulgu + triggerOneRow",
-  "sayi": 15,
-  "ozet": "16b9fe66736c",
-  "neden": "T-SQL: tetikleyicide inserted/deleted'dan değişkene atama yalnız bir satırı işler. (0.13.0)"
+  "tur": "bulgu + assignManyRows",
+  "sayi": 12,
+  "ozet": "16baca8fe250",
+  "neden": "T-SQL'e yeni kural: Değişkene çok satırdan atama. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
-  "tur": "bulgu + atIdentity",
-  "sayi": 15,
-  "ozet": "9a749d405672",
-  "neden": "T-SQL: @@IDENTITY tetikleyicinin ürettiği numarayı döndürebilir. (0.13.0)"
+  "tur": "bulgu + fetchMismatch",
+  "sayi": 12,
+  "ozet": "8233896af7d2",
+  "neden": "T-SQL'e yeni kural: FETCH sütun sayısı tutmuyor. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
-  "tur": "bulgu − unusedJoin",
-  "sayi": 7,
-  "ozet": "83952a6b6e13",
-  "neden": "Tetikleyicide inserted/deleted ile join, değişen satırlara süzmek içindir; kullanılmayan join sayılmaz. (0.13.0)"
+  "tur": "bulgu + hardPassword",
+  "sayi": 11,
+  "ozet": "62bd3c32c599",
+  "neden": "T-SQL'e yeni kural: Koda yazılmış parola. Yalnız T-SQL'de söylenir. (0.13.0)"
+ },
+ {
+  "tur": "bulgu + countExists",
+  "sayi": 11,
+  "ozet": "498a01ddc751",
+  "neden": "T-SQL'e yeni kural: Var mı diye COUNT. Yalnız T-SQL'de söylenir. (0.13.0)"
+ },
+ {
+  "tur": "bulgu + scalarManyRows",
+  "sayi": 11,
+  "ozet": "1f18cae39ebf",
+  "neden": "T-SQL'e yeni kural: Tek değer beklenen yerde çok satır. Yalnız T-SQL'de söylenir. (0.13.0)"
+ },
+ {
+  "tur": "bulgu + floatMoney",
+  "sayi": 11,
+  "ozet": "c9ce93bc2b7e",
+  "neden": "T-SQL'e yeni kural: Tutar için FLOAT. Yalnız T-SQL'de söylenir. (0.13.0)"
+ },
+ {
+  "tur": "bulgu + dateLanguage",
+  "sayi": 11,
+  "ozet": "96d8a817e0cb",
+  "neden": "T-SQL'e yeni kural: Dile bağlı tarih yazımı. Yalnız T-SQL'de söylenir. (0.13.0)"
+ },
+ {
+  "tur": "bulgu + tranNoCatch",
+  "sayi": 11,
+  "ozet": "0ab86f8d833b",
+  "neden": "T-SQL'e yeni kural: Hata yakalamasız işlem. Yalnız T-SQL'de söylenir. (0.13.0)"
+ },
+ {
+  "tur": "bulgu + cursorLeak",
+  "sayi": 11,
+  "ozet": "8ea778d28c68",
+  "neden": "T-SQL'e yeni kural: Bırakılmayan imleç. Yalnız T-SQL'de söylenir. (0.13.0)"
+ },
+ {
+  "tur": "bulgu + ageByYear",
+  "sayi": 11,
+  "ozet": "751885f14104",
+  "neden": "T-SQL'e yeni kural: DATEDIFF ile yaş. Yalnız T-SQL'de söylenir. (0.13.0)"
+ },
+ {
+  "tur": "bulgu + unicodeLiteral",
+  "sayi": 11,
+  "ozet": "1d552f0dcd69",
+  "neden": "T-SQL'e yeni kural: N'siz özel harf. Yalnız T-SQL'de söylenir. (0.13.0)"
+ },
+ {
+  "tur": "bulgu + selfCompare",
+  "sayi": 10,
+  "ozet": "49980768dba9",
+  "neden": "T-SQL'e yeni kural: Sütun kendisiyle karşılaştırılıyor. Yalnız T-SQL'de söylenir. (0.13.0)"
+ },
+ {
+  "tur": "bulgu + isnullTruncate",
+  "sayi": 10,
+  "ozet": "61e9952ba957",
+  "neden": "T-SQL'e yeni kural: ISNULL metni kesiyor. Yalnız T-SQL'de söylenir. (0.13.0)"
+ },
+ {
+  "tur": "bulgu + ifNoBegin",
+  "sayi": 9,
+  "ozet": "3426e3ae1f95",
+  "neden": "T-SQL'e yeni kural: BEGIN'siz IF. Yalnız T-SQL'de söylenir. (0.13.0)"
+ },
+ {
+  "tur": "bulgu + ansiNullsOff",
+  "sayi": 8,
+  "ozet": "2c625ac0329d",
+  "neden": "T-SQL'e yeni kural: ANSI_NULLS kapalı. Yalnız T-SQL'de söylenir. (0.13.0)"
  },
  {
   "tur": "bulgu önem sırası",
-  "sayi": 258,
-  "ozet": "fb7a2250931c",
-  "neden": "Yalnız yukarıdaki altı yeni kuralın ve kalkan unusedJoin bulgusunun listeye girip çıkması. (0.13.0)"
+  "sayi": 226,
+  "ozet": "42ca17ceb1ea",
+  "neden": "Yalnız 19 yeni T-SQL kuralının listeye ve puana etkisi. (0.13.0)"
  },
  {
   "tur": "puan",
-  "sayi": 246,
-  "ozet": "5dd64ce24aee",
-  "neden": "Yalnız yukarıdaki bulguların puana etkisi. (0.13.0)"
- },
- {
-  "tur": "sürüm farkı",
-  "sayi": 1,
-  "ozet": "2ee154d7ae1b",
-  "neden": "Çerçeve ekleyen sürüm farkında yeni rangeFrame bulgusu da görünür. (0.13.0)"
+  "sayi": 204,
+  "ozet": "4b49d1385742",
+  "neden": "Yalnız 19 yeni T-SQL kuralının listeye ve puana etkisi. (0.13.0)"
  }
 ]
