@@ -160,7 +160,13 @@ if ilk:
     cek('duzeltme')
     keyboard.send_keys('^z')   # odak düzeltmeden sonra sorguda olmalı
     kontrol('Ctrl+Z geri aldı', bekle(lambda: sayi() == ilk, 15), [x.window_text() for x in bulgular()])
-    bulgular()[-1].click_input(); time.sleep(1.5)   # odak yeniden sorguda, bulgunun satırında
+    time.sleep(2)   # geri almadan sonra liste yeniden çizilir; o sırada alınan konum bayat olur ve tıklama boşluğa düşer
+    sayilar = lambda: sum('INNER JOIN yaz' in t or 'write INNER JOIN' in t for t in yazilar(ana, 900))
+    for _ in range(3):
+        bulgular()[-1].click_input(); time.sleep(1.5)
+        if sayilar():
+            break
+    kontrol('ikinci bulgu açıldı', sayilar(), yazilar(ana, 900)[-30:])
     odak('bulgudan sonra')
     keyboard.send_keys('^{END}{ENTER}'); time.sleep(1); keyboard.send_keys('DELETE FROM dbo.y;', with_spaces=True); time.sleep(2); odak('yazınca'); cek('yazinca')
     kontrol('yazınca panel yenilendi (kaydetmeden)', bekle(lambda: sayi() == ilk + 1, 25, 1), [t for t in yazilar(ana, 900) if 'DELETE' in t or 'dbo.y' in t] + [x.window_text() for x in bulgular()])
