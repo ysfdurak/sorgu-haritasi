@@ -361,6 +361,100 @@
 "becomes NULL|is NULL"
 ]
 ],
+"typeNoLength": [
+[
+"tek karakter|30 karakter"
+],
+[],
+[
+"one character|30 characters"
+],
+[],
+[
+"tek karakter|keser",
+"one character|cuts"
+]
+],
+"decimalNoScale": [
+[
+"yuvarlan",
+"\\(18, 0\\)"
+],
+[],
+[
+"round",
+"\\(18, 0\\)"
+],
+[],
+[
+"yuvarlanıp",
+"rounded"
+]
+],
+"rangeFrame": [
+[
+"RANGE",
+"ROWS"
+],
+[],
+[
+"RANGE",
+"ROWS"
+],
+[],
+[
+"satır satır artmaz",
+"instead of growing"
+]
+],
+"atIdentity": [
+[
+"tetikleyici",
+"SCOPE_IDENTITY"
+],
+[],
+[
+"trigger",
+"SCOPE_IDENTITY"
+],
+[],
+[
+"tetikleyicinin ürettiği",
+"the trigger generated"
+]
+],
+"insertNoColumns": [
+[
+"sıra",
+"yanlış sütun"
+],
+[],
+[
+"order",
+"wrong column"
+],
+[],
+[
+"yanlış sütuna",
+"wrong column"
+]
+],
+"triggerOneRow": [
+[
+"ifade başına bir kez",
+"yalnız biri"
+],
+[],
+[
+"once per statement",
+"only one"
+],
+[],
+[
+"işlenmez",
+"not processed"
+]
+],
 "lastValueFrame": [
 [
 "çerçeve",
