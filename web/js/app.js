@@ -3,6 +3,7 @@
 // Ekrana yazılan her metin esc() ile kaçışlanır: tablo ve sütun adları kullanıcının sorgusundan gelir.
 import { t, findingText, DICT, ruleLabel, RULE_LABELS, checkSql, diffText, diffSummary, diffHasText, DIFF_GROUPS } from './i18n.js';
 import { hydrate, traceUp, traceDown, outputsOf, mainStatement, applyFixes, safeFix } from './core.js';
+import { LIMITS } from './parser.js';
 import { impactOf, projectMarkdown, powerbiItemImpact } from './project.js';
 import { chainPanel } from './zincir-ekran.js';
 import { flowSvg } from './flowmap.js';
@@ -18,7 +19,7 @@ import { readProjectFile, PROJECT_EXT, cozMetin } from './readers.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const MAX_CHARS = 2_000_000;
+const MAX_CHARS = LIMITS.chars;
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* yok */ } } };
 
 // Tek dosyalık sürüm (SSMS menüsü): sorgu sayfanın içinde gelir, çözümleyici işçi de sayfaya gömülüdür (file:// adresinde ayrı dosya yüklenemez)
@@ -171,10 +172,16 @@ function nodeLabel(n) {
   if (n.recursive && n.kind === 'cte') sub += ' · ' + L('n.recursive');
   return { name, sub, aria: `${name}, ${sub}` };
 }
-function nodeBadge(n) {
-  const f = S.data.findings.filter(x => x.node === n.id && x.stmt === S.stmt);
-  return { high: f.filter(x => x.sev === 'high').length, mid: f.filter(x => x.sev === 'mid').length };
+// Bulgular ve bağlar düğüme göre bir kez dizinlenir; kutu başına hepsini taramak dev ifadede sayfayı 5 saniye donduruyordu
+let dizin = {};
+function dugumDizini() {
+  if (dizin.data === S.data && dizin.stmt === S.stmt) return dizin;
+  const bulgu = new Map(), giren = new Map();
+  for (const f of S.data.findings) if (f.stmt === S.stmt && f.node) { let b = bulgu.get(f.node); if (!b) bulgu.set(f.node, b = { high: 0, mid: 0 }); if (f.sev in b) b[f.sev]++; }
+  for (const e of S.data.edges) { const l = giren.get(e.to); if (l) l.push(e); else giren.set(e.to, [e]); }
+  return (dizin = { data: S.data, stmt: S.stmt, bulgu, giren });
 }
+const nodeBadge = n => dugumDizini().bulgu.get(n.id) || { high: 0, mid: 0 };
 function mapPanel() {
   const Lyt = layoutStmt(S.data, S.stmt);
   if (!Lyt.nodes.length) return `<p class="muted">${esc(L('map.empty'))}</p>`;
@@ -187,6 +194,7 @@ function mapPanel() {
     : listView(Lyt);
   return `${tools}<div class="mapgrid${S.node ? ' withdet' : ''}">${body}${detailPanel()}</div>`;
 }
+const LISTE_EN = 400, LISTE_BAG = 40; // ekrana basılan satır ve bağ sayısı; kalanı sayıyla söylenir
 function listView(Lyt) {
   const groups = [['k.table', n => n.kind === 'table'], ['doc.h.steps', n => !['table', 'result', 'target', 'view'].includes(n.kind)], ['n.result', n => ['result', 'target', 'view'].includes(n.kind)]];
   const titles = { 'k.table': S.lang === 'tr' ? 'Kaynak tablolar' : 'Source tables' };
@@ -194,11 +202,12 @@ function listView(Lyt) {
   for (const [k, f] of groups) {
     const ns = Lyt.nodes.filter(f); if (!ns.length) continue;
     h += `<h3 class="fs135">${esc(titles[k] || L(k))}</h3><ul>`;
-    for (const n of ns) {
+    for (const n of ns.slice(0, LISTE_EN)) {
       const lab = nodeLabel(n), b = nodeBadge(n);
-      const ins = S.data.edges.filter(e => e.to === n.id).map(e => { const c = edgeChip(e); return `${esc(nodeLabel(S.data.nodes.get(e.from)).name)}${c ? ` <span class="chipi">${esc(c)}</span>` : ''}`; });
-      h += `<li><button type="button" class="nrow k-${n.kind}${S.node === n.id ? ' sel' : ''}" data-node="${esc(n.id)}"><b>${esc(lab.name)}</b> <span class="muted">${esc(lab.sub)}</span>${b.high ? ` <span class="sev high">${b.high}</span>` : ''}${b.mid ? ` <span class="sev mid">${b.mid}</span>` : ''}${ins.length ? `<span class="ins">← ${ins.join(', ')}</span>` : ''}</button></li>`;
+      const gir = dugumDizini().giren.get(n.id) || [], ins = gir.slice(0, LISTE_BAG).map(e => { const c = edgeChip(e); return `${esc(nodeLabel(S.data.nodes.get(e.from)).name)}${c ? ` <span class="chipi">${esc(c)}</span>` : ''}`; });
+      h += `<li><button type="button" class="nrow k-${n.kind}${S.node === n.id ? ' sel' : ''}" data-node="${esc(n.id)}"><b>${esc(lab.name)}</b> <span class="muted">${esc(lab.sub)}</span>${b.high ? ` <span class="sev high">${b.high}</span>` : ''}${b.mid ? ` <span class="sev mid">${b.mid}</span>` : ''}${ins.length ? `<span class="ins">← ${ins.join(', ')}${gir.length > ins.length ? ` … +${gir.length - ins.length}` : ''}</span>` : ''}</button></li>`;
     }
+    if (ns.length > LISTE_EN) h += `<li class="muted">… +${ns.length - LISTE_EN}</li>`;
     h += '</ul>';
   }
   return h + '</div>';

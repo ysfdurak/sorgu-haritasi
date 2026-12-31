@@ -1,8 +1,152 @@
 [
  {
-  "tur": "MCP sutun_kokeni",
-  "sayi": 21,
-  "ozet": "17ff0e7d5337",
-  "neden": "Kaynak sütunu olmayan sütunun açıklaması düzeltildi: parametre ve işlevden gelen değere \"sabit değer\" deniyordu. Yalnız metin değişti."
+  "tur": "bulgu − topNoOrder",
+  "sayi": 11,
+  "ozet": "fdda91966a34",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "bulgu + unionDistinct",
+  "sayi": 4,
+  "ozet": "bc080110a7c0",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "bulgu + eqNull",
+  "sayi": 4,
+  "ozet": "ceb977762c41",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "bulgu − cartesianComma",
+  "sayi": 1,
+  "ozet": "aeb2e8590ca3",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "bildirim − unexpected",
+  "sayi": 26,
+  "ozet": "32be08b46ccf",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "ifadeler",
+  "sayi": 26,
+  "ozet": "f921a62f2eeb",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "köken",
+  "sayi": 26,
+  "ozet": "598875e40ca4",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "tablolar",
+  "sayi": 22,
+  "ozet": "287f66577629",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "birleşim",
+  "sayi": 22,
+  "ozet": "60a6bb5eb2ce",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "bildirim − expected",
+  "sayi": 15,
+  "ozet": "2cfb20ecdd1b",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "bildirim − unresolved",
+  "sayi": 12,
+  "ozet": "d08ae3e9e991",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "bildirim − unsupported",
+  "sayi": 8,
+  "ozet": "e28e8e910412",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "bildirim ≠ unexpected",
+  "sayi": 1,
+  "ozet": "3a57d7190f34",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "bildirim ≠ expected",
+  "sayi": 1,
+  "ozet": "c2b25df1f296",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "bildirim + unresolved",
+  "sayi": 1,
+  "ozet": "47ad54ca7752",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "bildirim − unknownAlias",
+  "sayi": 1,
+  "ozet": "b97305a1d5ac",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "puan",
+  "sayi": 31,
+  "ozet": "f7e9a62fab79",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "sayaçlar",
+  "sayi": 27,
+  "ozet": "154de5490496",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "sütun sırası",
+  "sayi": 26,
+  "ozet": "7a0baa688425",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "ifade sırası",
+  "sayi": 26,
+  "ozet": "64f9d475d6ea",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "sütun türü",
+  "sayi": 26,
+  "ozet": "f903adcfce8e",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "sütun ifadesi",
+  "sayi": 26,
+  "ozet": "435d4a6e4126",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "haritadaki satır",
+  "sayi": 22,
+  "ozet": "845531d2e964",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "bulgu önem sırası",
+  "sayi": 15,
+  "ozet": "a27470fbdc90",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+ },
+ {
+  "tur": "koşulda kullanım",
+  "sayi": 12,
+  "ozet": "146742ca3b36",
+  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
  }
 ]

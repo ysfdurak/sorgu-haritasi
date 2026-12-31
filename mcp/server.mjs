@@ -28,7 +28,7 @@ import { DIALECTS } from '../web/js/lexer.js';
 // araç başka bir işi yapıp başarılı görünüyordu (MCP turu, 24 Aralık 2026; ilk kez Teşvik'te görüldü, TSV-01).
 const kati = (sekil) => z.strictObject(sekil, { error: (i) => (i.code === 'unrecognized_keys' ? `Tanınmayan alan / unknown field: ${i.keys.join(', ')}. Geçerli alanlar / valid fields: ${Object.keys(sekil).join(', ') || '-'}` : undefined) });
 
-const MAX_BYTES = 2_000_000;
+const MAX_BYTES = 10_000_000;
 const ROOTS = (process.argv.slice(2).filter(a => !a.startsWith('--')).length ? process.argv.slice(2).filter(a => !a.startsWith('--')) : []).map(r => path.resolve(r));
 const KLASORSUZ = 'Dosya erişimi kapalı: sunucu izinli klasör verilmeden başlatıldı. MCP ayarında komutun sonuna klasörü ekleyin (node mcp/server.mjs <klasör>). / File access is off: start the server with an allowed folder.';
 if (!ROOTS.length) console.error(KLASORSUZ);
@@ -50,7 +50,7 @@ const writeNew = (p, data) => fs.writeFile(p, data, { encoding: 'utf8', flag: 'w
 async function readText(p) {
   if (!/\.(sql|txt)$/i.test(p)) throw new Error('Yalnız .sql ve .txt dosyaları okunur / only .sql and .txt files.');
   const real = await checkPath(p); const st = await fs.stat(real);
-  if (st.size > MAX_BYTES) throw new Error('Dosya çok büyük (en çok 2 MB) / file too large.');
+  if (st.size > MAX_BYTES) throw new Error('Dosya çok büyük (en çok 10 MB) / file too large.');
   return cozMetin(await fs.readFile(real));
 }
 const text = s => ({ content: [{ type: 'text', text: s }] });

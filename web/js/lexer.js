@@ -195,13 +195,14 @@ export function tokenize(sql, dialect = 'tsql') {
     if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(sql[i + 1] || ''))) {
       const m = /^(0x[0-9a-fA-F]+|(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)/.exec(sql.slice(i, sql[i + 1] === 'x' || sql[i + 1] === 'X' ? n : i + 64));
       let j = i + m[0].length;
+      if (dialect === 'tsql' && /[eE]/.test(sql[j] || '') && !WORD_CHAR.test(sql[j + 1] || '')) j++; // 1e: üssü yazılmamış float sabiti
       // 1abc gibi bitişik sözcük (MySQL ad olabilir): sözcük olarak devam et
       if (WORD_CHAR.test(sql[j] || '') && !/[eE]/.test(sql[j]) && !(sinir && sql.startsWith(sinir, j))) { while (j < n && WORD_CHAR.test(sql[j])) j++; push('word', sql.slice(i, j), s, j, { u: sql.slice(i, j).toUpperCase() }); i = j; continue; }
-      push('num', m[0], s, j); i = j; continue;
+      push('num', sql.slice(i, j), s, j); i = j; continue;
     }
     // parametreler ve değişkenler
     // T-SQL para sabiti: $123.45; tek başına $ sıfırdır
-    if (c === '$' && dialect === 'tsql') { const m = /^\$(\d+(?:\.\d+)?)?(?=\s*[),;+*\/-]|\s)/.exec(sql.slice(i, i + 40)); if (m) { push('num', m[1] || '0', s, i + m[0].length); i += m[0].length; continue; } }
+    if (c === '$' && dialect === 'tsql') { const m = /^\$(\d+(?:\.\d+)?|\.\d+)?(?=\s*[),;+*\/-]|\s)/.exec(sql.slice(i, i + 40)); if (m) { push('num', m[1] || '0', s, i + m[0].length); i += m[0].length; continue; } }
     // T-SQL sözde adları: $PARTITION.islev(sutun), MERGE'te $action, $IDENTITY
     if (c === '$' && dialect === 'tsql') { const m = /^\$(PARTITION|ACTION|IDENTITY|ROWGUID|NODE_ID|EDGE_ID|FROM_ID|TO_ID)\b/i.exec(sql.slice(i, i + 12)); if (m) { push('word', m[0], s, i + m[0].length, { u: m[0].toUpperCase() }); i += m[0].length; continue; } }
     if (c === '@' && !(dialect === 'postgres' && sql[i + 1] === '@')) { // PostgreSQL'de @@ değişken öneki değil, metin araması işlecidir: vektor@@to_tsquery('x')

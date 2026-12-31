@@ -3,34 +3,42 @@
 //   panel → eklenti: {tip:'hazir'} · {tip:'git', satir} · {tip:'degistir', surum, sql} · {tip:'kopyala', metin}
 import { hydrate, mainStatement, outputsOf, safeFix, applyFixes } from '../../web/js/core.js';
 import { t, findingText, checkSql, ruleLabel } from '../../web/js/i18n.js';
-import { layoutStmt, mapSvg } from '../../web/js/map.js';
+import { layoutStmt, mapSvg, MAP_MAX } from '../../web/js/map.js';
 import { ignoreEdit } from '../../vscode/src/adapter.mjs';
 
 const $ = i => document.getElementById(i), kopru = window.chrome && window.chrome.webview;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const gonder = m => { if (kopru) kopru.postMessage(m); };
 const sakla = { al(k) { try { return localStorage.getItem(k); } catch { return null; } }, koy(k, v) { try { localStorage.setItem(k, v); } catch { /* yok */ } } };
-const S = { dil: sakla.al('dil') || ((navigator.language || '').startsWith('tr') ? 'tr' : 'en'), sekme: 'bulgu', sql: '', ad: '', surum: 0, d: null, ifade: 0, elle: false, acik: null, dugum: null, olcek: 0, no: 0, hata: '' };
+const S = { dil: sakla.al('dil') || ((navigator.language || '').startsWith('tr') ? 'tr' : 'en'), sekme: 'bulgu', sql: '', ad: '', surum: 0, d: null, ifade: 0, elle: false, acik: null, dugum: null, olcek: 0, no: 0, hata: '', kurallar: new Set() };
 const L = (tr, en) => (S.dil === 'tr' ? tr : en), T = (k, p) => t(S.dil, k, p);
 
 const isci = new Worker('isci.js');
 isci.onmessage = e => {
-  const m = e.data; if (m.id !== S.no || m.progress) return;
-  S.hata = m.ok ? '' : m.code === 'tooLarge' ? L('Sorgu çok uzun.', 'The query is too long.') : L('Çözümlenemedi.', 'Could not be analyzed.');
+  const m = e.data; if (m.progress) return;
+  calisan = false; clearTimeout(bekleme); if (sirada) { sirada = false; if (S.sql.trim()) { cozumle(); return; } } // bu arada metin değişti: eski sonuç çizilmez
+  if (m.id !== S.no) return;
+  S.hata = m.ok ? '' : m.code === 'tooLarge' ? L('Dosya çok büyük: panel en çok 10 MB okur.', 'The file is too large: the panel reads up to 10 MB.') : L('Çözümlenemedi.', 'Could not be analyzed.');
   S.d = m.ok ? hydrate(m.data) : null;
   if (S.d && !(S.elle && S.d.statements[S.ifade])) { S.elle = false; S.ifade = ifadeBul(S.imlec) ?? Math.max(0, mainStatement(S.d)); }
   if (S.d && S.dugum && !S.d.nodes.get(S.dugum)) S.dugum = null;
   ciz();
 };
-isci.onerror = () => { S.d = null; S.hata = L('Çözümlenemedi.', 'Could not be analyzed.'); ciz(); };
-const cozumle = () => isci.postMessage({ id: ++S.no, sql: S.sql, dialect: 'tsql', schema: '' });
+isci.onerror = () => { calisan = sirada = false; clearTimeout(bekleme); S.d = null; S.hata = L('Çözümlenemedi.', 'Could not be analyzed.'); ciz(); };
+// Aynı anda tek iş: büyük dosyada yazarken her duraklama yeni iş kuyruğa atıyor, panel dakikalarca eski metinleri okuyordu
+let calisan = false, sirada = false, bekleme;
+function cozumle() {
+  S.no++; if (calisan) { sirada = true; return; }
+  calisan = true; clearTimeout(bekleme); bekleme = setTimeout(() => { if (calisan && S.sql.trim()) $('ozet').textContent = L('Okunuyor…', 'Reading…'); }, 700);
+  isci.postMessage({ id: S.no, sql: S.sql, dialect: 'tsql', schema: '' });
+}
 function ifadeBul(satir) { if (!satir || !S.d) return null; let b = null; for (const st of S.d.statements) if (st.line <= satir && S.d.stats[st.index] && S.d.stats[st.index].mappable) b = st.index; return b; }
 
 if (kopru) kopru.addEventListener('message', e => {
   if (e.source && e.source !== kopru) return; // yalnız eklentinin kendisi; web sayfaları bu köprüye yazamaz
   const m = e.data;
   if ('koyu' in m) document.documentElement.dataset.tema = m.koyu ? 'koyu' : 'acik';
-  if (m.tip === 'sorgu') { const yeni = m.ad !== S.ad; S.sql = m.sql; S.ad = m.ad; S.surum = m.surum; if (yeni) { S.elle = false; S.acik = S.dugum = null; S.imlec = 0; } if (S.sql.trim()) cozumle(); else { S.no++; S.d = null; S.hata = ''; ciz(); } }
+  if (m.tip === 'sorgu') { const yeni = m.ad !== S.ad; S.sql = m.sql; S.ad = m.ad; S.surum = m.surum; if (yeni) { S.d = null; S.kurallar.clear(); S.hata = L('Okunuyor…', 'Reading…'); ciz(); S.elle = false; S.acik = S.dugum = null; S.imlec = 0; } if (S.sql.trim()) cozumle(); else { S.no++; S.d = null; S.hata = ''; ciz(); } }
   else if (m.tip === 'bos') { S.no++; S.sql = S.ad = ''; S.d = null; S.hata = ''; ciz(); }
   else if (m.tip === 'hata') { S.no++; S.d = null; S.hata = L('Sorgu penceresi okunamadı. SSMS sürümünüzle birlikte bize yazabilirsiniz: github.com/ysfdurak/sorgu-haritasi/issues', 'The query window could not be read. Please report it with your SSMS version: github.com/ysfdurak/sorgu-haritasi/issues'); ciz(); }
   else if (m.tip === 'imlec') { S.imlec = m.satir; const i = ifadeBul(m.satir); if (i != null && i !== S.ifade) { S.elle = false; S.ifade = i; S.dugum = null; ciz(); } }
@@ -70,8 +78,13 @@ function ciz() {
 // Sonucu değiştiren öneri: eski metin sorguda tam o yerde duruyorsa yazılabilir; karar kullanıcının, Ctrl+Z geri alır
 const yeri = fx => (fx.at || []).find(a => S.sql.startsWith(fx.from, a)) ?? null;
 function bulguCiz() {
-  const d = S.d; let h = '';
-  for (const { f, i } of bulgular()) {
+  let h = ''; const hepsi = bulgular(), grup = f => f.sev + '|' + f.rule, say = new Map(), basili = new Map();
+  for (const { f } of hepsi) say.set(grup(f), (say.get(grup(f)) || 0) + 1);
+  // Uzun listede aynı kuralın tekrarı ötekileri gömmesin: ilk 5'i görünür, kalanı tek düğmeyle açılır
+  const EN = 5, topla = hepsi.length > 40;
+  for (const { f, i } of hepsi) {
+    const g = grup(f), n = (basili.get(g) || 0) + 1; basili.set(g, n);
+    if (topla && n > EN && !S.kurallar.has(g) && S.acik !== kimlik(f)) { if (n === EN + 1) h += `<button type="button" class="dg cok" data-kural="${esc(g)}">+${say.get(g) - EN} ${esc(ruleLabel(f.rule, S.dil))}</button>`; continue; }
     const ft = findingText(f, S.dil), ac = S.acik === kimlik(f), fx = f.params && f.params.fix, ck = f.params && f.params.check;
     h += `<div class="bul ${f.sev}"><button type="button" class="bas" data-bulgu="${i}" aria-expanded="${ac}"><span><span class="et ${f.sev}">${esc(T('sev.' + f.sev))}</span> ${esc(ft.title)}</span><span class="st">${esc(L('satır', 'line'))} ${f.line}</span></button>`;
     if (ac) h += `<div class="ic"><p>${esc(ft.why)}</p><p><b>${esc(L('Öneri', 'Suggestion'))}:</b> ${esc(ft.fix)}</p>${fx ? `<pre>${esc(fx.to)}</pre>${yeri(fx) != null && !fx.safe ? `<p class="sol">${esc(L('Bu düzeltme sorgunun sonucunu değiştirir.', 'This fix changes the result of the query.'))}</p>` : ''}` : ''}<div class="dug">${fx && (fx.safe || yeri(fx) != null) ? `<button type="button" class="dg ana" data-uygula="${i}">${esc(L('Sorguda düzelt', 'Fix in query'))}</button>` : ''}${ck ? `<button type="button" class="dg" data-kontrol="${i}">${esc(L('Kontrol sorgusunu kopyala', 'Copy check query'))}</button>` : ''}<button type="button" class="dg" data-yoksay="${i}" title="${esc(ruleLabel(f.rule, S.dil))}">${esc(L('Bunu yoksay', 'Ignore this'))}</button></div></div>`;
@@ -84,15 +97,27 @@ function bulguCiz() {
 const dugumAdi = n => (n.kind === 'result' ? T('n.result') : n.name || T('n.sub'));
 function etiket(n) { const c = n.cols.filter(k => !k.endsWith('::*')).length; return { name: dugumAdi(n), sub: n.op && n.kind === 'target' ? n.op : `${n.fromStmt != null ? T('k.stage') : T('k.' + n.kind)}${c ? ' · ' + T('n.cols', { n: c }) : ''}` }; }
 function haritaCiz() {
-  const d = S.d, y = layoutStmt(d, S.ifade); if (!y.nodes.length) return `<p class="sol">${esc(T('map.empty'))}</p>`;
+  const d = S.d; if (!d.statements[S.ifade].nodes.length) return `<p class="sol">${esc(T('map.empty'))}</p>`;
+  const buyuk = d.statements[S.ifade].nodes.length > MAP_MAX, n = S.dugum && d.nodes.get(S.dugum);
+  if (buyuk) return (n ? dugumAyrinti(n) : '') + listeCiz();
+  const y = layoutStmt(d, S.ifade);
   const gen = Math.max(220, $('govde').clientWidth - 24), sig = Math.min(1, Math.max(.85, gen / y.width)), k = S.olcek || sig;
   const svg = mapSvg(y, { label: etiket, badge: n => { const f = d.findings.filter(x => x.node === n.id && x.stmt === S.ifade); return { high: f.filter(x => x.sev === 'high').length, mid: f.filter(x => x.sev === 'mid').length }; }, selected: S.dugum, title: L('Harita', 'Map') }).replace(/ width="([\d.]+)" height="([\d.]+)" role/, (_, w, h) => ` width="${Math.round(w * k)}" height="${Math.round(h * k)}" role`);
   let h = `<div class="arac"><span class="sol">${esc(L('Kutuya basın: sorgudaki yerine gider.', 'Click a box to go to its place in the query.'))}</span><button type="button" class="dg" data-olcek="-" aria-label="${esc(L('Küçült', 'Zoom out'))}">−</button><button type="button" class="dg" data-olcek="+" aria-label="${esc(L('Büyüt', 'Zoom in'))}">+</button><button type="button" class="dg" data-olcek="0">${esc(L('Sığdır', 'Fit'))}</button></div><div class="kap">${svg}</div>`;
-  const n = S.dugum && d.nodes.get(S.dugum);
-  if (n) {
-    const bag = (e, id) => `<li><button type="button" class="bag" data-node="${esc(id)}">${esc(dugumAdi(d.nodes.get(id)))}</button> ${esc(e.labels.filter(x => x !== 'FROM').join(' · '))}${e.conds.length ? `<br><code>${esc(e.conds.join('  ·  '))}</code>` : ''}</li>`;
+  return n ? h + dugumAyrinti(n) : h;
+}
+// Harita çok büyükse (MAP_MAX kutudan çok) çizilmez: okunmaz ve panel saniyelerce donardı. En çok bağı olan kutular önce gelir.
+function listeCiz() {
+  const d = S.d, bag = new Map(); for (const e of d.edges) if (e.stmt === S.ifade) { bag.set(e.from, (bag.get(e.from) || 0) + 1); bag.set(e.to, (bag.get(e.to) || 0) + 1); }
+  const hepsi = d.statements[S.ifade].nodes.map(i => d.nodes.get(i)).filter(Boolean).sort((a, b) => (bag.get(b.id) || 0) - (bag.get(a.id) || 0) || a.line - b.line), ilk = hepsi.slice(0, 150);
+  return `<p class="sol">${esc(L(`Harita çok büyük (${hepsi.length} kutu); en çok bağlananlardan ${ilk.length} tanesi listelendi.`, `The map is too large (${hepsi.length} boxes); the ${ilk.length} most connected are listed.`))}</p><ul class="liste">${ilk.map(x => `<li><button type="button" class="bag" data-node="${esc(x.id)}">${esc(dugumAdi(x))}</button> <span class="sol">${esc(L('satır', 'line'))} ${x.line} · ${bag.get(x.id) || 0} ${esc(L('bağ', 'links'))}</span></li>`).join('')}</ul>`;
+}
+function dugumAyrinti(n) {
+  const d = S.d; let h = '';
+  {
+    const enCok = 60, kisa = (l, f) => l.slice(0, enCok).map(f).join('') + (l.length > enCok ? `<li class="sol">… +${l.length - enCok}</li>` : ''), bag = (e, id) => `<li><button type="button" class="bag" data-node="${esc(id)}">${esc(dugumAdi(d.nodes.get(id)))}</button> ${esc(e.labels.filter(x => x !== 'FROM').join(' · '))}${e.conds.length ? `<br><code>${esc(e.conds.join('  ·  '))}</code>` : ''}</li>`;
     const g = d.edges.filter(e => e.to === n.id), c = d.edges.filter(e => e.from === n.id), fs = bulgular().filter(x => x.f.node === n.id);
-    h += `<div class="det"><b>${esc(dugumAdi(n))}</b> <button type="button" class="bag" data-git="${n.line}">${esc(L('satır', 'line'))} ${n.line}</button>${fs.map(x => `<br><button type="button" class="bag" data-ac="${x.i}"><span class="et ${x.f.sev}">${esc(T('sev.' + x.f.sev))}</span> ${esc(findingText(x.f, S.dil).title)}</button>`).join('')}${g.length ? `<p class="sol">${esc(T('det.fedBy'))}</p><ul>${g.map(e => bag(e, e.from)).join('')}</ul>` : ''}${c.length ? `<p class="sol">${esc(T('det.feeds'))}</p><ul>${c.map(e => bag(e, e.to)).join('')}</ul>` : ''}</div>`;
+    h += `<div class="det"><b>${esc(dugumAdi(n))}</b> <button type="button" class="bag" data-git="${n.line}">${esc(L('satır', 'line'))} ${n.line}</button>${fs.map(x => `<br><button type="button" class="bag" data-ac="${x.i}"><span class="et ${x.f.sev}">${esc(T('sev.' + x.f.sev))}</span> ${esc(findingText(x.f, S.dil).title)}</button>`).join('')}${g.length ? `<p class="sol">${esc(T('det.fedBy'))}</p><ul>${kisa(g, e => bag(e, e.from))}</ul>` : ''}${c.length ? `<p class="sol">${esc(T('det.feeds'))}</p><ul>${kisa(c, e => bag(e, e.to))}</ul>` : ''}</div>`;
   }
   return h;
 }
@@ -102,10 +127,11 @@ function sutunCiz() {
 }
 function degistir(sql) { gonder({ tip: 'degistir', surum: S.surum, sql }); }
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-sekme],[data-bulgu],[data-uygula],[data-kontrol],[data-yoksay],[data-git],[data-node],[data-olcek],[data-ac]'); if (!b) return;
+  const b = e.target.closest('[data-sekme],[data-bulgu],[data-uygula],[data-kontrol],[data-yoksay],[data-git],[data-node],[data-olcek],[data-ac],[data-kural]'); if (!b) return;
   const v = b.dataset, F = i => S.d.findings[+i];
   if (v.sekme) { S.sekme = v.sekme; ciz(); const x = document.querySelector(`[data-sekme="${v.sekme}"]`); if (x) x.focus(); }
   else if (v.bulgu) { const k = kimlik(F(v.bulgu)), ac = S.acik !== k; S.acik = ac ? k : null; if (ac) gonder({ tip: 'git', satir: F(v.bulgu).line }); ciz(); }
+  else if (v.kural) { S.kurallar.add(v.kural); ciz(); }
   else if (v.ac) { S.sekme = 'bulgu'; S.acik = kimlik(F(v.ac)); gonder({ tip: 'git', satir: F(v.ac).line }); ciz(); }
   else if (v.uygula) { const fx = F(v.uygula).params.fix; if (!fx.safe) { const a = yeri(fx); degistir(S.sql.slice(0, a) + fx.to + S.sql.slice(a + fx.from.length)); return; } const r = applyFixes(S.sql, [F(v.uygula)], { dialect: 'tsql', schema: '' }); if (r.applied) degistir(r.sql); else bildir(L('Bu öneri sorguyu bozabileceği için uygulanmadı; elle düzeltin.', 'Not applied because it could break the query; please edit by hand.')); }
   else if (v.kontrol) { gonder({ tip: 'kopyala', metin: checkSql(F(v.kontrol).params.check, S.dil) }); bildir(L('Kopyalandı. Yeni bir sorgu penceresine yapıştırıp çalıştırın.', 'Copied. Paste it into a new query window and run it.')); }

@@ -80,9 +80,11 @@ export function mapSvg(L, opts) {
     return m;
   };
   const inY = new Map(), outY = new Map();
+  const girenler = new Map(), cikanlar = new Map(); // kutu başına bütün bağları taramak dev haritada saniyeler sürüyordu
+  for (const e of L.edges) if (e.from !== e.to && L.box.get(e.from) && L.box.get(e.to)) { if (!girenler.has(e.to)) girenler.set(e.to, []); girenler.get(e.to).push(e); if (!cikanlar.has(e.from)) cikanlar.set(e.from, []); cikanlar.get(e.from).push(e); }
   for (const n of L.nodes) {
-    const ins = L.edges.filter(e => e.to === n.id && e.from !== e.to && L.box.get(e.from)); for (const [e, y] of port(n.id, ins, 'from')) inY.set(e, y);
-    const outs = L.edges.filter(e => e.from === n.id && e.from !== e.to && L.box.get(e.to)); for (const [e, y] of port(n.id, outs, 'to')) outY.set(e, y);
+    const ins = girenler.get(n.id) || []; for (const [e, y] of port(n.id, ins, 'from')) inY.set(e, y);
+    const outs = cikanlar.get(n.id) || []; for (const [e, y] of port(n.id, outs, 'to')) outY.set(e, y);
   }
   const chips = [];
   for (const e of L.edges) {

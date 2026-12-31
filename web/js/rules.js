@@ -71,7 +71,16 @@ function zeroSafe(e) {
   return false;
 }
 
+// Blokları her soruda baştan taramamak için: düğüm → onu besleyen bloklar, düğüm → onu okuyan bloklar, SELECT → bloğu
+const BLOKLAR = new WeakMap();
+function blokDizini(res) {
+  let d = BLOKLAR.get(res); if (d) return d;
+  d = { besleyen: new Map(), okuyan: new Map(), sel: new Map() }; const koy = (m, k, b) => { const l = m.get(k); if (!l) m.set(k, [b]); else if (l[l.length - 1] !== b) l.push(b); };
+  for (const b of res.blocks) { koy(d.besleyen, b.consumer, b); if (b.sel && !d.sel.has(b.sel)) d.sel.set(b.sel, b); for (const s of b.scope.sources) koy(d.okuyan, s.node.id, b); }
+  BLOKLAR.set(res, d); return d;
+}
 export function runRules(res) {
+  const hamSablon = !!(res.raw && /\{%-?\s*raw/.test(res.raw)); // bir kez: ifade başına bütün metni taramak 3 MB'lık betikte 5 saniye sürüyordu
   const F = [];
   const pos = new Map(); // bulgu → metindeki konumu (yalnız ayıklama için; çıktıya girmez)
   const disMetin = new WeakSet(); // bulgu dış metnin kendisinden (dinamik SQL'in içinden değil)
@@ -117,7 +126,7 @@ export function runRules(res) {
   const wraps = t => { if (t[0] !== '(' || t[t.length - 1] !== ')') return false; let d = 0; for (let i = 0; i < t.length; i++) { if (t[i] === '(') d++; else if (t[i] === ')' && --d === 0) return i === t.length - 1; } return false; };
   const flatGroup = gs => (gs || []).flatMap(g => g.k === 'row' || g.k === 'other' ? flatGroup(g.items) : g.k === 'fn' && /^(ROLLUP|CUBE|SETS|GROUPING SETS)$/.test(g.u) ? flatGroup(g.args) : [g]);
   const itemName = it => it.alias || (it.expr && it.expr.k === 'col' ? it.expr.parts[it.expr.parts.length - 1] : '');
-  const blockOfSel = body => res.blocks.find(x => x.sel === body);
+  const blockOfSel = body => blokDizini(res).sel.get(body);
   const fromSchema = s => s.kind === 'table' && s.node.inUserSchema;
   // Sütun kesin NOT NULL mı? Yalnız doğrudan tablodan gelen ve dış join'in boş tarafında olmayan sütun için söylenir
   const provenNotNull = (c, blk) => {
@@ -310,7 +319,7 @@ export function runRules(res) {
     // CROSS APPLY (SELECT SUBSTRING(q.text, MAX(dis.basla), …) FROM f(dis.h) q): toplanan sütunların hepsi dıştaysa toplama dış sorgunundur
     const disToplam = s => { if (s.groupBy.length) return false; const t = []; for (const it of s.items) if (it.expr) walk(it.expr, x => { if (x.k === 'fn' && !x.over && toplar(x)) t.push(x); }); const c = t.flatMap(x => colsOf(x)); return t.length > 0 && c.length > 0 && c.every(x => x.ref && x.ref.outer); };
     // {OLCU_IFADESI} ya da {% raw %}: seçim listesinin bir parçası başka bir programın dolduracağı boşluk
-    const bosluklu = sel && (/(^|[^{$])\{\w+\}(?!\})/.test(sql.slice(sel.s, sel.end)) || (res.raw && /\{%-?\s*raw/.test(res.raw)));
+    const bosluklu = sel && (/(^|[^{$])\{\w+\}(?!\})/.test(sql.slice(sel.s, sel.end)) || hamSablon);
     const grupSablonda = bosluklu || /\{\{[^}]*group_by|\bgroup\s+by[^()]{0,400}?\{[{%]/i.test(ifadeMetni); // {{ dbt_utils.group_by(5) }}: hangi sütunlar olduğu bilinmez
     if (sel && !grupSablonda && okundu(b) && !sel.groupByAll && (sel.groupBy.length || sel.items.some(it => it.expr && !sablonlu(it.expr) && classify(it.expr) === 'agg')) && !disToplam(sel) && !sel.rollupOnly) {
       const keys = new Set(), gruplar = new Set(), yalin = new Set(), sikistir = t => String(t || '').replace(/'[^']*'|[^']+/g, m => (m[0] === "'" ? m : m.replace(/\s+/g, '').toLowerCase())), metinler = new Set();
@@ -705,9 +714,8 @@ function rownumOver(res, b, dialect) {
 }
 // Sonuç gövdesinin kol kol sütun sayısı (yıldız ve değişken ataması varsa o kol atlanır)
 function widthsOf(body) {
-  if (!body) return [];
-  if (body.type === 'query') return widthsOf(body.body);
-  if (body.type === 'set') return widthsOf(body.left); // kolların birbirine uyumu ayrıca denetlenir
+  while (body && (body.type === 'query' || body.type === 'set')) body = body.type === 'query' ? body.body : body.left;
+  if (!body) return []; // kolların birbirine uyumu ayrıca denetlenir
   if (body.type === 'values') return body.rows.filter(r => !r.some(e => e && e.k === 'star')).map(r => r.length); // VALUES (NEW.*): sayısı bilinmez
   return body.items && body.items.length && !body.items.some(it => it.star || it.assignVar) ? [body.items.length] : [];
 }
@@ -784,8 +792,8 @@ function outerScopes(res, b, N, visit) {
   for (let hop = 0; hop < 5; hop++) {
     const node = res.nodes.get(cur.consumer);
     if (!node || !['cte', 'derived'].includes(node.kind) || node.recursive || !cur.sel || cur.limit || cur.sel.top) return;
-    if (res.blocks.filter(x => x.consumer === node.id).length !== 1) return; // UNION kolu
-    const users = res.blocks.filter(x => x.scope.sources.some(s => s.node.id === node.id));
+    if ((blokDizini(res).besleyen.get(node.id) || []).length !== 1) return; // UNION kolu
+    const users = blokDizini(res).okuyan.get(node.id) || [];
     if (!users.length || users.some(u => u.scope.sources.filter(s => s.node.id === node.id).length !== 1)) return;
     inner.set(node.id, cur);
     if (users.length > 1) { // birkaç yerde okunuyor: ancak her kullanımda süzülüyorsa boş satır hiçbir sonuçta kalmaz
@@ -843,7 +851,7 @@ function isSingleRow(res, src) {
   if (src.kind === 'table' && TEK_SATIR_GORUNUM.test(src.name || '')) return true;
   if (src.kind === 'values') { const it = src.srcItem; return !!(it && it.values && it.values.rows.length === 1); }
   if (src.kind !== 'derived' && src.kind !== 'cte') return false;
-  const b = res.blocks.find(x => x.consumer === src.node.id);
+  const b = (blokDizini(res).besleyen.get(src.node.id) || [])[0];
   if (b && b.sel && ((b.sel.top && res.sql && /^top\s*\(?\s*1\s*\)?$/i.test(res.sql.slice(b.sel.top.s, b.sel.top.end).trim())) || (b.limit && /\b(limit\s+1|first\s+1\s+rows?|first\s+row|next\s+1\s+rows?)\b(?!\s*,)/i.test(res.sql ? res.sql.slice(b.sel.s, (b.sel.end || 0) + 60) : '')))) return true; // LIMIT 1, TOP 1
   if (b && b.sel && !b.scope.sources.length && !(res.setOps || []).some(o => o.node === src.node.id)) return true; // (SELECT @t := 0) x
   return !!(b && b.sel && !(res.setOps || []).some(o => o.node === src.node.id) && !b.sel.groupBy.length && b.sel.items.length && b.sel.items.every(it => it.expr && (classify(it.expr) === 'agg' || classify(it.expr) === 'const')));

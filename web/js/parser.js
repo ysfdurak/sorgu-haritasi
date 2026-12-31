@@ -33,7 +33,7 @@ const SONEK = new Set(['::', '(', '[', '.', '!']), ONEK = new Set(['NOT', 'BINAR
 const ASSIGN_OPS = new Set(['=', ':=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=']);
 const READ_KINDS = new Set(['select', 'select_into', 'insert', 'update', 'delete', 'merge', 'ctas', 'view']);
 
-export const LIMITS = { chars: 2_000_000, chain: 1500 };
+export const LIMITS = { chars: 10_000_000, chain: 1500, kol: 10_000 };
 
 export function parse(sql, dialect = 'tsql') {
   if (sql.length > LIMITS.chars) throw Object.assign(new Error('tooLarge'), { code: 'tooLarge' });
@@ -293,7 +293,7 @@ class Parser {
   undeep() { this.guard--; }
   // a OR b OR c… ve UNION ALL zinciri soldan iç içe ağaçtır; ağacı gezen kurallar 2.400 halkadan sonra yığını taşırıyor,
   // bütün betik okunamıyordu (23 Aralık 2026). Bu deyim atlanır ve "çok derin" diye bildirilir, ötekiler okunur.
-  chain(n) { if (n > LIMITS.chain) { this.guard = 0; throw Object.assign(new Error('tooDeep'), { code: 'tooDeep' }); } }
+  chain(n, en = LIMITS.chain) { if (n > en) { this.guard = 0; throw Object.assign(new Error('tooDeep'), { code: 'tooDeep' }); } }
 
   statement() {
     const st = this.peek();
@@ -1300,7 +1300,7 @@ class Parser {
   // --- sorgu ---
   query() {
     this.deep();
-    const st = this.peek(), w0 = this.namedOvers.length;
+    const st = this.peek(), w0 = this.namedOvers.length, icte = this.d === 'tsql' && this.i > 0 && this.k[this.i - 1].v === '(';
     const q = { type: 'query', ctes: [], body: null, orderBy: [], limit: null, recursive: false };
     if (this.atW('WITH')) {
       this.next();
@@ -1348,6 +1348,20 @@ class Parser {
     if (this.atW('ORDER') && this.isW(this.peek(1), 'BY')) { this.next(); this.next(); if (this.atW('ALL') && !this.exprStart(this.peek(1))) { this.next(); q.orderBy = []; q.orderAll = true; this.eatW('ASC', 'DESC'); if (this.eatW('NULLS')) this.eatW('FIRST', 'LAST'); } else q.orderBy = this.orderList(); }
     if (this.namedOvers.length > w0 && q.body && q.body.windows) this.bindWindows(q.body, w0);
     this.limitClause(q);
+    // T-SQL: alt sorguda her kolun kendi TOP … ORDER BY'ı olabilir: (SELECT TOP (5) … ORDER BY x UNION SELECT TOP (5) … ORDER BY y).
+    // En dış sorguda bu yazım hatadır (Microsoft, ORDER BY belgesi: kısıtlama yalnız en dış sorguda), orada okunmaz.
+    for (let kol = 0; icte && (q.orderBy.length || q.limit); kol++) {
+      const devam = this.atW('UNION', 'INTERSECT', 'EXCEPT'); if (!devam && !kol) break;
+      const set = q.body && q.body.type === 'set' ? q.body : null, son = set ? set.right : q.body;
+      if (!son || son.type !== 'select' || !(son.top || q.limit)) break;
+      const dal = { type: 'query', ctes: [], body: son, orderBy: q.orderBy, limit: q.limit, recursive: false, s: son.s, end: this.lastEnd, line: son.line };
+      q.orderBy = []; q.limit = null;
+      if (set) { set.right = dal; set.end = dal.end; } else q.body = dal;
+      if (!devam) break;
+      q.body = this.setExpr(q.body);
+      if (this.atW('ORDER') && this.isW(this.peek(1), 'BY')) { this.next(); this.next(); q.orderBy = this.orderList(); }
+      this.limitClause(q);
+    }
     if (this.atW('FOR')) {
       // FOR XML / FOR JSON / FOR UPDATE
       this.next(); while (!this.eof() && !this.atOp(';') && !this.atOp(')') && !(this.peek().t === 'word' && STMT_START.has(this.peek().u) && this.peek().u !== 'UPDATE')) { if (this.atOp('(')) this.skipBalanced(); else this.next(); }
@@ -1362,18 +1376,20 @@ class Parser {
     for (let guard = 0; guard < 4; guard++) {
       if (this.atW('LIMIT')) { this.next(); const a = this.expr(); let b = null; if (this.eatOp(',')) b = this.expr(); else if (this.eatW('OFFSET')) { b = this.expr(); this.eatW('ROW', 'ROWS'); } q.limit = { kind: 'LIMIT', a, b }; continue; }
       if (this.atW('OFFSET')) { this.next(); this.expr(); this.eatW('ROW', 'ROWS'); q.limit = q.limit || { kind: 'OFFSET' }; continue; }
+      // T-SQL: FETCH sayfalamada yalnız OFFSET'ten sonra gelir; noktalı virgülsüz betikte SELECT'ten sonraki FETCH NEXT FROM imleç ayrı ifadedir
+      if (this.atW('FETCH') && this.d === 'tsql' && (!q.limit || !this.isW(this.peek(1), 'FIRST', 'NEXT') || this.isW(this.peek(2), 'FROM'))) break;
       if (this.atW('FETCH')) { this.next(); this.eatW('FIRST', 'NEXT'); if (!this.atW('ROW', 'ROWS')) this.expr(); this.eatW('PERCENT'); this.eatW('ROW', 'ROWS'); this.eatW('ONLY'); if (this.eatW('WITH')) this.eatW('TIES'); q.limit = { kind: 'FETCH' }; continue; }
       break;
     }
     if (q.limit) { q.limit.s = s0.s; q.limit.end = this.lastEnd; q.limit.line = s0.line; }
   }
-  setExpr() {
-    let left = this.setTerm();
+  setExpr(ilk) {
+    let left = ilk || this.setTerm();
     // BigQuery: LEFT|FULL|INNER [OUTER] UNION ALL BY NAME … (eşleşmeyen sütunları ne yapacağını söyler; birleşen kaynaklar aynıdır)
     const outerSet = () => { if (this.d !== 'bigquery' || !this.atW('LEFT', 'FULL', 'INNER')) return 0; const o = this.isW(this.peek(1), 'OUTER') ? 2 : 1; return this.isW(this.peek(o), 'UNION', 'INTERSECT', 'EXCEPT') ? o : 0; };
     let links = 0;
     while (this.atW('UNION', 'INTERSECT', 'EXCEPT', 'MINUS') || outerSet()) {
-      this.chain(++links);
+      this.chain(++links, LIMITS.kol);
       for (let o = outerSet(); o > 0; o--) this.next();
       const st = this.peek(); const op = this.next().u;
       let all = false;
@@ -1635,6 +1651,7 @@ class Parser {
       if (this.atW('PARTITION', 'SUBPARTITION') && (this.atOp('(', 1) || (this.isW(this.peek(1), 'FOR') && this.atOp('(', 2)))) { this.next(); this.eatW('FOR'); this.skipBalanced(); } // Oracle, MySQL: FROM satis PARTITION (p1) s
       if (this.d === 'postgres') this.eatOp('*'); // FROM ust*: miras alanlar dahil
       // zaman yolculuğu / örnekleme
+      if (this.d === 'tsql' && this.atW('FOR') && this.isW(this.peek(1), 'PATH')) { this.next(); this.next(); } // en kısa yol: FROM kisi FOR PATH AS p2 (FOR XML gibi okunup WHERE'i düşürüyordu)
       if (this.atW('FOR') && this.isW(this.peek(1), 'SYSTEM_TIME', 'SYSTEM_VERSIONING')) {
         this.next(); this.next();
         if (this.atW('AS') && this.isW(this.peek(1), 'OF')) { this.next(); this.next(); this.expr(); }
@@ -1944,6 +1961,8 @@ class Parser {
   primary() {
     const st = this.peek();
     if (!st) return { k: 'other', s: this.lastEnd, end: this.lastEnd, line: this.lineEnd() };
+    // T-SQL grafik deseni MATCH(SHORTEST_PATH(a(-(b)->c)+)): ifade değildir; bütünüyle atlanır, WHERE'in kalanı okunur
+    if (this.d === 'tsql' && this.isW(st, 'MATCH') && this.atOp('(', 1) && this.k.slice(this.i + 2, this.i + 60).some(t => t.u === 'SHORTEST_PATH')) { this.next(); this.skipBalanced(); return this.span({ k: 'other' }, st); }
     if (st.t === 'op') {
       if (st.v === '(') {
         this.next();
@@ -2150,7 +2169,7 @@ class Parser {
       return this.span({ k: 'other', items: fn.args }, st);
     }
     if (this.d === 'mysql' && fn.u === 'MATCH' && this.atW('AGAINST') && this.atOp('(', 1)) { this.next(); this.skipBalanced(); } // MATCH (baslik, metin) AGAINST ('…' IN BOOLEAN MODE)
-    if (this.atW('WITHIN') && this.isW(this.peek(1), 'GROUP')) { this.next(); this.next(); this.expectOp('('); this.eatW('ORDER'); this.eatW('BY'); fn.orderArgs = this.orderList(); this.expectOp(')'); }
+    if (this.atW('WITHIN') && this.isW(this.peek(1), 'GROUP')) { this.next(); this.next(); this.expectOp('('); if (this.d === 'tsql' && this.atW('GRAPH') && this.isW(this.peek(1), 'PATH')) { this.next(); this.next(); fn.graf = true; } else { this.eatW('ORDER'); this.eatW('BY'); fn.orderArgs = this.orderList(); } this.expectOp(')'); }
     if (this.atW('FILTER') && this.atOp('(', 1)) { this.next(); this.next(); this.eatW('WHERE'); fn.filter = this.expr(); this.expectOp(')'); }
     if (this.atW('KEEP') && this.atOp('(', 1)) { // Oracle: MAX(maas) KEEP (DENSE_RANK FIRST ORDER BY giris) — hangi satırın alınacağını giriş tarihi belirler
       this.next(); this.next(); while (!this.eof() && !this.atOp(')') && !this.atW('ORDER')) this.next();
@@ -2216,8 +2235,8 @@ export function children(e) {
   }
 }
 // İfadenin içindeki alt sorgular (subq, exists, in (select))
-const starIn = b => !b || (b.type === 'query' ? starIn(b.body) : b.type === 'select' ? b.items.some(i => i.star) : b.left ? starIn(b.left) || starIn(b.right) : false);
-const hasQuery = e => !!e && (subqueries(e).length > 0 || children(e).some(hasQuery));
+const starIn = b => { while (b && b.type === 'set') { if (starIn(b.right)) return true; b = b.left; } return !b || (b.type === 'query' ? starIn(b.body) : b.type === 'select' ? b.items.some(i => i.star) : false); };
+const hasQuery = e => { const y = [e]; while (y.length) { const x = y.pop(); if (!x) continue; if (subqueries(x).length) return true; y.push(...children(x)); } return false; };
 export function subqueries(e) {
   if (!e) return [];
   if (e.k === 'subq' || e.k === 'exists') return [e.query];
