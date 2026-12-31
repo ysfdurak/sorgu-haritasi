@@ -1,170 +1,98 @@
 [
  {
+  "tur": "bulgu + noKey",
+  "sayi": 58,
+  "ozet": "a2abcf3695a6",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
+ },
+ {
   "tur": "bulgu + unusedDecl",
-  "sayi": 126,
-  "ozet": "11420eb008f9",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
+  "sayi": 43,
+  "ozet": "6d1c693259c7",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
  },
  {
-  "tur": "bulgu − selectStarInsert",
-  "sayi": 40,
-  "ozet": "e4afca1cdbec",
-  "neden": "CREATE TABLE … AS SELECT * hedef tabloyu bu sorgudan kurar; sütunlar kayamaz. INSERT INTO … SELECT * söylenmeye devam eder."
+  "tur": "bulgu + cursorOptions",
+  "sayi": 36,
+  "ozet": "002fc34f4317",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
  },
  {
-  "tur": "bulgu − nonSargable",
-  "sayi": 30,
-  "ozet": "c21ac9a9255e",
-  "neden": "Dizinin zaten kullanılamayacağı yerler: <> koşulu, iki tablonun sütunu aynı işlevde, sistem görünümü, geçici tablo, inserted/deleted."
+  "tur": "bulgu + insertOrder",
+  "sayi": 21,
+  "ozet": "a0124914bde4",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
  },
  {
-  "tur": "bulgu + procCall",
-  "sayi": 29,
-  "ozet": "98ac9990712b",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
+  "tur": "bulgu + settingOff",
+  "sayi": 12,
+  "ozet": "be3bac488e58",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
  },
  {
   "tur": "bulgu + deprecatedSyntax",
-  "sayi": 23,
-  "ozet": "1c0de2745387",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
+  "sayi": 12,
+  "ozet": "e79166df33a4",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
  },
  {
-  "tur": "bulgu + cursorState",
-  "sayi": 20,
-  "ozet": "104da37b0b19",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
+  "tur": "bulgu + constFunc",
+  "sayi": 9,
+  "ozet": "a5a13f2fe70e",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
  },
  {
-  "tur": "bulgu + removedSyntax",
-  "sayi": 15,
-  "ozet": "bbc39ad13f33",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
+  "tur": "bulgu + procCall",
+  "sayi": 4,
+  "ozet": "c0fa24834f67",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
+ },
+ {
+  "tur": "bulgu + scalarManyRows",
+  "sayi": 3,
+  "ozet": "579a3ee74032",
+  "neden": "Anahtar biliniyorsa: alt sorgunun bağlandığı sütun tablonun tek satırını belirlemiyor, ikinci eşleşmede sorgu durur."
  },
  {
   "tur": "bulgu + triggerResult",
-  "sayi": 13,
-  "ozet": "5cb8d5290142",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
- },
- {
-  "tur": "bulgu + addNotNull",
-  "sayi": 13,
-  "ozet": "703e577b0f0b",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
- },
- {
-  "tur": "bulgu + noCheck",
-  "sayi": 12,
-  "ozet": "ee89251ba7ad",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
- },
- {
-  "tur": "bulgu + isNumeric",
-  "sayi": 12,
-  "ozet": "7247004d1fe9",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
- },
- {
-  "tur": "bulgu − topNoOrder",
-  "sayi": 12,
-  "ozet": "d48ae1c0cdd8",
-  "neden": "Sınır olmayan TOP (2147483647), sayı ya da örnek veri üretimi, geçici listeyi döngüyle tüketen TOP 1 @x."
- },
- {
-  "tur": "bulgu + xpCmdshell",
-  "sayi": 11,
-  "ozet": "b66989c9fce5",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
- },
- {
-  "tur": "bulgu + rollbackNoBegin",
-  "sayi": 11,
-  "ozet": "0237be2a4069",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
- },
- {
-  "tur": "bulgu − nolock",
-  "sayi": 5,
-  "ozet": "024e32d40535",
-  "neden": "Sistem görünümünde ve yalnız bu bağlantının gördüğü geçici tabloda NOLOCK bir şey bozmaz."
- },
- {
-  "tur": "bulgu − fanOut",
-  "sayi": 5,
-  "ozet": "4c7f1d0b7062",
-  "neden": "Kaynak başka bir tablodan kendi kimliğiyle bağlanmışsa tek satır gelir; satırları çoğaltmaz."
- },
- {
-  "tur": "bulgu − andOrPrecedence",
-  "sayi": 4,
-  "ozet": "8a6b20aa304a",
-  "neden": "a <> b OR a IS NULL AND b IS NOT NULL yaygın 'değişti mi' kalıbıdır; AND önceliği istenen anlamdır."
- },
- {
-  "tur": "bulgu düzeyi unusedJoin",
-  "sayi": 48,
-  "ozet": "7b69e0519eff",
-  "neden": "INNER JOIN ile geçici tabloya ya da CTE'ye bağlanmak çoğunlukla süzmedir; bilgi düzeyine indi."
- },
- {
-  "tur": "bulgu düzeyi cartesianComma",
-  "sayi": 9,
-  "ozet": "12830181b515",
-  "neden": "Her tablodan kimliği elle yazılmış kayıt seçiliyor; bağlayıcı kayıt eklemek için yazılır, bilgi düzeyine indi."
- },
- {
-  "tur": "bulgu düzeyi topNoOrder",
-  "sayi": 4,
-  "ozet": "6a241c28a32b",
-  "neden": "SELECT TOP 10 * FROM tablo ve sistem görünümünden TOP göz atma sorgusudur; bilgi düzeyine indi."
+  "sayi": 3,
+  "ozet": "d3712638f94e",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
  },
  {
   "tur": "bulgu önem sırası",
-  "sayi": 436,
-  "ozet": "4ab652a322c3",
-  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
+  "sayi": 200,
+  "ozet": "519842691df9",
+  "neden": "Yeni T-SQL kurallarının sayım, sıra ve puana yansıması."
  },
  {
   "tur": "puan",
-  "sayi": 371,
-  "ozet": "86ceefe82b57",
-  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
+  "sayi": 133,
+  "ozet": "e5fba0f760f2",
+  "neden": "Yeni T-SQL kurallarının sayım, sıra ve puana yansıması."
  },
  {
   "tur": "klasör: files",
-  "sayi": 2,
-  "ozet": "b69a6081939d",
-  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
+  "sayi": 5,
+  "ozet": "22d6ddef8a02",
+  "neden": "Yeni T-SQL kurallarının sayım, sıra ve puana yansıması."
  },
  {
   "tur": "klasör: totals",
-  "sayi": 2,
-  "ozet": "8f7dcefb62af",
-  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
+  "sayi": 5,
+  "ozet": "355b5181719a",
+  "neden": "Yeni T-SQL kurallarının sayım, sıra ve puana yansıması."
  },
  {
   "tur": "klasör: ruleCounts",
-  "sayi": 2,
-  "ozet": "45c19d9da16f",
-  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
- },
- {
-  "tur": "klasör: score",
-  "sayi": 2,
-  "ozet": "2187a0947d2b",
-  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
- },
- {
-  "tur": "MCP surum_karsilastir",
-  "sayi": 1,
-  "ozet": "dcdcf00c716f",
-  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
+  "sayi": 5,
+  "ozet": "58d8a23d9188",
+  "neden": "Yeni T-SQL kurallarının sayım, sıra ve puana yansıması."
  },
  {
   "tur": "MCP proje_tara",
   "sayi": 1,
-  "ozet": "9e9dae488c3a",
-  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
+  "ozet": "bb6eb9e49a4b",
+  "neden": "Yeni T-SQL kurallarının sayım, sıra ve puana yansıması."
  }
 ]

@@ -1,14 +1,15 @@
-// T-SQL üçüncü grup, 11 kural ve "gereksiz uyarı" düzeltmeleri (31 Aralık 2026). Kurallar yaygın bir denetim aracının yayımladığı
+// T-SQL üçüncü ve dördüncü grup, 16 kural ve "gereksiz uyarı" düzeltmeleri (31 Aralık 2026). Kurallar yaygın bir denetim aracının yayımladığı
 // listeyle, susma örnekleri 110 gerçek SQL Server dosyasında boşuna çıkan uyarılarla karşılaştırılarak seçildi.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { run } from '../web/js/core.js';
 import { findingText, RULE_LABELS } from '../web/js/i18n.js';
-const YENI = 'procCall cursorState addNotNull isNumeric removedSyntax deprecatedSyntax unusedDecl noCheck rollbackNoBegin xpCmdshell triggerResult'.split(' ');
+const YENI = 'procCall cursorState addNotNull isNumeric removedSyntax deprecatedSyntax unusedDecl noCheck rollbackNoBegin xpCmdshell triggerResult noKey insertOrder constFunc cursorOptions settingOff scalarManyRows'.split(' ');
 const hepsi = sql => run(sql, { dialect: 'tsql' }).findings, yeni = sql => hepsi(sql).filter(f => YENI.includes(f.rule)).map(f => f.rule + (f.params.kind ? '.' + f.params.kind : '') + ':' + f.sev).join();
 const P = "CREATE PROCEDURE dbo.usp_Siparis @id int, @kod varchar(10) = NULL, @adet int = NULL OUTPUT\nWITH EXECUTE AS OWNER\nAS\nBEGIN\n  SELECT @adet = COUNT(*) FROM dbo.siparis s WHERE s.id = @id AND s.kod = @kod;\nEND\nGO\n";
 const Y = g => `CREATE PROCEDURE dbo.usp_y AS\nBEGIN\n  SET NOCOUNT ON;\n  ${g}\nEND`;
 const C = "DECLARE @i int; DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT s.id FROM dbo.siparis s; ";
+const SATIR = 'CREATE TABLE dbo.satir (id int NOT NULL PRIMARY KEY, sid int NOT NULL, adet int, ad varchar(9));\nGO\n';
 const ORNEK = [
   ['procCall.unknown:high', P + 'EXEC dbo.usp_Siparis @id = 1, @yok = 2;'], ['procCall.order:high', P + "EXEC dbo.usp_Siparis @id = 1, 'x';"],
   ['procCall.many:high', P + "EXEC usp_Siparis 1, 'x', 3, 4;"], ['procCall.missing:high', P + "EXEC [dbo].[usp_Siparis] @kod = 'x';"],
@@ -26,7 +27,7 @@ const ORNEK = [
   ['', 'OPEN c;\nFETCH NEXT FROM c;\nCLOSE c;'], ['', Y("EXEC (N'DECLARE c CURSOR GLOBAL FOR SELECT 1'); OPEN c; CLOSE c;")],
   ['addNotNull:mid', 'ALTER TABLE dbo.siparis ADD onay bit NOT NULL;'], ['addNotNull:mid', 'ALTER TABLE dbo.siparis ADD a int NULL, b decimal(18, 2) NOT NULL'],
   ['', 'ALTER TABLE dbo.siparis ADD onay bit NOT NULL CONSTRAINT df DEFAULT (0), surum rowversion NOT NULL, no int IDENTITY(1, 1) NOT NULL;\nALTER TABLE dbo.siparis ADD CONSTRAINT ck CHECK (a IS NOT NULL);\nALTER TABLE dbo.siparis ALTER COLUMN a int NOT NULL;'],
-  ['', 'CREATE TABLE dbo.yeni (a int);\nALTER TABLE dbo.yeni ADD b int NOT NULL;'], ['', 'ALTER TABLE #t ADD b int NOT NULL;'],
+  ['', 'CREATE TABLE dbo.yeni (a int PRIMARY KEY);\nALTER TABLE dbo.yeni ADD b int NOT NULL;'], ['', 'ALTER TABLE #t ADD b int NOT NULL;'],
   ['isNumeric:mid', 'SELECT s.id FROM dbo.siparis s WHERE ISNUMERIC(s.kod) = 1'],
   ['removedSyntax.eq*:high', 'SELECT s.id FROM dbo.siparis s, dbo.musteri m WHERE s.mid *= m.id'], ['', 'DECLARE @x int = 2;\nSET @x *= 3;\nUPDATE s SET s.a *= s.b FROM dbo.siparis s WHERE s.id = @x;'],
   ['removedSyntax.password:high', "BACKUP DATABASE satis TO DISK = 'c:\\s.bak' WITH PASSWORD = 'Kx7!depo'".replace('Kx7!depo', 'parola')], ['deprecatedSyntax:info', 'DROP INDEX siparis.ix;'], ['', 'DROP INDEX ix ON dbo.siparis;'],
@@ -37,12 +38,24 @@ const ORNEK = [
   ['', 'ALTER TABLE dbo.satir WITH NOCHECK ADD CONSTRAINT fk FOREIGN KEY (sid) REFERENCES dbo.siparis (id);\nALTER TABLE dbo.satir CHECK CONSTRAINT fk;\nALTER TABLE dbo.satir WITH CHECK CHECK CONSTRAINT fk;'], ['', 'ALTER TABLE dbo.satir WITH NOCHECK ADD CONSTRAINT pk PRIMARY KEY (id);'],
   ['rollbackNoBegin:mid', Y('UPDATE dbo.siparis SET x = 1 WHERE id = 1; ROLLBACK TRANSACTION;')], ['', Y('IF @@TRANCOUNT > 0 ROLLBACK;')], ['', Y('SAVE TRAN s1; UPDATE dbo.siparis SET x = 1 WHERE id = 1; ROLLBACK TRAN s1;')],
   ['xpCmdshell:mid', "EXEC master..xp_cmdshell 'dir';"], ['', "EXEC sp_configure 'xp_cmdshell', 0;"],
+  ['noKey:info', 'CREATE TABLE dbo.urun (id int NOT NULL, ad varchar(20));'], ['', 'CREATE TABLE dbo.urun (id int NOT NULL);\nALTER TABLE dbo.urun ADD CONSTRAINT pk PRIMARY KEY (id);'], ['', 'CREATE TABLE dbo.urun (id int NOT NULL);\nCREATE CLUSTERED INDEX ix ON dbo.urun (id);'],
+  ['', 'CREATE TABLE #t (id int);\nINSERT INTO #t (id) VALUES (1);\nSELECT t.id FROM #t t;\nCREATE TABLE stg.urun (id int);\nCREATE TABLE dbo.UrunLog (id int);\nCREATE TABLE dbo.d (id int) WITH (DISTRIBUTION = HASH(id));'],
+  ['insertOrder:info', 'INSERT INTO dbo.yedek (id) SELECT s.id FROM dbo.siparis s ORDER BY s.id;'], ['', 'INSERT INTO dbo.yedek (id) SELECT TOP (5) s.id FROM dbo.siparis s ORDER BY s.id;'], ['', 'CREATE TABLE dbo.sira (no int IDENTITY(1, 1) PRIMARY KEY, id int);\nINSERT INTO dbo.sira (id) SELECT s.id FROM dbo.siparis s ORDER BY s.id;'],
+  ['constFunc:info', 'CREATE FUNCTION dbo.pi2() RETURNS decimal(9, 4) AS\nBEGIN\n  RETURN 3.1416;\nEND'], ['', 'CREATE FUNCTION dbo.f() RETURNS int AS\nBEGIN\n  RETURN 5 + (SELECT COUNT(*) FROM dbo.siparis);\nEND'],
+  ['cursorOptions:info', 'DECLARE c CURSOR FOR SELECT s.id FROM dbo.siparis s;\nOPEN c;\nDEALLOCATE c;'], ['', 'DECLARE c CURSOR FOR SELECT s.id FROM dbo.siparis s;\nOPEN c;\nUPDATE dbo.siparis SET x = 1 WHERE CURRENT OF c;\nDEALLOCATE c;'], ['', 'DECLARE c CURSOR STATIC FOR SELECT s.id FROM dbo.siparis s;\nOPEN c;\nDEALLOCATE c;'],
+  ['settingOff:info', 'SET ANSI_PADDING OFF;\nGO\nCREATE VIEW dbo.v AS SELECT s.id FROM dbo.siparis s;'], ['settingOff.inside:info', Y('SET QUOTED_IDENTIFIER ON;')], ['', 'CREATE VIEW dbo.v AS SELECT s.id FROM dbo.siparis s;\nGO\nSET ANSI_PADDING OFF;'], ['', 'ALTER DATABASE d SET ANSI_PADDING OFF;\nGO\nCREATE VIEW dbo.v AS SELECT s.id FROM dbo.siparis s;'],
+  ['procCall.varType:mid', P + "DECLARE @a varchar(10) = '5';\nEXEC dbo.usp_Siparis @id = @a;"], ['', P + 'DECLARE @a int = 5;\nSELECT CAST(@a AS varchar(10)) AS b;\nEXEC dbo.usp_Siparis @id = @a;'],
+  ['unusedDecl.temp:info', 'CREATE TABLE #g (id int);\nINSERT INTO #g (id) VALUES (1);\nDROP TABLE #g;'], ['', 'CREATE TABLE #g (id int);\nINSERT INTO #g (id) VALUES (1);\nEXEC dbo.oku;'],
+  ['triggerResult.print:info', "CREATE TRIGGER dbo.tr ON dbo.siparis AFTER INSERT AS\nBEGIN\n  PRINT 'a';\nEND"], ['', "CREATE TRIGGER tr ON DATABASE FOR DROP_TABLE AS\nBEGIN\n  PRINT 'a';\nEND"],
+  ['deprecatedSyntax:info', 'CREATE PROCEDURE dbo.eski;1 AS SELECT 1 AS a;'], ['deprecatedSyntax:info', 'SELECT f.name FROM ::fn_helpcollations() f;'],
+  ['scalarManyRows:mid', SATIR + 'SELECT o.id, (SELECT l.adet FROM dbo.satir l WHERE l.sid = o.id) AS a FROM dbo.siparis o;'], ['', SATIR + 'SELECT o.id, (SELECT l.adet FROM dbo.satir l WHERE l.id = o.lid) AS a, (SELECT MAX(l.adet) FROM dbo.satir l WHERE l.sid = o.id) AS b FROM dbo.siparis o;'],
+  ['', SATIR + "SELECT o.id, STUFF((SELECT ',' + l.ad FROM dbo.satir l WHERE l.sid = o.id FOR XML PATH('')), 1, 1, '') AS a FROM dbo.siparis o WHERE o.x IN (SELECT l.adet FROM dbo.satir l WHERE l.sid = o.id);"],
   ['triggerResult:mid', 'CREATE TRIGGER dbo.tr ON dbo.siparis AFTER INSERT AS\nBEGIN\n  SELECT i.id FROM inserted i;\nEND'],
   ['', 'CREATE TRIGGER dbo.tr ON dbo.siparis AFTER INSERT AS\nBEGIN\n  DECLARE @n int;\n  SELECT @n = COUNT(*) FROM inserted;\n  IF EXISTS (SELECT 1 FROM inserted) AND @n > 0\n    INSERT INTO dbo.kayit (id) SELECT i.id FROM inserted i;\nEND'],
 ];
 for (const [bek, sql] of ORNEK) test(`T-SQL 3: ${bek || 'susar'} · ${sql.slice(-70).replace(/\s+/g, ' ')}`, () => assert.equal(yeni(sql), bek));
 
-test('11 kuralın ve bütün türlerinin iki dilde metni ve etiketi var; boş değer sızmıyor', () => {
+test('16 kuralın ve bütün türlerinin iki dilde metni ve etiketi var; boş değer sızmıyor', () => {
   const gorulen = new Set();
   for (const [, sql] of ORNEK) for (const f of hepsi(sql)) if (YENI.includes(f.rule)) { gorulen.add(f.rule); for (const l of ['tr', 'en']) { const t = findingText(f, l); for (const k of ['title', 'why', 'fix']) assert.ok(t[k] && !/undefined|NaN|\[object/.test(t[k]), `${f.rule} ${l} ${k}: ${t[k]}`); assert.ok(RULE_LABELS[l][f.rule]); } }
   assert.deepEqual([...gorulen].sort(), [...YENI].sort());

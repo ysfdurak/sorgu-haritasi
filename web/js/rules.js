@@ -453,6 +453,12 @@ export function runRules(res) {
     const goz = !!sel && b.role === 'top' && !where && !b.joins.length && b.scope.sources.length === 1 && sel.items.length === 1 && !!sel.items[0].star;
     // SELECT TOP 1 @x = ad FROM #liste WHERE bitti = 0: listeyi döngüyle tüketmek için sıradakini alır, hangisi olduğu önemsiz
     const kuyruk = !!topSay && +topSay[1] === 1 && b.scope.sources.length === 1 && geciciTablo(b.scope.sources[0]) && /^SELECT\s+TOP\s*\(?\s*1\s*\)?\s+@/i.test(sql.slice(b.s, b.s + 60));
+    // Tek değer beklenen alt sorgu, bağlandığı sütunlar tablonun hiçbir anahtarını tutmuyor: ikinci eşleşmede sorgu durur. Anahtar şemadan ya da CREATE TABLE'dan gelir
+    if (dialect === 'tsql' && subRole === 'alt sorgu' && sel && !limited && !sel.distinct && !sel.groupBy.length && !oneRow && !b.joins.length && b.scope.sources.length === 1 && b.scope.sources[0].kind === 'table' && sel.items.length === 1) {
+      const s = b.scope.sources[0], tutan = conjuncts(where).filter(c => c.k === 'bin' && c.op === '=').flatMap(c => [[c.l, c.r], [c.r, c.l]]).filter(([x, y]) => x.k === 'col' && x.ref && x.ref.src === s && !colsOf(y).some(z => z.ref && z.ref.src === s)).map(([x]) => x), k = tutan.length ? uniqueBy(res, s, tutan, (blk, e) => exprKey(e)) : null;
+      const kapanis = (() => { let d = 0; for (let q = b.s; q < sql.length && q < b.s + 6000; q++) { if (sql[q] === '(') d++; else if (sql[q] === ')' && --d < 0) return q; } return b.s + 6000; })(); // … FOR XML PATH(''): satırlar tek metinde birleşir
+      if (k && k.sure && !k.one && !/\bFOR\s+(?:XML|JSON)\b/i.test(sql.slice(b.s, kapanis))) add('scalarManyRows', 'mid', at, { table: name(s), expr: snip(sel.items[0].expr || {}, 60), keys: tutan.map(x => x.parts[x.parts.length - 1]).join(', ') });
+    }
     if (limited && !oneRow && !(b.orderBy && b.orderBy.length) && subRole !== 'EXISTS' && !(topSay && +topSay[1] >= 2147483647) && !uretim && !kuyruk && !(b.scope.sources.length && b.scope.sources.every(x => /(^|\.)(numbers?|nums|tally|sayilar)\]?$/i.test(x.name || '')))) add('topNoOrder', goz || (b.scope.sources.length > 0 && b.scope.sources.every(sistemTablosu)) ? 'info' : 'mid', { ...at, line: sel && sel.top ? sel.top.line : b.line, s: b.s }, { kw: sel && sel.top ? 'TOP' : (b.limit && b.limit.kind) || 'LIMIT' });
     // 12b. Oracle ROWNUM sıralamadan önce uygulanır: WHERE ROWNUM <= 5 ORDER BY maas DESC en yüksek 5 maaşı getirmez
     const rn = dialect === 'oracle' && sel ? conjuncts(where).find(c => c.k === 'bin' && COMP.has(c.op) && [c.l, c.r].some(isRownum)) : null;
@@ -910,6 +916,7 @@ function tsqlRules(res, add, h) {
   const ifade = t => { const i = yer(t); if (!bagla.has(i)) { let j = i; while (j < res.statements.length && !okur(j)) j++; if (j >= res.statements.length) { j = i; while (j >= 0 && !okur(j)) j--; } bagla.set(i, j < 0 ? i : j); } return bagla.get(i); };
   const at = t => ({ stmt: ifade(t), line: t.line, s: t.s, node: null, dis: true });
   tsqlRules3(res, add, { ...h, at: t => { si = 0; return at(t); } }); si = 0;
+  tsqlDosya(res, add, { ...h, at: t => { si = 0; return at(t); } }); si = 0;
   tsqlRules2(res, add, { ...h, at: t => { si = 0; return at(t); } }); si = 0;
   let tetik = false, imlec = false;
   const islenen = new Set(), degisken = new Map(); // değişken → 'metin' (30'dan uzun olabilir) | 'kisa' | 'sayi' | 'kesir'
@@ -1275,7 +1282,7 @@ function tsqlRules3(res, add, h) {
               break;
             }
             if (!arg.bozuk) {
-              const ad = parca.join('.'), say = (kind, tt, x = {}) => add('procCall', kind === 'output' ? 'mid' : 'high', at(tt), { proc: ad, kind, ...x });
+              const ad = parca.join('.'), say = (kind, tt, x = {}) => add('procCall', kind === 'output' || kind === 'varType' ? 'mid' : 'high', at(tt), { proc: ad, kind, ...x });
               const adsiz = arg.findIndex((a, q) => !a.ad && arg.slice(0, q).some(b => b.ad)), bilinmez = arg.find(a => a.ad && !y.ps.some(p => p.ad === a.ad));
               if (bilinmez) say('unknown', bilinmez.t, { arg: bilinmez.t.v });
               else if (adsiz >= 0) say('order', arg[adsiz].t);
@@ -1287,6 +1294,10 @@ function tsqlRules3(res, add, h) {
                 for (const p of y.ps) {
                   const a = verilen.get(p.ad); if (!a) continue;
                   if (a.deger.t === 'str' && SAYISAL.test(p.tur) && a.deger.v.trim() && !/^[\s$]*[+-]?[\d.,]+(e[+-]?\d+)?\s*$/i.test(a.deger.v)) say('type', a.t, { arg: p.ad, type: kucuk(p.tur), val: h.kisa(a.deger.v).slice(0, 40) });
+                  if (a.deger.t === 'param' && !a.cikis && /^(?:DECIMAL|NUMERIC|DEC|MONEY|SMALLMONEY|FLOAT|REAL|TINYINT|SMALLINT|INT|INTEGER|BIGINT|DATE|DATETIME|DATETIME2|SMALLDATETIME)$/.test(p.tur)) { // metin değişken sayı ya da tarih parametresine: çevrilemeyen ilk değerde durur
+                    const k = tk.findIndex(x => x.t === 'param' && kucuk(x.v) === kucuk(a.deger.v)); // tanımlandığı yer; CAST(@yil AS char(4)) tanım değildir
+                    if (k > 0 && k < i && !(imL(tk[k - 1], '(') && /CAST$/.test(AD(tk[k - 2]))) && /^N?(VAR)?CHAR$/.test(AD(tk[soz_(tk[k + 1], 'AS') ? k + 2 : k + 1]))) say('varType', a.t, { arg: p.ad, type: kucuk(p.tur), v: a.deger.v });
+                  }
                   if (a.cikis && !p.cikis) say('notOutput', a.t, { arg: p.ad });
                   // Değişken yalnız DECLARE edilmiş (değer verilmemiş), çağrıdan sonra okunuyor: sonucu alması beklenmiş
                   const once = tk.slice(0, i).filter(x => x.t === 'param' && kucuk(x.v) === kucuk(a.deger.v)), dj = once.length === 1 ? tk.indexOf(once[0]) : -1;
@@ -1316,6 +1327,28 @@ function tsqlRules3(res, add, h) {
           if (ic.some(x => soz_(x, 'FOREIGN', 'CHECK')) && !(c && hepsi.some((x, q) => soz_(x, 'CHECK') && soz_(hepsi[q + 1], 'CHECK') && soz_(hepsi[q + 2], 'CONSTRAINT') && hepsi[q + 3] && (soz_(hepsi[q + 3], 'ALL') || kucuk(hepsi[q + 3].v) === kucuk(c.v))))) add('noCheck', 'mid', at(tk[son + 1]), { table: parca.join('.'), name: c ? c.v : '' });
         }
       }
+      // Aşağıdakiler bilgi düzeyindedir: sonuç doğru, iş gereksiz yavaş ya da okuyanı yanıltır
+      if (tur === 'TRIG' && i > govde && soz_(t, 'PRINT') && !tk.slice(kur, govde).some((x, q, L) => soz_(x, 'ON') && soz_(L[q + 1], 'DATABASE', 'ALL')) && ilk('tprint' + s0)) add('triggerResult', 'info', at(t), { kind: 'print' });
+      if (soz_(t, 'CURSOR') && soz_(tk[i - 2], 'DECLARE') && adBu(o)) {
+        const f = tk.findIndex((x, q) => q > i && soz_(x, 'FOR')), sec = tk.slice(i + 1, f < 0 ? i + 1 : f), c = kucuk(o.v), guncel = tk.some((x, q) => soz_(x, 'CURRENT') && soz_(tk[q + 1], 'OF') && tk[q + 2] && kucuk(tk[q + 2].v) === c), geri = tk.some((x, q) => soz_(x, 'FETCH') && soz_(tk[q + 1], 'PRIOR', 'FIRST', 'LAST', 'ABSOLUTE', 'RELATIVE'));
+        if (f > 0 && !guncel && !geri && !sec.some(x => soz_(x, 'FAST_FORWARD', 'STATIC', 'READ_ONLY', 'KEYSET', 'DYNAMIC', 'SCROLL')) && ilk('cop')) add('cursorOptions', 'info', at(o), { name: o.v });
+      }
+      if (soz_(t, 'SET') && !tk.slice(Math.max(0, i - 4), i).some(x => soz_(x, 'DATABASE')) && soz_(n, 'ANSI_PADDING', 'QUOTED_IDENTIFIER', 'CONCAT_NULL_YIELDS_NULL')) { // betiğin sonunda eski ayara dönen OFF sayılmaz: ardından bir şey kuruluyor olmalı
+        const q = hepsi.indexOf(t); let j = q + 1, off = false; while (hepsi[j] && (hepsi[j].t === 'word' || op(hepsi[j], ',')) && !soz_(hepsi[j], 'ON', 'OFF')) j++; off = soz_(hepsi[j], 'OFF');
+        const ad = n.u, tekrar = hepsi.findIndex((x, z) => z > j && soz_(x, 'SET') && soz_(hepsi[z + 1], ad)), ara = hepsi.slice(j, tekrar < 0 ? undefined : tekrar);
+        if (off && ara.some((x, z) => soz_(x, 'CREATE', 'ALTER') && soz_(ara[z + 1], 'TABLE', 'PROC', 'PROCEDURE', 'VIEW', 'FUNCTION', 'TRIGGER', 'INDEX')) && ilk('set' + ad)) add('settingOff', 'info', at(t), { name: ad });
+        if (tur === 'PROC' && i > govde && ad === 'QUOTED_IDENTIFIER' && ilk('ici' + s0)) add('settingOff', 'info', at(t), { name: ad, kind: 'inside' });
+      }
+      // CREATE TABLE: anahtar, tekil ya da kümelenmiş dizin yok (dosyanın hiçbir yerinde)
+      if (soz_(t, 'CREATE') && soz_(n, 'TABLE') && adBu(tk[i + 2])) {
+        const { parca, son } = adOku(tk, i + 2), ad = parca[parca.length - 1] || '', k = imL(tk[son], '(') ? kap(son) : -1;
+        if (k > 0 && parca.length <= 2 && !/^[#@]|^(?:stg|staging|tmp|temp|log|audit|bak|backup)|(?:stg|staging|tmp|temp|_log|log|audit|_bak|backup|import|load|history)$/i.test(ad) && !/^(?:stg|staging|ext|tmp|temp)$/i.test(parca[0])) {
+          const ic = tk.slice(son, k), sonra = tk.slice(k + 1, k + 40), bitis = sonra.findIndex(x => imL(x, ';') || (x.t === 'word' && BASLAR.test(x.u) && !soz_(x, 'WITH', 'AS'))), kuyruk = bitis < 0 ? sonra : sonra.slice(0, bitis);
+          const anahtarli = ic.some(x => soz_(x, 'PRIMARY', 'UNIQUE', 'CLUSTERED', 'COLUMNSTORE')) || kuyruk.some(x => /^(AS|WITH|DISTRIBUTION|HEAP|CLUSTERED|NODE|EDGE|LEDGER|MEMORY_OPTIMIZED|LOCATION|DATA_SOURCE)$/.test(AD(x)));
+          const baska = hepsi.some((x, q) => (soz_(x, 'TABLE') && soz_(hepsi[q - 1], 'ALTER') || soz_(x, 'ON') && hepsi.slice(Math.max(0, q - 6), q).some(z => soz_(z, 'INDEX'))) && kucuk((adOku(hepsi, q + 1).parca.slice(-1)[0]) || '') === ad && (soz_(x, 'ON') ? hepsi.slice(Math.max(0, q - 7), q).some(z => soz_(z, 'CLUSTERED', 'UNIQUE', 'COLUMNSTORE')) : hepsi.slice(q, q + 24).some(z => soz_(z, 'PRIMARY', 'CLUSTERED', 'UNIQUE'))));
+          if (!anahtarli && !baska && ilk('nokey')) add('noKey', 'info', at(tk[i + 2]), { table: parca.join('.') });
+        }
+      }
       // ISNUMERIC('1e4'), ISNUMERIC('$'): 1 döner ama CAST … AS int hata verir
       if (soz_(t, 'ISNUMERIC') && imL(n, '(') && ilk('isnum')) add('isNumeric', 'mid', at(t), { expr: h.kisa(sql.slice(t.s, (tk[kap(i + 1)] || t).e)) });
       if (u === 'XP_CMDSHELL' && (soz_(o, 'EXEC', 'EXECUTE') || imL(o, '.')) && ilk('xp')) add('xpCmdshell', 'mid', at(t), {});
@@ -1334,6 +1367,8 @@ function tsqlRules3(res, add, h) {
       if (soz_(t, 'FASTFIRSTROW')) kalk('fastfirstrow');
       if (soz_(t, 'BACKUP') && soz_(n, 'DATABASE', 'LOG')) for (let j = i + 2; j < i + 60 && tk[j] && !imL(tk[j], ';') && !soz_(tk[j], 'BACKUP', 'RESTORE', 'GO'); j++) if (soz_(tk[j], 'PASSWORD', 'MEDIAPASSWORD') && imL(tk[j + 1], '=')) { kalk('password'); break; } else if (soz_(tk[j], 'TO') && soz_(tk[j + 1], 'TAPE')) eski('BACKUP … TO TAPE', 'TO DISK / TO URL');
       if (soz_(t, 'DBCC')) { if (soz_(n, 'CONCURRENCYVIOLATION')) kalk('concurrency'); else if (soz_(n, 'DBREINDEX')) eski('DBCC DBREINDEX', 'ALTER INDEX … REBUILD'); else if (soz_(n, 'INDEXDEFRAG')) eski('DBCC INDEXDEFRAG', 'ALTER INDEX … REORGANIZE'); else if (soz_(n, 'SHOWCONTIG')) eski('DBCC SHOWCONTIG', 'sys.dm_db_index_physical_stats'); }
+      if (soz_(t, 'PROC', 'PROCEDURE') && soz_(o, 'CREATE', 'ALTER') && (() => { const { son } = adOku(tk, i + 1); return imL(tk[son], ';') && tk[son + 1] && tk[son + 1].t === 'num'; })()) eski('CREATE PROCEDURE ad;1', 'ayrı adlı yordamlar');
+      if (t.t === 'op' && t.v === '::' && soz_(o, 'FROM', 'JOIN') && adBu(n) && /^fn_/i.test(n.v)) eski('::' + kucuk(n.v), 'sys.' + kucuk(n.v));
       if (soz_(t, 'GROUP') && soz_(n, 'BY') && soz_(tk[i + 2], 'ALL')) eski('GROUP BY ALL', 'GROUP BY');
       if (soz_(t, 'SETUSER') && (!o || imL(o, ';') || satirda(o, t))) eski('SETUSER', 'EXECUTE AS');
       if (soz_(t, 'READTEXT', 'WRITETEXT', 'UPDATETEXT') && adBu(n)) eski(t.u, soz_(t, 'READTEXT') ? 'SUBSTRING' : 'UPDATE … .WRITE()');
@@ -1346,4 +1381,29 @@ function tsqlRules3(res, add, h) {
   }
 }
 const SQLTUR = /^(BIT|TINYINT|SMALLINT|INT|INTEGER|BIGINT|DECIMAL|NUMERIC|DEC|MONEY|SMALLMONEY|FLOAT|REAL|DATE|DATETIME|DATETIME2|SMALLDATETIME|DATETIMEOFFSET|TIME|N?VARCHAR|N?CHAR|N?TEXT|VARBINARY|BINARY|IMAGE|UNIQUEIDENTIFIER|XML|SYSNAME|SQL_VARIANT)$/;
+// Dosyanın bütününe bakan üç kural: okunmayan geçici tablo, sabit döndüren işlev, eklerken sıralama
+function tsqlDosya(res, add, h) {
+  const { sql } = res, tk = tokenize(sql, 'tsql').filter(t => t.t !== 'go'), at = h.at, ad = t => kucuk(t.v);
+  const cagirir = tk.some((t, i) => soz_(t, 'EXEC', 'EXECUTE') && !soz_(tk[i + 1], 'AS')); // geçici tablo çağrılan yordamda ya da dinamik metinde okunuyor olabilir
+  if (!cagirir) {
+    const g = new Map();
+    tk.forEach((t, i) => { if (!adBu(t) || !/^#[^#]/.test(t.v)) return; const k = ad(t), e = g.get(k) || { ilk: null, okunur: false }; g.set(k, e); const o = tk[i - 1], oo = tk[i - 2];
+      if (soz_(o, 'TABLE') && soz_(oo, 'CREATE') || soz_(o, 'INTO') && !soz_(oo, 'INSERT', 'MERGE')) { e.ilk ??= t; return; }
+      if (soz_(o, 'TABLE', 'EXISTS') || soz_(o, 'INTO', 'INSERT') || (soz_(o, 'ON') && tk.slice(Math.max(0, i - 6), i).some(x => soz_(x, 'INDEX'))) || (imL(o, ',') && tk.slice(Math.max(0, i - 12), i).some(x => soz_(x, 'DROP')))) return;
+      e.okunur = true; });
+    for (const [k, e] of g) if (e.ilk && !e.okunur) add('unusedDecl', 'info', at(e.ilk), { names: e.ilk.v, n: 1, kind: 'temp' });
+  }
+  tk.forEach((t, i) => {
+    if (!soz_(t, 'FUNCTION') || !soz_(tk[i - 1], 'CREATE', 'ALTER')) return; let j = i + 1; const p = []; while (adBu(tk[j]) || imL(tk[j], '.')) { if (adBu(tk[j])) p.push(tk[j]); j++; if (soz_(tk[j], 'RETURNS')) break; }
+    if (!imL(tk[j], '(') || !imL(tk[j + 1], ')')) return; const r = tk.findIndex((x, q) => q > j && soz_(x, 'RETURN')); if (r < 0 || r > j + 14 || !tk[r + 1] || !['num', 'str'].includes(tk[r + 1].t)) return;
+    const s = tk[r + 2]; if (!s || !(imL(s, ';') || soz_(s, 'END'))) return; const son = p[p.length - 1]; if (son) add('constFunc', 'info', at(son), { name: son.v, val: h.kisa(sql.slice(tk[r + 1].s, tk[r + 1].e)) });
+  });
+  // INSERT … SELECT … ORDER BY: tablo sıralı saklanmaz. TOP/OFFSET ya da IDENTITY sırası için yazılmış olabilir
+  for (const st of res.statements) {
+    const ps = st.kind === 'insert' && res.parsed.statements[st.index], q = ps && ps.query, o = q && (q.orderBy && q.orderBy.length ? q : q.body && q.body.orderBy && q.body.orderBy.length ? q.body : null);
+    if (!o || st.dynamic || /\b(?:TOP|OFFSET|FETCH|IDENTITY)\b/i.test(sql.slice(st.s, st.end))) continue;
+    const hd = String(st.target || '').replace(/[\[\]"]/g, '').split('.').pop(), kr = hd ? new RegExp('CREATE\\s+TABLE\\s+[^(]*' + hd.replace(/[^\w]/g, '\\$&') + '\\]?\\s*\\([^;]{0,1500}?\\bIDENTITY\\b', 'i').test(sql) : false; if (/^[#@]/.test(hd) || kr) continue; // sıra numarası üretmek için
+    add('insertOrder', 'info', { stmt: st.index, line: st.line, s: st.s, node: st.result }, { table: st.target || '' });
+  }
+}
 const YENI_TABLO = { SYSOBJECTS: 'objects', SYSCOLUMNS: 'columns', SYSINDEXES: 'indexes', SYSINDEXKEYS: 'index_columns', SYSUSERS: 'database_principals', SYSCOMMENTS: 'sql_modules', SYSDEPENDS: 'sql_expression_dependencies', SYSFOREIGNKEYS: 'foreign_key_columns', SYSREFERENCES: 'foreign_keys', SYSTYPES: 'types', SYSPROCESSES: 'dm_exec_sessions', SYSDATABASES: 'databases', SYSLOGINS: 'server_principals', SYSFILES: 'database_files', SYSFILEGROUPS: 'filegroups', SYSPERMISSIONS: 'database_permissions', SYSMEMBERS: 'database_role_members', SYSALTFILES: 'master_files', SYSLOCKINFO: 'dm_tran_locks' };

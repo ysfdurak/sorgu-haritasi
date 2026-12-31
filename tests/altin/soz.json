@@ -613,6 +613,76 @@
 "another session"
 ]
 ],
+"noKey": [
+[
+"iki kez eklenmesini"
+],
+[],
+[
+"added twice"
+],
+[],
+[
+"iki kez eklenmesini",
+"added twice"
+]
+],
+"insertOrder": [
+[
+"ekleme sırasıyla saklamaz"
+],
+[],
+[
+"does not keep rows in insert order"
+],
+[],
+[
+"ekleme sırasıyla saklamaz",
+"does not keep rows in insert order"
+]
+],
+"constFunc": [
+[
+"satır satır"
+],
+[],
+[
+"row by row"
+],
+[],
+[
+"satır satır",
+"row by row"
+]
+],
+"cursorOptions": [
+[
+"güncellemeye açık"
+],
+[],
+[
+"updatable"
+],
+[],
+[
+"güncellemeye açık",
+"updatable"
+]
+],
+"settingOff": [
+[
+"nesneyle birlikte saklanır"
+],
+[],
+[
+"stored with the object"
+],
+[],
+[
+"nesneyle birlikte saklanır",
+"stored with the object"
+]
+],
 "procCall": [
 [
 "hata verir"
