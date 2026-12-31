@@ -85,7 +85,7 @@ const dugumAdi = n => (n.kind === 'result' ? T('n.result') : n.name || T('n.sub'
 function etiket(n) { const c = n.cols.filter(k => !k.endsWith('::*')).length; return { name: dugumAdi(n), sub: n.op && n.kind === 'target' ? n.op : `${n.fromStmt != null ? T('k.stage') : T('k.' + n.kind)}${c ? ' · ' + T('n.cols', { n: c }) : ''}` }; }
 function haritaCiz() {
   const d = S.d, y = layoutStmt(d, S.ifade); if (!y.nodes.length) return `<p class="sol">${esc(T('map.empty'))}</p>`;
-  const gen = Math.max(220, $('govde').clientWidth - 24), sig = Math.min(1, Math.max(.45, gen / y.width)), k = S.olcek || sig;
+  const gen = Math.max(220, $('govde').clientWidth - 24), sig = Math.min(1, Math.max(.85, gen / y.width)), k = S.olcek || sig;
   const svg = mapSvg(y, { label: etiket, badge: n => { const f = d.findings.filter(x => x.node === n.id && x.stmt === S.ifade); return { high: f.filter(x => x.sev === 'high').length, mid: f.filter(x => x.sev === 'mid').length }; }, selected: S.dugum, title: L('Harita', 'Map') }).replace(/ width="([\d.]+)" height="([\d.]+)" role/, (_, w, h) => ` width="${Math.round(w * k)}" height="${Math.round(h * k)}" role`);
   let h = `<div class="arac"><span class="sol">${esc(L('Kutuya basın: sorgudaki yerine gider.', 'Click a box to go to its place in the query.'))}</span><button type="button" class="dg" data-olcek="-" aria-label="${esc(L('Küçült', 'Zoom out'))}">−</button><button type="button" class="dg" data-olcek="+" aria-label="${esc(L('Büyüt', 'Zoom in'))}">+</button><button type="button" class="dg" data-olcek="0">${esc(L('Sığdır', 'Fit'))}</button></div><div class="kap">${svg}</div>`;
   const n = S.dugum && d.nodes.get(S.dugum);
@@ -98,7 +98,7 @@ function haritaCiz() {
 }
 function sutunCiz() {
   const o = outputsOf(S.d, S.ifade); if (!o.length) return `<p class="sol">${esc(L('Bu ifade sütun üretmiyor.', 'This statement produces no columns.'))}</p>`;
-  return `<table><thead><tr><th>${esc(L('Sonuç sütunu', 'Output column'))}</th><th>${esc(L('Nereden geliyor', 'Comes from'))}</th></tr></thead><tbody>${o.map(c => `<tr><td>${esc(c.name)}</td><td>${c.sources.length ? c.sources.map(s => esc(s.rows ? `${s.table} (${T('lin.rows')})` : `${s.table}.${s.column}${s.ambiguous ? '?' : ''}`)).join('<br>') : `<span class="sol">${esc(L('sabit değer', 'constant'))}</span>`}</td></tr>`).join('')}</tbody></table>`;
+  return `<table><thead><tr><th>${esc(L('Sonuç sütunu', 'Output column'))}</th><th>${esc(L('Nereden geliyor', 'Comes from'))}</th></tr></thead><tbody>${o.map(c => `<tr><td>${esc(c.name)}</td><td>${c.sources.length ? c.sources.map(s => esc(s.rows ? `${s.table} (${T('lin.rows')})` : `${s.table}.${s.column}${s.ambiguous ? '?' : ''}`)).join('<br>') : `<span class="sol">${esc(L('tablodan gelmiyor (sabit, parametre ya da işlev)', 'not from a table (constant, parameter or function)'))}</span>`}</td></tr>`).join('')}</tbody></table>`;
 }
 function degistir(sql) { gonder({ tip: 'degistir', surum: S.surum, sql }); }
 document.addEventListener('click', e => {
@@ -112,7 +112,7 @@ document.addEventListener('click', e => {
   else if (v.yoksay) { const f = F(v.yoksay), ed = ignoreEdit(S.sql, f.line - 1, f.rule, S.dil), cr = S.sql.includes('\r\n'), ss = S.sql.split('\n'); ss.splice(ed.line, 0, ed.insert.replace(/\n$/, '') + (cr ? '\r' : '')); degistir(ss.join('\n')); }
   else if (v.git) gonder({ tip: 'git', satir: +v.git });
   else if ('node' in v) { S.dugum = v.node; const n = S.d.nodes.get(v.node); if (n) gonder({ tip: 'git', satir: n.line }); ciz(); }
-  else if (v.olcek) { const s = document.querySelector('.qmap'), k = s ? s.clientWidth / +s.viewBox.baseVal.width : 1; S.olcek = v.olcek === '0' ? 0 : Math.min(2, Math.max(.3, k * (v.olcek === '+' ? 1.25 : .8))); ciz(); }
+  else if (v.olcek) { const s = document.querySelector('.qmap'), k = s ? s.clientWidth / +s.viewBox.baseVal.width : 1; S.olcek = v.olcek === '0' ? (s ? Math.min(1, Math.max(.3, ($('govde').clientWidth - 24) / s.viewBox.baseVal.width)) : 0) : Math.min(2, Math.max(.3, k * (v.olcek === '+' ? 1.25 : .8))); ciz(); }
 });
 document.addEventListener('keydown', e => { const g = e.target.closest && e.target.closest('.node'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); g.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
 $('ifade').addEventListener('change', e => { S.ifade = +e.target.value; S.elle = true; S.dugum = null; const s = S.d.stats.find(x => x.index === S.ifade); if (s) gonder({ tip: 'git', satir: s.line }); ciz(); });

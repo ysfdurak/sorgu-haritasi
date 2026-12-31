@@ -16,6 +16,8 @@ import { SCHEMA_QUERIES } from '../web/js/schemaquery.js';
 import { t, findingText, ruleLabel, checkSql, diffText, diffSummary, diffHasText, DIFF_GROUPS } from '../web/js/i18n.js';
 import { ortakYukle } from '../web/js/pbiusage.js';
 await ortakYukle(); // Power BI kullanım kararı Measure Sieve motorundan (web/js/ortak)
+import { traceBack, chainSummary } from '../web/js/zincir.js';
+import { chainText } from '../web/js/zincir-metin.js';
 import { runProject, impactOf, powerbiItemImpact, projectMarkdown, PROJECT_MAX_FILES , changeImpact, changeImpactMarkdown } from '../web/js/project.js';
 import { diffQueries } from '../web/js/diff.js';
 import { summaryText, riskText, docMarkdown, issueList, assumedText, assumedFiles } from '../web/js/docgen.js';
@@ -327,6 +329,20 @@ server.registerTool('powerbi_etkisi', {
     out.push('');
   }
   return text(out.join('\n'));
+});
+
+server.registerTool('zinciri_izle', {
+  title: 'Trace a report number to its source',
+  description: 'Follows a number in a Power BI report back to the database: visual → measures → Power BI columns → Power Query steps → views, procedures and SSIS packages → source tables, with the findings of every step on the way. Needs a folder that holds both the SQL files and the Power BI files (PBIP, .pbix, .pbit, .bim). When oge, sutun and gorsel are empty: the list of visuals with the number of warnings on their path. For the question "why is this number wrong, where does it come from?". Read only. For the opposite direction (what is affected by a change) use tablo_etkisi or powerbi_etkisi.',
+  inputSchema: kati({ ...PROJ, gorsel: z.string().optional().describe('Visual title or "Page / visual title"'), oge: z.string().optional().describe('Measure or column: Sales[Revenue]'), sutun: z.string().optional().describe('Database column: dbo.sales.amount') }),
+  annotations: { readOnlyHint: true, openWorldHint: false }
+}, async a => {
+  const lang = a.dil || 'tr', p = await project(a), tr = lang === 'tr', all = (p.powerbi || []).flatMap(g => chainSummary(p, g.name).map(x => ({ ...x, group: g.name })));
+  let start = a.sutun ? { col: a.sutun } : a.oge ? { ref: a.oge } : null;
+  if (!start && a.gorsel) { const q = a.gorsel.toLocaleLowerCase(lang), hit = all.find(x => `${x.page} / ${x.title}`.toLocaleLowerCase(lang) === q) || all.find(x => x.title.toLocaleLowerCase(lang) === q) || all.find(x => `${x.page} / ${x.title}`.toLocaleLowerCase(lang).includes(q)); if (!hit) return text((tr ? 'Görsel bulunamadı: ' : 'Visual not found: ') + a.gorsel); start = { group: hit.group, visual: hit.visual }; }
+  if (!start) return text(all.length ? all.slice(0, 200).map(x => `- ${x.page} / ${x.title} (${x.type})${x.high ? ' · ' + t(lang, 'zc.nHigh', { n: x.high }) : ''}${x.mid ? ' · ' + t(lang, 'zc.nMid', { n: x.mid }) : ''}`).join('\n') : t(lang, 'zc.noVisual'));
+  const c = traceBack(p, start); if (!c) return text((tr ? 'Bulunamadı: ' : 'Not found: ') + (a.oge || a.sutun));
+  return text(chainText(c, lang, t));
 });
 
 server.registerTool('surum_karsilastir', {

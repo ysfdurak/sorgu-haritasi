@@ -169,7 +169,7 @@ def kural_sorulari(st, r):
         if d_ == HER: l = [l[(i + j * 3) % 8] for j in range(2)]
         for d in l:
             metin = sql if d != "bigquery" or kural != "colCount" else sql
-            bek = {"bulgu": bulgu_yaz(bulgu), **({} if sql.startswith("SET ") else {"puan": puan([bulgu])}), "okunamayan": False, **{a: o[a] for a in ("oneri", "kontrol") if a in o}}
+            bek = {"bulgu": bulgu_yaz(bulgu), **({} if sql.startswith("SET ") else {"puan": puan([bulgu])}), "okunamayan": False, **{a: o[a] for a in ("oneri", "kontrol") if a in o}, **o.get("ek", {})}  # ek: çok ifadeli ya da yordam gövdeli örnekte puan ve okunamayan elle yazılır
             st.ekle("zor", f"Kural {isaret} {kural}", d, metin, bek, o.get("sema", ""), dar=True, **({"ad": {kural: AD[kural]}} if isaret == "+" and kural in AD and len(k) < 7 else {}))
     # Satır numarası: önünde boş satır, yorum, CRLF ya da başka ifade olan sorguda bulgu kendi satırını söyler
     ONEK = [("boş satır ve yorum", "\n\n-- açıklama; SELECT 1\n/* iki\nsatır */\n", 5, 1), ("önceki ifade", "SELECT 1 AS bir;\n\n", 2, 2), ("CRLF", "\r\n-- not\r\n", 2, 1), ("çok satırlı metin", "SELECT 'a\nb\n' AS m;\n", 3, 2)]
@@ -182,7 +182,7 @@ def kural_sorulari(st, r):
     for i, k in enumerate(arti):
         kural, _, d_, sql, bulgu, *ek = k; o = ek[0] if ek else {}; ad, on, kay, ifade = ONEK[i % 4]; d = d_.split()[i % len(d_.split())]
         if ad == "CRLF": sql = sql.replace("\n", "\r\n")
-        st.ekle("zor", f"Satır, {ad}: {kural}", d, on + sql, {"bulgu": bulgu_yaz([(a, b, s + kay) for a, b, s in bulgu]), "okunamayan": False}, o.get("sema", ""), dar=i % 3 > 0)
+        st.ekle("zor", f"Satır, {ad}: {kural}", d, on + sql, {"bulgu": bulgu_yaz([(a, b, s + kay) for a, b, s in bulgu]), "okunamayan": o.get("ek", {}).get("okunamayan", False)}, o.get("sema", ""), dar=i % 3 > 0)
 
 
 # Açıklamada anılması gereken adlar (tablo, sütun)
@@ -212,6 +212,7 @@ def tamamla(st):
         b, g = s["beklenen"], s["girdi"]
         if s["tur"] != "sql" or "hata" in b: continue
         if b.get("okunamayan"): b["temiz"] = False
+        elif b.get("bulgu") and s["konu"].startswith("Satır, önceki ifade"): b["temiz"] = False  # bulgu varken "risk yok" denmez
         elif "bulgu" in b and b.get("ifade", 1) == 1 and not g.get("ayar") and (s.get("yapi") or s["konu"].startswith(("Kural", "Yapı"))) and not (YORDAM.search(g["sql"]) and not b["bulgu"]): b["temiz"] = not b["bulgu"]  # yordamda akış okunmaz: uygulama "okunan kısımda risk yok" der, bu soruda sorulmaz
         if b.get("yazilan") and not b.get("okunamayan") and len(b["yazilan"]) == 1 and b.get("ifade", 1) == 1 and "{{" not in g["sql"] and ";" not in g["sql"].rstrip().rstrip(";"): b["hedef_cumlede"] = b["yazilan"]
         if s.get("yapi"): b["ozet_tablo"] = len(b["okunan"])

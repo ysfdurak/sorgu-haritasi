@@ -223,7 +223,7 @@ class Analyzer {
 
   // --- ifade ---
   statement(st) {
-    const info = { index: st.index, kind: st.kind, line: st.line, s: st.s, end: st.end, keyword: st.keyword, target: st.target ? st.target.name : null, ...(st.actions ? { actions: st.actions } : {}), ...(st.deleteBySource ? { deleteBySource: true, sourceFiltered: st.sourceFiltered } : {}), ...(st.dynamic ? { dynamic: true } : {}), ...(st.cursor ? { cursor: true } : {}), ...(st.objects ? { objects: st.objects } : {}), nodes: [], tables: new Map(), result: null };
+    const info = { index: st.index, kind: st.kind, line: st.line, s: st.s, end: st.end, keyword: st.keyword, target: st.target ? st.target.name : null, ...(st.actions ? { actions: st.actions } : {}), ...(st.deleteBySource ? { deleteBySource: true, sourceFiltered: st.sourceFiltered } : {}), ...(st.dynamic ? { dynamic: true } : {}), ...(st.assembled ? { assembled: st.assembled } : {}), ...(st.cursor ? { cursor: true } : {}), ...(st.objects ? { objects: st.objects } : {}), nodes: [], tables: new Map(), result: null };
     this.cur = info; this.stmts.push(info); this.agac = st;
     const env = { ctes: new Map(), parent: null };
     if (st.withCtes) this.ctes(st.withCtes, env, st.index);
@@ -252,7 +252,8 @@ class Analyzer {
           for (const c of st.columns || []) { const fc = this.addCol(fn, c, { kind: 'func', deps: [], inferred: true }); this.addCol(out, c, { kind: 'direct', deps: [{ key: fc.key, inferred: true }] }); }
           if (!st.columns) fn.unknownStars = fn.unknownStars || [];
         }
-        this.produced.set(low(st.target.name), out.id);
+        // Kaynağı okunamayan INSERT (EXEC ile gelen satırlar) tablonun sütunlarını bilmez: CREATE TABLE'dan bilinenlerin yerine geçmez
+        if (st.kind !== 'insert' || st.query || st.execProc) this.produced.set(low(st.target.name), out.id);
         info.result = out.id;
         break;
       }
@@ -625,6 +626,8 @@ class Analyzer {
       if (!x) return;
       if (x.k === 'col') {
         let r = x.degisken ? this.degiskenMi(x, scope, role) : this.resolve(x.parts, scope, role);
+        // Tablo adı verilmemiş coğrafi sütunun özelliği (Konum.Lat): "Konum" takma ad değil sütundur
+        if (r.unresolved && x.parts.length === 2 && /^(Lat|Long|STX|STY|STSrid|HasZ|HasM|M|Z)$/.test(x.parts[1])) { const g = this.resolve([x.parts[0]], scope, role); if (g.keys) r = g; }
         if (r.karar) this.varsayilan(x, r.karar);
         // Değişken: T-SQL'deki @p gibi davranır; köken, koşul ve bulgu üretmez
         if (x.degisken && !r.keys && !r.alias) { x.k = 'param'; x.v = x.parts.join('.'); return; }
@@ -928,14 +931,15 @@ export function classify(e) {
 
 // --- köken sorguları ---
 // Bir sütunun kaynak tablo sütunlarına kadar zinciri (yukarı)
-export function traceUp(res, key, max = 400) {
+// adim: geçici tablo ve aynı betikte daha önce yazılmış tabloda durur (tek zincir her adımı ayrı gösterir)
+export function traceUp(res, key, max = 400, adim = false) {
   const steps = []; const leaves = new Map(); const seen = new Set();
   const go = (k, depth, via) => {
     if (seen.has(k) || steps.length > max) return; seen.add(k);
     const c = res.cols.get(k); if (!c) return;
     const n = res.nodes.get(c.node);
     steps.push({ key: k, depth, via, col: c, node: n });
-    if (n.kind === 'table' && !c.deps.length) { leaves.set(k, { col: c, node: n, inferred: !!via?.inferred, ambiguous: !!via?.ambiguous, rows: !!via?.rows || c.name === '*' && !via?.inferred }); return; }
+    if (n.kind === 'table' && (!c.deps.length || (adim && n.fromStmt != null))) { leaves.set(k, { col: c, node: n, inferred: !!via?.inferred, ambiguous: !!via?.ambiguous, rows: !!via?.rows || c.name === '*' && !via?.inferred }); return; }
     for (const d of c.deps) go(d.key, depth + 1, d);
   };
   go(key, 0, null);
@@ -958,8 +962,8 @@ export function traceDown(res, key) {
   return { values: [...values], finals, conds };
 }
 // İfade sonucu sütunları ve kaynak yaprakları
-export function outputsOf(res, stmtIndex) {
+export function outputsOf(res, stmtIndex, adim = false) {
   const st = res.statements[stmtIndex]; if (!st || !st.result) return [];
   const n = res.nodes.get(st.result);
-  return n.order.map(k => { const c = res.cols.get(k); const t = traceUp(res, k); return { key: k, name: c.name, kind: c.kind, expr: c.expr, sources: t.leaves.map(l => ({ table: l.node.name, column: l.col.name, inferred: !!(l.inferred || l.col.inferred), ambiguous: !!l.ambiguous, rows: !!l.rows })) }; });
+  return n.order.map(k => { const c = res.cols.get(k); const t = traceUp(res, k, 400, adim); return { key: k, name: c.name, kind: c.kind, expr: c.expr, sources: t.leaves.map(l => ({ table: l.node.name, column: l.col.name, inferred: !!(l.inferred || l.col.inferred), ambiguous: !!l.ambiguous, rows: !!l.rows })) }; });
 }

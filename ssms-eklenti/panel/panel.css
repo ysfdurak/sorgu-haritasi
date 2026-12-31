@@ -5,7 +5,7 @@ body{display:flex;flex-direction:column;font:13px/1.45 "Segoe UI",system-ui,sans
 header{padding:8px 10px 0;border-bottom:1px solid var(--line)}p{margin:0}
 .ust{display:flex;gap:8px;align-items:baseline}.ust b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 #ozet{margin:2px 0 6px;color:var(--muted)}#ozet .h{color:var(--high);font-weight:600}#ozet .m{color:var(--mid);font-weight:600}
-#ifadeKutu{display:flex;gap:6px;align-items:center;margin-bottom:6px;color:var(--muted)}select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:2px 4px;min-width:0;flex:1}[hidden]{display:none!important}
+#ifadeKutu{display:flex;gap:6px;align-items:center;margin:6px 0;color:var(--muted)}select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:2px 4px;min-width:0;flex:1}[hidden]{display:none!important}
 .sekme{display:flex;gap:2px}.sekme button{font:inherit;border:0;background:none;color:var(--muted);padding:5px 10px;border-bottom:2px solid transparent;cursor:pointer}.sekme [aria-selected=true]{color:var(--ink);border-color:var(--accent);font-weight:600}
 main{flex:1;overflow:auto;padding:8px 10px;outline:0}
 button:focus-visible,select:focus-visible,.node:focus-visible rect{outline:2px solid var(--accent);outline-offset:1px}

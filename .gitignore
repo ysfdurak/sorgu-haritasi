@@ -13,3 +13,4 @@ ornekler/
 __pycache__/
 ssms-eklenti/bin/
 ssms-eklenti/obj/
+node_modules

@@ -31,7 +31,7 @@
   <header class="top">
     <div class="brand">
       <h1>Sorgu Haritası</h1>
-      <p data-i18n="brand.lead">SQL'den Power BI raporuna: bir sorguyu yapıştır ya da klasörü tara; tabloların nasıl bağlandığını, sütunların nereden geldiğini, satır kaybettiren kalıpları ve bir değişikliğin hangi dosyayı, ölçüyü ve rapor görselini etkileyeceğini gör. Dosyalar bu cihazdan çıkmaz, veritabanına bağlanılmaz.</p>
+      <p data-i18n="brand.lead">Rapordaki sayı neden yanlış? SQL klasörünü ve Power BI dosyasını birlikte ver, sayıyı kaynak tablosuna kadar izle; hatalar ait olduğu adımda yazar. Tek bir sorgu da yapıştırabilirsin: tablolar nasıl bağlanıyor, sütun nereden geliyor, hangi satırlar kayboluyor. Dosyalar bu cihazdan çıkmaz, veritabanına bağlanılmaz.</p>
     </div>
     <div class="input" id="drop">
       <div class="inhead">
@@ -116,6 +116,7 @@ ORDER BY tp.gun, d.depo_adi;
         <button class="btn" type="button" id="sampleBtn" data-i18n="in.sample">Örnek sorguyu aç</button>
         <button class="btn" type="button" id="fileBtn" data-i18n="in.file">.sql dosyası seç</button>
         <button class="btn" type="button" id="folderBtn" data-i18n="in.folder" data-i18n-attr="title:in.folderTitle">Klasör tara</button>
+        <button class="btn" type="button" id="chainSampleBtn" data-i18n="zc.sample" data-i18n-attr="title:zc.sampleHelp">Örnek: rapordaki sayıyı izle</button>
         <button class="btn ghost" type="button" id="clearBtn" data-i18n="in.clear">Temizle</button>
         <span class="status muted" id="status" role="status"></span>
       </div>

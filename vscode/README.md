@@ -15,7 +15,7 @@ Your query is never executed. The extension does not connect to a database and m
 - `status <> 'a' OR status <> 'b'`, which filters nothing
 - Integer division, division by zero, end-of-day `BETWEEN`, missing `GROUP BY` columns
 
-49 SQL rules in total. They look only at the query, not at your data, so a finding means "check this", not "this is certainly wrong".
+74 SQL rules in total. They look only at the query, not at your data, so a finding means "check this", not "this is certainly wrong".
 
 ## Features
 
@@ -45,7 +45,7 @@ Teams can turn rules off or change their severity in a `.sorgu-haritasi.json` fi
 
 ## Limits
 
-Dynamic SQL built from variables is not read. Parts the parser cannot read are skipped, so a file without findings is not proof that it is correct.
+SQL Server dynamic SQL built in pieces is read; the part set at run time is reported and that query is not checked for risks. Parts the parser cannot read are skipped, so a file without findings is not proof that it is correct.
 
 ## Links
 

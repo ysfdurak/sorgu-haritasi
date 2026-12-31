@@ -8,6 +8,7 @@ import { children, subqueries } from './parser.js';
 import { rejectsNulls, NUL } from './nulls.js';
 import { multipliers, bodyOf, keyByName, uniqueBy } from './fanout.js';
 import { logicFindings } from './logic.js';
+import { tokenize } from './lexer.js';
 
 export const SEV_ORDER = { high: 0, mid: 1, info: 2 };
 const COMP = new Set(['=', '<>', '!=', '<', '>', '<=', '>=']);
@@ -73,7 +74,8 @@ function zeroSafe(e) {
 export function runRules(res) {
   const F = [];
   const pos = new Map(); // bulgu → metindeki konumu (yalnız ayıklama için; çıktıya girmez)
-  const add = (rule, sev, at, params = {}) => { const f = { rule, sev, stmt: at.stmt, line: at.line, node: at.node, params }; pos.set(f, at.s); F.push(f); };
+  const disMetin = new WeakSet(); // bulgu dış metnin kendisinden (dinamik SQL'in içinden değil)
+  const add = (rule, sev, at, params = {}) => { const f = { rule, sev, stmt: at.stmt, line: at.line, node: at.node, params }; pos.set(f, at.s); if (at.dis) disMetin.add(f); F.push(f); };
   const sql = res.sql;
   // Şablonda ({{ var('x') }}) değeri bilinmeyen yere NULL konur; dosyada NULL yazmıyorsa kural NULL demez
   const kaynak = e => (res.jinja && res.raw && e.s != null ? res.raw.slice(e.s, e.end) : null);
@@ -414,6 +416,7 @@ export function runRules(res) {
     for (const j of b.joins) {
       if (j.kind === 'CROSS' || /APPLY/.test(j.kind)) continue;
       for (const s of j.right) {
+        if (dialect === 'tsql' && /^(inserted|deleted)$/i.test(s.name || '')) continue; // tetikleyicide değişen satırlara süzme: join'in kendisi amaçtır
         const otherJoins = s.joinUses ? [...s.joinUses].filter(x => x !== j) : [];
         if (s.otherUse || s.starUsed || otherJoins.length || s.node.id === b.consumer) continue; // özyinelemeli adımın kendine bağı: kaldırılırsa özyineleme biter
         add('unusedJoin', 'mid', { ...at, line: j.line, s: j.s, node: s.node.id }, { table: name(s), join: `${j.kind} JOIN` });
@@ -514,6 +517,11 @@ export function runRules(res) {
         // 19. LAST_VALUE + ORDER BY, çerçeve yazılmamış: varsayılan çerçeve geçerli satırda biter
         if (x.k === 'fn' && (x.u === 'LAST_VALUE' || x.u === 'NTH_VALUE') && x.over && x.over.order && x.over.order.length && !x.over.frame && !x.over.named && !/\bIGNORE\s+NULLS\b/i.test(src(x))) { // IGNORE NULLS: son dolu değeri taşıma kalıbı, bilerek geçerli satırda biter
           { const t0 = src(x); add('lastValueFrame', 'mid', { ...at, line: x.line, s: x.s }, fx({ expr: snip(x, 90), fn: x.u }, t0, /\)\s*$/.test(t0) ? t0.replace(/\)\s*$/, ' ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)') : null, x)); }
+        }
+        // 31. Yürüyen toplam, çerçeve yazılmamış: varsayılan RANGE eşit sıradaki satırları birlikte toplar (T-SQL)
+        if (dialect === 'tsql' && x.k === 'fn' && (x.u === 'SUM' || x.u === 'COUNT' || x.u === 'AVG' || x.u === 'COUNT_BIG') && x.over && x.over.order && x.over.order.length && !x.over.frame && !x.over.named) {
+          const son = x.over.order.map(o => o.e).filter(e => e && e.k === 'col'), tekil = son.some(e => /(^|_)(id|key|no|guid|rn|rownum|row_num)$|[a-z](ID|Id|Key|No)$/i.test(e.parts[e.parts.length - 1]));
+          const t0 = src(x); if (son.length && !tekil) add('rangeFrame', 'info', { ...at, line: x.line, s: x.s }, fx({ expr: snip(x, 90), fn: x.u }, t0, /\)\s*$/.test(t0) ? t0.replace(/\)\s*$/, ' ROWS UNBOUNDED PRECEDING)') : null, x));
         }
         // 20. AND/OR önceliği: "a = 1 OR a = 2 AND b = 3" — AND önce bağlanır; aynı sütun OR'un iki yanında
         if (x.k === 'bin' && x.op === 'OR') {
@@ -665,10 +673,16 @@ export function runRules(res) {
     }
     if (st.kind === 'other' && /ISOLATION\s+LEVEL\s+READ\s+UNCOMMITTED/i.test(sql.slice(st.s, st.end))) add('nolock', 'mid', { stmt: st.index, line: st.line, s: st.s, node: null }, { table: 'SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED' });
   }
+  if (dialect === 'tsql') {
+    const metin = new Map(); // CAST'in içindeki tek sütun: şemaya göre türü, bilinmiyorsa null
+    if (res.colType) for (const b of res.blocks) if (b.sel) for (const e of [...b.sel.items.map(it => it.expr), b.sel.where].filter(Boolean)) walk(e, x => { if (x.k === 'cast' && x.e && x.e.k === 'col') { const ty = res.colType(x.e); if (ty && x.e.end != null) metin.set(x.e.end, /char|text|xml|json|uniqueid/i.test(ty) ? (/\(\s*([12]?\d|30)\s*\)/.test(ty) ? 'kisa' : 'metin') : /money|float|real/i.test(ty) || /(decimal|numeric)\s*\(\s*\d+\s*,\s*[1-9]/i.test(ty) ? 'kesir' : 'sayi'); } });
+    tsqlRules(res, add, { fx, readOk, kisa: x => { const y = x.replace(/\s+/g, ' ').trim(); return y.length > 90 ? y.slice(0, 89) + '…' : y; }, colKind: s0 => { for (const [e, v] of metin) if (e > s0 && e - s0 < 140 && !/[^\w\[\]"$#\u0080-\uffff ]/.test(sql.slice(s0, e))) return v; return null; } });
+  }
   // Yinelenenleri ayıkla: aynı yerin (kural, ifade, konum, parametre) iki kez gezilmesi. Konum satır değil karakterdir: satırla ayıklanınca
   // tek satıra yazılmış sorguda iki ayrı UNION tek bulgu oluyor, bulgu sayısı ve puan yazım düzenine göre değişiyordu (27 Aralık 2026).
   const seen = new Map(); const out = [];
   for (const f of F) {
+    if (res.statements[f.stmt] && res.statements[f.stmt].assembled && !res.statements[f.stmt].assembled.full && !disMetin.has(f)) continue; // metnin bir kısmı bilinmiyor: "WHERE yok" gibi bir bulgu bilinmeyeni yok sayardı
     const fix = f.params.fix;
     if (fix && res.statements[f.stmt] && res.statements[f.stmt].dynamic) fix.safe = false; // tırnak içindeki SQL'e yazılmaz
     const k = [f.rule, f.stmt, f.line, pos.get(f), JSON.stringify(f.params, (n, v) => n === 'at' ? undefined : v)].join('|');
@@ -844,3 +858,263 @@ function subqueryExcludesNull(q, dialect) {
   if (!target) return false;
   return conjuncts(sel.where).some(c => c.k === 'is' && c.not && c.what === 'NULL' && c.e.k === 'col' && c.e.parts[c.e.parts.length - 1].toLowerCase().replace(TR_FOLD, trFold) === target);
 }
+
+// T-SQL'e özgü altı kural (30 Aralık 2026): T-SQL Analyzer ile aynı dosyalarda karşılaştırınca eksik çıkanlar.
+// Belirteçler üzerinde çalışır: DECLARE, yordam parametresi ve tetikleyici gövdesi sorgu ağacına girmez.
+
+const AD = t => (t ? (t.t === 'word' ? t.u : t.t === 'qid' ? t.v.toUpperCase() : '') : '');
+const METIN = new Set(['VARCHAR', 'NVARCHAR', 'VARBINARY']);           // CHAR/BINARY boysuz yazılınca 1'dir; bilerek yazılan bayraklarda yaygın
+const KESIR = new Set(['DECIMAL', 'NUMERIC', 'DEC']);
+const UZUN_ISLEV = /^(ERROR_MESSAGE|OBJECT_DEFINITION|STRING_AGG|NEWID)$/;
+const METIN_ADI = /(name|desc|description|message|text|title|address|path|comment|note|email|url|adi|ad|unvan|aciklama|adres|mesaj|metin)$/i;
+const TUTAR_ADI = /(amount|price|cost|rate|balance|ratio|tutar|fiyat|oran|bakiye|maliyet)$/i;
+const TOPLU = new Set(['COUNT', 'COUNT_BIG', 'SUM', 'MIN', 'MAX', 'AVG', 'STRING_AGG', 'EXISTS']);
+
+function tsqlRules(res, add, h) {
+  const { sql } = res, tk = tokenize(sql, 'tsql');
+  const op = (t, v) => !!t && t.t === 'op' && t.v === v;
+  const kapanis = i => { let d = 0; for (let j = i; j < tk.length; j++) { if (op(tk[j], '(')) d++; else if (op(tk[j], ')') && --d === 0) return j; } return -1; };
+  let si = 0;
+  // Parçalardan kurulan dinamik ifadenin konumu metnin yazıldığı satırlardır, sıralı değildir: aramaya girmez
+  const sirali = res.statements.filter(s => !s.assembled);
+  const yer = t => { while (si + 1 < sirali.length && sirali[si + 1].s <= t.s) si++; const st = sirali[si]; return st ? res.statements.indexOf(st) : 0; };
+  // DECLARE ve yordam başlığı haritalanmaz, puana da girmez: bulgu ardından gelen ilk sorguya yazılır (yoksa öncekine)
+  const okur = i => { const st = res.statements[i]; return !!st && res.nodes && [...res.nodes.values()].some(n => n.stmt === st.index); };
+  const bagla = new Map();
+  const ifade = t => { const i = yer(t); if (!bagla.has(i)) { let j = i; while (j < res.statements.length && !okur(j)) j++; if (j >= res.statements.length) { j = i; while (j >= 0 && !okur(j)) j--; } bagla.set(i, j < 0 ? i : j); } return bagla.get(i); };
+  const at = t => ({ stmt: ifade(t), line: t.line, s: t.s, node: null, dis: true });
+  tsqlRules2(res, add, { ...h, at: t => { si = 0; return at(t); } }); si = 0;
+  let tetik = false, imlec = false;
+  const islenen = new Set(), degisken = new Map(); // değişken → 'metin' (30'dan uzun olabilir) | 'kisa' | 'sayi' | 'kesir'
+  const tur = (i, dnm) => { // i: tür adı; boyu/ölçeği yazılmamışsa bildirir
+    const u = AD(tk[i]), n = tk[i + 1];
+    if (op(n, '(') || op(n, '.')) return;
+    if (METIN.has(u) && dnm.n) add('typeNoLength', dnm.sev, at(tk[i]), { type: tk[i].v.toLowerCase(), n: dnm.n, what: dnm.ne });
+    else if (KESIR.has(u) && dnm.kesir) add('decimalNoScale', 'mid', at(tk[i]), { type: tk[i].v.toLowerCase(), what: dnm.ne });
+  };
+  for (let i = 0; i < tk.length; i++) {
+    const t = tk[i], u = AD(t);
+    if (t.t === 'go') { tetik = imlec = false; degisken.clear(); continue; }
+    if (t.t === 'param' && /^@@identity$/i.test(t.v)) { add('atIdentity', 'mid', at(t), h.fx({}, sql.slice(t.s, t.e), 'SCOPE_IDENTITY()', t)); continue; }
+    if (u === 'TRIGGER' && ['CREATE', 'ALTER'].includes(AD(tk[i - 1]))) { tetik = true; continue; }
+    // CAST(x AS varchar) · TRY_CAST · CONVERT(varchar, x)
+    if (['CAST', 'TRY_CAST', 'CONVERT', 'TRY_CONVERT'].includes(u) && t.t === 'word' && op(tk[i + 1], '(')) {
+      const k = kapanis(i + 1); if (k < 0) continue;
+      const cast = u.endsWith('CAST');
+      let ty = -1;
+      if (!cast) ty = i + 2; else for (let j = k - 1, d = 0; j > i + 1; j--) { if (op(tk[j], ')')) d++; else if (op(tk[j], '(')) d--; else if (!d && AD(tk[j]) === 'AS') { ty = j + 1; break; } }
+      if (ty < 0) continue;
+      islenen.add(ty); // (@x AS nvarchar) içindeki @x parametre tanımı değildir
+      if (op(tk[ty + 1], '(')) continue;
+      const ic = cast ? tk.slice(i + 2, ty - 1) : tk.slice(ty + 2, k), son = ic[ic.length - 1];
+      const tek = ic.length === 1 || (ic.length <= 5 && ic.every((x, j) => (j % 2 ? op(x, '.') : x.t === 'word' || x.t === 'qid')));
+      if (!tek || !son) { if (ic.some(x => x.t === 'word' && UZUN_ISLEV.test(x.u)) && !ic.some(x => op(x, '(') && /^(LEN|LEFT|RIGHT|DATALENGTH|CHARINDEX)$/.test(AD(tk[tk.indexOf(x) - 1])))) tur(ty, { sev: 'mid', n: 30, ne: 'cast' }); continue; }
+      // Türü bilinen değer: metinse kesilir, sayı ya da tarihse 30 karakter yeter. Bilinmiyorsa yalnız adı metin ya da tutar diyorsa söylenir.
+      const deg = son.t === 'param' ? degisken.get(son.v.toLowerCase()) : son.t === 'str' ? (son.v.length > 30 ? 'metin' : 'kisa') : son.t === 'num' ? (son.v.includes('.') ? 'kesir' : 'sayi') : h.colKind(son.s);
+      const ad = son.t === 'word' || son.t === 'qid' || son.t === 'param' ? son.v : '';
+      if (deg === 'metin') tur(ty, { sev: 'mid', n: 30, ne: 'cast' });
+      else if (deg === 'kesir') tur(ty, { sev: 'mid', ne: 'cast', kesir: true });
+      else if (!deg && METIN.has(AD(tk[ty])) && METIN_ADI.test(ad)) tur(ty, { sev: 'info', n: 30, ne: 'cast' });
+      else if (!deg && TUTAR_ADI.test(ad)) tur(ty, { sev: 'mid', ne: 'cast', kesir: true });
+      continue;
+    }
+    // DECLARE @a varchar · @a varchar = '…' (parametre): boy 1
+    if (t.t === 'param' && t.v[0] === '@' && t.v[1] !== '@') {
+      const j = AD(tk[i + 1]) === 'AS' ? i + 2 : i + 1;
+      if (islenen.has(j)) continue;
+      const boy = op(tk[j + 1], '(') && tk[j + 2] ? tk[j + 2] : null, y = AD(tk[j]);
+      if (/^(N?VARCHAR|N?CHAR|N?TEXT|SYSNAME|XML)$/.test(y)) degisken.set(t.v.toLowerCase(), boy && boy.t === 'num' && +boy.v <= 30 || (!boy && /CHAR$/.test(y)) ? 'kisa' : 'metin');
+      else if (/^(DECIMAL|NUMERIC|DEC)$/.test(y)) degisken.set(t.v.toLowerCase(), boy && op(tk[j + 3], ',') ? 'kesir' : 'sayi');
+      else if (/^(MONEY|SMALLMONEY|FLOAT|REAL)$/.test(y)) degisken.set(t.v.toLowerCase(), 'kesir');
+      else if (/^(TINYINT|SMALLINT|INT|INTEGER|BIGINT|BIT|DATE|DATETIME|DATETIME2|SMALLDATETIME|TIME|DATETIMEOFFSET|UNIQUEIDENTIFIER)$/.test(y)) degisken.set(t.v.toLowerCase(), y === 'UNIQUEIDENTIFIER' ? 'metin' : 'sayi');
+      if (METIN.has(y) || KESIR.has(AD(tk[j]))) tur(j, { sev: 'high', n: 1, ne: 'var', kesir: true });
+    }
+    // Tetikleyicide SELECT @x = sütun FROM inserted: çok satırlı güncellemede yalnız bir satır işlenir
+    if (tetik && u === 'CURSOR') imlec = true;
+    if (tetik && !imlec && u === 'SELECT') {
+      let d = 0, atama = null, toplu = false, dal = -1, sinir = false;
+      for (let j = i + 1; j < tk.length && j < i + 400; j++) {
+        const x = tk[j], xu = AD(x);
+        if (x.t === 'go' || op(x, ';')) break;
+        if (op(x, '(')) d++; else if (op(x, ')')) { if (--d < 0) break; }
+        else if (!d && x.t === 'word' && xu === 'FROM' && dal < 0) dal = j;
+        else if (!d && x.t === 'word' && dal < 0 && TOPLU.has(xu) && op(tk[j + 1], '(')) toplu = true;
+        else if (!d && dal < 0 && x.t === 'param' && op(tk[j + 1], '=') && !atama) atama = x;
+        else if (!d && dal > 0 && x.t === 'word' && ['SELECT', 'UPDATE', 'INSERT', 'DELETE', 'IF', 'SET', 'EXEC', 'END', 'DECLARE'].includes(xu)) break;
+        else if (!d && dal > 0 && x.t === 'word' && ['WHERE'].includes(xu)) sinir = true;
+        else if (!d && dal > 0 && ['INSERTED', 'DELETED'].includes(xu) && ['FROM', 'JOIN'].includes(AD(tk[j - 1])) && atama && !toplu && !sinir) { add('triggerOneRow', 'mid', at(atama), { v: atama.v, table: xu.toLowerCase() }); break; }
+      }
+    }
+  }
+  // INSERT INTO t VALUES (…) / SELECT …: sütun adı yok. Geçici tablo ve tablo değişkeni aynı betikte kurulur, sırası bellidir
+  for (const st of res.statements) {
+    const ps = st.kind === 'insert' && res.parsed.statements[st.index];
+    if (!ps || ps.columns && ps.columns.length || ps.execProc || !ps.query || !ps.query.body || st.dynamic || !st.target || /^[#@]|\.\.#/.test(String(st.target)) || !h.readOk(st)) continue;
+    if (/\bDEFAULT\s+VALUES\b/i.test(sql.slice(st.s, st.end)) || (ps.query.body.items || []).some(it => it.star)) continue; // SELECT *: selectStarInsert söyler
+    add('insertNoColumns', 'info', { stmt: st.index, line: st.line, s: st.s, node: st.result }, { table: st.target });
+  }
+}
+
+// T-SQL ikinci grup (30 Aralık 2026): yanlış sonuç, yarım kalan işlem ve güvenlik. Her kural gerçek dosyalarda denenip
+// zararsız yerde çok söyleyen yazımları dışarıda bırakacak biçimde daraltıldı; biçim kuralı yoktur.
+const KARSI = new Set(['=', '<', '>', '<>', '!=', '<=', '>=', '!<', '!>']);
+const TOPLAM = /^(COUNT|COUNT_BIG|SUM|MIN|MAX|AVG|STRING_AGG|STDEV|VAR|CHECKSUM_AGG|APPROX_COUNT_DISTINCT|GROUPING|ROW_NUMBER)$/;
+const TEK_SATIR_ADI = /(config|setting|param|option|ayar|control|version|system|dual|context|vars?$)/i; // tek satırlık ayar tabloları
+const SIMDI = /^(GETDATE|SYSDATETIME|GETUTCDATE|SYSUTCDATETIME|CURRENT_TIMESTAMP)$/;
+const TARIH_TURU = /^(DATE|DATETIME|DATETIME2|SMALLDATETIME)$/;
+
+function tsqlRules2(res, add, h) {
+  const { sql } = res, hepsi = tokenize(sql, 'tsql'), at = h.at;
+  const op = (t, v) => !!t && t.t === 'op' && t.v === v, adMi = t => !!t && (t.t === 'word' || t.t === 'qid');
+  const satirBasi = t => { const b = sql.lastIndexOf('\n', t.s - 1) + 1, on = sql.slice(b, t.s); return /^[ \t]*$/.test(on) ? on : null; };
+  const partiler = []; { let p = []; for (const t of hepsi) if (t.t === 'go') { partiler.push(p); p = []; } else p.push(t); partiler.push(p); }
+  const commitVar = hepsi.some(t => t.t === 'word' && (t.u === 'COMMIT' || t.u === 'ROLLBACK'));
+  let unicode = null, unicodeSay = 0;
+  for (const tk of partiler) {
+    if (!tk.length) continue;
+    const kap = i => { let d = 0; for (let j = i; j < tk.length; j++) { if (op(tk[j], '(')) d++; else if (op(tk[j], ')') && --d === 0) return j; } return -1; };
+    const var_ = u => tk.some(t => t.t === 'word' && t.u === u);
+    // Parti bir yordamsa parametreleri: ad → tür
+    const y0 = tk.findIndex((t, i) => /^(PROC|PROCEDURE|FUNCTION)$/.test(AD(t)) && /^(CREATE|ALTER)$/.test(AD(tk[i - 1])));
+    const y1 = y0 < 0 ? -1 : tk.findIndex((t, i) => i > y0 && AD(t) === 'AS' && tk[i - 1] && tk[i - 1].t !== 'param');
+    const tanim = new Map(), param = new Set();
+    tk.forEach((t, i) => {
+      if (t.t !== 'param' || t.v[0] !== '@' || t.v[1] === '@') return;
+      const j = AD(tk[i + 1]) === 'AS' ? i + 2 : i + 1, tur = AD(tk[j]);
+      if (!/^(N?VARCHAR|N?CHAR|SYSNAME|N?TEXT|DATE|DATETIME|DATETIME2|SMALLDATETIME|FLOAT|REAL)$/.test(tur) || AD(tk[i - 1]) === 'CAST' || (op(tk[i - 1], '(') && /CAST$/.test(AD(tk[i - 2])))) return;
+      const ad = t.v.toLowerCase(), boy = op(tk[j + 1], '(') && tk[j + 2] && tk[j + 2].t === 'num' ? +tk[j + 2].v : null;
+      if (!tanim.has(ad)) tanim.set(ad, { tur, boy });
+      if (y0 >= 0 && i > y0 && i < y1 && /CHAR$|SYSNAME|TEXT/.test(tur)) param.add(ad);
+    });
+    const calistirir = tk.some((t, i) => (/^(EXEC|EXECUTE)$/.test(AD(t)) && op(tk[i + 1], '(')) || AD(t) === 'SP_EXECUTESQL');
+    // Çalıştırılan metin değişkenleri: EXEC(@sql), sp_executesql @sql. Parametre QUOTENAME/REPLACE'ten geçirilip yeniden atanmışsa temizdir
+    const calisan = new Set();
+    tk.forEach((t, i) => { if (/^(EXEC|EXECUTE)$/.test(AD(t)) && op(tk[i + 1], '(')) { const k = kap(i + 1); for (let j = i + 2; j < k; j++) if (tk[j].t === 'param') calisan.add(tk[j].v.toLowerCase()); } if (AD(t) === 'SP_EXECUTESQL') for (let j = i + 1; j < i + 4; j++) if (tk[j] && tk[j].t === 'param') calisan.add(tk[j].v.toLowerCase());
+      if (t.t === 'param' && op(tk[i + 1], '=') && /^(QUOTENAME|REPLACE|PARSENAME)$/.test(AD(tk[i + 2]))) param.delete(t.v.toLowerCase()); });
+    const hedef = i => { for (let j = i, d = 0; j > 0 && j > i - 400; j--) { if (op(tk[j], ')')) d++; else if (op(tk[j], '(')) { if (d === 0 && /^(EXEC|EXECUTE)$/.test(AD(tk[j - 1]))) return true; d--; } else if (d <= 0 && tk[j].t === 'op' && (tk[j].v === '=' || tk[j].v === '+=') && tk[j - 1]) { const g = tk[j - 1].t === 'param' ? tk[j - 1] : tk[j - 1].v === '+' ? tk[j - 2] : op(tk[j - 1], ')') ? tk.slice(0, j).reverse().find(x => x.t === 'param') : adMi(tk[j - 1]) ? tk[j - 2] : null; return !!g && g.t === 'param' && calisan.has(g.v.toLowerCase()); } } return false; };
+    let atomik = var_('TRY') || var_('XACT_ABORT') || tk.some(t => t.t === 'param' && /^@@(error|trancount)$/i.test(t.v));
+    const soylendi = new Set(), ilk = k => !soylendi.has(k) && !!soylendi.add(k); // partide bir kez söylenir
+
+    for (let i = 0; i < tk.length; i++) {
+      const t = tk[i], u = AD(t), n = tk[i + 1], o = tk[i - 1];
+      // ISNULL(@kisa, 'daha uzun metin'): sonuç ilk değerin boyunda kesilir (COALESCE kesmez)
+      if (t.t === 'word' && u === 'ISNULL' && op(n, '(') && tk[i + 2] && tk[i + 2].t === 'param' && op(tk[i + 3], ',') && tk[i + 4] && tk[i + 4].t === 'str' && op(tk[i + 5], ')')) {
+        const v = tanim.get(tk[i + 2].v.toLowerCase());
+        if (v && v.boy && /CHAR$/.test(v.tur) && tk[i + 4].v.length > v.boy) { const son = tk[i + 5].e; add('isnullTruncate', 'high', at(t), h.fx({ v: tk[i + 2].v, n: v.boy, lit: tk[i + 4].v.slice(0, 40), cut: tk[i + 4].v.slice(0, v.boy) }, sql.slice(t.s, son), 'COALESCE' + sql.slice(t.e, son), t)); }
+      }
+      // (SELECT sütun FROM t): tek değer beklenen yerde, WHERE/TOP/toplam yok
+      if (op(t, '(') && AD(n) === 'SELECT' && o) {
+        const oo = tk[i - 2], islev = op(o, '(') && /^(ISNULL|COALESCE|NULLIF|CAST|CONVERT)$/.test(AD(oo));
+        const deger = (o.t === 'op' && (KARSI.has(o.v) || /^[+\-*/]$/.test(o.v))) || islev || ((op(o, ',') || AD(o) === 'SELECT') && derinSelect(tk, i));
+        const k = deger ? kap(i) : -1;
+        if (k > 0) {
+          let d = 0, from = -1, kotu = false, virgul = 0;
+          for (let j = i + 2; j < k; j++) {
+            const x = tk[j], xu = AD(x);
+            if (op(x, '(')) { if (from < 0 && TOPLAM.test(AD(tk[j - 1]))) kotu = true; d++; } else if (op(x, ')')) d--;
+            else if (!d) { if (x.t === 'word' && /^(TOP|WHERE|UNION|EXCEPT|INTERSECT|GROUP|HAVING|JOIN|APPLY|FOR|DISTINCT)$/.test(xu)) kotu = true; else if (x.t === 'word' && xu === 'FROM') from = j; else if (from < 0 && op(x, ',')) virgul++; else if (from < 0 && op(x, '*') && AD(tk[j - 1]) === 'SELECT') kotu = true; }
+            if (kotu) break;
+          }
+          const sonra = from > 0 ? tk.slice(from + 1, k) : [];
+          if (!kotu && from > 0 && !virgul && adMi(sonra[0]) && !sonra.some(x => op(x, '(') || op(x, ',')) && !/^(#|sys$|inserted$|deleted$|information_schema$)/i.test(sonra[0].v) && !sonra.some(x => adMi(x) && TEK_SATIR_ADI.test(x.v))) {
+            const tablo = tabloAdi(sonra); add('scalarManyRows', 'mid', at(n), { table: tablo, expr: h.kisa(sql.slice(t.s, tk[k].e)) });
+          }
+        }
+      }
+      // SELECT @x = sütun FROM t: WHERE/TOP yok, hangi satırın değeri kaldığı belli değil
+      if (t.t === 'word' && u === 'SELECT' && n && n.t === 'param' && op(tk[i + 2], '=') && !op(o, '(') && AD(o) !== 'FOR') {
+        let d = 0, from = -1, kotu = false, ayni = false, sutun = false, j = i + 3;
+        for (; j < tk.length; j++) {
+          const x = tk[j], xu = AD(x);
+          if (op(x, ';')) break;
+          if (op(x, '(')) { if (from < 0 && TOPLAM.test(AD(tk[j - 1]))) kotu = true; d++; } else if (op(x, ')')) { if (--d < 0) break; }
+          else if (x.t === 'param' && from < 0 && x.v.toLowerCase() === n.v.toLowerCase()) ayni = true;
+          else if (!d && x.t === 'word') {
+            if (xu === 'FROM') from = j; else if (/^(WHERE|TOP|GROUP|HAVING|JOIN|UNION|APPLY|PIVOT)$/.test(xu)) { kotu = true; break; }
+            else if ((from < 0 || j > from + 1) && /^(SELECT|SET|IF|ELSE|END|BEGIN|EXEC|EXECUTE|INSERT|UPDATE|DELETE|DECLARE|PRINT|RETURN|WHILE|RAISERROR|MERGE|OPEN|COMMIT|WITH|TRUNCATE|DROP|CREATE)$/.test(xu) && !(from < 0 && xu === 'END') && !(xu === 'WITH' && op(tk[j + 1], '('))) break; // WITH (NOLOCK) tablo ipucudur, yeni ifade değil
+            else if (from < 0 && !op(tk[j + 1], '(') && xu !== 'NULL') sutun = true;
+          } else if (!d && x.t === 'qid' && from < 0) sutun = true;
+          else if (!d && from > 0 && op(x, ',')) kotu = true;
+        }
+        const s = from > 0 ? tk.slice(from + 1, j) : [];
+        if (from > 0 && !kotu && !ayni && sutun && adMi(s[0]) && !/^(#|sys$|inserted$|deleted$|information_schema$|openjson|openquery|openrowset)/i.test(s[0].v) && !op(tk[from + 2], '(') && !s.some(x => op(x, '(') || (adMi(x) && TEK_SATIR_ADI.test(x.v))) && !tk.slice(0, i).some((x, q) => adMi(x) && x.v.toLowerCase() === s[0].v.toLowerCase() && AD(tk[q + 1]) === 'AS' && op(tk[q + 2], '('))) add('assignManyRows', 'mid', at(n), { v: n.v, table: tabloAdi(s), ...(s.some(x => x.t === 'word' && x.u === 'ORDER') ? { sirali: true } : {}) });
+      }
+      // '31.12.2026' / '01/02/2026': günün ve ayın yeri oturum diline bağlı
+      if (t.t === 'str' && /^\d{1,2}[./-]\d{1,2}[./-]\d{4}(\s|$)/.test(t.v)) {
+        const oo = tk[i - 2], v = oo && oo.t === 'param' ? tanim.get(oo.v.toLowerCase()) : null;
+        const cevir = (op(o, '(') && /CAST$/.test(AD(oo)) && AD(n) === 'AS' && TARIH_TURU.test(AD(tk[i + 2]))) || (op(o, ',') && TARIH_TURU.test(AD(oo)) && /CONVERT$/.test(AD(tk[i - 4])) && op(n, ')'));
+        const bitis = AD(o) === 'BETWEEN' || (AD(o) === 'AND' && oo && oo.t === 'str' && AD(tk[i - 3]) === 'BETWEEN');
+        const karsi = o && o.t === 'op' && KARSI.has(o.v) && ((v && TARIH_TURU.test(v.tur)) || (TARIH_TURU.test(AD(oo)) && !op(tk[i - 1], ',')) || (adMi(oo) && /(date|time|tarih|zaman|gun|day)/i.test(oo.v)));
+        const [a, b, y] = t.v.split(/[./\-\s]/); if (+a !== +b && (cevir || bitis || karsi)) { const iki = +a <= 12 && +b <= 12; add('dateLanguage', 'mid', at(t), { lit: t.v, two: iki, a: `${y}-${b.padStart(2, '0')}-${a.padStart(2, '0')}`, b: `${y}-${a.padStart(2, '0')}-${b.padStart(2, '0')}` }); }
+      }
+      if (t.t === 'word' && u === 'BEGIN' && /^(TRAN|TRANSACTION)$/.test(AD(n))) {
+        let yaz = 0; for (let j = i + 2; j < tk.length && !(tk[j].t === 'word' && tk[j].u === 'COMMIT'); j++) if (tk[j].t === 'word' && /^(INSERT|UPDATE|DELETE|MERGE)$/.test(tk[j].u) && !/^(ON|FOR|AFTER|OF|THEN)$/.test(AD(tk[j - 1])) && !op(tk[j + 1], '(')) yaz++;
+        if (!commitVar) { if (ilk('commit')) add('tranNoCommit', 'mid', at(t), {}); }
+        else if (!atomik && yaz >= 2 && var_('COMMIT')) if (ilk('catch')) add('tranNoCatch', 'mid', at(t), { n: yaz });
+      }
+      // IF koşul ⏎ ifade1 ⏎ ifade2: iki satır da içerden yazılmış ama BEGIN yok
+      if (t.t === 'word' && (u === 'IF' || u === 'ELSE' || u === 'WHILE') && satirBasi(t) != null) {
+        const g0 = satirBasi(t); let d = 0, a = -1; // IF @debug = 1 PRINT … ⏎ EXEC …: PRINT'le başlayan bilerek yazılmıştır
+        for (let j = i + 1; j < tk.length; j++) { if (op(tk[j], '(')) d++; else if (op(tk[j], ')')) d--; else if (!d && tk[j].t === 'word' && /^(PRINT|SET|EXEC|EXECUTE|RAISERROR|DELETE|UPDATE|INSERT|BEGIN|SELECT|IF|RETURN|DECLARE|WITH|DROP|CREATE|TRUNCATE|THROW|GOTO|BREAK|ALTER|MERGE|FETCH|CONTINUE)$/.test(tk[j].u)) { a = j; break; } }
+        const A = tk[a], g1 = A && /^(SET|EXEC|EXECUTE|DELETE|UPDATE|INSERT)$/.test(A.u) ? satirBasi(A) : null;
+        if (g1 != null && g1.startsWith(g0) && g1.length > g0.length) {
+          d = 0;
+          for (let j = a + 1; j < tk.length; j++) {
+            if (op(tk[j], '(')) d++; else if (op(tk[j], ')')) d--;
+            const B = tk[j]; if (d || B.t !== 'word') continue;
+            const g2 = satirBasi(B); if (g2 == null) continue;
+            if (g2.length <= g0.length) break; // blok bitti
+            if (/^(PRINT|SET|EXEC|EXECUTE|DELETE|UPDATE|INSERT|SELECT|RETURN|RAISERROR)$/.test(B.u) && g2 === g1 && !(B.u === 'SET' && A.u === 'UPDATE') && !(A.u === 'INSERT' && /^(SELECT|EXEC|EXECUTE)$/.test(B.u)) && !/^(UNION|ALL|EXCEPT|INTERSECT|AS|ELSE)$/.test(AD(tk[j - 1])) && !op(tk[j - 1], ',') && !/\n[ \t\r]*\n/.test(sql.slice(tk[j - 1].e, B.s))) { add('ifNoBegin', 'mid', at(B), { kw: u, a: h.kisa(sql.slice(A.s, tk[Math.min(a + 5, tk.length - 1)].e)), b: h.kisa(sql.slice(B.s, tk[Math.min(j + 5, tk.length - 1)].e)) }); }
+            break;
+          }
+        }
+      }
+      // '… WHERE ad = ''' + @ad: yordam parametresi çalıştırılan metne ekleniyor
+      if (calistirir && t.t === 'str' && /\b(select|where|from|and|or|order\s+by|exec|update|delete|insert|like|join|in)\b/i.test(t.v) && op(n, '+') && tk[i + 2] && tk[i + 2].t === 'param' && param.has(tk[i + 2].v.toLowerCase()) && !/quoted/i.test(tk[i + 2].v) && hedef(i)) if (ilk('enj' + tk[i + 2].v.toLowerCase())) add('sqlInjection', 'mid', at(tk[i + 2]), { v: tk[i + 2].v });
+      // PASSWORD = 'gerçek değer'
+      if (t.t === 'str') {
+        const m = /\b(?:pwd|password)\s*=\s*([^;'"\s]+)/i.exec(t.v), deger = AD(tk[i - 2]) === 'PASSWORD' && op(o, '=') ? t.v : m ? m[1] : null;
+        if (deger && deger.length >= 4 && !/[<>*{}]|\$\(|^@|^\?+$|^x+$|password|parola|sifre|secret|your|example|change/i.test(deger)) if (ilk('par' + deger)) add('hardPassword', 'mid', at(t), {});
+        // Batı ve Türkçe dil sayfalarında olmayan harf, başında N yok. ğ, ş, İ söylenmez: Türkçe veritabanında bozulmaz
+        if (sql[t.s] === "'" && /[\p{L}]/u.test(t.v.replace(/[\x00-\xffğĞıİşŞŒœŠšŽžŸƒ]/g, '')) && o && ((o.t === 'op' && (KARSI.has(o.v) || o.v === ',' || o.v === '(')) || AD(o) === 'LIKE')) { unicodeSay++; if (!unicode) unicode = t; }
+      }
+      // (SELECT COUNT(*) …) > 0: var mı diye bakmak için bütün satırlar sayılıyor
+      if (op(t, '(') && AD(n) === 'SELECT' && /^COUNT(_BIG)?$/.test(AD(tk[i + 2])) && op(tk[i + 3], '(') && /^(IF|WHERE|AND|OR|WHEN|NOT|WHILE)$/.test(AD(o))) {
+        const c = kap(i + 3), k = kap(i); if (k > 0 && AD(tk[c + 1]) === 'FROM' && tk[k + 1] && tk[k + 2] && ((/^(>|<>|!=|=)$/.test(tk[k + 1].v) && tk[k + 2].v === '0') || (tk[k + 1].v === '>=' && tk[k + 2].v === '1')) && !tk.slice(i + 1, k).some(x => /^(GROUP|HAVING)$/.test(AD(x)))) add('countExists', 'info', at(tk[i + 2]), { yok: tk[k + 1].v === '=' });
+      }
+      if (t.t === 'word' && u === 'CURSOR' && adMi(o) && AD(tk[i - 2]) === 'DECLARE') {
+        const ad = o.v.toLowerCase(), gecen = f => tk.some((x, j) => AD(x) === f && ((adMi(tk[j + 1]) && tk[j + 1].v.toLowerCase() === ad) || (AD(tk[j + 1]) === 'GLOBAL' && adMi(tk[j + 2]) && tk[j + 2].v.toLowerCase() === ad)));
+        if (gecen('OPEN') && !hepsi.some((x, j) => AD(x) === 'DEALLOCATE' && adMi(hepsi[j + 1]) && hepsi.slice(j + 1, j + 3).some(z => adMi(z) && z.v.toLowerCase() === ad)) && AD(n) !== 'LOCAL') add('cursorLeak', 'mid', at(o), { name: o.v });
+        // FETCH … INTO değişken sayısı, imlecin sütun sayısını tutmuyor
+        let f = -1; for (let j = i + 1; j < Math.min(tk.length, i + 14); j++) if (AD(tk[j]) === 'FOR' && AD(tk[j + 1]) === 'SELECT') { f = j + 2; break; }
+        if (f > 0) {
+          let d = 0, say = 1, bilinmez = false, j = f; for (; j < tk.length; j++) { const x = tk[j]; if (op(x, '(')) d++; else if (op(x, ')')) d--; else if (!d && op(x, ',')) say++; else if (!d && op(x, '*') && (op(tk[j - 1], '.') || op(tk[j - 1], ',') || /^(SELECT|DISTINCT)$/.test(AD(tk[j - 1])))) bilinmez = true; else if (!d && x.t === 'word' && x.u === 'FROM') break; }
+          if (!bilinmez && j < tk.length) for (let q = j; q < tk.length && !(AD(tk[q]) === 'CURSOR' && adMi(tk[q - 1]) && tk[q - 1].v.toLowerCase() === ad); q++) if (AD(tk[q]) === 'FETCH') { // aynı adla yeniden kurulan imleç ayrı sayılır
+            let r = q + 1; while (r < q + 8 && tk[r] && AD(tk[r]) !== 'INTO') r++; if (AD(tk[r]) !== 'INTO' || !adMi(tk[r - 1]) || tk[r - 1].v.toLowerCase() !== ad) continue; let c = 0, z = r + 1; while (tk[z] && tk[z].t === 'param') { c++; if (!op(tk[z + 1], ',')) break; z += 2; } if (c && c !== say) add('fetchMismatch', 'high', at(tk[q]), { name: o.v, cols: say, vars: c }); }
+        }
+      }
+      if (t.t === 'word' && u === 'ROWCOUNT' && AD(o) === 'SET' && n && !(n.t === 'num' && +n.v === 0) && !tk.slice(i + 1).some((x, j, L) => AD(x) === 'ROWCOUNT' && AD(L[j - 1]) === 'SET' && L[j + 1] && L[j + 1].v === '0')) add('rowcountLeft', 'mid', at(t), { n: n.v });
+      // a.x = a.x
+      if (adMi(t) && op(n, '.') && adMi(tk[i + 2]) && o && /^(WHERE|AND|OR)$/.test(AD(o)) && tk[i + 3] && tk[i + 3].t === 'op' && /^(=|<>|!=)$/.test(tk[i + 3].v) && adMi(tk[i + 4]) && op(tk[i + 5], '.') && adMi(tk[i + 6]) && !(tk[i + 7] && tk[i + 7].t === 'op' && /^[.+\-*/%&|]$/.test(tk[i + 7].v))
+        && tk[i + 4].v.toLowerCase() === t.v.toLowerCase() && tk[i + 6].v.toLowerCase() === tk[i + 2].v.toLowerCase()) add('selfCompare', 'high', at(t), { expr: sql.slice(t.s, tk[i + 6].e), ne: tk[i + 3].v !== '=' });
+      // DATEDIFF(YEAR, dogum_tarihi, GETDATE()): yaş değil, yılbaşı sayısı
+      if (t.t === 'word' && u === 'DATEDIFF' && op(n, '(') && /^(YEAR|YY|YYYY)$/.test(AD(tk[i + 2]))) {
+        const k = kap(i + 1), ic = tk.slice(i + 3, k); if (k > 0 && ic.some(x => (adMi(x) || x.t === 'param') && /(birth|dob$|dogum|doğum)/i.test(x.v)) && ic.some(x => SIMDI.test(AD(x)) || x.t === 'param') && !op(tk[k + 1], '-')) add('ageByYear', 'mid', at(t), { expr: h.kisa(sql.slice(t.s, tk[k].e)) });
+      }
+      // Tutar için FLOAT; TEXT/NTEXT/IMAGE
+      if ((adMi(t) || t.t === 'param') && adMi(n) && (o && (op(o, '(') || op(o, ',') || /^(DECLARE|ADD)$/.test(AD(o))))) {
+        const k = op(tk[i + 2], '(') ? tk[i + 5] : tk[i + 2], son = !k || op(k, ',') || op(k, ')') || op(k, '=') || op(k, ';') || /^(NOT|NULL|DEFAULT|CONSTRAINT|COLLATE|PRIMARY|IDENTITY|CHECK)$/.test(AD(k));
+        if (son && /^(FLOAT|REAL)$/.test(AD(n)) && /(amount|price|balance|salary|tutar|fiyat|bakiye|maliyet|ucret|maas)$/i.test(t.v)) add('floatMoney', 'mid', at(t), { col: t.v, type: n.v.toLowerCase() });
+        else if (son && /^(TEXT|NTEXT|IMAGE)$/.test(AD(n))) if (ilk('eski' + AD(n))) add('oldTypes', 'info', at(n), { type: n.v.toLowerCase(), to: AD(n) === 'IMAGE' ? 'varbinary(max)' : AD(n) === 'NTEXT' ? 'nvarchar(max)' : 'varchar(max)' });
+      }
+      if (t.t === 'word' && u === 'ANSI_NULLS' && AD(n) === 'OFF') if (ilk('ansi')) add('ansiNullsOff', 'mid', at(t), {});
+    }
+  }
+  if (unicode) add('unicodeLiteral', 'info', at(unicode), h.fx({ lit: unicode.v.slice(0, 40), n: unicodeSay }, sql.slice(unicode.s, unicode.e), 'N' + sql.slice(unicode.s, unicode.e), unicode));
+}
+// (SELECT …) bir SELECT listesinin parçası mı (VALUES, IN, FROM listesi değil)
+function derinSelect(tk, i) {
+  let d = 0; for (let j = i - 1; j >= 0 && j > i - 600; j--) { const x = tk[j]; if (x.t === 'op' && x.v === ')') d++; else if (x.t === 'op' && x.v === '(') { if (d === 0) return false; d--; } else if (!d && x.t === 'word') { if (x.u === 'SELECT') return true; if (/^(FROM|WHERE|VALUES|BY|IN|INTO|ON|EXEC)$/.test(x.u)) return false; } }
+  return false;
+}
+const tabloAdi = s => { let a = ''; for (const x of s) { if (x.t === 'word' && /^(AS|WITH|ORDER|OPTION)$/.test(x.u)) break; if (x.t === 'op' && x.v === '.') a += '.'; else if (a && !a.endsWith('.')) break; else if (x.t === 'word' || x.t === 'qid') a += x.v; else break; } return a; };

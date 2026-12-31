@@ -4,6 +4,7 @@ PNL-01 yazılan sorgu çözülür, bulgular önem sırasında · PNL-02 bulguya 
 PNL-03 "Sorguda düzelt" ve "Bunu yoksay" metni doğru değiştirir (satır sonları \\r\\n kalır) · PNL-04 sorgu bu arada değiştiyse uygulanmaz
 PNL-05 imleç başka ifadeye geçince harita da geçer · PNL-06 İngilizcede Türkçe kalmaz · PNL-07 dar ve koyu panelde taşma yok
 PNL-08 hızlı ve yarım yazımda, büyük betikte çökmez; hep son metin gösterilir · PNL-09 ağ isteği ve konsol hatası yok
+PNL-10 SSMS'in varsayılan dar panelinde sekmeler yer değiştirmez, harita okunur (31 Aralık 2026, gerçek SSMS 18'de görüldü)
 """
 import functools, http.server, sys, threading, time
 from pathlib import Path
@@ -79,6 +80,16 @@ with sync_playwright() as p:
     kontrol('PNL-05 imleçteki ifadenin haritası', s.locator('.node', has_text='stok').count() > 0)
     s.click('[data-sekme=sutun]'); s.evaluate("sahte.yolla({ tip: 'imlec', satir: 2 })")
     kontrol('PNL-05 sütunların kaynağı', 'dbo.hedef.hedef' in s.inner_text('#govde'), s.inner_text('#govde'))
+    s.set_viewport_size({'width': 230, 'height': 700}); yer = []
+    for x in ('bulgu', 'harita', 'sutun'):
+        s.click(f'[data-sekme={x}]'); yer.append(s.locator('[data-sekme=sutun]').bounding_box()['y'])
+    kontrol('PNL-10 sekmeler yer değiştirmez', len(set(yer)) == 1, yer)
+    s.click('[data-sekme=harita]'); s.wait_for_timeout(100); ol = "(() => { const q = document.querySelector('.qmap'), k = document.querySelector('.kap'); return [q.getBoundingClientRect().width / q.viewBox.baseVal.width, k.scrollWidth - k.clientWidth]; })()"
+    a = s.evaluate(ol); s.click('[data-olcek="0"]'); f = s.evaluate(ol)
+    kontrol('PNL-10 harita okunur boyda açılır, Sığdır hepsini gösterir', a[0] >= .84 and a[1] > 0 and f[0] < a[0] and f[1] <= 1, [a, f])
+    yaz("DECLARE @p int = 1; SELECT @p AS p, GETDATE() AS an, t.x FROM dbo.t t"); s.wait_for_timeout(400); s.evaluate("sahte.yolla({ tip: 'imlec', satir: 1 })"); s.click('[data-sekme=sutun]')
+    kontrol('PNL-10 parametreye "sabit değer" denmez', 'parametre' in s.inner_text('#govde'), s.inner_text('#govde'))
+    yaz(SQL); s.wait_for_timeout(400); s.set_viewport_size({'width': 420, 'height': 800})
     s.click('#dil'); tam = ''
     for x in ('bulgu', 'harita', 'sutun'):
         s.click(f'[data-sekme={x}]')

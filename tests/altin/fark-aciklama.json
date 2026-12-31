@@ -1,248 +1,164 @@
 [
  {
-  "tur": "bulgu − groupByMissing",
-  "sayi": 129,
-  "ozet": "5328a53990ef",
-  "neden": "GROUP BY'daki ifade seçilenle aynıysa (tablo adıyla ya da adsız), işlev parametresi, döngü değişkeni ya da şablon boşluğuysa, Oracle'da ORDER BY seçilen ifadelerden kurulduysa eksik sütun söylenmez. (0.11.0)"
+  "tur": "bulgu + dmlNoWhere",
+  "sayi": 7,
+  "ozet": "9ea66d81faa7",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; tamamı bilinen metindeki WHERE'siz DELETE bulunuyor."
  },
  {
-  "tur": "bulgu − cartesianJoin",
-  "sayi": 76,
-  "ozet": "91ecb701ef74",
-  "neden": "ON 1=0 satır çoğaltmaz; bağ WHERE'de ya da OR dallarındaysa, T-SQL'de ON sonraki halkadaysa, JOIN TO ONE'da ya da (LIKE …) tablosunun sütunu bilinmiyorsa bağlantısız denmez. (0.11.0)"
+  "tur": "bulgu + implicitConv",
+  "sayi": 3,
+  "ozet": "dd752ca60617",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; satırları EXEC ile gelen INSERT, geçici tablonun CREATE TABLE'dan bilinen sütun türlerini artık silmiyor; metinle sayı karşılaştırması görülüyor."
  },
  {
-  "tur": "bulgu − cartesianComma",
-  "sayi": 23,
-  "ozet": "a3cc6f4259d1",
-  "neden": "Tek satırlık Oracle görünümleri, TOP 1 / LIMIT 1 alt sorguları, EXISTS içinden kurulan bağ ve Oracle JSON nokta yazımı bağlantısız sayılmaz. (0.11.0)"
+  "tur": "bulgu + cartesianJoin",
+  "sayi": 3,
+  "ozet": "58b9409a2c1f",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; tamamı bilinen metindeki, önceki tabloya bağlanmayan birleşim bulunuyor."
  },
  {
-  "tur": "bulgu − fanOut",
-  "sayi": 14,
-  "ozet": "842b2daa60d9",
-  "neden": "GROUP BY'daki sabit ve öteki tablonun anahtarını tamamlayan sütunlar hesaba katılır; ara adım tek satır verir. (0.11.0)"
- },
- {
-  "tur": "bulgu + ambiguousCol",
-  "sayi": 10,
-  "ozet": "290a6a40d3f0",
-  "neden": "DATE_TRUNC('day', minute) içindeki minute ve sütunları bilinmeyen (LIKE …) tablosunun sütunu artık sütun olarak okunur; hangi tablodan geldiği yazılmadığı bilgi olarak söylenir. (0.11.0)"
- },
- {
-  "tur": "bulgu − dmlNoWhere",
-  "sayi": 8,
-  "ozet": "4eb5371ac3a1",
-  "neden": "UPDATE takma_ad FROM (SELECT TOP 1 … WHERE …) takma_ad: süzgeç alt sorguda yazılı. (0.11.0)"
- },
- {
-  "tur": "bulgu − leftToInner",
-  "sayi": 5,
-  "ozet": "12693b625e05",
-  "neden": "İki yanı da tek satır olan FULL JOIN (COUNT karşılaştırması) eşleşmeyen satır vermez. (0.11.0)"
- },
- {
-  "tur": "bulgu − eqNull",
-  "sayi": 5,
-  "ozet": "8a571e1a676d",
-  "neden": "PostgreSQL dizi öğesine atama (SET b[2] = NULL) karşılaştırma değildir; WHERE a = NULL uyarısı sürer. (0.11.0)"
- },
- {
-  "tur": "bulgu − unusedJoin",
-  "sayi": 4,
-  "ozet": "569aeebdfb1b",
-  "neden": "Oracle JOIN TO ONE (d, l) artık okunur; TO adlı tablo sanılmaz. (0.11.0)"
- },
- {
-  "tur": "bulgu düzeyi leftToInner",
-  "sayi": 506,
-  "ozet": "71ee0132957f",
-  "neden": "Boş satırın beklendiği sorgudan anlaşılmıyorsa orta (0.11.0 düzey kararı); COALESCE, FULL JOIN karşılaştırması ve 'OR … IS NULL' yüksek kalır."
- },
- {
-  "tur": "bulgu düzeyi notInNull",
-  "sayi": 120,
-  "ozet": "33c16d7077d5",
-  "neden": "NULL gelebileceği şemadan ya da dış birleşimden bilinmiyorsa orta (0.11.0 düzey kararı)."
- },
- {
-  "tur": "bulgu düzeyi cartesianJoin",
-  "sayi": 68,
-  "ozet": "4254b923d617",
-  "neden": "ON 1=1, tek yanlı LEFT JOIN ve kendi anahtarı sabit tek kayıt orta (0.11.0 düzey kararı); başka kimliğe sabitleme yüksek kalır."
- },
- {
-  "tur": "bulgu düzeyi cartesianComma",
-  "sayi": 54,
-  "ozet": "ea07a527d755",
-  "neden": "Hiç koşulu olmayan çarpım, VALUES listesi, kendisiyle çarpım ve kendi anahtarı sabit tek kayıt orta (0.11.0 düzey kararı); WHERE s.durum = 'A' ile unutulan bağ yüksek kalır."
- },
- {
-  "tur": "köken",
-  "sayi": 18,
-  "ozet": "dd9c4630c351",
-  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
- },
- {
-  "tur": "bildirim − unresolved",
-  "sayi": 14,
-  "ozet": "864d3f0b0efd",
-  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
- },
- {
-  "tur": "bulgu düzeyi fanOut",
-  "sayi": 10,
-  "ozet": "668533a22ef7",
-  "neden": "Öteki tarafın çoğaldığı şemadaki anahtardan bilinmiyorsa orta (0.11.0 düzey kararı)."
- },
- {
-  "tur": "bulgu düzeyi groupByMissing",
-  "sayi": 6,
-  "ozet": "3e633fe082f5",
-  "neden": "MySQL'de gruplanan sütuna eşitlenen tablonun sütunları belirli olabilir: orta. (0.11.0)"
- },
- {
-  "tur": "bulgu düzeyi caseUnreachable",
-  "sayi": 5,
-  "ozet": "f12ab6d1b01a",
-  "neden": "Yinelenen dal aynı sonucu veriyorsa bilgi. (0.11.0)"
- },
- {
-  "tur": "bulgu düzeyi eqNull",
-  "sayi": 5,
-  "ozet": "ca639c85c9e9",
-  "neden": "İki yanı da yazılı değer (1 = NULL): bilgi. (0.11.0)"
- },
- {
-  "tur": "bildirim − expected",
-  "sayi": 5,
-  "ozet": "c497c9367b1b",
-  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
+  "tur": "bildirim − dynamicSql",
+  "sayi": 82,
+  "ozet": "ca84a0fe3287",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; eskiden 'okunmadı' denen yer okunuyor. 'EXEC @rc = yordam' sıradan çağrı olduğu için bildirimi de düştü."
  },
  {
   "tur": "tablolar",
-  "sayi": 4,
-  "ozet": "b6bf0f64712f",
-  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
+  "sayi": 81,
+  "ozet": "a9d349d45eb0",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
  },
  {
   "tur": "birleşim",
+  "sayi": 79,
+  "ozet": "ba23466d1233",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "ifadeler",
+  "sayi": 78,
+  "ozet": "539bcbe2a292",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "köken",
+  "sayi": 69,
+  "ozet": "341b1916472c",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "bildirim + dynamicBuilt",
+  "sayi": 42,
+  "ozet": "ce708fc26646",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; metnin çalışırken belli olan kısmı bu bildirimle söyleniyor."
+ },
+ {
+  "tur": "bulgu satırı sqlInjection",
+  "sayi": 15,
+  "ozet": "2c434c149338",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; bulgu aynı satırda, artık okunan sorguya bağlanıyor."
+ },
+ {
+  "tur": "bildirim + dynamicSql",
   "sayi": 4,
-  "ozet": "954990999779",
-  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
+  "ozet": "c90948154cdd",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; EXEC sys.sp_executesql @s eskiden hiç söylenmeden atlanıyordu, artık okunamadığı bildiriliyor."
  },
  {
-  "tur": "öneri orderByOrdinal",
+  "tur": "bildirim − unresolved",
   "sayi": 3,
-  "ozet": "3fb9c27b5d8a",
-  "neden": "SQL*Plus '/' satırından sonraki kısa komutlar (CL BRE) ORDER BY'ın parçası sayılmaz. (0.11.0)"
- },
- {
-  "tur": "bildirim − unexpected",
-  "sayi": 3,
-  "ozet": "217a1656c5e0",
-  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
- },
- {
-  "tur": "bulgu önem sırası",
-  "sayi": 1030,
-  "ozet": "77d6c75cfb93",
-  "neden": "Yalnız yukarıdaki değişikliklerden: düzeyi değişen bulgunun sırası. (0.11.0)"
- },
- {
-  "tur": "puan",
-  "sayi": 1017,
-  "ozet": "b46417a5f6af",
-  "neden": "Yalnız yukarıdaki değişikliklerden: yüksekten ortaya inen bulgu daha az puan düşürür. (0.11.0)"
- },
- {
-  "tur": "sütun türü",
-  "sayi": 34,
-  "ozet": "c4dcd36913a2",
-  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
- },
- {
-  "tur": "koşulda kullanım",
-  "sayi": 22,
-  "ozet": "c433f9d9efc0",
-  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
- },
- {
-  "tur": "sütun ifadesi",
-  "sayi": 8,
-  "ozet": "885bc8693119",
-  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
- },
- {
-  "tur": "haritadaki satır",
-  "sayi": 4,
-  "ozet": "7d9af2e4eb06",
-  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
+  "ozet": "fc5d39fd585d",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; satırları EXEC ile gelen INSERT, geçici tablonun CREATE TABLE'dan bilinen sütunlarını artık silmiyor."
  },
  {
   "tur": "sayaçlar",
-  "sayi": 4,
-  "ozet": "cd6a8bb071e2",
-  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
+  "sayi": 85,
+  "ozet": "0136a45a0955",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
  },
  {
-  "tur": "sürüm farkı",
-  "sayi": 4,
-  "ozet": "2d02bd347164",
-  "neden": "Yalnız yukarıdaki düzey değişikliklerinden. (0.11.0)"
+  "tur": "sütun sırası",
+  "sayi": 83,
+  "ozet": "92a9d0fbe64b",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "haritadaki satır",
+  "sayi": 82,
+  "ozet": "ef44195c95eb",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "ifade sırası",
+  "sayi": 78,
+  "ozet": "2814a08e6bb5",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "puan",
+  "sayi": 73,
+  "ozet": "8651ab1a6f35",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "sütun türü",
+  "sayi": 66,
+  "ozet": "047fbbcd9ae3",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "sütun ifadesi",
+  "sayi": 66,
+  "ozet": "166fe3bac4b2",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "koşulda kullanım",
+  "sayi": 29,
+  "ozet": "71c17af3c2f1",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "bulgu önem sırası",
+  "sayi": 13,
+  "ozet": "6c20aa618989",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
  },
  {
   "tur": "klasör: files",
   "sayi": 2,
-  "ozet": "a2bcc6346e6d",
-  "neden": "Yalnız yukarıdaki düzey değişikliklerinden. (0.11.0)"
+  "ozet": "6b914899b7f1",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "klasör: tables",
+  "sayi": 2,
+  "ozet": "4da7da885104",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
  },
  {
   "tur": "klasör: totals",
   "sayi": 2,
-  "ozet": "d9053dbf952b",
-  "neden": "Yalnız yukarıdaki düzey değişikliklerinden. (0.11.0)"
+  "ozet": "30e0bce7e774",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
  },
  {
-  "tur": "klasör: ruleCounts",
+  "tur": "klasör: score",
+  "sayi": 2,
+  "ozet": "703a2ed5e735",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "klasör: değişen dosya etkisi",
+  "sayi": 2,
+  "ozet": "f3ac5c20efd8",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
+ },
+ {
+  "tur": "MCP proje_tara",
   "sayi": 1,
-  "ozet": "319d5beb07cf",
-  "neden": "Yalnız yukarıdaki değişikliklerden. (0.11.0)"
- },
- {
-  "tur": "bulgu metni TR groupByMissing",
-  "sayi": 6,
-  "ozet": "e4c5118c0ada",
-  "neden": "Artık yalnız gerçekten eksik sütunların adı yazılır. (0.11.0)"
- },
- {
-  "tur": "bulgu metni EN groupByMissing",
-  "sayi": 6,
-  "ozet": "37f9a9917bf3",
-  "neden": "Artık yalnız gerçekten eksik sütunların adı yazılır. (0.11.0)"
- },
- {
-  "tur": "bulgu metni TR ambiguousCol",
-  "sayi": 4,
-  "ozet": "362b10cb36f2",
-  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
- },
- {
-  "tur": "bulgu metni EN ambiguousCol",
-  "sayi": 4,
-  "ozet": "8f0f8c80dfb0",
-  "neden": "Yeni okunan yazımlardan (Oracle JOIN TO ONE ve XMLELEMENT, SQL*Plus kısa komutları, DATE_TRUNC birimi, PostgreSQL (LIKE …) ve dizi ataması). (0.11.0)"
- },
- {
-  "tur": "bulgu metni TR orderByOrdinal",
-  "sayi": 3,
-  "ozet": "b27d3e269dd0",
-  "neden": "SQL*Plus '/' satırından sonraki kısa komutlar ORDER BY'ın parçası sayılmaz. (0.11.0)"
- },
- {
-  "tur": "bulgu metni EN orderByOrdinal",
-  "sayi": 3,
-  "ozet": "78386d1f9383",
-  "neden": "SQL*Plus '/' satırından sonraki kısa komutlar ORDER BY'ın parçası sayılmaz. (0.11.0)"
+  "ozet": "e92295f0245a",
+  "neden": "Parça parça kurulan T-SQL dinamik SQL (SET @s += …, QUOTENAME, CONCAT, REPLACE, IF dalları) artık çalıştırılmadan kurulup okunuyor; o sorgunun tabloları, birleşimi, kökeni ve bulguları çıktıya eklendi."
  }
 ]

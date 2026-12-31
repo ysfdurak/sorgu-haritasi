@@ -4,6 +4,7 @@
 import { t, findingText, DICT, ruleLabel, RULE_LABELS, checkSql, diffText, diffSummary, diffHasText, DIFF_GROUPS } from './i18n.js';
 import { hydrate, traceUp, traceDown, outputsOf, mainStatement, applyFixes, safeFix } from './core.js';
 import { impactOf, projectMarkdown, powerbiItemImpact } from './project.js';
+import { chainPanel } from './zincir-ekran.js';
 import { flowSvg } from './flowmap.js';
 import { schemaQuery } from './schemaquery.js';
 import { diffQueries } from './diff.js';
@@ -78,7 +79,7 @@ function onResult(ev) {
   const m = ev.data; if (m.id !== S.req) return;
   if (m.progress) { $('status').textContent = L('pr.busy', { i: m.progress.i + 1, n: m.progress.n }); return; }
   $('runBtn').disabled = false; $('main').classList.remove('acilis');
-  if (m.ok && m.project) { S.project = m.data; S.prTable = null; S.trend = trendOf(m.data); $('status').textContent = L('done', { ms: m.data.ms }); renderProject(); return; }
+  if (m.ok && m.project) { S.project = m.data; S.prTable = null; S.trend = trendOf(m.data); $('status').textContent = L('done', { ms: m.data.ms }); renderProject(); if (S.zc) $('prTabs').scrollIntoView({ block: 'start' }); return; } // örnek proje: zincir ekranın altında kalmasın
   if (!m.ok) { $('status').textContent = ''; showErr(m.code === 'tooLarge' ? L('err.tooLarge') : m.code === 'tooManyFiles' ? L('err.tooManyFiles') : (m.message || 'Hata')); return; }
   const data = hydrate(m.data);
   S.data = data; S.node = null; S.hi = null; S.srcKey = null;
@@ -352,6 +353,8 @@ function renderProject() {
   // Yalnız Power BI dosyası verildiyse SQL sayaçları (0 dosya) yerine model özeti gösterilir ve Power BI sekmesi açılır
   const pbiOnly = (P.powerbi || []).length && !P.files.some(f => !f.error && !(f.origin && f.origin.kind === 'powerbi'));
   if (pbiOnly && S.prTab === 'files' && !S.prTabChosen) S.prTab = 'powerbi';
+  // SQL ve rapor birlikte okunduysa ilk iş zincirdir
+  if (!pbiOnly && S.prTab === 'files' && !S.prTabChosen && (P.powerbi || []).some(g => g.visuals.some(v => v.fields.length))) S.prTab = 'chain';
   if (pbiOnly) { const G = P.powerbi; $('prTitle').textContent = L('pr.titlePbi', { g: G.length, t: G.reduce((a, g) => a + g.tables.length, 0), m: T.pbiMeasures, v: T.pbiVisuals }); }
   else $('prTitle').textContent = L('pr.title', { f: T.files.toLocaleString(S.lang === 'tr' ? 'tr-TR' : 'en-GB'), s: T.statements.toLocaleString(S.lang === 'tr' ? 'tr-TR' : 'en-GB'), t: T.tables });
   // Ortalama puan yüzlerce dosyada sorunları eritir (331 dosyada 9 yüksek risk varken 99/100); başlık riskli dosya sayısını söyler
@@ -360,14 +363,15 @@ function renderProject() {
   const C0 = T.consumers || {}, prAssumed = P.files.filter(f => (f.assumed || []).length).length;
   $('prSchema').textContent = [C0.powerbi || C0.ssis || C0.ssrs ? L('pr.consumers', { p: C0.powerbi || 0, s: C0.ssis || 0, r: C0.ssrs || 0 }) : '', T.dbtModels ? L('pr.dbt', { n: T.dbtModels }) : '', T.dbtTests ? L('pr.dbtTests', { n: T.dbtTests }) : '', T.pbixCompressed ? L('pr.pbixN', { n: T.pbixCompressed }) : '', T.described ? L('pr.gloss', { n: T.described }) : '', tr0 ? L('pr.trend', { d: dt, a: tr0.high, b: T.high, c: tr0.mid, e: T.mid }) : '', pbiOnly ? '' : L('pr.head.issues', { u: T.issues, ms: P.ms }), T.suppressed ? L('pr.head.sup', { n: T.suppressed }) : '', T.schemaTables ? L('pr.schema', { n: T.schemaTables }) : '', prAssumed ? L('assumed.screen', { n: prAssumed }) : ''].filter(Boolean).join(' · ');
   setProjMode(true);
-  const tabs = [['files', L('pr.tab.files')], ['tables', L('pr.tab.tables')], ['metrics', L('pr.tab.metrics') + (T.metricsInconsistent ? ` <b>${T.metricsInconsistent}</b>` : '')], ['findings', L('pr.tab.findings') + (T.high + T.mid ? ` <b>${T.high + T.mid}</b>` : '')], ...((P.powerbi || []).length ? [['powerbi', 'Power BI' + (T.pbiHigh ? ` <b>${T.pbiHigh}</b>` : '')]] : []), ['report', L('pr.tab.report')]];
+  const tabs = [['files', L('pr.tab.files')], ['tables', L('pr.tab.tables')], ['metrics', L('pr.tab.metrics') + (T.metricsInconsistent ? ` <b>${T.metricsInconsistent}</b>` : '')], ['findings', L('pr.tab.findings') + (T.high + T.mid ? ` <b>${T.high + T.mid}</b>` : '')], ...((P.powerbi || []).length || S.zc ? [['chain', L('pr.tab.chain')]] : []), ...((P.powerbi || []).length ? [['powerbi', 'Power BI' + (T.pbiHigh ? ` <b>${T.pbiHigh}</b>` : '')]] : []), ['report', L('pr.tab.report')]];
   $('prTabs').innerHTML = tabs.map(([k, label]) => `<button class="tab" type="button" role="tab" id="prtab-${k}" aria-controls="prPanel" aria-selected="${S.prTab === k}" tabindex="${S.prTab === k ? 0 : -1}" data-prtab="${k}">${label}</button>`).join('');
+  const box = $('prTabs'), on = $('prtab-' + S.prTab); if (on && box.scrollWidth > box.clientWidth) box.scrollLeft = on.offsetLeft - box.offsetLeft - 40; // dar ekranda seçili sekme görünür kalsın
   renderPrPanel();
 }
 function renderPrPanel() {
   const P = S.project; const p = $('prPanel');
   p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', 'prtab-' + S.prTab);
-  p.innerHTML = S.prTab === 'files' ? prFilesPanel() : S.prTab === 'tables' ? prTablesPanel() : S.prTab === 'metrics' ? prMetricsPanel() : S.prTab === 'findings' ? prFindingsPanel() : S.prTab === 'powerbi' ? prPowerBIPanel() : prReportPanel();
+  p.innerHTML = S.prTab === 'files' ? prFilesPanel() : S.prTab === 'tables' ? prTablesPanel() : S.prTab === 'metrics' ? prMetricsPanel() : S.prTab === 'findings' ? prFindingsPanel() : S.prTab === 'chain' ? prChainPanel() : S.prTab === 'powerbi' ? prPowerBIPanel() : prReportPanel();
 }
 const dirOf = n => { const i = n.lastIndexOf('/'); return i < 0 ? '' : n.slice(0, i); };
 const baseOf = n => n.slice(n.lastIndexOf('/') + 1);
@@ -402,6 +406,7 @@ function prTablesPanel() {
       const writers = uniq(im.writers), readers = uniq(im.readers);
       const indirect = im.chain.filter(c => c.depth > 1);
       h += `<h3>${esc(L(im.column ? 'pr.imp.colTitle' : 'pr.imp.title', { t: im.table }))}</h3>`;
+      if (im.column) h += backBtn(`data-zccol="${esc(im.table)}"`);
       const desc = im.column ? im.description : (P.tables.find(t => t.name === im.table) || {}).description;
       if (desc) h += `<p class="desc"><span class="muted fs13">${esc(L('lin.desc'))}:</span> ${esc(desc)}</p>`;
       if (!im.column) {
@@ -442,7 +447,7 @@ function prPowerBIPanel() {
       + `</ul></div><div class="imp">`;
     const it = S.pbiItem ? powerbiItemImpact(P, S.pbiItem) : null;
     if (it && it.group === g.name) {
-      h += `<h3>${esc(it.ref)}</h3>` + (it.expr ? `<code class="expr">${esc(it.expr)}</code>` : '');
+      h += `<h3>${esc(it.ref)}</h3>${backBtn(`data-zcref="${esc(it.ref)}" data-zcg="${esc(g.name)}"`)}` + (it.expr ? `<code class="expr">${esc(it.expr)}</code>` : '');
       if (it.refs && it.refs.length) h += `<p class="fs13"><b>${esc(L('pbi.uses'))}:</b> ${it.refs.map(r => `<button type="button" class="chip" data-pbi="${esc(r.table + '[' + r.name + ']')}">${esc(r.table + '[' + r.name + ']')}</button>`).join(' ')}</p>`;
       if (it.sql && it.sql.length) h += `<p class="fs13"><b>${esc(L('pbi.sql'))}:</b> ${it.sql.map(s => `<button type="button" class="chip" data-prtable="${esc(s)}">${esc(s)}</button>`).join(' ')}</p>`;
       h += pbiImpactHtml([{ group: g.name, columns: it.columns, measures: it.measures.filter(m => m !== it.ref), visuals: it.visuals, pages: it.pages }]);
@@ -459,6 +464,13 @@ function prPowerBIPanel() {
   }
   return h;
 }
+// 0.13.0: tek zincir. Sağlık kurallarının metni yalnız gerektiğinde yüklenir
+let HT = null;
+function prChainPanel() {
+  if (!HT && (S.project.powerbi || []).some(g => (g.health || []).length)) import('./ortak/health-metin.js').then(m => { HT = m.HEALTH_TEXT; if (S.prTab === 'chain') renderPrPanel(); }, () => {});
+  return chainPanel({ P: S.project, L, esc, lang: S.lang, vtName, sel: S.zc, filter: S.zcFilter, onlyWarn: S.zcWarn, HT });
+}
+const backBtn = d => `<p class="m0"><button type="button" class="btn" ${d}>${esc(L('zc.back'))}</button></p>`;
 function prMetricsPanel() {
   const P = S.project; const ms = P.metrics || [];
   let h = `<p class="muted m0">${esc(L('pr.m.lead'))}</p>`;
@@ -506,7 +518,12 @@ async function readFiles(list) {
   }
   if (!out.length) { showErr(L('err.noSqlFiles')); return; }
   out.sort((a, b) => a.name.localeCompare(b.name));
-  S.prFiles = out; S.prTab = 'files'; S.prTabChosen = false; S.pbiItem = null; S.pbiFilter = ''; S.prFilter = ''; S.prFolder = ''; S.prShow = 50; S.prTable = null; S.fromProject = null; S.extraSchema = '';
+  await openProject(out);
+}
+// zc: açılışta seçili gelecek zincir (örnek proje)
+async function openProject(out, zc = null) {
+  hideErr();
+  S.prFiles = out; S.prTab = 'files'; S.prTabChosen = false; S.pbiItem = null; S.pbiFilter = ''; S.zc = zc; S.zcFilter = ''; S.zcWarn = false; S.prFilter = ''; S.prFolder = ''; S.prShow = 50; S.prTable = null; S.fromProject = null; S.extraSchema = '';
   $('sql').value = ''; S.sample = false; $('sampleBadge').hidden = true; S.data = null;
   const id = ++S.req;
   $('status').textContent = L('pr.busy', { i: 0, n: out.length }); $('runBtn').disabled = true;
@@ -575,8 +592,13 @@ function renderIssues() {
 
 // --- olaylar ---
 document.addEventListener('click', (ev) => {
-  const pe = ev.target.closest('[data-pbi],[data-prtab],[data-propen],[data-prtable],[data-prdl],[data-copyfix],[data-applyfix],[data-undo],[data-applyone],[data-ignore],[data-prmore]');
+  const pe = ev.target.closest('[data-zc],[data-zcref],[data-zccol],[data-pbi],[data-prtab],[data-propen],[data-prtable],[data-prdl],[data-copyfix],[data-applyfix],[data-undo],[data-applyone],[data-ignore],[data-prmore]');
   if (pe) {
+    if (pe.dataset.zc != null || pe.dataset.zcref || pe.dataset.zccol) {
+      S.zc = pe.dataset.zc != null ? { group: pe.dataset.zcg, visual: +pe.dataset.zc } : pe.dataset.zcref ? { group: pe.dataset.zcg, ref: pe.dataset.zcref } : { col: pe.dataset.zccol };
+      const top = document.querySelector('.zclist'), y = top ? top.scrollTop : 0; S.prTab = 'chain'; renderProject(); const l = document.querySelector('.zclist'); if (l) l.scrollTop = y;
+      if (innerWidth <= 640 || !l) $('zcOut').scrollIntoView({ block: 'start' }); const on = document.querySelector('.zclist .on'); if (on && pe.dataset.zc != null) on.focus({ preventScroll: true }); return;
+    }
     if (pe.dataset.pbi) { S.pbiItem = pe.dataset.pbi; S.prTab = 'powerbi'; renderProject(); return; }
     if (pe.dataset.prtab) { S.prTab = pe.dataset.prtab; S.prTabChosen = true; renderProject(); $('prtab-' + S.prTab).focus(); return; }
     if (pe.dataset.propen) { openProjectFile(+pe.dataset.propen, pe.dataset.prline ? +pe.dataset.prline : null); return; }
@@ -641,6 +663,7 @@ document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && S.node) { S.node = null; renderPanel(); }
 });
 document.addEventListener('change', (ev) => {
+  if (ev.target.id === 'zcWarn') { S.zcWarn = ev.target.checked; renderPrPanel(); $('zcWarn').focus(); return; }
   if (ev.target.id === 'prFolder') { S.prFolder = ev.target.value; S.prShow = 50; renderPrPanel(); $('prFolder').focus(); return; }
   if (ev.target.id === 'srcSel') { S.srcKey = ev.target.value; renderPanel(); $('srcSel').focus(); }
   if (ev.target.id === 'stmt') { S.stmt = +ev.target.value; S.node = null; S.hi = null; const o = outputsOf(S.data, S.stmt); S.linKey = o[0] ? o[0].key : null; S.srcKey = null; render(); }
@@ -664,12 +687,14 @@ $('fileBtn').addEventListener('click', () => $('fileInput').click());
 // Tek dosya .sql/.txt değilse (.pbix, .pbit, .tmdl, .dtsx…) klasör taramasıyla okunur; önce "yalnız .sql" hatası veriyordu
 $('fileInput').addEventListener('change', ev => { const fs = ev.target.files; if (fs.length > 1 || (fs[0] && !/\.(sql|txt)$/i.test(fs[0].name))) readFiles(fs); else if (fs[0]) readFile(fs[0]); ev.target.value = ''; });
 $('folderBtn').addEventListener('click', () => $('folderInput').click());
+$('chainSampleBtn').addEventListener('click', async () => { const { sampleProject } = await import('./ornek-proje.js'); keepText(); openProject(sampleProject(S.lang), { group: `${S.lang === 'en' ? 'sample/Sales' : 'ornek/Satış'}`, visual: 0 }); });
 $('folderInput').addEventListener('change', ev => { if (ev.target.files.length) readFiles(ev.target.files); ev.target.value = ''; });
 $('projNewBtn').addEventListener('click', () => $('folderInput').click());
 $('projSingleBtn').addEventListener('click', () => { setProjMode(false); $('project').hidden = true; S.fromProject = null; S.extraSchema = ''; $('sql').focus(); });
 $('backBtn').addEventListener('click', () => { S.fromProject = null; S.extraSchema = ''; renderProject(); $('prtab-' + S.prTab).focus(); });
 document.addEventListener('input', ev => {
   if (ev.target.id === 'prFilter') { S.prShow = 50; S.prFilter = ev.target.value; const pos = ev.target.selectionStart; renderPrPanel(); const el = $('prFilter'); el.focus(); el.setSelectionRange(pos, pos); }
+  if (ev.target.id === 'zcFilter') { S.zcFilter = ev.target.value; const pos = ev.target.selectionStart; renderPrPanel(); const el = $('zcFilter'); el.focus(); el.setSelectionRange(pos, pos); return; }
   if (ev.target.id === 'pbiFilter') { S.pbiFilter = ev.target.value; const pos = ev.target.selectionStart; renderPrPanel(); const el = $('pbiFilter'); el.focus(); el.setSelectionRange(pos, pos); return; }
   if (ev.target.id === 'prTblFilter') { S.prTblFilter = ev.target.value; const pos = ev.target.selectionStart; renderPrPanel(); const el = $('prTblFilter'); el.focus(); el.setSelectionRange(pos, pos); }
 });
