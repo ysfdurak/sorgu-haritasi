@@ -29,6 +29,8 @@ GEREKCE = {
     "betik-bicimi: mysqldump sürüm yorumu": "sqlglot /*!50001 … */ içini yorum sayar; MySQL sunucusu çalıştırır",
     "insert-kaynak: FROM … INSERT": "sqlglot hedefi okunan tablo sayıyor",
     "kalite-puani: EXEC metni okunamaz, temiz denmez": "sqlglot değişkeni tablo sayıyor",
+    "dinamik: IF dallarının iki tablosu da okunur": "sqlglot metnin içini okumuyor, yordam ve değişken adını tablo sayıyor",
+    "dinamik: sıradan yordam çağrısı okunamayan sayılmaz": "sqlglot çağrılan yordamı tablo sayıyor",
     "snowflake-yorum: // ve kesme işareti": "sqlglot kesme işareti olan // yorumunda ilk ifadenin tablosunu düşürüyor",
 }
 ad = lambda t: re.sub(r"@\w+$", "", ".".join(p for p in (t.catalog, t.db, t.name) if p).lower())  # Oracle tablo@bağ: uygulama bağ adını yazmaz (BENI-OKU, uygulamanın kararı)

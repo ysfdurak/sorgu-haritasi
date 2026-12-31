@@ -212,6 +212,7 @@ def tamamla(st):
         b, g = s["beklenen"], s["girdi"]
         if s["tur"] != "sql" or "hata" in b: continue
         if b.get("okunamayan"): b["temiz"] = False
+        elif b.get("bulgu") and s["konu"].startswith("Satır, önceki ifade"): b["temiz"] = False  # bulgu varken "risk yok" denmez
         elif "bulgu" in b and b.get("ifade", 1) == 1 and not g.get("ayar") and (s.get("yapi") or s["konu"].startswith(("Kural", "Yapı"))) and not (YORDAM.search(g["sql"]) and not b["bulgu"]): b["temiz"] = not b["bulgu"]  # yordamda akış okunmaz: uygulama "okunan kısımda risk yok" der, bu soruda sorulmaz
         if b.get("yazilan") and not b.get("okunamayan") and len(b["yazilan"]) == 1 and b.get("ifade", 1) == 1 and "{{" not in g["sql"] and ";" not in g["sql"].rstrip().rstrip(";"): b["hedef_cumlede"] = b["yazilan"]
         if s.get("yapi"): b["ozet_tablo"] = len(b["okunan"])

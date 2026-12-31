@@ -74,7 +74,8 @@ function zeroSafe(e) {
 export function runRules(res) {
   const F = [];
   const pos = new Map(); // bulgu → metindeki konumu (yalnız ayıklama için; çıktıya girmez)
-  const add = (rule, sev, at, params = {}) => { const f = { rule, sev, stmt: at.stmt, line: at.line, node: at.node, params }; pos.set(f, at.s); F.push(f); };
+  const disMetin = new WeakSet(); // bulgu dış metnin kendisinden (dinamik SQL'in içinden değil)
+  const add = (rule, sev, at, params = {}) => { const f = { rule, sev, stmt: at.stmt, line: at.line, node: at.node, params }; pos.set(f, at.s); if (at.dis) disMetin.add(f); F.push(f); };
   const sql = res.sql;
   // Şablonda ({{ var('x') }}) değeri bilinmeyen yere NULL konur; dosyada NULL yazmıyorsa kural NULL demez
   const kaynak = e => (res.jinja && res.raw && e.s != null ? res.raw.slice(e.s, e.end) : null);
@@ -681,6 +682,7 @@ export function runRules(res) {
   // tek satıra yazılmış sorguda iki ayrı UNION tek bulgu oluyor, bulgu sayısı ve puan yazım düzenine göre değişiyordu (27 Aralık 2026).
   const seen = new Map(); const out = [];
   for (const f of F) {
+    if (res.statements[f.stmt] && res.statements[f.stmt].assembled && !res.statements[f.stmt].assembled.full && !disMetin.has(f)) continue; // metnin bir kısmı bilinmiyor: "WHERE yok" gibi bir bulgu bilinmeyeni yok sayardı
     const fix = f.params.fix;
     if (fix && res.statements[f.stmt] && res.statements[f.stmt].dynamic) fix.safe = false; // tırnak içindeki SQL'e yazılmaz
     const k = [f.rule, f.stmt, f.line, pos.get(f), JSON.stringify(f.params, (n, v) => n === 'at' ? undefined : v)].join('|');
@@ -873,12 +875,14 @@ function tsqlRules(res, add, h) {
   const op = (t, v) => !!t && t.t === 'op' && t.v === v;
   const kapanis = i => { let d = 0; for (let j = i; j < tk.length; j++) { if (op(tk[j], '(')) d++; else if (op(tk[j], ')') && --d === 0) return j; } return -1; };
   let si = 0;
-  const yer = t => { while (si + 1 < res.statements.length && res.statements[si + 1].s <= t.s) si++; const st = res.statements[si]; return st && st.s <= t.s && t.s < st.end ? si : Math.min(si, Math.max(0, res.statements.length - 1)); };
+  // Parçalardan kurulan dinamik ifadenin konumu metnin yazıldığı satırlardır, sıralı değildir: aramaya girmez
+  const sirali = res.statements.filter(s => !s.assembled);
+  const yer = t => { while (si + 1 < sirali.length && sirali[si + 1].s <= t.s) si++; const st = sirali[si]; return st ? res.statements.indexOf(st) : 0; };
   // DECLARE ve yordam başlığı haritalanmaz, puana da girmez: bulgu ardından gelen ilk sorguya yazılır (yoksa öncekine)
   const okur = i => { const st = res.statements[i]; return !!st && res.nodes && [...res.nodes.values()].some(n => n.stmt === st.index); };
   const bagla = new Map();
   const ifade = t => { const i = yer(t); if (!bagla.has(i)) { let j = i; while (j < res.statements.length && !okur(j)) j++; if (j >= res.statements.length) { j = i; while (j >= 0 && !okur(j)) j--; } bagla.set(i, j < 0 ? i : j); } return bagla.get(i); };
-  const at = t => ({ stmt: ifade(t), line: t.line, s: t.s, node: null });
+  const at = t => ({ stmt: ifade(t), line: t.line, s: t.s, node: null, dis: true });
   tsqlRules2(res, add, { ...h, at: t => { si = 0; return at(t); } }); si = 0;
   let tetik = false, imlec = false;
   const islenen = new Set(), degisken = new Map(); // değişken → 'metin' (30'dan uzun olabilir) | 'kisa' | 'sayi' | 'kesir'

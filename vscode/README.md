@@ -45,7 +45,7 @@ Teams can turn rules off or change their severity in a `.sorgu-haritasi.json` fi
 
 ## Limits
 
-Dynamic SQL built from variables is not read. Parts the parser cannot read are skipped, so a file without findings is not proof that it is correct.
+SQL Server dynamic SQL built in pieces is read; the part set at run time is reported and that query is not checked for risks. Parts the parser cannot read are skipped, so a file without findings is not proof that it is correct.
 
 ## Links
 

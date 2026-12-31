@@ -57,7 +57,7 @@ Uzun bir SQL sorgusunu ya da `.sql` betiğini çalıştırmadan okur ve üç şe
 - **Rapor katmanı:** Power BI (`.tmdl`, `model.bim`, `.pbit`, `.pbix` içindeki sıkıştırılmış model dahil; kullanılmayan ölçü ve sütun kararı kardeş araç [Measure Sieve](https://measure-sieve.ysfdurak.com/)'in motoruyla), SSIS (`.dtsx`) ve SSRS (`.rdl`) içindeki SQL de okunur; "bu tablo değişirse hangi Power BI tablosu ya da SSIS adımı etkilenir" sorusu bu dosyaları kapsar.
 - **Sürüm karşılaştırma:** eski ve yeni sorgu arasındaki anlamsal fark ve etkisi (satır sayısı mı, değer mi, yalnız biçim mi değişir).
 - **Excel ve CI:** tek sorgu ve proje raporu `.xlsx`; `node mcp/cli.mjs klasör --esik yuksek` komutu CI'da kalite kapısı olarak çalışır; `--degisen` ile PR'daki değişikliğin aşağı akış etkisini (okuyan dosyalar, Power BI sayfaları) PR yorumu olarak yazar ([MCP.md](docs/MCP.md#ci-kalite-kapisi)).
-- **Hataya dayanıklı:** tanımadığı bir parçayı (PIVOT, prosedür kodu, dinamik SQL) atlar, "okunamayan parçalar" listesine yazar, kalanı gösterir. Prosedür gövdesindeki sorgular tek tek okunur; `#gecici` tablolar ifadeler arasında bağlanır.
+- **Hataya dayanıklı:** tanımadığı bir parçayı atlar, "okunamayan parçalar" listesine yazar, kalanı gösterir. SQL Server'da parça parça kurulan dinamik SQL (`SET @sql += …`) çalıştırılmadan okunur; çalışırken belli olan yer işaretlenir, tahmin edilmez. Prosedür gövdesindeki sorgular tek tek okunur; `#gecici` tablolar ifadeler arasında bağlanır.
 - **Şema (isteğe bağlı):** `CREATE TABLE` betikleri ya da `INFORMATION_SCHEMA.COLUMNS` çıktısı yapıştırılırsa `SELECT *` ve tablo adı yazılmamış sütunlar da çözülür. Şema yoksa bu sütunlar tahmin edilmez, "belirsiz" diye işaretlenir.
 - **Belge:** özet, kaynak tablolar, ara adımlar, köken tablosu ve risklerden oluşan Markdown; harita SVG olarak.
 - Aynı çekirdek bir MCP sunucusu olarak da çalışır: Claude'a "bu view'daki saatlik_verim nereden geliyor?" diye sorduğunda tahmin değil hesap döner ([MCP.md](docs/MCP.md)).
@@ -155,7 +155,7 @@ Query Map reads a long SQL query or `.sql` script without running it and shows t
 - **Power BI semantic layer:** measures (DAX), relationships and report visuals; lineage from a SQL column to a Power BI column, measure and visual; unused measures and columns; 8 model rules. A **flow map** per table.
 - **SSMS menu command:** Tools → Query Map; findings in the Output window, map with an optional second command ([setup](docs/KURULUM.md)).
 - **Version diff**, **Excel export**, a **CI quality gate** (`node mcp/cli.mjs folder --esik yuksek`) with a PR impact comment (`--degisen`), a team settings file (`.sorgu-haritasi.json`, SQLFluff `noqa` compatible), a ready **schema query** for 8 dialects and a **VS Code extension**.
-- **Fault tolerant:** unknown parts (PIVOT, procedural code, dynamic SQL) are skipped and listed; queries inside procedure bodies are read one by one and temp tables are linked across statements.
+- **Fault tolerant:** unknown parts are skipped and listed; SQL Server dynamic SQL built in pieces (`SET @sql += …`) is read without running it, and the part set at run time is marked, never guessed; queries inside procedure bodies are read one by one and temp tables are linked across statements.
 - Optional schema (CREATE TABLE scripts or INFORMATION_SCHEMA.COLUMNS) resolves `SELECT *` and unqualified columns.
 - Markdown document and SVG map export. The same core runs as a local MCP server for Claude.
 

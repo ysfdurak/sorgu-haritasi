@@ -83,12 +83,12 @@ export function traceBack(P, start) {
         for (const x of f.findings || []) if (WARN(x) && x.stmt === fl.stmt && !otherColumn(f, fl, x)) n.warns.push(warn({ src: 'sql', rule: x.rule, sev: x.sev, params: x.params, file: f.name, fileIndex: i, line: x.line }));
       }
       n.warns = [...new Set(n.warns)];
-      n.label = n.label.replace(/~\d+(?=\.)/, ''); if (/^[#@]/.test(t)) { n.object = 'temp'; n.table = t.replace(/~\d+$/, ''); }
+      n.label = n.label.replace(/~\d+(?=\.)/, ''); if (/\{(@[^}]*|…)\}[^.]*~\d+$/.test(t)) { n.object = 'unknown'; n.table = t.replace(/~\d+$/, ''); } else if (/^[#@]/.test(t)) { n.object = 'temp'; n.table = t.replace(/~\d+$/, ''); }
       if (!n.next.length) { const fill = T ? T.writers.filter(w => (w.how || []).some(h => FILL.test(h))) : []; if (/^@/.test(t) && !n.by.length) n.object = 'param';
-      n.state = n.object === 'param' ? 'param' : n.by.length ? (lost ? 'lost' : 'none') : fill.length || /^(temp|procedure|function|view)$/.test(n.object || '') ? 'lost' : 'source'; if (n.state === 'lost') n.writers = [...new Set(fill.map(w => P.files[w.file].name))].slice(0, 5); }
+      n.state = n.object === 'param' ? 'param' : n.object === 'unknown' && !n.by.length ? 'unknown' : n.by.length ? (lost ? 'lost' : 'none') : fill.length || /^(temp|procedure|function|view)$/.test(n.object || '') ? 'lost' : 'source'; if (n.state === 'lost') n.writers = [...new Set(fill.map(w => P.files[w.file].name))].slice(0, 5); }
     }
   }
-  const L = [...nodes.values()], ends = { source: 0, lost: 0, other: 0, none: 0, param: 0, missing: 0 }; for (const n of L) if (n.state) ends[n.state]++;
+  const L = [...nodes.values()], ends = { source: 0, lost: 0, other: 0, none: 0, param: 0, unknown: 0, missing: 0 }; for (const n of L) if (n.state) ends[n.state]++;
   return { title, start: first, nodes: L, warnings, ends, cut };
 }
 /** Bir Power BI grubundaki görseller ve zincirlerinin özeti: hangi görselin yolunda kaç yüksek/orta uyarı var. */
