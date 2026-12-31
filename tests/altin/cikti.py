@@ -145,6 +145,7 @@ KOMUT = [
  ("--sema tür kuralını açar", {"x.sql": "SELECT s.id\nFROM satis s\nWHERE s.kod = 5", "alt/sema.txt": "CREATE TABLE satis (id int, kod varchar(9))"}, [*kapi("tsql", "orta"), "--sema", "{k}/alt/sema.txt"], 1, {"satır": (r"x\.sql:3", V)}),
  ("--degisen etkiyi yazar", AKIS, [*kapi("tsql", "yok"), "--degisen", "a.sql"], 0, {"okuyan": (r"b\.sql", V), "yazdığı": (r"dbo\.ara", V)}),
  ("--md ve --pr-yorum dosya yazar", AKIS, [*kapi("tsql", "yok"), "--degisen", "a.sql", "--md", "{k}/r.md", "--pr-yorum", "{k}/p.md"], 0, {}, {"r.md": r"dbo\.ham", "p.md": r"b\.sql"}),
+ ("--sarif dosya yazar", YUK, [*kapi("tsql", "yok"), "--sarif", "{k}/s.sarif"], 0, {}, {"s.sarif": r"\"startLine\": 3"}),
  ("--temel: eski bulgu kapıya takılmaz", {**YUK, "alt/t.json": '{"findings":[]}'}, [*kapi("tsql", "yuksek"), "--temel", "{k}/alt/t.json"], 1, {}),
  ("sayılar", {**YUK, "y.sql": BIL["x.sql"], "z.sql": TEM["x.sql"]}, kapi("tsql", "yok"), 0, {"3 dosya": (r"\b3 dosya", V), "1 yüksek": (r"\b1 yüksek", V), "1 bilgi": (r"\b1 bilgi", V), "0 orta": (r"\b0 orta", V)}),
 ]
