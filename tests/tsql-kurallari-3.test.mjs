@@ -75,12 +75,52 @@ const GURULTU = [
   ['topNoOrder', 'WHILE EXISTS (SELECT 1 FROM #is WHERE bitti = 0)\nBEGIN\n  SELECT TOP 1 @ad = [name] FROM #is WHERE bitti = 0;\nEND', '', 'SELECT TOP 1 @ad = m.ad FROM dbo.musteri m WHERE m.bolge = 3', 'mid'],
   ['nonSargable', 'CREATE TRIGGER t ON dbo.a AFTER INSERT AS\nBEGIN\n  INSERT INTO dbo.k (id) SELECT i.id FROM inserted i WHERE ISJSON(i.veri) = 1;\nEND', '', 'SELECT a.id FROM dbo.a a WHERE ISJSON(a.veri) = 1', 'mid'],
   ['andOrPrecedence', 'SELECT s.id FROM dbo.a s JOIN dbo.b t ON t.id = s.id WHERE s.v <> t.v OR s.v IS NULL AND t.v IS NOT NULL OR s.v IS NOT NULL AND t.v IS NULL', '', "SELECT s.id FROM dbo.a s WHERE s.v = 1 OR s.v = 2 AND s.k = 3", 'mid'],
-  ['unusedJoin', 'SELECT s.id FROM dbo.siparis s INNER JOIN #secilen f ON f.id = s.id', 'info', 'SELECT s.id FROM dbo.siparis s INNER JOIN dbo.kampanya k ON k.sid = s.id', 'mid'],
+  ['unusedJoin', 'SELECT s.id FROM dbo.siparis s INNER JOIN #secilen f ON f.id = s.id', 'info', 'SELECT s.id FROM dbo.siparis s LEFT JOIN dbo.kampanya k ON k.sid = s.id', 'mid'],
   ['unusedJoin', 'SELECT s.id FROM dbo.siparis s INNER JOIN #secilen f ON f.id = s.id', 'info', 'SELECT s.id FROM dbo.siparis s LEFT JOIN #secilen f ON f.id = s.id', 'mid'],
+  // 31 Aralık 2026: 328 + 245 gerçek dosyada tek tek okunan uyarılardan
+  ['unusedJoin', 'SELECT s.id FROM dbo.siparis s INNER JOIN dbo.kampanya k ON k.sid = s.id', 'info', 'SELECT s.id FROM dbo.siparis s LEFT JOIN dbo.kampanya k ON k.sid = s.id', 'mid'],
+  ['topNoOrder', 'SELECT TOP (0) * INTO #beklenen FROM #gercek', '', "SELECT TOP (5) s.id FROM dbo.siparis s WHERE s.durum = 'A'", 'mid'],
+  ['joinFunc', 'SELECT m.a, t.b FROM dbo.m m JOIN dbo.takvim t ON CAST(m.ts AS DATE) = t.gun', '', 'SELECT m.a, t.b FROM dbo.m m JOIN dbo.t t ON m.kod = UPPER(t.kod)', 'mid'],
+  ['joinFunc', 'SELECT o.name, i.b FROM sys.objects o JOIN #liste i ON OBJECT_NAME(o.object_id) = i.ad', 'info', 'SELECT m.a, t.b FROM dbo.m m JOIN dbo.t t ON m.kod = RTRIM(t.kod)', 'mid'],
+  ['joinOr', 'SELECT a.id, p.rows FROM dbo.a a JOIN sys.partitions p ON p.object_id = a.o OR p.hobt_id = a.h', 'info', 'SELECT a.id, p.ad FROM dbo.a a JOIN dbo.p p ON p.x = a.x OR p.y = a.y', 'mid'],
+  ['nonSargable', "SELECT m.id FROM dbo.musteri m WHERE LOWER(m.ad) LIKE '%can'", '', "SELECT m.id FROM dbo.musteri m WHERE LOWER(m.ad) LIKE 'can%'", 'mid'],
+  ['nonSargable', 'SELECT m.id FROM (SELECT x.id, COUNT(*) OVER (PARTITION BY UPPER(x.kod)) AS n FROM dbo.m x WHERE COUNT(*) OVER (PARTITION BY UPPER(x.kod)) > 1) m', '', 'SELECT m.id FROM dbo.m m WHERE UPPER(m.kod) = @k', 'mid'],
+  ['dmlNoWhere', 'DELETE FROM ozet.urun;\nGO\nINSERT INTO [ozet].[urun] (id, ad) SELECT u.id, u.ad FROM dbo.urun u;', 'info', 'DELETE FROM ozet.urun;\nGO\nINSERT INTO ozet.urun_yedek (id, ad) SELECT u.id, u.ad FROM dbo.urun u;', 'high'],
+  ['dmlNoWhere', 'DELETE FROM ozet.urun;\nINSERT ozet.urun (id) SELECT u.id FROM dbo.urun u;', 'info', 'UPDATE ozet.urun SET fiyat = 0;\nINSERT ozet.urun (id) SELECT u.id FROM dbo.urun u;', 'high'],
+  ['avgInt', 'CREATE TABLE dbo.p (s int NOT NULL);\nGO\nSELECT CAST(AVG(p.s) AS INT) AS o FROM dbo.p p', '', 'CREATE TABLE dbo.p (s int NOT NULL);\nGO\nSELECT AVG(p.s) AS o FROM dbo.p p', 'mid'],
+  ['countColumn', 'CREATE TABLE dbo.k (n1 int NULL);\nGO\nSELECT COUNT(k.n1) AS s FROM dbo.k k WHERE k.n1 <> 0', '', 'CREATE TABLE dbo.k (n1 int NULL);\nGO\nSELECT COUNT(k.n1) AS s FROM dbo.k k', 'mid'],
+  ['intDivision', "DECLARE @a varchar(50) = 'x', @p varchar(5) = 'x';\nSELECT (LEN(@a) - LEN(REPLACE(@a, @p, ''))) / LEN(@p) AS kez", '', 'SELECT s.a, COUNT(s.x) / COUNT(*) AS oran FROM dbo.s s GROUP BY s.a', 'mid'],
+  ['selectStarInsert', 'INSERT INTO #son SELECT * FROM #ara', 'info', 'INSERT INTO dbo.son SELECT * FROM dbo.ara', 'mid'],
+  ['notInNull', 'SELECT d.ad FROM dbo.d d WHERE d.ad NOT IN (SELECT o.name FROM sys.objects o)', '', 'SELECT d.ad FROM dbo.d d WHERE d.ad NOT IN (SELECT o.ad FROM dbo.o o)', 'mid'],
+  ['fanOut', 'SELECT o.name, SUM(c.max_length) AS s FROM sys.objects o JOIN sys.indexes i ON o.object_id = i.object_id JOIN sys.index_columns ic ON i.object_id = ic.object_id AND i.index_id = ic.index_id JOIN sys.columns c ON ic.object_id = c.object_id AND ic.column_id = c.column_id GROUP BY o.name', 'info', 'SELECT SUM(e.adet) AS m FROM uretim_emri e JOIN uretim_tamam t ON t.uretim_emri_id = e.uretim_emri_id GROUP BY e.gun', 'mid'],
+  ['unusedCte', 'WITH h AS (SELECT 1 AS a), f AS (SELECT TOP (SELECT n FROM #ayar) d.a FROM dbo.d d ORDER BY d.a) SELECT * FROM h UNION ALL SELECT * FROM f', '', 'WITH h AS (SELECT 1 AS a), f AS (SELECT TOP (SELECT n FROM #ayar) d.a FROM dbo.d d ORDER BY d.a) SELECT * FROM f', 'mid'],
+  ['dmlNoWhere', "UPDATE dbo.film SET ad = LTRIM(RTRIM(ad)), tur = CASE WHEN tur = 'Y' THEN 'Evet' ELSE tur END", 'info', 'UPDATE dbo.film SET fiyat = fiyat * 1.1', 'high'],
+  ['dmlNoWhere', 'UPDATE dbo.liste SET secili = 0;\nUPDATE dbo.liste SET secili = 1 WHERE puan > 5;', 'info', 'UPDATE dbo.liste SET secili = 0;\nUPDATE dbo.baska SET secili = 1 WHERE puan > 5;', 'high'],
+  ['ansiNullsOff', 'ALTER DATABASE [Depo] SET ANSI_NULLS OFF\nGO', '', 'SET ANSI_NULLS OFF\nGO\nCREATE PROC dbo.a AS SELECT 1 AS x', 'mid'],
+  ['nonSargable', 'SELECT m.id FROM dbo.m m WHERE LEN(m.kod) = 1', 'info', "SELECT m.id FROM dbo.m m WHERE LEFT(m.kod, 1) = 'A'", 'mid'],
+  ['nonSargable', "SELECT s.id FROM dbo.sysobjects s WHERE OBJECTPROPERTY(s.id, 'IsUserTable') = 1", '', "SELECT m.id FROM dbo.m m WHERE RTRIM(m.tur) = 'A'", 'mid'],
+  ['topNoOrder', "INSERT INTO #t SELECT TOP 100000 'sabit' AS a FROM dbo.a a CROSS JOIN dbo.b b", '', "INSERT INTO #t SELECT TOP 100 a.ad FROM dbo.a a WHERE a.tur = 1", 'mid'],
+  ['selectStarInsert', 'INSERT INTO dbo.oturum SELECT * FROM OPENJSON(@j) WITH (id int, ad nvarchar(50))', 'info', 'INSERT INTO dbo.oturum SELECT * FROM dbo.oturum_eski', 'mid'],
+  ['cartesianJoin', "SELECT t.id, s.id FROM dbo.tez t JOIN dbo.ogrenci s ON s.no = 'SV014' WHERE t.id = 3", 'info', "SELECT t.id, s.id FROM dbo.tez t JOIN dbo.ogrenci s ON s.tur = 'A' WHERE t.yil = 3", 'high'],
+  ['formatSlow', "SELECT d.id FROM dbo.d d WHERE d.k = CONVERT(INT, FORMAT(@a, 'yyyyMMdd'))", '', "SELECT d.id FROM dbo.d d WHERE FORMAT(d.gun, 'yyyyMMdd') = '20260101'", 'mid'],
+  ['joinFunc', 'SELECT a.x, b.y FROM dbo.a a LEFT JOIN dbo.b b ON UPPER(a.k) = b.k', 'info', 'SELECT a.x, b.y FROM dbo.a a LEFT JOIN dbo.b b ON a.k = UPPER(b.k)', 'mid'],
+  ['topNoOrder', 'INSERT dbo.o (a) SELECT TOP (300) 1 + t.n % 2 FROM (SELECT ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n FROM sys.all_columns a CROSS JOIN sys.all_columns b) t', '', 'INSERT dbo.o (a) SELECT TOP (300) t.n FROM (SELECT x.n FROM dbo.x x) t', 'mid'],
+  ['selectStarInsert', 'INSERT INTO dbo.t (a, b) SELECT * FROM (SELECT DISTINCT YEAR(x.f) AS a, MONTH(x.f) AS b FROM dbo.x x) q', 'info', 'INSERT INTO dbo.t (a, b) SELECT * FROM (SELECT * FROM dbo.x) q', 'mid'],
+  ['nonSargable', 'SELECT o.a FROM dbo.o o JOIN dbo.s s ON s.id = o.sid WHERE ABS(o.v - s.m) > 6', '', 'SELECT o.a FROM dbo.o o WHERE ABS(o.v) = 6', 'mid'],
+  ['assignManyRows', 'DECLARE @c sysname;\nSELECT @c = cluster_name FROM master.sys.dm_hadr_cluster;', '', 'DECLARE @c sysname;\nSELECT @c = ad FROM dbo.musteri;', 'mid'],
+  ['fanOut', 'SELECT ta.ad, SUM(f.gun) AS g FROM fact.Fact_Izinler f JOIN dim.Dim_IzinTuru ta ON f.IzinTuruSK = ta.IzinTuruSK GROUP BY ta.ad', '', 'SELECT SUM(e.adet) AS m FROM uretim_emri e JOIN uretim_tamam t ON t.uretim_emri_id = e.uretim_emri_id GROUP BY e.gun', 'mid'],
+  ['ageByYear', 'SELECT CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, k.birthdate, GETDATE()), k.birthdate) > GETDATE() THEN 1 ELSE 0 END AS e FROM dbo.k k', '', 'SELECT DATEDIFF(YEAR, k.birthdate, GETDATE()) AS yas FROM dbo.k k', 'mid'],
+  ['unusedJoin', 'SELECT s.id FROM dbo.siparis s LEFT JOIN #t AS t ON 1 = 1', '', 'SELECT s.id FROM dbo.siparis s LEFT JOIN #t AS t ON t.id = s.id', 'mid'],
+  ['unusedCte', 'WITH yeni AS (SELECT x.a FROM dbo.x x) SELECT p.s FROM PREDICT(MODEL = @m, DATA = yeni) WITH (s float) AS p', '', 'WITH yeni AS (SELECT x.a FROM dbo.x x) SELECT p.s FROM dbo.p p', 'mid'],
   ['cartesianComma', 'INSERT INTO dbo.arkadas (a, b) SELECT m.musteri_id, s.sehir_id FROM dbo.musteri m, dbo.sehir s WHERE m.musteri_id IN (5, 8) AND s.sehir_id = 3', 'info', "SELECT m.ad, s.ad FROM dbo.musteri m, dbo.sehir s WHERE m.durum = 'A' AND s.bolge = 3", 'high'],
   ['fanOut', 'SELECT SUM(t.adet * u.maliyet) AS m FROM uretim_tamam t JOIN uretim_emri e ON t.uretim_emri_id = e.uretim_emri_id JOIN urun u ON e.urun_id = u.urun_id GROUP BY t.gun', '', 'SELECT SUM(e.adet) AS m FROM uretim_emri e JOIN uretim_tamam t ON t.uretim_emri_id = e.uretim_emri_id GROUP BY e.gun', 'mid'],
 ];
 for (const [kural, a, sa, b, sb] of GURULTU) test(`gereksiz uyarı · ${kural} · ${a.slice(0, 60)}`, () => {
   const bul = q => [...new Set(hepsi(q).filter(f => f.rule === kural).map(f => f.sev))].join();
   assert.equal(bul(a), sa, 'boşuna söylüyor'); assert.equal(bul(b), sb, 'gerçek durumda susuyor');
+});
+// 31 Aralık 2026: virgüllü SET listesinde tanımsız bir ad yüzünden bütün analiz duruyordu (yayından önce, hiç bakılmamış dosyalarda yakalandı)
+test('SET ANSI_PADDING, … ON / OFF: virgüllü liste analizi durdurmaz', () => {
+  for (const q of ['SET ANSI_NULLS, QUOTED_IDENTIFIER ON;\nGO\nCREATE PROC dbo.a AS SELECT 1;', 'SET QUOTED_IDENTIFIER, ANSI_PADDING OFF;\nGO\nCREATE TABLE dbo.t (id int PRIMARY KEY);', 'SET CONCAT_NULL_YIELDS_NULL,']) assert.ok(Array.isArray(hepsi(q)));
+  assert.ok(hepsi('SET QUOTED_IDENTIFIER, ANSI_PADDING OFF;\nGO\nCREATE TABLE dbo.t (id int PRIMARY KEY);').some(f => f.rule === 'settingOff'));
 });

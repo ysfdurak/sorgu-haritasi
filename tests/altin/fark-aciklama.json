@@ -1,21 +1,41 @@
 [
  {
   "tur": "bulgu + noKey",
+  "sayi": 74,
+  "ozet": "a0656e772bf9",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan.",
+  "eski_neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
+ },
+ {
+  "tur": "bulgu − unusedCte",
   "sayi": 58,
-  "ozet": "a2abcf3695a6",
-  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
+  "ozet": "de30ecc422b7",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; ifadenin bir parçası okunamıyorsa ve ad başka yerde geçiyorsa söylenmez. TOP (SELECT …) de artık okunuyor."
  },
  {
   "tur": "bulgu + unusedDecl",
-  "sayi": 43,
-  "ozet": "6d1c693259c7",
-  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
+  "sayi": 47,
+  "ozet": "a7f108093d07",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan.",
+  "eski_neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
  },
  {
   "tur": "bulgu + cursorOptions",
   "sayi": 36,
   "ozet": "002fc34f4317",
   "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
+ },
+ {
+  "tur": "bulgu − topNoOrder",
+  "sayi": 30,
+  "ozet": "69736a4ed1ed",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; TOP (0), hepsi sabit satır ve sayı üretimi: hangi satırın geldiği önemsiz."
+ },
+ {
+  "tur": "bulgu − nonSargable",
+  "sayi": 27,
+  "ozet": "9ece8b9c0aba",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; baştan % ile LIKE, pencere işlevi ve FORMAT (formatSlow söylüyor): işlevi kaldırmak dizini kullandırmaz ya da aynı yer iki kez söyleniyordu."
  },
  {
   "tur": "bulgu + insertOrder",
@@ -25,9 +45,10 @@
  },
  {
   "tur": "bulgu + settingOff",
-  "sayi": 12,
-  "ozet": "be3bac488e58",
-  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
+  "sayi": 16,
+  "ozet": "c2b0b0e09c9b",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan.",
+  "eski_neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
  },
  {
   "tur": "bulgu + deprecatedSyntax",
@@ -42,10 +63,76 @@
   "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
  },
  {
+  "tur": "bulgu − nolock",
+  "sayi": 6,
+  "ozet": "1ecd7fa7fd23",
+  "neden": "Sorgu başına tek uyarı; tabloların hepsi aynı iletide yazılır."
+ },
+ {
+  "tur": "bulgu − notInNull",
+  "sayi": 5,
+  "ozet": "06442310dba0",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; sistem görünümünün ad ve kimlik sütunu NULL olamaz."
+ },
+ {
+  "tur": "bulgu − fanOut",
+  "sayi": 5,
+  "ozet": "5725b230b0b6",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; Dim_X.XSK sütunu tablonun kendi anahtarıdır, satırı çoğaltmaz."
+ },
+ {
+  "tur": "bulgu − countColumn",
+  "sayi": 4,
+  "ozet": "2abffaa15f65",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; WHERE sütun <> 0 NULL satırı zaten eler."
+ },
+ {
+  "tur": "bulgu − ageByYear",
+  "sayi": 4,
+  "ozet": "e089c603bc6a",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; DATEADD ile düzeltilen yaş hesabı doğrudur."
+ },
+ {
+  "tur": "bulgu − ansiNullsOff",
+  "sayi": 4,
+  "ozet": "73bcd2a99494",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; ALTER DATABASE … SET ANSI_NULLS OFF betik üreticinin yazdığı varsayılandır, oturumu etkilemez."
+ },
+ {
+  "tur": "bulgu − formatSlow",
+  "sayi": 4,
+  "ozet": "b71df4ea5396",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; yalnız değişkene uygulanan FORMAT satır başına çalışmaz."
+ },
+ {
+  "tur": "bulgu − joinFunc",
+  "sayi": 4,
+  "ozet": "e47f7fdc2026",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; SQL Server CAST(tarihsaat AS date) = gun koşulunda dizini kullanır."
+ },
+ {
+  "tur": "bulgu − unusedJoin",
+  "sayi": 4,
+  "ozet": "681301e7bf87",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; LEFT JOIN #t ON 1 = 1 toplu işleme kipi kalıbıdır."
+ },
+ {
   "tur": "bulgu + procCall",
   "sayi": 4,
   "ozet": "c0fa24834f67",
   "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
+ },
+ {
+  "tur": "bulgu − assignManyRows",
+  "sayi": 3,
+  "ozet": "e756ae73412b",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; sistem görünümünden tek değer okunuyor."
+ },
+ {
+  "tur": "bulgu − avgInt",
+  "sayi": 3,
+  "ozet": "b88413ad66cb",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; CAST(AVG(x) AS INT): tamsayı isteniyor."
  },
  {
   "tur": "bulgu + scalarManyRows",
@@ -60,28 +147,200 @@
   "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
  },
  {
+  "tur": "bulgu − intDivision",
+  "sayi": 3,
+  "ozet": "0d82a71cc5d4",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; (LEN − LEN(REPLACE)) / LEN bölümü hep tam çıkar."
+ },
+ {
+  "tur": "bulgu + selectStar",
+  "sayi": 1,
+  "ozet": "346aa8eb96f2",
+  "neden": "TOP (SELECT …) okununca sarmalanan sorgunun içi de denetleniyor."
+ },
+ {
+  "tur": "bulgu düzeyi unusedJoin",
+  "sayi": 3449,
+  "ozet": "35fe8981b789",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; INNER JOIN süzgeç olarak da yazılır, bu yüzden bilgi; LEFT JOIN orta kalır."
+ },
+ {
+  "tur": "bulgu düzeyi distinctJoin",
+  "sayi": 68,
+  "ozet": "1a54ffadf7cf",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; 27 örneğin hiçbiri hata değildi; bilgi düzeyi."
+ },
+ {
+  "tur": "bulgu düzeyi joinFunc",
+  "sayi": 36,
+  "ozet": "e0d42aa46459",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; bağlanan tablonun sütunu yalınsa dizini kullanılır; bilgi."
+ },
+ {
+  "tur": "bulgu düzeyi selectStarInsert",
+  "sayi": 33,
+  "ozet": "7263b6df0f36",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; geçici tablo, OPENJSON / OPENROWSET ve sütunları iç sorguda yazılı kaynak: bilgi."
+ },
+ {
+  "tur": "bulgu düzeyi dmlNoWhere",
+  "sayi": 22,
+  "ozet": "0f19e0123026",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; boşaltıp yeniden doldurma, sütunu kendi değerinden düzeltme, sıfırlayıp yeniden işaretleme: bilgi."
+ },
+ {
+  "tur": "ifadeler",
+  "sayi": 10,
+  "ozet": "208fe7fd5759",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+ },
+ {
+  "tur": "tablolar",
+  "sayi": 10,
+  "ozet": "27dddaeaa4ff",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+ },
+ {
+  "tur": "birleşim",
+  "sayi": 10,
+  "ozet": "578f8447190e",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+ },
+ {
+  "tur": "köken",
+  "sayi": 10,
+  "ozet": "5b73dcf1eac9",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+ },
+ {
+  "tur": "bildirim − expected",
+  "sayi": 10,
+  "ozet": "a4e86de2b87e",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+ },
+ {
+  "tur": "bildirim − unexpected",
+  "sayi": 10,
+  "ozet": "aa9dbcac902a",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+ },
+ {
+  "tur": "bulgu düzeyi cartesianJoin",
+  "sayi": 9,
+  "ozet": "04044662a47e",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; tek kaydı koduyla seçen bağ ve yalnız sol tabloya koşullu dış birleşim: bilgi."
+ },
+ {
+  "tur": "bulgu düzeyi countColumn",
+  "sayi": 5,
+  "ozet": "dbbfb9b79d55",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; kimlik sütununu saymak satırı saymaktır; bilgi."
+ },
+ {
+  "tur": "bulgu düzeyi joinOr",
+  "sayi": 5,
+  "ozet": "bfeeefed12d7",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; sistem görünümü ve geçici tablo küçüktür; bilgi."
+ },
+ {
+  "tur": "bulgu düzeyi nonSargable",
+  "sayi": 5,
+  "ozet": "6a41cebc0287",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; LEN için dizine uygun yazım yoktur; bilgi."
+ },
+ {
+  "tur": "bulgu düzeyi fanOut",
+  "sayi": 3,
+  "ozet": "1d33ffbd9d70",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış 280 depodan uyarılar tek tek okundu; yalnız sistem görünümleri; bilgi."
+ },
+ {
+  "tur": "bildirim + unresolved",
+  "sayi": 2,
+  "ozet": "0b2702540c55",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+ },
+ {
+  "tur": "bildirim − unknownAlias",
+  "sayi": 1,
+  "ozet": "6980478572d9",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+ },
+ {
   "tur": "bulgu önem sırası",
-  "sayi": 200,
-  "ozet": "519842691df9",
-  "neden": "Yeni T-SQL kurallarının sayım, sıra ve puana yansıması."
+  "sayi": 3987,
+  "ozet": "a9ffe7845ca6",
+  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması.",
+  "eski_neden": "Yeni T-SQL kurallarının sayım, sıra ve puana yansıması."
  },
  {
   "tur": "puan",
-  "sayi": 133,
-  "ozet": "e5fba0f760f2",
-  "neden": "Yeni T-SQL kurallarının sayım, sıra ve puana yansıması."
+  "sayi": 1868,
+  "ozet": "a3bfbdf7e349",
+  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması.",
+  "eski_neden": "Yeni T-SQL kurallarının sayım, sıra ve puana yansıması."
+ },
+ {
+  "tur": "sürüm farkı",
+  "sayi": 13,
+  "ozet": "df670ed6f1a6",
+  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması."
+ },
+ {
+  "tur": "haritadaki satır",
+  "sayi": 10,
+  "ozet": "1d90015ab3da",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+ },
+ {
+  "tur": "sütun sırası",
+  "sayi": 10,
+  "ozet": "1472b48c7a91",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+ },
+ {
+  "tur": "ifade sırası",
+  "sayi": 10,
+  "ozet": "a85fbed16bdb",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+ },
+ {
+  "tur": "sütun türü",
+  "sayi": 10,
+  "ozet": "0167c43f3c40",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+ },
+ {
+  "tur": "sütun ifadesi",
+  "sayi": 10,
+  "ozet": "2aec6250629f",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+ },
+ {
+  "tur": "sayaçlar",
+  "sayi": 10,
+  "ozet": "2d41efa01fec",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
  },
  {
   "tur": "klasör: files",
-  "sayi": 5,
-  "ozet": "22d6ddef8a02",
-  "neden": "Yeni T-SQL kurallarının sayım, sıra ve puana yansıması."
+  "sayi": 9,
+  "ozet": "aaf5f0505516",
+  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması.",
+  "eski_neden": "Yeni T-SQL kurallarının sayım, sıra ve puana yansıması."
  },
  {
   "tur": "klasör: totals",
-  "sayi": 5,
-  "ozet": "355b5181719a",
-  "neden": "Yeni T-SQL kurallarının sayım, sıra ve puana yansıması."
+  "sayi": 9,
+  "ozet": "cc63b7b6dd27",
+  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması.",
+  "eski_neden": "Yeni T-SQL kurallarının sayım, sıra ve puana yansıması."
+ },
+ {
+  "tur": "koşulda kullanım",
+  "sayi": 8,
+  "ozet": "c1e53a01f128",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
  },
  {
   "tur": "klasör: ruleCounts",
@@ -91,8 +350,15 @@
  },
  {
   "tur": "MCP proje_tara",
+  "sayi": 4,
+  "ozet": "d5c66265e8e8",
+  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması.",
+  "eski_neden": "Yeni T-SQL kurallarının sayım, sıra ve puana yansıması."
+ },
+ {
+  "tur": "klasör: score",
   "sayi": 1,
-  "ozet": "bb6eb9e49a4b",
-  "neden": "Yeni T-SQL kurallarının sayım, sıra ve puana yansıması."
+  "ozet": "74a59d505593",
+  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması."
  }
 ]

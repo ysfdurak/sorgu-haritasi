@@ -1432,7 +1432,8 @@ class Parser {
       if (this.atW('DISTINCT', 'DISTINCTROW', 'UNIQUE')) { this.next(); sel.distinct = true; if (this.atW('ON') && this.atOp('(', 1)) { this.next(); this.next(); sel.distinctOn = this.exprList(); this.expectOp(')'); } continue; }
       if (this.atW('TOP') && !this.topAd(this.peek())) {
         const t0 = this.next();
-        if (this.atOp('(')) { this.next(); this.expr(); this.expectOp(')'); } else this.next();
+        if (this.atOp('(') && this.isW(this.peek(1), 'SELECT', 'WITH')) { const s0 = this.next(), q = this.query(); this.expectOp(')'); (sel.hier = sel.hier || []).push(this.span({ k: 'subq', query: q }, s0)); } // TOP (SELECT sayi FROM #ayar)
+        else if (this.atOp('(')) { this.next(); this.expr(); this.expectOp(')'); } else this.next();
         const pct = !!this.eatW('PERCENT'); if (this.atW('WITH') && this.isW(this.peek(1), 'TIES', 'APPROXIMATE')) { this.next(); this.next(); }
         sel.top = { percent: pct, line: t0.line, s: t0.s, end: this.lastEnd }; continue;
       }

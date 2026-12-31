@@ -24,6 +24,8 @@ jobs:
             mcp/package-lock.json
             vscode/package-lock.json
             ssms/package-lock.json
+      # Tanımsız ad, iki kez yazılan anahtar: hiçbir testin girmediği dalda da yakalanır
+      - run: npx --yes eslint@9.39.5 -c tools/eslint.config.mjs web mcp tools vscode/src vscode/build.mjs ssms ssms-eklenti/panel/panel.mjs
       - run: npm ci
         working-directory: mcp
       # VS Code eklentisi paketlenir; testler paketlenmiş eklentiyi sahte vscode API'siyle de dener
@@ -56,3 +58,22 @@ jobs:
           mkdir -p node_modules && ln -sfn ../ssms/node_modules/esbuild node_modules/esbuild && ln -sfn ../ssms/node_modules/@esbuild node_modules/@esbuild
           node ssms-eklenti/panel-derle.mjs && python3 tests/ekran/panel_testi.py   # SSMS eklentisinin panel sayfası, sahte köprüyle
           python3 tests/ekran/cevrimdisi_testi.py   # internet kesilince yeniden açılır mı; kökte ve alt klasörde (kendi sunucusunu açar)
+
+  # Depodaki GitHub eylemi (action.yml) gerçekten çalışıyor mu: hatalı örnekte durmalı, bulguyu doğru dosyaya yazmalı
+  eylem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Hatalı örnek
+        run: |
+          mkdir -p "ornek/alt klasör" && printf 'SELECT 1;\nDELETE FROM dbo.a;\n' > "ornek/alt klasör/a b.sql"
+      - uses: ./
+        id: dene
+        continue-on-error: true
+        with: { path: ornek, dialect: tsql, sarif: s.sarif }
+      - name: Durdu ve yeri doğru
+        env: { SONUC: '${{ steps.dene.outcome }}' }
+        run: |
+          [ "$SONUC" = failure ]
+          node -e "const r=JSON.parse(require('fs').readFileSync('s.sarif','utf8')).runs[0].results;console.log(r.map(x=>x.ruleId+' '+x.locations[0].physicalLocation.artifactLocation.uri).join('\n'));process.exit(r.some(x=>x.level==='error'&&x.locations[0].physicalLocation.artifactLocation.uri==='ornek/alt%20klas%C3%B6r/a%20b.sql')?0:1)"

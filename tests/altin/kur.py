@@ -217,7 +217,7 @@ def risk_bos_join(k):
     q = k.duz(2); s_ = q.bag[0][1]; q.sec = [(e, a) for e, a in q.sec if s_.ad and s_.takma not in _takmalar(e)]
     if not q.sec: return risk_bos_join(k)
     q.sira = []; q.sinir = None; q.kosul = [x for x in q.kosul if s_.takma not in _takmalar(x)]; q.isaret["bag0"] = "r"
-    return q, [("unusedJoin", "mid", "r")]
+    return q, [("unusedJoin", "info" if q.bag[0][0] == "INNER" else "mid", "r")]  # INNER JOIN süzgeç olarak da yazılır
 
 
 def risk_bos_cte(k):
@@ -232,7 +232,7 @@ def risk_union(k):
 
 def risk_distinct(k):
     q = k.duz(2); q.tekil = True; q.isaret["blok"] = "r"; q.sinir = None
-    return q, [("distinctJoin", "mid", "r")]
+    return q, [("distinctJoin", "info", "r")]
 
 
 def risk_sira_no(k):

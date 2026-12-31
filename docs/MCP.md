@@ -80,6 +80,7 @@ node cli.mjs ../sql --esik yuksek --json sonuc.json --md rapor.md --xlsx rapor.x
 - `--esik yuksek|orta|bilgi|yok`: bu önemde ya da üstünde bulgu varsa çıkış kodu 1 olur. Varsayılan `yuksek`. Çıkış kodları: 0 geçti, 1 kapıya takıldı, 2 kullanım hatası.
 - `--temel onceki.json`: eski bulgular kapıyı düşürmez, yalnız **yeni** bulgular düşürür. Eski projeye kapıyı bugün koyup borcu zamanla eritmek için kullanılır. Eğilim ("yüksek 9 → 7") yazdırılır. Bulgu anahtarında satır numarası yoktur, böylece üstüne satır eklemek bulguyu "yeni" yapmaz.
 - GitHub Actions'ta yüksek bulgular `::error`, orta bulgular `::warning` satır notu olarak yazılır ve PR'da ilgili satırda görünür.
+- `--sarif sonuc.sarif`: GitHub "Code scanning" biçimi.
 - `--ayar dosya.json` (yoksa klasör kökündeki `.sorgu-haritasi.json`): ekip kural ayarı. Örnek: `{"kurallar": {"selectStar": "kapali", "nolock": "yuksek"}, "yoksay": ["eski/**"], "esik": "orta"}`. Web'deki "Kural ayarları" kutusundan indirilebilir.
 - `--degisen a.sql,b.sql` (ya da `@liste.txt`): değişen dosyaların yazdığı tablolar, onları okuyan dosyalar (halka halka) ve etkilenen Power BI sayfaları. `--pr-yorum etki.md` yalnız bu bölümü yazar.
 - Kasıtlı bir istisna için satıra `-- sorgu-haritasi: yoksay kural_adi` yazılır (SQLFluff'ın `-- noqa` ve `-- noqa: kural` yorumları da geçerlidir). Aynı satırda ya da bir alt satırda geçerlidir. Dosyanın tamamı için `-- sorgu-haritasi: dosyada yoksay kural_adi` yazılır.
@@ -95,14 +96,12 @@ jobs:
   tara:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: { repository: ysfdurak/sorgu-haritasi, path: .sorgu-haritasi }
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: cd .sorgu-haritasi/mcp && npm ci
-      - run: node .sorgu-haritasi/mcp/cli.mjs sql --esik yuksek --md sql-rapor.md
+      - uses: actions/checkout@v7
+      - uses: ysfdurak/sorgu-haritasi@v0.13.0
+        with: { path: sql, fail-on: high, lang: tr }
 ```
+
+Öteki girdiler: `dialect`, `schema`, `baseline`, `json`, `sarif`. Daha çok seçenek gerekiyorsa depoyu `.sorgu-haritasi` klasörüne alıp `node .sorgu-haritasi/mcp/cli.mjs` çalıştırın.
 
 PR'a etki yorumu eklemek için (izin: `pull-requests: write`):
 

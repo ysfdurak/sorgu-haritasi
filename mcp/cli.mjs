@@ -7,6 +7,7 @@
 //     --esik yuksek|orta|bilgi|yok   bu önemde (ve üstünde) bulgu varsa çıkış kodu 1 (varsayılan: yuksek)
 //     --temel <önceki.json> yalnız temelde olmayan YENİ bulgular kapıya takılır; eğilim yazdırılır
 //     --json <dosya>        makinece okunur sonuç (sonraki çalıştırmada --temel olarak verilir)
+//     --sarif <dosya>       GitHub "Code scanning" biçimi
 //     --md <dosya> --xlsx <dosya>   Markdown / Excel rapor
 //     --ayar <dosya>        ekip kural ayarı (yoksa klasör kökündeki .sorgu-haritasi.json)
 //     --degisen a.sql,b.sql değişen dosyaların aşağı akış etkisi (PR yorumu için); @liste.txt de olur
@@ -35,10 +36,11 @@ async function readSql(p) {
   return cozMetin(await fs.readFile(p));
 }
 // Web ve MCP ile aynı okuma kuralı: .sql, Power BI (.tmdl/.bim/.pbit/.pbix), SSIS, SSRS, dbt .yml/.md
+const yollar = new Map(); // klasör içindeki ad → çalışma klasörüne göre yol (GitHub satır notunu depo köküne göre arar)
 async function collect(p, base, out) {
   const st = await fs.stat(p);
   if (st.isDirectory()) { for (const e of await fs.readdir(p, { withFileTypes: true })) if (!e.name.startsWith('.') && e.name !== 'node_modules' && e.name !== 'target' && e.name !== 'dbt_packages') await collect(path.join(p, e.name), base, out); }
-  else if (PROJECT_EXT.test(p) && st.size <= (BINARY_EXT.test(p) ? 300_000_000 : 10_000_000)) { const r = await readProjectFile(path.relative(base, p).split(path.sep).join('/') || path.basename(p), await fs.readFile(p)); if (r) out.push(r); }
+  else if (PROJECT_EXT.test(p) && st.size <= (BINARY_EXT.test(p) ? 300_000_000 : 10_000_000)) { const r = await readProjectFile(path.relative(base, p).split(path.sep).join('/') || path.basename(p), await fs.readFile(p)); if (r) { out.push(r); const y = path.relative(process.cwd(), p).split(path.sep).join('/'); if (!/^(\.\.|[a-z]:)/i.test(y)) yollar.set(r.name, y); } }
 }
 const files = [];
 for (const inp of inputs) { const abs = path.resolve(inp); const st = await fs.stat(abs).catch(() => null); if (!st) { say(`Bulunamadı: ${inp}`, `Not found: ${inp}`); process.exit(2); } await collect(abs, st.isDirectory() ? abs : path.dirname(abs), files); }
@@ -79,13 +81,14 @@ if (base && base.totals) {
     `Trend (baseline ${String(base.date || '').slice(0, 10)}): high ${base.totals.high} → ${T.high} (${d(base.totals.high, T.high)}), medium ${base.totals.mid} → ${T.mid} (${d(base.totals.mid, T.mid)}), average score ${base.score ?? '—'} → ${P.score ?? '—'}. New findings: ${fresh.length}, resolved: ${gone.length}.`);
 }
 const RANK = { high: 0, mid: 1, info: 2 };
+const yolu = f => yollar.get(f) || yollar.get(String(f).replace(/ › .*$/, '')) || f, kacis = s => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A'), kacisO = s => kacis(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
 const lim = { yuksek: 0, high: 0, orta: 1, mid: 1, medium: 1, bilgi: 2, info: 2, yok: -1, none: -1 }[String(opt.esik || 'yuksek').toLowerCase()] ?? 0;
 const blocking = lim < 0 ? [] : fresh.filter(f => RANK[f.sev] <= lim);
 for (const f of fresh.sort((a, b) => RANK[a.sev] - RANK[b.sev]).slice(0, 60)) {
   const tag = RANK[f.sev] <= lim ? (lang === 'tr' ? '✗' : '✗') : '·';
   console.log(`${tag} ${f.file}:${f.line} [${sevName[f.sev]}] ${f.title}`);
   // GitHub Actions açıklaması: PR'da ilgili satırın yanında görünür
-  if (process.env.GITHUB_ACTIONS && RANK[f.sev] <= 1) console.log(`::${f.sev === 'high' ? 'error' : 'warning'} file=${f.file},line=${f.line},title=${ruleLabel(f.rule, lang)}::${f.title.replace(/[\r\n]+/g, ' ')}`);
+  if (process.env.GITHUB_ACTIONS && RANK[f.sev] <= 1) console.log(`::${f.sev === 'high' ? 'error' : 'warning'} file=${kacisO(yolu(f.file))},line=${f.line},title=${kacisO(ruleLabel(f.rule, lang))}::${kacis(f.title.replace(/[\r\n]+/g, ' '))}`);
 }
 if (fresh.length > 60) say(`… ve ${fresh.length - 60} bulgu daha`, `… and ${fresh.length - 60} more`);
 
@@ -100,6 +103,11 @@ if (opt.degisen) {
   if (opt['pr-yorum']) await fs.writeFile(opt['pr-yorum'], impactMd + '\n');
 }
 if (opt.json) await fs.writeFile(opt.json, JSON.stringify(result, null, 1));
+if (opt.sarif) {
+  const LV = { high: 'error', mid: 'warning', info: 'note' }, kurallar = [...new Map(all.map(f => [f.rule, f])).values()];
+  await fs.writeFile(opt.sarif, JSON.stringify({ $schema: 'https://json.schemastore.org/sarif-2.1.0.json', version: '2.1.0', runs: [{ tool: { driver: { name: 'Query Map', informationUri: 'https://sorgu-haritasi.ysfdurak.com', rules: kurallar.map(f => ({ id: f.rule, shortDescription: { text: ruleLabel(f.rule, lang) }, defaultConfiguration: { level: LV[f.sev] } })) } },
+    results: all.map(f => ({ ruleId: f.rule, level: LV[f.sev], message: { text: f.title }, partialFingerprints: { queryMap: f.key }, locations: [{ physicalLocation: { artifactLocation: { uri: encodeURI(yolu(f.file)) }, region: { startLine: Math.max(1, f.line || 1) } } }] })) }] }, null, 1));
+}
 if (opt.md) await fs.writeFile(opt.md, (impactMd ? impactMd + '\n\n' : '') + projectMarkdown(P, lang, r => ruleLabel(r, lang)));
 if (opt.xlsx) await fs.writeFile(opt.xlsx, projectXlsx(P, lang, r => ruleLabel(r, lang), f => findingText(f, lang).title));
 

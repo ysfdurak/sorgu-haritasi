@@ -35,3 +35,11 @@ test('CLI: kapı, temel ile yalnız yeni bulgu, eğilim, json/md/xlsx', async ()
   assert.match(g.stdout, /::error file=a\.sql,line=3,title=/);
   assert.equal(run(path.join(dir, 'yok')).status, 2);
 });
+
+test('GitHub satır notu ve SARIF, dosyayı çalışma klasörüne göre gösterir (31 Aralık 2026)', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } = await import('node:fs'), { tmpdir } = await import('node:os'), { spawnSync } = await import('node:child_process');
+  const k = mkdtempSync(path.join(tmpdir(), 'sh-sarif-')); mkdirSync(path.join(k, 'sql', 'alt klasör'), { recursive: true }); writeFileSync(path.join(k, 'sql', 'alt klasör', 'a b.sql'), 'SELECT 1;\nDELETE FROM dbo.a;\n');
+  const r = spawnSync(process.execPath, [cli, 'sql', '--diyalekt', 'tsql', '--sarif', 's.sarif'], { cwd: k, encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: 'true' } });
+  assert.equal(r.status, 1, r.stdout + r.stderr); assert.match(r.stdout, /::error file=sql\/alt klasör\/a b\.sql,line=2,/);
+  const s = JSON.parse(readFileSync(path.join(k, 's.sarif'), 'utf8')).runs[0].results[0]; assert.equal(decodeURI(s.locations[0].physicalLocation.artifactLocation.uri), 'sql/alt klasör/a b.sql'); assert.equal(s.level, 'error'); rmSync(k, { recursive: true });
+});
