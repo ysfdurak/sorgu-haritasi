@@ -685,7 +685,7 @@ export function runRules(res) {
       if (only && only.k === 'col' && only.parts.length === 1 && only.ref && only.ref.outer && only.ref.src && knownAll && subRole === 'IN') add('unknownColumn', 'high', { ...at, line: only.line, s: only.s }, { col: only.parts[0], table: b.scope.sources.map(s => s.name).join(', '), outer: `${only.ref.src.alias || only.ref.src.name}.${only.parts[0]}` });
     }
     // 15. WHERE'siz UPDATE / DELETE
-    if (b.dml && !b.dml.where && (!res.statements[b.stmt] || readOk(res.statements[b.stmt]) || !/\bWHERE\b/i.test(sql.slice(res.statements[b.stmt].s, sql.indexOf(';', res.statements[b.stmt].s) < 0 ? undefined : sql.indexOf(';', res.statements[b.stmt].s)))) && !b.joins.length && b.scope.sources.length <= 1 && !(b.scope.sources[0] && ['cte', 'subquery', 'derived'].includes(b.scope.sources[0].kind))) { const tmp = node && (/^[#@]/.test(node.name || '') || /staging|(^|[._])stg[._]|(^|[._])stage[._]|_stage$|^stg\./i.test(node.name || '')); const adKalip = node && node.name ? String(node.name).replace(/[\[\]"`]/g, '').split('.').map(z => '[\\["`]?' + z.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\]"`]?').join('\\s*\\.\\s*') : null, sonra = sql.slice(b.s), son_ = x => String(x.parts[x.parts.length - 1]).toLowerCase();
+    if (b.dml && !b.dml.where && (!res.statements[b.stmt] || readOk(res.statements[b.stmt]) || !/\bWHERE\b/i.test(sql.slice(res.statements[b.stmt].s, sql.indexOf(';', res.statements[b.stmt].s) < 0 ? undefined : sql.indexOf(';', res.statements[b.stmt].s)))) && !b.joins.length && b.scope.sources.length <= 1 && !(b.scope.sources[0] && ['cte', 'subquery', 'derived'].includes(b.scope.sources[0].kind))) { const tmp = node && (/^(dbo\.)?[#@]/i.test(node.name || '') || /staging|(^|[._])stg[._]|(^|[._])stage[._]|_stage$|^stg\./i.test(node.name || '')); const adKalip = node && node.name ? String(node.name).replace(/[\[\]"`]/g, '').split('.').map(z => '[\\["`]?' + z.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\]"`]?').join('\\s*\\.\\s*') : null, sonra = sql.slice(b.s), son_ = x => String(x.parts[x.parts.length - 1]).toLowerCase();
       const yeniden = !tmp && adKalip && /^DELETE$/i.test(b.dml.kind) && new RegExp('\\bINSERT\\s+(INTO\\s+)?' + adKalip + '(?![\\w.])', 'i').test(sonra); // boşaltıp aynı betikte yeniden doldurma: bilerek yazılır
       // SET ad = LTRIM(ad): bütün sütunu kendi değerinden düzeltme. SET bayrak = 0 ve hemen ardından UPDATE … WHERE: sıfırlayıp yeniden işaretleme
       const st0 = res.statements[b.stmt], setler = b.dml.sets || [], donusum = /^UPDATE$/i.test(b.dml.kind) && setler.length > 0 && setler.every(q => q.col && q.col.parts && q.e && q.e.k !== 'col' && !(q.e.k === 'bin' && ['+', '-', '*', '/'].includes(q.e.op) && [q.e.l, q.e.r].some(z => z.k === 'lit' && z.lt === 'num')) && colsOf(q.e).some(c => c.parts && son_(c) === son_(q.col)));
@@ -861,7 +861,7 @@ const sistemTablosu = s => !!s && s.kind === 'table' && /(^|\.)(sys|information_
 const kucukKaynak = s => sistemTablosu(s) || geciciTablo(s) || (!!s && (s.kind === 'values' || s.kind === 'function' || s.kind === 'func'));
 // NOT IN (SELECT name FROM sys.objects): sistem görünümünün kimlik ve ad sütunu NULL olamaz
 const sistemAdi = (q, b) => { const it = q.body && q.body.items, e = it && it.length === 1 && it[0].expr; return !!(b && e && e.k === 'col' && b.scope.sources.length && b.scope.sources.every(sistemTablosu) && !b.joins.some(j => j.kind !== 'INNER') && /^(name|object_id|schema_id|column_id|index_id|database_id|session_id|spid|user_type_id|table_name|table_schema|column_name)$/i.test(e.parts[e.parts.length - 1])); };
-const geciciTablo = s => !!s && /^(tempdb\.\w*\.)?[#@]/i.test(String(s.name || '').replace(/[\[\]"]/g, ''));
+const geciciTablo = s => !!s && /^((tempdb\.\w*|dbo)\.)?[#@]/i.test(String(s.name || '').replace(/[\[\]"]/g, ''));
 const isIdCol = c => /^id$|_id$|[a-zçğıöşü]I[dD]$|^ID$/.test(c.parts[c.parts.length - 1]);
 // Verilen ifadelerin satırlarını blok içindeki öteki kaynaklar çoğaltıyor mu? Ara adımda (CTE, alt sorgu) çoğalıp dışarıda
 // toplanan sütun için adımın içine girilir; dıştaki gruplama sütunları içeride sabit sayılır.
@@ -1020,7 +1020,7 @@ function tsqlRules(res, add, h) {
 // T-SQL ikinci grup (30 Aralık 2026): yanlış sonuç, yarım kalan işlem ve güvenlik. Her kural gerçek dosyalarda denenip
 // zararsız yerde çok söyleyen yazımları dışarıda bırakacak biçimde daraltıldı; biçim kuralı yoktur.
 const KARSI = new Set(['=', '<', '>', '<>', '!=', '<=', '>=', '!<', '!>']);
-const TOPLAM = /^(COUNT|COUNT_BIG|SUM|MIN|MAX|AVG|STRING_AGG|STDEV|VAR|CHECKSUM_AGG|APPROX_COUNT_DISTINCT|GROUPING|ROW_NUMBER)$/;
+const TOPLAM = /^(COUNT|COUNT_BIG|SUM|MIN|MAX|AVG|STRING_AGG|JSON_ARRAYAGG|JSON_OBJECTAGG|STDEV|STDEVP|VAR|VARP|CHECKSUM_AGG|APPROX_COUNT_DISTINCT|GROUPING|ROW_NUMBER)$/;
 const TEK_SATIR_ADI = /(config|setting|param|option|ayar|control|version|system|dual|context|vars?$)/i; // tek satırlık ayar tabloları
 const SIMDI = /^(GETDATE|SYSDATETIME|GETUTCDATE|SYSUTCDATETIME|CURRENT_TIMESTAMP)$/;
 const TARIH_TURU = /^(DATE|DATETIME|DATETIME2|SMALLDATETIME)$/;
@@ -1101,7 +1101,7 @@ function tsqlRules2(res, add, h) {
           else if (!d && from > 0 && op(x, ',')) kotu = true;
         }
         const s = from > 0 ? tk.slice(from + 1, j) : [];
-        if (from > 0 && !kotu && !ayni && sutun && adMi(s[0]) && !s.some(x => adMi(x) && /^(sys|information_schema)$/i.test(x.v)) && !/^(#|sys$|inserted$|deleted$|information_schema$|openjson|openquery|openrowset)/i.test(s[0].v) && !op(tk[from + 2], '(') && !s.some(x => op(x, '(') || (adMi(x) && TEK_SATIR_ADI.test(x.v))) && !tk.slice(0, i).some((x, q) => adMi(x) && x.v.toLowerCase() === s[0].v.toLowerCase() && AD(tk[q + 1]) === 'AS' && op(tk[q + 2], '('))) add('assignManyRows', 'mid', at(n), { v: n.v, table: tabloAdi(s), ...(s.some(x => x.t === 'word' && x.u === 'ORDER') ? { sirali: true } : {}) });
+        if (from > 0 && !kotu && !ayni && sutun && adMi(s[0]) && !s.some(x => adMi(x) && /^(sys|information_schema)$/i.test(x.v)) && !/^(#|sys$|inserted$|deleted$|information_schema$|openjson|openquery|openrowset)/i.test(s[0].v) && !op(tk[from + 2], '(') && !s.some(x => op(x, '(') || (adMi(x) && TEK_SATIR_ADI.test(x.v))) && !tk.slice(0, i).some((x, q) => adMi(x) && x.v.toLowerCase() === s[0].v.toLowerCase() && ((AD(tk[q + 1]) === 'AS' && op(tk[q + 2], '(')) || (op(tk[q + 1], '(') && AD(tk[kap(q + 1) + 1]) === 'AS'))) /* WITH ad (sütun) AS (…) */) add('assignManyRows', 'mid', at(n), { v: n.v, table: tabloAdi(s), ...(s.some(x => x.t === 'word' && x.u === 'ORDER') ? { sirali: true } : {}) });
       }
       // '31.12.2026' / '01/02/2026': günün ve ayın yeri oturum diline bağlı
       if (t.t === 'str' && /^\d{1,2}[./-]\d{1,2}[./-]\d{4}(\s|$)/.test(t.v)) {

@@ -112,6 +112,9 @@ const GURULTU = [
   ['ageByYear', 'SELECT CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, k.birthdate, GETDATE()), k.birthdate) > GETDATE() THEN 1 ELSE 0 END AS e FROM dbo.k k', '', 'SELECT DATEDIFF(YEAR, k.birthdate, GETDATE()) AS yas FROM dbo.k k', 'mid'],
   ['unusedJoin', 'SELECT s.id FROM dbo.siparis s LEFT JOIN #t AS t ON 1 = 1', '', 'SELECT s.id FROM dbo.siparis s LEFT JOIN #t AS t ON t.id = s.id', 'mid'],
   ['unusedCte', 'WITH yeni AS (SELECT x.a FROM dbo.x x) SELECT p.s FROM PREDICT(MODEL = @m, DATA = yeni) WITH (s float) AS p', '', 'WITH yeni AS (SELECT x.a FROM dbo.x x) SELECT p.s FROM dbo.p p', 'mid'],
+  ['dmlNoWhere', 'UPDATE dbo.##ozet SET t = t / 1024', 'info', 'UPDATE dbo.ozet SET t = t / 1024', 'high'],
+  ['assignManyRows', 'DECLARE @c nvarchar(max);\nWITH parca(x) AS (SELECT 1)\nSELECT @c = x FROM parca;', '', 'DECLARE @c nvarchar(max);\nSELECT @c = x FROM dbo.parca;', 'mid'],
+  ['scalarManyRows', 'DECLARE @j json = (SELECT JSON_ARRAYAGG(u.ad) FROM dbo.urun u);', '', 'DECLARE @j nvarchar(50) = (SELECT u.ad FROM dbo.urun u);', 'mid'],
   ['cartesianComma', 'INSERT INTO dbo.arkadas (a, b) SELECT m.musteri_id, s.sehir_id FROM dbo.musteri m, dbo.sehir s WHERE m.musteri_id IN (5, 8) AND s.sehir_id = 3', 'info', "SELECT m.ad, s.ad FROM dbo.musteri m, dbo.sehir s WHERE m.durum = 'A' AND s.bolge = 3", 'high'],
   ['fanOut', 'SELECT SUM(t.adet * u.maliyet) AS m FROM uretim_tamam t JOIN uretim_emri e ON t.uretim_emri_id = e.uretim_emri_id JOIN urun u ON e.urun_id = u.urun_id GROUP BY t.gun', '', 'SELECT SUM(e.adet) AS m FROM uretim_emri e JOIN uretim_tamam t ON t.uretim_emri_id = e.uretim_emri_id GROUP BY e.gun', 'mid'],
 ];
