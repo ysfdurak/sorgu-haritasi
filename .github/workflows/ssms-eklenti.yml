@@ -1,0 +1,73 @@
+# SSMS eklentisi: Windows'ta derlenir, gerçek SSMS 18 ve 22 kurulup panel içinde denenir (kurulum uzun sürer; yalnız ilgili dosya değişince).
+name: SSMS eklentisi
+on:
+  workflow_dispatch:
+  push:
+    branches: [ssms-eklenti]
+    paths: ['ssms-eklenti/**', 'tests/ekran/ssms_duman.py', '.github/workflows/ssms-eklenti.yml']
+  pull_request:
+    paths: ['ssms-eklenti/**', 'web/js/**', 'tests/ekran/ssms_duman.py', '.github/workflows/ssms-eklenti.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ssms-eklenti-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  derle:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - name: Panel sayfası
+        shell: bash
+        run: (cd ssms && npm ci) && mkdir -p node_modules && cp -r ssms/node_modules/. node_modules/ && node ssms-eklenti/panel-derle.mjs
+      - name: Eklenti
+        shell: pwsh
+        run: ./ssms-eklenti/derle.ps1 -Cikti "$env:RUNNER_TEMP\paket"
+      - uses: actions/upload-artifact@v7
+        with: { name: eklenti, path: '${{ runner.temp }}/paket', retention-days: 14 }
+  dene:
+    needs: derle
+    runs-on: windows-2025
+    timeout-minutes: 45   # neden: SSMS 22 kurulumu tek başına 10-15 dakika sürüyor, ardından panel denemesi koşuyor
+    strategy:
+      fail-fast: false
+      matrix: { ssms: ['18', '22'] }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: eklenti, path: paket }
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.13' }
+      - name: SSMS ${{ matrix.ssms }} kur
+        shell: pwsh
+        run: |
+          if ('${{ matrix.ssms }}' -eq '22') {
+            curl.exe -fsSL -o ssms.exe https://aka.ms/ssms/22/release/vs_SSMS.exe
+            $p = Start-Process .\ssms.exe -ArgumentList '--quiet','--norestart','--wait' -Wait -PassThru; "çıkış $($p.ExitCode)"
+          } else {
+            choco search sql-server-management-studio --exact --all-versions | Select-Object -First 60
+            choco install sql-server-management-studio --version=15.0.18424.0 -y --no-progress; "çıkış $LASTEXITCODE"
+          }
+          Get-ChildItem 'C:\Program Files*\Microsoft SQL Server Management Studio*' -Recurse -Filter ssms.exe | ForEach-Object { $_.FullName; $_.VersionInfo.FileVersion; "SSMS=$($_.FullName)" >> $env:GITHUB_ENV }
+      - name: Eklentiyi kur
+        shell: pwsh
+        run: |
+          if ('${{ matrix.ssms }}' -eq '22') {
+            $v = (Get-ChildItem paket\*.vsix).FullName
+            $p = Start-Process (Join-Path (Split-Path $env:SSMS) 'VSIXInstaller.exe') -ArgumentList '/quiet', "`"$v`"" -Wait -PassThru; "çıkış $($p.ExitCode)"
+            if ($p.ExitCode) { Get-ChildItem $env:TEMP\dd_VSIXInstaller*.log | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content; exit 1 }
+          } else {
+            powershell -NoProfile -ExecutionPolicy Bypass -File paket\query-map-ssms18-20\kur.ps1
+          }
+      - name: Panelde dene
+        shell: pwsh
+        env: { PYTHONUTF8: '1' }
+        run: |
+          pip install -q pywinauto pillow
+          python tests/ekran/ssms_duman.py "$env:SSMS" goruntu
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'goruntu-${{ matrix.ssms }}', path: goruntu, retention-days: 14 }

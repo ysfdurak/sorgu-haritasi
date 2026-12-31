@@ -53,4 +53,6 @@ jobs:
           python3 tests/ekran/motor_yok_testi.py http://localhost:8080/   # ortak motor yüklenemezse "hesaplanamadı" (19 Aralık 2026 kararı)
           bash ssms/paketle.sh "$RUNNER_TEMP/ssms.zip"   # yayındaki paketin aynısı; node.exe özetiyle doğrulanır
           python3 tests/ekran/ssms_testi.py   # SSMS menüsünden açılan tek dosyalık harita ve kurulum sayfası, file:// adresinden
+          mkdir -p node_modules && ln -sfn ../ssms/node_modules/esbuild node_modules/esbuild && ln -sfn ../ssms/node_modules/@esbuild node_modules/@esbuild
+          node ssms-eklenti/panel-derle.mjs && python3 tests/ekran/panel_testi.py   # SSMS eklentisinin panel sayfası, sahte köprüyle
           python3 tests/ekran/cevrimdisi_testi.py   # internet kesilince yeniden açılır mı; kökte ve alt klasörde (kendi sunucusunu açar)

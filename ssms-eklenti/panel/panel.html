@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Sorgu Haritası</title><link rel="stylesheet" href="panel.css"></head>
+<body>
+<header>
+  <div class="ust"><b id="ad"></b><button id="dil" type="button" class="bag"></button></div>
+  <p id="ozet" role="status"></p>
+  <div class="sekme" role="tablist" id="sekmeler"></div>
+  <label id="ifadeKutu" hidden><span id="ifadeEt"></span> <select id="ifade"></select></label>
+</header>
+<main id="govde" tabindex="-1"></main>
+<p id="mesaj" role="status" hidden></p>
+<script src="panel.js"></script>
+</body></html>
