@@ -1,0 +1,73 @@
+// T-SQL üçüncü grup, 11 kural ve "gereksiz uyarı" düzeltmeleri (31 Aralık 2026). Kurallar yaygın bir denetim aracının yayımladığı
+// listeyle, susma örnekleri 110 gerçek SQL Server dosyasında boşuna çıkan uyarılarla karşılaştırılarak seçildi.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { run } from '../web/js/core.js';
+import { findingText, RULE_LABELS } from '../web/js/i18n.js';
+const YENI = 'procCall cursorState addNotNull isNumeric removedSyntax deprecatedSyntax unusedDecl noCheck rollbackNoBegin xpCmdshell triggerResult'.split(' ');
+const hepsi = sql => run(sql, { dialect: 'tsql' }).findings, yeni = sql => hepsi(sql).filter(f => YENI.includes(f.rule)).map(f => f.rule + (f.params.kind ? '.' + f.params.kind : '') + ':' + f.sev).join();
+const P = "CREATE PROCEDURE dbo.usp_Siparis @id int, @kod varchar(10) = NULL, @adet int = NULL OUTPUT\nWITH EXECUTE AS OWNER\nAS\nBEGIN\n  SELECT @adet = COUNT(*) FROM dbo.siparis s WHERE s.id = @id AND s.kod = @kod;\nEND\nGO\n";
+const Y = g => `CREATE PROCEDURE dbo.usp_y AS\nBEGIN\n  SET NOCOUNT ON;\n  ${g}\nEND`;
+const C = "DECLARE @i int; DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT s.id FROM dbo.siparis s; ";
+const ORNEK = [
+  ['procCall.unknown:high', P + 'EXEC dbo.usp_Siparis @id = 1, @yok = 2;'], ['procCall.order:high', P + "EXEC dbo.usp_Siparis @id = 1, 'x';"],
+  ['procCall.many:high', P + "EXEC usp_Siparis 1, 'x', 3, 4;"], ['procCall.missing:high', P + "EXEC [dbo].[usp_Siparis] @kod = 'x';"],
+  ['procCall.type:high', P + "EXEC dbo.usp_Siparis 'abc', 'x';"], ['procCall.notOutput:high', P + 'DECLARE @a int = 1;\nEXEC dbo.usp_Siparis @id = @a OUTPUT;'],
+  ['procCall.output:mid', P + 'DECLARE @a int;\nEXEC dbo.usp_Siparis @id = 1, @adet = @a;\nSELECT @a AS adet;'],
+  ['', P + "DECLARE @a int, @r int;\nEXEC @r = dbo.usp_Siparis 1, 'x', @a OUTPUT;\nSELECT @a AS a, @r AS r;"], ['', P + "EXEC dbo.usp_Siparis '12', @kod = NULL\nSELECT 1 AS a"],
+  ['', P + "INSERT INTO dbo.t (a) EXEC dbo.usp_Siparis -1\nEXEC baska.usp_Siparis\nEXEC srv.db.dbo.usp_Siparis"], ['', P + 'EXEC dbo.usp_Siparis\n  @id = 1, -- ad: müşteri\n  @kod = N\'x\'\nGO\nSELECT 1 AS a'],
+  ['', 'CREATE TYPE dbo.liste AS TABLE (id int);\nGO\nCREATE PROC dbo.t @l dbo.liste READONLY AS SELECT l.id FROM @l l;\nGO\nEXEC dbo.t;'],
+  ['', 'CREATE PROC dbo.t AS SELECT 1 AS a;\nGO\nALTER PROC dbo.t @x int AS SELECT @x AS a;\nGO\nEXEC dbo.t 5;'],
+  ['cursorState.undeclared:high', Y('OPEN zz;')], ['cursorState.closed:high', Y(C + 'FETCH NEXT FROM c INTO @i; CLOSE c; DEALLOCATE c;')],
+  ['cursorState.readonly:high', Y(C + 'OPEN c; FETCH NEXT FROM c INTO @i; UPDATE dbo.siparis SET x = 1 WHERE CURRENT OF c; CLOSE c;')],
+  ['cursorState.star:mid', Y(C.replace('s.id', '*') + 'OPEN c; FETCH NEXT FROM c INTO @i; CLOSE c;')],
+  ['', Y(C + 'OPEN c; FETCH NEXT FROM c INTO @i; WHILE @@FETCH_STATUS = 0 BEGIN PRINT @i; FETCH NEXT FROM c INTO @i; END; CLOSE c; DEALLOCATE c;')],
+  ['', Y("OPEN SYMMETRIC KEY k DECRYPTION BY CERTIFICATE s; SELECT s.id FROM dbo.siparis s ORDER BY s.id OFFSET 0 ROWS FETCH NEXT 5 ROWS ONLY; CLOSE SYMMETRIC KEY k;")],
+  ['', 'OPEN c;\nFETCH NEXT FROM c;\nCLOSE c;'], ['', Y("EXEC (N'DECLARE c CURSOR GLOBAL FOR SELECT 1'); OPEN c; CLOSE c;")],
+  ['addNotNull:mid', 'ALTER TABLE dbo.siparis ADD onay bit NOT NULL;'], ['addNotNull:mid', 'ALTER TABLE dbo.siparis ADD a int NULL, b decimal(18, 2) NOT NULL'],
+  ['', 'ALTER TABLE dbo.siparis ADD onay bit NOT NULL CONSTRAINT df DEFAULT (0), surum rowversion NOT NULL, no int IDENTITY(1, 1) NOT NULL;\nALTER TABLE dbo.siparis ADD CONSTRAINT ck CHECK (a IS NOT NULL);\nALTER TABLE dbo.siparis ALTER COLUMN a int NOT NULL;'],
+  ['', 'CREATE TABLE dbo.yeni (a int);\nALTER TABLE dbo.yeni ADD b int NOT NULL;'], ['', 'ALTER TABLE #t ADD b int NOT NULL;'],
+  ['isNumeric:mid', 'SELECT s.id FROM dbo.siparis s WHERE ISNUMERIC(s.kod) = 1'],
+  ['removedSyntax.eq*:high', 'SELECT s.id FROM dbo.siparis s, dbo.musteri m WHERE s.mid *= m.id'], ['', 'DECLARE @x int = 2;\nSET @x *= 3;\nUPDATE s SET s.a *= s.b FROM dbo.siparis s WHERE s.id = @x;'],
+  ['removedSyntax.password:high', "BACKUP DATABASE satis TO DISK = 'c:\\s.bak' WITH PASSWORD = 'Kx7!depo'".replace('Kx7!depo', 'parola')], ['deprecatedSyntax:info', 'DROP INDEX siparis.ix;'], ['', 'DROP INDEX ix ON dbo.siparis;'],
+  ['deprecatedSyntax:info', "IF EXISTS (SELECT name FROM sysobjects WHERE name = 'a') PRINT 'a';"], ['', "SELECT o.name FROM sys.objects o;"], ['deprecatedSyntax:info', "EXEC sp_addrolemember 'db_owner', 'a';"],
+  ['unusedDecl.var:info', 'DECLARE @a int, @b int = 2;\nSELECT @a AS x;'], ['unusedDecl.param:info', 'CREATE PROCEDURE dbo.q @yil int, @ay int AS\nBEGIN\n  SELECT s.id, s.tutar, s.ay FROM dbo.siparis s WHERE s.yil = @yil;\nEND'],
+  ['', "DECLARE @a int = 1;\nEXEC sp_executesql N'SELECT @a', N'@a int', @a;"], ['', "DECLARE @t table (id int);\nINSERT INTO @t (id) VALUES (1);"],
+  ['noCheck:mid', 'ALTER TABLE dbo.satir WITH NOCHECK ADD CONSTRAINT fk FOREIGN KEY (sid) REFERENCES dbo.siparis (id);'],
+  ['', 'ALTER TABLE dbo.satir WITH NOCHECK ADD CONSTRAINT fk FOREIGN KEY (sid) REFERENCES dbo.siparis (id);\nALTER TABLE dbo.satir CHECK CONSTRAINT fk;\nALTER TABLE dbo.satir WITH CHECK CHECK CONSTRAINT fk;'], ['', 'ALTER TABLE dbo.satir WITH NOCHECK ADD CONSTRAINT pk PRIMARY KEY (id);'],
+  ['rollbackNoBegin:mid', Y('UPDATE dbo.siparis SET x = 1 WHERE id = 1; ROLLBACK TRANSACTION;')], ['', Y('IF @@TRANCOUNT > 0 ROLLBACK;')], ['', Y('SAVE TRAN s1; UPDATE dbo.siparis SET x = 1 WHERE id = 1; ROLLBACK TRAN s1;')],
+  ['xpCmdshell:mid', "EXEC master..xp_cmdshell 'dir';"], ['', "EXEC sp_configure 'xp_cmdshell', 0;"],
+  ['triggerResult:mid', 'CREATE TRIGGER dbo.tr ON dbo.siparis AFTER INSERT AS\nBEGIN\n  SELECT i.id FROM inserted i;\nEND'],
+  ['', 'CREATE TRIGGER dbo.tr ON dbo.siparis AFTER INSERT AS\nBEGIN\n  DECLARE @n int;\n  SELECT @n = COUNT(*) FROM inserted;\n  IF EXISTS (SELECT 1 FROM inserted) AND @n > 0\n    INSERT INTO dbo.kayit (id) SELECT i.id FROM inserted i;\nEND'],
+];
+for (const [bek, sql] of ORNEK) test(`T-SQL 3: ${bek || 'susar'} · ${sql.slice(-70).replace(/\s+/g, ' ')}`, () => assert.equal(yeni(sql), bek));
+
+test('11 kuralın ve bütün türlerinin iki dilde metni ve etiketi var; boş değer sızmıyor', () => {
+  const gorulen = new Set();
+  for (const [, sql] of ORNEK) for (const f of hepsi(sql)) if (YENI.includes(f.rule)) { gorulen.add(f.rule); for (const l of ['tr', 'en']) { const t = findingText(f, l); for (const k of ['title', 'why', 'fix']) assert.ok(t[k] && !/undefined|NaN|\[object/.test(t[k]), `${f.rule} ${l} ${k}: ${t[k]}`); assert.ok(RULE_LABELS[l][f.rule]); } }
+  assert.deepEqual([...gorulen].sort(), [...YENI].sort());
+});
+
+// Gereksiz uyarılar: solda susması ya da "bilgi"ye inmesi gereken yazım, sağda söylemeye devam etmesi gereken komşusu
+const GURULTU = [
+  ['nolock', 'SELECT o.name FROM sys.objects o WITH (NOLOCK) JOIN tempdb.sys.tables t WITH (NOLOCK) ON t.name = o.name JOIN #g g WITH (NOLOCK) ON g.name = o.name', '', 'SELECT s.id FROM dbo.siparis s WITH (NOLOCK)', 'mid'],
+  ['selectStarInsert', 'SELECT s.id INTO dbo.yedek FROM (SELECT * FROM dbo.siparis) s', '', 'INSERT INTO dbo.yedek SELECT * FROM dbo.siparis', 'mid'],
+  ['selectStarInsert', 'CREATE TABLE dbo.f WITH (DISTRIBUTION = ROUND_ROBIN) AS SELECT * FROM ext.f', '', 'INSERT INTO dbo.f (a, b) SELECT * FROM ext.f', 'mid'],
+  ['nonSargable', "SELECT p.name FROM sys.procedures p WHERE OBJECTPROPERTY(p.object_id, 'IsProcedure') = 1", '', 'SELECT s.id FROM dbo.siparis s WHERE YEAR(s.tarih) = 2026', 'mid'],
+  ['nonSargable', "SELECT s.id FROM dbo.siparis s WHERE RTRIM(s.tur) <> 'A'", '', "SELECT s.id FROM dbo.siparis s WHERE RTRIM(s.tur) = 'A'", 'mid'],
+  ['nonSargable', 'SELECT a.id FROM dbo.a a JOIN dbo.b b ON b.id = a.bid WHERE dbo.uzaklik(a.konum, b.konum) < 5', '', 'SELECT a.id FROM dbo.a a JOIN dbo.b b ON b.id = a.bid WHERE dbo.uzaklik(a.konum, 1) < 5', 'mid'],
+  ['topNoOrder', 'SELECT x.id FROM (SELECT TOP (2147483647) s.id FROM dbo.siparis s) x', '', 'SELECT x.id FROM (SELECT TOP (10) s.id FROM dbo.siparis s) x', 'mid'],
+  ['topNoOrder', 'SELECT TOP (1000) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n FROM sys.all_objects a CROSS JOIN sys.all_objects b', '', 'SELECT TOP (10) ROW_NUMBER() OVER (ORDER BY s.tarih) AS n, s.id FROM dbo.siparis s', 'mid'],
+  ['topNoOrder', 'SELECT TOP 10 * FROM dbo.siparis', 'info', "SELECT TOP 10 * FROM dbo.siparis s WHERE s.durum = 'A'", 'mid'],
+  ['topNoOrder', 'WHILE EXISTS (SELECT 1 FROM #is WHERE bitti = 0)\nBEGIN\n  SELECT TOP 1 @ad = [name] FROM #is WHERE bitti = 0;\nEND', '', 'SELECT TOP 1 @ad = m.ad FROM dbo.musteri m WHERE m.bolge = 3', 'mid'],
+  ['nonSargable', 'CREATE TRIGGER t ON dbo.a AFTER INSERT AS\nBEGIN\n  INSERT INTO dbo.k (id) SELECT i.id FROM inserted i WHERE ISJSON(i.veri) = 1;\nEND', '', 'SELECT a.id FROM dbo.a a WHERE ISJSON(a.veri) = 1', 'mid'],
+  ['andOrPrecedence', 'SELECT s.id FROM dbo.a s JOIN dbo.b t ON t.id = s.id WHERE s.v <> t.v OR s.v IS NULL AND t.v IS NOT NULL OR s.v IS NOT NULL AND t.v IS NULL', '', "SELECT s.id FROM dbo.a s WHERE s.v = 1 OR s.v = 2 AND s.k = 3", 'mid'],
+  ['unusedJoin', 'SELECT s.id FROM dbo.siparis s INNER JOIN #secilen f ON f.id = s.id', 'info', 'SELECT s.id FROM dbo.siparis s INNER JOIN dbo.kampanya k ON k.sid = s.id', 'mid'],
+  ['unusedJoin', 'SELECT s.id FROM dbo.siparis s INNER JOIN #secilen f ON f.id = s.id', 'info', 'SELECT s.id FROM dbo.siparis s LEFT JOIN #secilen f ON f.id = s.id', 'mid'],
+  ['cartesianComma', 'INSERT INTO dbo.arkadas (a, b) SELECT m.musteri_id, s.sehir_id FROM dbo.musteri m, dbo.sehir s WHERE m.musteri_id IN (5, 8) AND s.sehir_id = 3', 'info', "SELECT m.ad, s.ad FROM dbo.musteri m, dbo.sehir s WHERE m.durum = 'A' AND s.bolge = 3", 'high'],
+  ['fanOut', 'SELECT SUM(t.adet * u.maliyet) AS m FROM uretim_tamam t JOIN uretim_emri e ON t.uretim_emri_id = e.uretim_emri_id JOIN urun u ON e.urun_id = u.urun_id GROUP BY t.gun', '', 'SELECT SUM(e.adet) AS m FROM uretim_emri e JOIN uretim_tamam t ON t.uretim_emri_id = e.uretim_emri_id GROUP BY e.gun', 'mid'],
+];
+for (const [kural, a, sa, b, sb] of GURULTU) test(`gereksiz uyarı · ${kural} · ${a.slice(0, 60)}`, () => {
+  const bul = q => [...new Set(hepsi(q).filter(f => f.rule === kural).map(f => f.sev))].join();
+  assert.equal(bul(a), sa, 'boşuna söylüyor'); assert.equal(bul(b), sb, 'gerçek durumda susuyor');
+});

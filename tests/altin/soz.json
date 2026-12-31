@@ -613,6 +613,160 @@
 "another session"
 ]
 ],
+"procCall": [
+[
+"hata verir"
+],
+[],
+[
+"fails at run time"
+],
+[],
+[
+"hata verir",
+"fails at run time"
+]
+],
+"cursorState": [
+[
+"hata verir"
+],
+[],
+[
+"fails at run time"
+],
+[],
+[
+"hata verir",
+"fails at run time"
+]
+],
+"addNotNull": [
+[
+"canlıda durur"
+],
+[],
+[
+"stops in production"
+],
+[],
+[
+"canlıda durur",
+"stops in production"
+]
+],
+"isNumeric": [
+[
+"hata verip durur"
+],
+[],
+[
+"stops with an error"
+],
+[],
+[
+"hata verip durur",
+"stops with an error"
+]
+],
+"removedSyntax": [
+[
+"tanımaz"
+],
+[],
+[
+"do not recognise"
+],
+[],
+[
+"tanımaz",
+"do not recognise"
+]
+],
+"deprecatedSyntax": [
+[
+"Şimdilik çalışır"
+],
+[],
+[
+"still works"
+],
+[],
+[
+"Şimdilik çalışır",
+"still works"
+]
+],
+"unusedDecl": [
+[
+"hiçbir yerde geçmiyor"
+],
+[],
+[
+"never used"
+],
+[],
+[
+"hiçbir yerde geçmiyor",
+"never used"
+]
+],
+"noCheck": [
+[
+"güvenmez"
+],
+[],
+[
+"does not trust"
+],
+[],
+[
+"güvenmez",
+"does not trust"
+]
+],
+"rollbackNoBegin": [
+[
+"çağıranın bütün değişikliklerini"
+],
+[],
+[
+"all of the caller"
+],
+[],
+[
+"çağıranın bütün değişikliklerini",
+"all of the caller"
+]
+],
+"xpCmdshell": [
+[
+"hizmetinin yetkisiyle"
+],
+[],
+[
+"rights of the SQL Server service"
+],
+[],
+[
+"hizmetinin yetkisiyle",
+"rights of the SQL Server service"
+]
+],
+"triggerResult": [
+[
+"beklemediği bir sonuç"
+],
+[],
+[
+"unexpected result"
+],
+[],
+[
+"beklemediği bir sonuç",
+"unexpected result"
+]
+],
 "unicodeLiteral": [
 [
 "dil sayfasına"

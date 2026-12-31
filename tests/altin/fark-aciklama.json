@@ -1,152 +1,170 @@
 [
  {
-  "tur": "bulgu − topNoOrder",
-  "sayi": 11,
-  "ozet": "fdda91966a34",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "tur": "bulgu + unusedDecl",
+  "sayi": 126,
+  "ozet": "11420eb008f9",
+  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
  },
  {
-  "tur": "bulgu + unionDistinct",
-  "sayi": 4,
-  "ozet": "bc080110a7c0",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "tur": "bulgu − selectStarInsert",
+  "sayi": 40,
+  "ozet": "e4afca1cdbec",
+  "neden": "CREATE TABLE … AS SELECT * hedef tabloyu bu sorgudan kurar; sütunlar kayamaz. INSERT INTO … SELECT * söylenmeye devam eder."
  },
  {
-  "tur": "bulgu + eqNull",
-  "sayi": 4,
-  "ozet": "ceb977762c41",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "tur": "bulgu − nonSargable",
+  "sayi": 30,
+  "ozet": "c21ac9a9255e",
+  "neden": "Dizinin zaten kullanılamayacağı yerler: <> koşulu, iki tablonun sütunu aynı işlevde, sistem görünümü, geçici tablo, inserted/deleted."
  },
  {
-  "tur": "bulgu − cartesianComma",
-  "sayi": 1,
-  "ozet": "aeb2e8590ca3",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "tur": "bulgu + procCall",
+  "sayi": 29,
+  "ozet": "98ac9990712b",
+  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
  },
  {
-  "tur": "bildirim − unexpected",
-  "sayi": 26,
-  "ozet": "32be08b46ccf",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "tur": "bulgu + deprecatedSyntax",
+  "sayi": 23,
+  "ozet": "1c0de2745387",
+  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
  },
  {
-  "tur": "ifadeler",
-  "sayi": 26,
-  "ozet": "f921a62f2eeb",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "tur": "bulgu + cursorState",
+  "sayi": 20,
+  "ozet": "104da37b0b19",
+  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
  },
  {
-  "tur": "köken",
-  "sayi": 26,
-  "ozet": "598875e40ca4",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
- },
- {
-  "tur": "tablolar",
-  "sayi": 22,
-  "ozet": "287f66577629",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
- },
- {
-  "tur": "birleşim",
-  "sayi": 22,
-  "ozet": "60a6bb5eb2ce",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
- },
- {
-  "tur": "bildirim − expected",
+  "tur": "bulgu + removedSyntax",
   "sayi": 15,
-  "ozet": "2cfb20ecdd1b",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "ozet": "bbc39ad13f33",
+  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
  },
  {
-  "tur": "bildirim − unresolved",
+  "tur": "bulgu + triggerResult",
+  "sayi": 13,
+  "ozet": "5cb8d5290142",
+  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
+ },
+ {
+  "tur": "bulgu + addNotNull",
+  "sayi": 13,
+  "ozet": "703e577b0f0b",
+  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
+ },
+ {
+  "tur": "bulgu + noCheck",
   "sayi": 12,
-  "ozet": "d08ae3e9e991",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "ozet": "ee89251ba7ad",
+  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
  },
  {
-  "tur": "bildirim − unsupported",
-  "sayi": 8,
-  "ozet": "e28e8e910412",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "tur": "bulgu + isNumeric",
+  "sayi": 12,
+  "ozet": "7247004d1fe9",
+  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
  },
  {
-  "tur": "bildirim ≠ unexpected",
-  "sayi": 1,
-  "ozet": "3a57d7190f34",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "tur": "bulgu − topNoOrder",
+  "sayi": 12,
+  "ozet": "d48ae1c0cdd8",
+  "neden": "Sınır olmayan TOP (2147483647), sayı ya da örnek veri üretimi, geçici listeyi döngüyle tüketen TOP 1 @x."
  },
  {
-  "tur": "bildirim ≠ expected",
-  "sayi": 1,
-  "ozet": "c2b25df1f296",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "tur": "bulgu + xpCmdshell",
+  "sayi": 11,
+  "ozet": "b66989c9fce5",
+  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
  },
  {
-  "tur": "bildirim + unresolved",
-  "sayi": 1,
-  "ozet": "47ad54ca7752",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "tur": "bulgu + rollbackNoBegin",
+  "sayi": 11,
+  "ozet": "0237be2a4069",
+  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
  },
  {
-  "tur": "bildirim − unknownAlias",
-  "sayi": 1,
-  "ozet": "b97305a1d5ac",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "tur": "bulgu − nolock",
+  "sayi": 5,
+  "ozet": "024e32d40535",
+  "neden": "Sistem görünümünde ve yalnız bu bağlantının gördüğü geçici tabloda NOLOCK bir şey bozmaz."
  },
  {
-  "tur": "puan",
-  "sayi": 31,
-  "ozet": "f7e9a62fab79",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "tur": "bulgu − fanOut",
+  "sayi": 5,
+  "ozet": "4c7f1d0b7062",
+  "neden": "Kaynak başka bir tablodan kendi kimliğiyle bağlanmışsa tek satır gelir; satırları çoğaltmaz."
  },
  {
-  "tur": "sayaçlar",
-  "sayi": 27,
-  "ozet": "154de5490496",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "tur": "bulgu − andOrPrecedence",
+  "sayi": 4,
+  "ozet": "8a6b20aa304a",
+  "neden": "a <> b OR a IS NULL AND b IS NOT NULL yaygın 'değişti mi' kalıbıdır; AND önceliği istenen anlamdır."
  },
  {
-  "tur": "sütun sırası",
-  "sayi": 26,
-  "ozet": "7a0baa688425",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "tur": "bulgu düzeyi unusedJoin",
+  "sayi": 48,
+  "ozet": "7b69e0519eff",
+  "neden": "INNER JOIN ile geçici tabloya ya da CTE'ye bağlanmak çoğunlukla süzmedir; bilgi düzeyine indi."
  },
  {
-  "tur": "ifade sırası",
-  "sayi": 26,
-  "ozet": "64f9d475d6ea",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "tur": "bulgu düzeyi cartesianComma",
+  "sayi": 9,
+  "ozet": "12830181b515",
+  "neden": "Her tablodan kimliği elle yazılmış kayıt seçiliyor; bağlayıcı kayıt eklemek için yazılır, bilgi düzeyine indi."
  },
  {
-  "tur": "sütun türü",
-  "sayi": 26,
-  "ozet": "f903adcfce8e",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
- },
- {
-  "tur": "sütun ifadesi",
-  "sayi": 26,
-  "ozet": "435d4a6e4126",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
- },
- {
-  "tur": "haritadaki satır",
-  "sayi": 22,
-  "ozet": "845531d2e964",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "tur": "bulgu düzeyi topNoOrder",
+  "sayi": 4,
+  "ozet": "6a241c28a32b",
+  "neden": "SELECT TOP 10 * FROM tablo ve sistem görünümünden TOP göz atma sorgusudur; bilgi düzeyine indi."
  },
  {
   "tur": "bulgu önem sırası",
-  "sayi": 15,
-  "ozet": "a27470fbdc90",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "sayi": 436,
+  "ozet": "4ab652a322c3",
+  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
  },
  {
-  "tur": "koşulda kullanım",
-  "sayi": 12,
-  "ozet": "146742ca3b36",
-  "neden": "T-SQL okuma düzeltmeleri: alt sorguda kol başına TOP … ORDER BY, noktalı virgülsüz FETCH … FROM imleç, $.99 ve 1e sabitleri, grafik en kısa yol (FOR PATH, GRAPH PATH). Eskiden bu ifadeler yarım okunuyordu ya da atlanıyordu; artık tabloları ve sütunlarıyla okunuyor."
+  "tur": "puan",
+  "sayi": 371,
+  "ozet": "86ceefe82b57",
+  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
+ },
+ {
+  "tur": "klasör: files",
+  "sayi": 2,
+  "ozet": "b69a6081939d",
+  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
+ },
+ {
+  "tur": "klasör: totals",
+  "sayi": 2,
+  "ozet": "8f7dcefb62af",
+  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
+ },
+ {
+  "tur": "klasör: ruleCounts",
+  "sayi": 2,
+  "ozet": "45c19d9da16f",
+  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
+ },
+ {
+  "tur": "klasör: score",
+  "sayi": 2,
+  "ozet": "2187a0947d2b",
+  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
+ },
+ {
+  "tur": "MCP surum_karsilastir",
+  "sayi": 1,
+  "ozet": "dcdcf00c716f",
+  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
+ },
+ {
+  "tur": "MCP proje_tara",
+  "sayi": 1,
+  "ozet": "9e9dae488c3a",
+  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
  }
 ]
