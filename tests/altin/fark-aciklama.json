@@ -63,7 +63,7 @@
   "tur": "bulgu − assignManyRows",
   "sayi": 7,
   "ozet": "5c0583678c73",
-  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; sistem görünümünden tek değer okunuyor.",
+  "neden": "31 Aralık 2026 gürültü ölçümü: sistem görünümü ve CTE kaynağı tek satır olabilir.",
   "eski_neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; sistem görünümünden tek değer okunuyor."
  },
  {
@@ -130,7 +130,7 @@
   "tur": "bulgu − scalarManyRows",
   "sayi": 3,
   "ozet": "1585ef377907",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+  "neden": "31 Aralık 2026 gürültü ölçümü: JSON_ARRAYAGG tek satır döndürür; kaynağı CTE olan alt sorgunun kaç satır verdiği adından anlaşılmaz."
  },
  {
   "tur": "bulgu − avgInt",
@@ -355,7 +355,7 @@
   "tur": "kontrol sorgusu dmlNoWhere",
   "sayi": 4,
   "ozet": "fc4a45feaa4e",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+  "neden": "31 Aralık 2026 gürültü ölçümü: dbo.##tablo geçici sayılır: iletisi ve önemi geçici tablonunki, kontrol sorgusu önerilmez."
  },
  {
   "tur": "MCP proje_tara",
@@ -373,12 +373,12 @@
   "tur": "bulgu metni TR dmlNoWhere",
   "sayi": 4,
   "ozet": "2567a917a9c5",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+  "neden": "31 Aralık 2026 gürültü ölçümü: dbo.##tablo geçici sayılır: iletisi ve önemi geçici tablonunki, kontrol sorgusu önerilmez."
  },
  {
   "tur": "bulgu metni EN dmlNoWhere",
   "sayi": 4,
   "ozet": "c8ccade5e995",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+  "neden": "31 Aralık 2026 gürültü ölçümü: dbo.##tablo geçici sayılır: iletisi ve önemi geçici tablonunki, kontrol sorgusu önerilmez."
  }
 ]
