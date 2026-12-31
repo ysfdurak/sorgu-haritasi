@@ -5,7 +5,9 @@
 **SSMS'in içinde panel.** Bulgular, harita ve sütunların kaynağı sorgunun yanında durur, yazmayı bırakınca kendiliğinden yenilenir. Kaydetmek ya da tarayıcıya geçmek gerekmez.
 
 - **Liste düzeni.** Her bulgu tek satır; önem, ad ya da satıra göre sıralanır, düzeyler gizlenebilir. Seçilenin ayrıntısı ayrı yerde açılır, liste kaymaz. Ok tuşlarıyla gezilir; düzeltince sıradakine geçer.
-- **16 yeni T-SQL kuralı (toplam 90).** Yordam çağrısında eksik, fazla ya da yanlış parametre, tanımsız ya da açılmamış imleç, varsayılansız zorunlu sütun, kaldırılmış yazım, kullanılmayan değişken, başkasının işlemini geri alma, anahtarsız tablo ve ötekiler.
+- **SQL enjeksiyonunda kaçak kapandı.** Parametre artık `CONCAT`, `UPPER`, ara değişken, `DECLARE @sql … =` ya da `REPLACE` yoluyla çalıştırılan metne ulaşsa da bulunur. Yaygın bir aracın kendi 10 örneğinde 5'ten 9'a çıktı; `QUOTENAME` ile sarılan yine söylenmez.
+- **Yaygın bir aracın kendi test dosyalarından dört kural daha.** Hep doğru çıkan `EXISTS (SELECT COUNT(*) …)`, geçici tabloda adlı kısıt (aynı anda ikinci oturum hata alır), etkisi olmayan yazım (`SET @x = @x`, `NOT NOT`), zayıf özet (`MD5`, `SHA1`). Koda yazılmış parola değişkende de aranır.
+- **16 yeni T-SQL kuralı (bu sürümle toplam 94).** Yordam çağrısında eksik, fazla ya da yanlış parametre, tanımsız ya da açılmamış imleç, varsayılansız zorunlu sütun, kaldırılmış yazım, kullanılmayan değişken, başkasının işlemini geri alma, anahtarsız tablo ve ötekiler.
 - **Gereksiz uyarılar azaldı.** 425 açık kaynak depo tarandı, 400 uyarı tek tek okundu. Orta ve yüksek uyarılarda gereksiz olanların payı, hiç bakılmamış dosyalarda %45'ten %13'e indi (son ölçüm: 95 depo, 40 örnek). Boşaltıp yeniden doldurma, `TOP (0)`, süzgeç olarak yazılan `INNER JOIN`, sistem görünümleri ve benzerleri artık söylenmez ya da bilgi düzeyindedir.
 - **İki şemada aynı adlı tablo.** `satis.Siparis` ile `arsiv.Siparis` takma ad verilmeden birleştirilince sütun yanlış tabloya bağlanıyor, sağlam sorguya "yüksek" uyarı çıkıyordu. Sütun açıklamaları da artık karışmaz.
 - **Son seçtiğin dosya açılır.** Büyük dosya okunurken başka dosya seçilirse eskisi geç gelip ekranı ezmez.

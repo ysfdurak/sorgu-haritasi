@@ -24,3 +24,19 @@ Dizin, birleştirme ve sorgu ipucu (3) · `FORCEPLAN` · `WAITFOR` · `SELECT IN
 
 **Tasarım tercihi (8).** Doğrusu kuruma göre değişir.
 `money` türü · `sql_variant` türü · başka veritabanındaki nesneye başvuru (4) · `INSERT … EXEC` · dinamik SQL'de `EXECUTE AS`.
+
+## Bir başka aracın kendi test dosyalarında (1 Ocak 2027)
+
+Açık kaynak bir T-SQL denetim aracının deposundaki 71 test dosyası ve onlara yazılmış beklenen bulgular kullanıldı. Dosyaları ve beklentiyi biz seçmedik. Aracın kendisi çalıştırılmadı.
+
+| | 0.12.0 | Şimdi |
+|---|---|---|
+| Sonucu, güvenliği ya da çalışmayı etkileyen beklenen bulgu | 17 / 39 | 36 / 39 |
+| Yazım ve tercih kuralları (büyük harf, noktalı virgül, takma ad, şema adı …) | sayılmadı | sayılmadı |
+| Onların temiz dediği 15 dosyada uyarı | 3 | 3 |
+
+- **Kalan 3:** kullanıcı işlevinden geçen parametre (`dbo.QUOTENAME` adı taklit eden örnek) · yordamda düz `SELECT *` · tek yazmalı işlemde `XACT_ABORT`.
+- **Temiz dosyadaki 3 uyarı** bilgi düzeyindedir: ağır kurulan imleç, anahtarsız tablo, tablo adı yazılmamış sütun.
+- **Onların da söylemediği hata:** örneklerinden birinde `IF EXISTS (SELECT COUNT(*) …)` vardı; bu koşul kayıt olmasa da doğru çıkar. Kural olarak eklendi.
+- **Yanlış alarmımız:** `UPDATE uye … FROM dbo.uye d` yazımında hedef ikinci tablo sanılıyordu, düzeltildi.
+- **Gürültü:** 1.892 gerçek T-SQL dosyasında eski ve yeni sonuç karşılaştırıldı. Eskiden bulunan hiçbir enjeksiyon kaybolmadı, 22 dosyada yeni parametre bulundu; değişen satırların hepsi okundu.

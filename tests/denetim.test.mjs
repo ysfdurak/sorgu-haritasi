@@ -82,10 +82,10 @@ test('DEN-04 Sınır durumlar: boş dosya, yalnız yorum, BOM\'lu ve CRLF TMDL, 
 
 test('DEN-05 İddia = kanıt: README, site kartı ve DURUM\'daki sayılar koddan', () => {
   const sql = Object.keys(RULE_LABELS.tr).filter(k => !k.startsWith('pbi')), pbi = Object.keys(RULE_LABELS.tr).filter(k => k.startsWith('pbi'));
-  assert.equal(sql.length, 90); assert.equal(pbi.length, 8); assert.equal(DIALECTS.length, 8);
+  assert.equal(sql.length, 94); assert.equal(pbi.length, 8); assert.equal(DIALECTS.length, 8);
   assert.deepEqual(Object.keys(RULE_LABELS.tr).sort(), Object.keys(RULE_LABELS.en).sort(), 'TR ve EN kural adları eşit');
   const readme = R('README.md');
-  assert.match(readme, /90 SQL kuralı \+ 8 Power BI model kuralı/); assert.match(readme, /Sekiz diyalekt/); assert.match(readme, /Eight dialects/);
+  assert.match(readme, /94 SQL kuralı \+ 8 Power BI model kuralı/); assert.match(readme, /Sekiz diyalekt/); assert.match(readme, /Eight dialects/);
   const server = R('mcp/server.mjs'); assert.equal((server.match(/server\.registerTool\('/g) || []).length, 11, 'MCP 11 araç');
   assert.match(R('DURUM.md'), /MCP 11 araç/);
   // Tek kaynak: eklenti lisansı depo lisansının birebir kopyası, sürümler eşit

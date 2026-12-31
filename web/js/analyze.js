@@ -888,7 +888,9 @@ class Analyzer {
     // T-SQL: UPDATE dbo.T SET … FROM dbo.T t JOIN … — hedef adı FROM'da tek kez geçiyorsa (takma adla bile) aynı tablodur
     if (!aliasSrc && tgt && tgt.type === 'table' && st.from && st.from.length) {
       const full = low(tgt.parts.join('.'));
-      const same = scope.sources.filter(s => s.kind === 'table' && (s.fullL === full || low((s.parts || []).join('.')) === full));
+      let same = scope.sources.filter(s => s.kind === 'table' && (s.fullL === full || low((s.parts || []).join('.')) === full));
+      // UPDATE T … FROM dbo.T x: şeması yalnız birinde yazılı, tek kez geçiyor
+      if (!same.length && this.d === 'tsql') { const ad = low(tgt.parts[tgt.parts.length - 1]), y = scope.sources.filter(s => s.kind === 'table' && s.parts && low(s.parts[s.parts.length - 1]) === ad); if (y.length === 1 && (tgt.parts.length === 1 || y[0].parts.length === 1)) same = y; }
       if (same.length === 1) aliasSrc = same[0];
       else if (tgt.alias) aliasSrc = same.find(s => s.aliasL === low(tgt.alias)) || null; // MySQL: UPDATE t a JOIN t b ON … SET a.x = b.x — hedef, FROM'daki a'dır
     }
