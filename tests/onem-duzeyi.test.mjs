@@ -21,7 +21,7 @@ const SORU = [
   ['bigquery', 'cartesianComma', "SELECT c, r, COUNT(DISTINCT p) AS n FROM base, UNNEST([1,10]) AS r JOIN yesil USING (c, p) WHERE rk <= r GROUP BY c, r", null],
   ['tsql', 'cartesianComma', "SELECT D6.i*10 + D5.i AS s FROM Digits AS D5, Digits AS D6", 'mid'],
   ['snowflake', 'cartesianComma', "SELECT o.n + 10*t.n AS n FROM (VALUES (0),(1)) o(n), (VALUES (0),(1)) t(n)", 'mid'],
-  ['tsql', 'cartesianComma', "SELECT S.n, C.n FROM Supplier S, City C WHERE S.SupplierID = 2 AND C.CityID = 30", 'mid'],
+  ['tsql', 'cartesianComma', "SELECT S.n, C.n FROM Supplier S, City C WHERE S.SupplierID = 2 AND C.CityID = 30", 'info'], // 31 Aralık 2026: iki kayıt da kimliğiyle seçilmiş, sonuç tek satır; 110 gerçek dosyada 8 kez boşuna çıktı
   ['bigquery', 'fanOut', "WITH w AS (SELECT DATE(ts) AS d, ci.client_id AS client_id, wd AS ad, TRUE AS acik, ANY_VALUE(v) AS v FROM t, UNNEST(l) AS wd GROUP BY d, client_id, ad, acik) SELECT x.d, x.client_id, SUM(x.n) AS n FROM visits AS x FULL JOIN w USING (d, client_id, ad) GROUP BY d, client_id", null],
   ['bigquery', 'fanOut', "WITH nb AS (SELECT n.nid, ARRAY_AGG(STRUCT(p) ORDER BY s LIMIT 1)[OFFSET(0)].*, FROM w GROUP BY n.nid) SELECT runs.a, AVG(runs.x) AS x FROM runs LEFT JOIN nb USING (nid) GROUP BY a", null],
   ['databricks', 'fanOut', "WITH r AS (SELECT email, v, count(*) AS n FROM z GROUP BY email, v) SELECT a.p, sum(a.sure) AS s FROM q a LEFT JOIN r ON r.email = coalesce(a.e1, a.e2) AND r.v = a.v GROUP BY a.p", null],

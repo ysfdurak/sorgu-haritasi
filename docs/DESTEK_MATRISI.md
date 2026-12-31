@@ -133,3 +133,10 @@ Sınırlar: etiketleri tek kişi değil tek yapay zekâ okuması (Claude) koydu,
 
 Önemli uyarı sayısına WHERE'siz UPDATE/DELETE katılmadı (kurulum ve test betiklerinde bilerek yazılır). Yalnız sorgu içeren 6.107 örnekte okunan tablo kümesi sqlglot ile %99,2 aynı.
 Sınırlar: kalan uyarıların hepsi elle okunmadı, her lehçe ve kural için rastgele örnek okundu; "doğru uyarı oranı" diye bir sayı verilmez. Databricks'te kalanların çoğu Spark'ın kendi test sorgularından gelir (sınır durumları için yazılmış). SQLite ve başlangıç düzeyi PostgreSQL örnekleri az. Dune Spellbook Trino'dur, PostgreSQL ile okundu. Yeniden koşma: `tools/genis-tarama/BENI-OKU.md`.
+
+## Yayımlanmış kural listesiyle karşılaştırma ve gereksiz uyarı ölçümü (31 Aralık 2026)
+
+- **Kural listesi:** Yaygın bir SQL Server denetim aracının herkese açık 128 kuralının her biri için kendi yazdığımız bir hatalı, bir doğru örnek denendi. 0.12.0 19'unu söylüyordu; 11 yeni kuralla 60'ını söylüyor. Kalanların çoğu yazım, adlandırma ya da bilerek yazılan ipuçları (`OPTION`, `INDEX`, `WAITFOR`); bunları almadık. Aracın kendisi çalıştırılmadı, sayı onun başarısını göstermez.
+- **Gereksiz uyarı:** 110 gerçek SQL Server dosyasında orta ve yüksek düzeyde 233 uyarının yaklaşık 103'ü (%44) okununca işe yaramaz çıktı (sistem görünümünde `NOLOCK` 53, `CREATE TABLE … AS SELECT *` 13, sayı üreten `TOP`). Düzeltmeden sonra 109 uyarı kaldı.
+- **Düzeltirken bakılmamış 150 dosyada:** 256 uyarı 136'ya indi. Bu dosyalar okununca iki kalıp daha bulundu (`inserted` tablosu, geçici listeyi tüketen `TOP 1 @x`) ve 116'ya indi.
+- **2.525 T-SQL dosyasında** yeni "yüksek" kurallardan (yordam çağrısı, imleç, kaldırılmış yazım) hiç uyarı çıkmadı: çalışan kodda boşuna söylemiyorlar.

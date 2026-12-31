@@ -67,6 +67,7 @@ export function multipliers(res, start, eqs, consts, exprOf) {
     const u = uniqueBy(res, s, [...ls.map(l => l[0]), ...fixed(s)], exprOf);
     if (u) return { many: !u.one, sure: u.sure, rcol: ls[0][0], from: ls[0][1].ref.src };
     const hit = ls.find(([x, y]) => detailByName(res, s, x, y.ref.src));
+    if (hit && ls.some(([x]) => keyByName(res, s, x))) return { many: false, sure: false, rcol: hit[0], from: hit[1].ref.src }; // başka bir kaynaktan kendi kimliğiyle bağlanmış: tek satır gelir
     return { many: !!hit, unknown: !hit && !ls.some(([x]) => keyByName(res, s, x)), sure: false, rcol: (hit || ls[0])[0], from: (hit || ls[0])[1].ref.src };
   };
   const nodes = new Set(eqs.flatMap(([a, b]) => [a.ref.src, b.ref.src]));
