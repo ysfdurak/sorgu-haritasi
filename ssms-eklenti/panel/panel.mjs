@@ -10,7 +10,7 @@ const $ = i => document.getElementById(i), kopru = window.chrome && window.chrom
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const gonder = m => { if (kopru) kopru.postMessage(m); };
 const sakla = { al(k) { try { return localStorage.getItem(k); } catch { return null; } }, koy(k, v) { try { localStorage.setItem(k, v); } catch { /* yok */ } } };
-const S = { dil: sakla.al('dil') || ((navigator.language || '').startsWith('tr') ? 'tr' : 'en'), sekme: 'bulgu', sql: '', ad: '', surum: 0, d: null, ifade: 0, elle: false, acik: null, dugum: null, olcek: 0, no: 0, hata: '' };
+const S = { dil: sakla.al('dil') || ((navigator.language || '').startsWith('tr') ? 'tr' : 'en'), sekme: 'bulgu', sql: '', ad: '', surum: 0, d: null, ifade: 0, elle: false, acik: null, dugum: null, olcek: 0, no: 0, hata: '', kurallar: new Set() };
 const L = (tr, en) => (S.dil === 'tr' ? tr : en), T = (k, p) => t(S.dil, k, p);
 
 const isci = new Worker('isci.js');
@@ -38,7 +38,7 @@ if (kopru) kopru.addEventListener('message', e => {
   if (e.source && e.source !== kopru) return; // yalnız eklentinin kendisi; web sayfaları bu köprüye yazamaz
   const m = e.data;
   if ('koyu' in m) document.documentElement.dataset.tema = m.koyu ? 'koyu' : 'acik';
-  if (m.tip === 'sorgu') { const yeni = m.ad !== S.ad; S.sql = m.sql; S.ad = m.ad; S.surum = m.surum; if (yeni) { S.elle = false; S.acik = S.dugum = null; S.imlec = 0; } if (S.sql.trim()) cozumle(); else { S.no++; S.d = null; S.hata = ''; ciz(); } }
+  if (m.tip === 'sorgu') { const yeni = m.ad !== S.ad; S.sql = m.sql; S.ad = m.ad; S.surum = m.surum; if (yeni) { S.d = null; S.kurallar.clear(); S.hata = L('Okunuyor…', 'Reading…'); ciz(); S.elle = false; S.acik = S.dugum = null; S.imlec = 0; } if (S.sql.trim()) cozumle(); else { S.no++; S.d = null; S.hata = ''; ciz(); } }
   else if (m.tip === 'bos') { S.no++; S.sql = S.ad = ''; S.d = null; S.hata = ''; ciz(); }
   else if (m.tip === 'hata') { S.no++; S.d = null; S.hata = L('Sorgu penceresi okunamadı. SSMS sürümünüzle birlikte bize yazabilirsiniz: github.com/ysfdurak/sorgu-haritasi/issues', 'The query window could not be read. Please report it with your SSMS version: github.com/ysfdurak/sorgu-haritasi/issues'); ciz(); }
   else if (m.tip === 'imlec') { S.imlec = m.satir; const i = ifadeBul(m.satir); if (i != null && i !== S.ifade) { S.elle = false; S.ifade = i; S.dugum = null; ciz(); } }
@@ -78,8 +78,13 @@ function ciz() {
 // Sonucu değiştiren öneri: eski metin sorguda tam o yerde duruyorsa yazılabilir; karar kullanıcının, Ctrl+Z geri alır
 const yeri = fx => (fx.at || []).find(a => S.sql.startsWith(fx.from, a)) ?? null;
 function bulguCiz() {
-  const d = S.d; let h = '';
-  for (const { f, i } of bulgular()) {
+  let h = ''; const hepsi = bulgular(), grup = f => f.sev + '|' + f.rule, say = new Map(), basili = new Map();
+  for (const { f } of hepsi) say.set(grup(f), (say.get(grup(f)) || 0) + 1);
+  // Uzun listede aynı kuralın tekrarı ötekileri gömmesin: ilk 5'i görünür, kalanı tek düğmeyle açılır
+  const EN = 5, topla = hepsi.length > 40;
+  for (const { f, i } of hepsi) {
+    const g = grup(f), n = (basili.get(g) || 0) + 1; basili.set(g, n);
+    if (topla && n > EN && !S.kurallar.has(g) && S.acik !== kimlik(f)) { if (n === EN + 1) h += `<button type="button" class="dg cok" data-kural="${esc(g)}">+${say.get(g) - EN} ${esc(ruleLabel(f.rule, S.dil))}</button>`; continue; }
     const ft = findingText(f, S.dil), ac = S.acik === kimlik(f), fx = f.params && f.params.fix, ck = f.params && f.params.check;
     h += `<div class="bul ${f.sev}"><button type="button" class="bas" data-bulgu="${i}" aria-expanded="${ac}"><span><span class="et ${f.sev}">${esc(T('sev.' + f.sev))}</span> ${esc(ft.title)}</span><span class="st">${esc(L('satır', 'line'))} ${f.line}</span></button>`;
     if (ac) h += `<div class="ic"><p>${esc(ft.why)}</p><p><b>${esc(L('Öneri', 'Suggestion'))}:</b> ${esc(ft.fix)}</p>${fx ? `<pre>${esc(fx.to)}</pre>${yeri(fx) != null && !fx.safe ? `<p class="sol">${esc(L('Bu düzeltme sorgunun sonucunu değiştirir.', 'This fix changes the result of the query.'))}</p>` : ''}` : ''}<div class="dug">${fx && (fx.safe || yeri(fx) != null) ? `<button type="button" class="dg ana" data-uygula="${i}">${esc(L('Sorguda düzelt', 'Fix in query'))}</button>` : ''}${ck ? `<button type="button" class="dg" data-kontrol="${i}">${esc(L('Kontrol sorgusunu kopyala', 'Copy check query'))}</button>` : ''}<button type="button" class="dg" data-yoksay="${i}" title="${esc(ruleLabel(f.rule, S.dil))}">${esc(L('Bunu yoksay', 'Ignore this'))}</button></div></div>`;
@@ -122,10 +127,11 @@ function sutunCiz() {
 }
 function degistir(sql) { gonder({ tip: 'degistir', surum: S.surum, sql }); }
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-sekme],[data-bulgu],[data-uygula],[data-kontrol],[data-yoksay],[data-git],[data-node],[data-olcek],[data-ac]'); if (!b) return;
+  const b = e.target.closest('[data-sekme],[data-bulgu],[data-uygula],[data-kontrol],[data-yoksay],[data-git],[data-node],[data-olcek],[data-ac],[data-kural]'); if (!b) return;
   const v = b.dataset, F = i => S.d.findings[+i];
   if (v.sekme) { S.sekme = v.sekme; ciz(); const x = document.querySelector(`[data-sekme="${v.sekme}"]`); if (x) x.focus(); }
   else if (v.bulgu) { const k = kimlik(F(v.bulgu)), ac = S.acik !== k; S.acik = ac ? k : null; if (ac) gonder({ tip: 'git', satir: F(v.bulgu).line }); ciz(); }
+  else if (v.kural) { S.kurallar.add(v.kural); ciz(); }
   else if (v.ac) { S.sekme = 'bulgu'; S.acik = kimlik(F(v.ac)); gonder({ tip: 'git', satir: F(v.ac).line }); ciz(); }
   else if (v.uygula) { const fx = F(v.uygula).params.fix; if (!fx.safe) { const a = yeri(fx); degistir(S.sql.slice(0, a) + fx.to + S.sql.slice(a + fx.from.length)); return; } const r = applyFixes(S.sql, [F(v.uygula)], { dialect: 'tsql', schema: '' }); if (r.applied) degistir(r.sql); else bildir(L('Bu öneri sorguyu bozabileceği için uygulanmadı; elle düzeltin.', 'Not applied because it could break the query; please edit by hand.')); }
   else if (v.kontrol) { gonder({ tip: 'kopyala', metin: checkSql(F(v.kontrol).params.check, S.dil) }); bildir(L('Kopyalandı. Yeni bir sorgu penceresine yapıştırıp çalıştırın.', 'Copied. Paste it into a new query window and run it.')); }
