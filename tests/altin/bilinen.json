@@ -59,5 +59,11 @@
    "kayit": "v0.8.3/sqlite",
    "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
   }
+ ],
+ "alan": [
+  {
+   "ad": "nonSargable",
+   "neden": "31 Aralık 2026: FORMAT ile süzmede aynı satır iki kez söyleniyordu (formatSlow ve nonSargable). İki formatSlow sorusunda yalnız formatSlow bekleniyor; nonSargable'ın kendi soruları duruyor."
+  }
  ]
 }
