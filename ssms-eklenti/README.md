@@ -1,4 +1,4 @@
-# SSMS eklentisi (deneme)
+# SSMS paneli
 
 SSMS'in içinde, sorgunun yanında duran panel: bulgular, harita, sütunların kaynağı. Yazma durunca kendiliğinden yenilenir; kaydetmek gerekmez.
 

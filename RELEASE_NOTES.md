@@ -1,5 +1,19 @@
 # Sürüm notları
 
+## 0.13.0 · 31 Aralık 2026
+
+**SSMS'in içinde panel.** Bulgular, harita ve sütunların kaynağı sorgunun yanında durur, yazmayı bırakınca kendiliğinden yenilenir. Kaydetmek ya da tarayıcıya geçmek gerekmez.
+
+- **Liste düzeni.** Her bulgu tek satır; önem, ad ya da satıra göre sıralanır, düzeyler gizlenebilir. Seçilenin ayrıntısı ayrı yerde açılır, liste kaymaz. Ok tuşlarıyla gezilir; düzeltince sıradakine geçer.
+- **11 yeni T-SQL kuralı (toplam 85).** Yordam çağrısında eksik, fazla ya da yanlış parametre, tanımsız ya da açılmamış imleç, varsayılansız zorunlu sütun, kaldırılmış yazım, kullanılmayan değişken, başkasının işlemini geri alma ve ötekiler.
+- **Gereksiz uyarılar yarıya indi.** Daha önce bakılmamış 150 gerçek dosyada orta ve yüksek uyarı 256'dan 116'ya düştü: sistem görünümünde `NOLOCK`, `CREATE TABLE … AS SELECT *`, sayı üreten `TOP` artık söylenmez.
+- **Görselden tabloya zincir.** Power BI görselindeki sayının geçtiği ölçü, görünüm ve tablolar tek ekranda.
+- Neyimiz eksik: [kural karşılaştırması](docs/KURAL_KARSILASTIRMASI.md).
+
+SSMS 21 ve 22: `sorgu-haritasi-0.13.0-ssms-panel.zip` içindeki `.vsix`. SSMS 18, 19, 20: aynı zip'teki klasörde `kur.ps1`. SSMS 18 ve 22'de denendi; 19, 20 ve 21'de henüz denenmedi. Microsoft üçüncü taraf SSMS eklentilerini desteklemez ama engellemez.
+
+- **English.** A panel inside SSMS shows findings, the query map and column sources next to your query and refreshes when you stop typing; no saving, no browser. Findings are one line each, sortable, with details in a separate area. 11 new T-SQL rules (85 in total), including wrong or missing procedure parameters, undeclared or unopened cursors, required columns without a default and removed syntax. Unhelpful warnings were cut by about half on 150 real files we had not looked at before (256 to 116). Package: `sorgu-haritasi-0.13.0-ssms-panel.zip` (`.vsix` for SSMS 21/22, folder with `kur.ps1` for 18-20). Tested in SSMS 18 and 22.
+
 ## 0.12.0 · 30 Aralık 2026
 
 **SQL Server Management Studio (SSMS) menüsünden çalışır.** Sorguyu kaydedin, Tools menüsünden "Sorgu Haritası"nı seçin: bulgular Output penceresinde satır numarasıyla çıkar, çift tıklayınca o satıra gider. Haritayı tarayıcıda açan ikinci komut isteğe bağlıdır.
