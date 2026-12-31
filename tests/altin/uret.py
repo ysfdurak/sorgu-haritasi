@@ -137,7 +137,7 @@ def bozuk(st, r):
             bozuk_ = sql.format(a=ic[0], b=ic[1]); on = i % 2 == 0 and konu not in ("Kapanmamış metin", "Eksik parantez")
             metin = f"SELECT z.id FROM {ic[2]} z;\n{bozuk_}" if on or konu != "Virgül fazlası" else bozuk_
             st.ekle("bozuk", konu, d, metin, {"okunamayan": True, **({"okunan_icerir": [t[2]]} if metin.startswith("SELECT z.id") else {})})
-    st.ekle("bozuk", "Çok büyük metin", "tsql", "SELECT 1;\n", {"hata": "red"}, tekrar=230_000)
+    st.ekle("bozuk", "Çok büyük metin", "tsql", "SELECT 1;\n", {"hata": "red"}, tekrar=1_100_000)
 
 
 def uret(tohum=TOHUM, taze=False):
