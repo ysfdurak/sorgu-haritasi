@@ -13,6 +13,7 @@ import { xlsx, projectXlsx } from './xlsx.js';
 import { layoutStmt, mapSvg, MAP_MAX, edgeChip } from './map.js';
 import { sqlHtml } from './sqlview.js';
 import { sampleSql } from './sample.js';
+import { findDescription } from './describe.js';
 import { summaryText, riskText, docMarkdown, issueList, assumedText } from './docgen.js';
 import { DIALECTS } from './lexer.js';
 import { readProjectFile, PROJECT_EXT, cozMetin } from './readers.js';
@@ -59,8 +60,10 @@ const fixOpts = () => ({ dialect: S.data.dialect, schema: [$('schema').value, S.
 
 // --- çözümleme ---
 let worker = null;
+let okuma = 0; // süren dosya okumasının sırası: okuma bitmeden başka dosya, örnek ya da sorgu açılırsa geç gelen eski dosya ekrana yazılmaz
 try { const gomulu = document.getElementById('gomuluIsci'); worker = gomulu ? new Worker(URL.createObjectURL(new Blob([gomulu.textContent], { type: 'text/javascript' }))) : new Worker('js/worker.js', { type: 'module' }); worker.onmessage = onResult; worker.onerror = () => { worker = null; }; } catch { worker = null; }
 async function analyzeNow() {
+  ++okuma;
   const sql = $('sql').value;
   hideErr();
   if (!sql.trim()) { markStale(); showErr(L('err.empty')); return; }
@@ -254,8 +257,7 @@ function upView(key) {
   h += `<h4>${esc(L('lin.leaves'))}</h4>`;
   h += leaves.length ? `<div class="leaves">${leaves.map(l => `<span class="leaf${l.inferred || l.ambiguous ? ' soft' : ''}">${esc(srcLabel(l))}${l.ambiguous ? ` <i>${esc(L('lin.ambiguous'))}</i>` : l.inferred ? ` <i>${esc(L('lin.inferred'))}</i>` : ''}</span>`).join('')}</div>` : `<p class="muted">${esc(L('lin.none'))}</p>`;
   // 0.5.0: veritabanındaki açıklama (MS_Description / COMMENT)
-  const D = d.descriptions || {}, bk = t => String(t || '').split('.').pop().replace(/[\[\]"`]/g, '').toLowerCase();
-  const dsc = [...new Set(leaves.filter(l => l.column).map(l => D[`${bk(l.table)}.${String(l.column).toLowerCase()}`]).filter(Boolean).map(e => `${e.column}: ${e.text}`))];
+  const dsc = [...new Set(leaves.filter(l => l.column).map(l => findDescription(d.descriptions, l.table, l.column)).filter(Boolean).map(e => `${e.column}: ${e.text}`))];
   if (dsc.length) h += `<h4>${esc(L('lin.desc'))}</h4><p class="desc">${dsc.map(esc).join('<br>')}</p>`;
   h += `<h4>${esc(L('lin.chain'))}</h4><ol class="chain">`;
   for (const s of tr.steps.slice(0, 200)) {
@@ -519,10 +521,12 @@ async function readFiles(list) {
   if (!files.length) { showErr(L('err.noSqlFiles')); return; }
   if (files.length === 1 && /\.sql$/i.test(files[0].name)) { readFile(files[0]); return; }
   if (files.length > 2000) { showErr(L('err.tooManyFiles')); return; }
+  const benim = ++okuma;
   const out = [];
   for (const f of files) {
     // .pbix/.pbit içinden model, .yml/.md'den dbt açıklaması (readers.js); işe yaramayan dosya null döner
     const r = await readProjectFile(f.webkitRelativePath || f.name, await f.arrayBuffer());
+    if (benim !== okuma) return;
     if (r) out.push(r);
   }
   if (!out.length) { showErr(L('err.noSqlFiles')); return; }
@@ -531,6 +535,7 @@ async function readFiles(list) {
 }
 // zc: açılışta seçili gelecek zincir (örnek proje)
 async function openProject(out, zc = null) {
+  ++okuma;
   hideErr();
   S.prFiles = out; S.prTab = 'files'; S.prTabChosen = false; S.pbiItem = null; S.pbiFilter = ''; S.zc = zc; S.zcFilter = ''; S.zcWarn = false; S.prFilter = ''; S.prFolder = ''; S.prShow = 50; S.prTable = null; S.fromProject = null; S.extraSchema = '';
   $('sql').value = ''; S.sample = false; $('sampleBadge').hidden = true; S.data = null;
@@ -689,7 +694,7 @@ $('restoreBtn').addEventListener('click', () => {
   $('sql').value = o.sql; $('schema').value = o.schema; $('dialect').value = o.dialect; S.sample = false; $('sampleBadge').hidden = true; S.undo = null; S.fixMsg = ''; S.fromProject = null; S.extraSchema = '';
   analyzeNow(); $('sql').focus();
 });
-$('clearBtn').addEventListener('click', () => { keepText(); $('sql').value = ''; S.sample = false; $('sampleBadge').hidden = true; S.data = null; S.project = null; S.prFiles = null; S.fromProject = null; S.extraSchema = ''; S.undo = null; S.fixMsg = ''; $('result').hidden = true; $('project').hidden = true; $('status').textContent = ''; $('sql').focus(); });
+$('clearBtn').addEventListener('click', () => { ++okuma; ++S.req; $('runBtn').disabled = false; keepText(); $('sql').value = ''; S.sample = false; $('sampleBadge').hidden = true; S.data = null; S.project = null; S.prFiles = null; S.fromProject = null; S.extraSchema = ''; S.undo = null; S.fixMsg = ''; $('result').hidden = true; $('project').hidden = true; $('status').textContent = ''; $('sql').focus(); });
 $('dialect').addEventListener('change', () => { if (S.data) analyzeNow(); });
 $('schema').addEventListener('change', () => { if (S.data) analyzeNow(); });
 $('fileBtn').addEventListener('click', () => $('fileInput').click());
@@ -715,11 +720,13 @@ async function readFile(f) {
   hideErr();
   if (!/\.(sql|txt)$/i.test(f.name)) { showErr(L('err.fileType')); return; }
   if (f.size > MAX_CHARS * 2) { showErr(L('err.tooLarge')); return; }
+  const benim = ++okuma;
   try {
     const text = cozMetin(await f.arrayBuffer());
+    if (benim !== okuma) return;
     keepText();
     $('sql').value = text; S.sample = false; $('sampleBadge').hidden = true; S.fromProject = null; S.extraSchema = ''; S.undo = null; S.fixMsg = ''; analyzeNow();
-  } catch { showErr(L('err.file')); }
+  } catch { if (benim === okuma) showErr(L('err.file')); }
 }
 $('langSwitch').addEventListener('click', () => {
   S.lang = S.lang === 'tr' ? 'en' : 'tr'; store.set('sh.lang', S.lang);

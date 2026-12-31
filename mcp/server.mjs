@@ -23,6 +23,7 @@ import { diffQueries } from '../web/js/diff.js';
 import { summaryText, riskText, docMarkdown, issueList, assumedText, assumedFiles } from '../web/js/docgen.js';
 import { fileScore } from '../web/js/score.js';
 import { DIALECTS } from '../web/js/lexer.js';
+import { findDescription } from '../web/js/describe.js';
 
 // Katı girdi: tanınmayan alan sessizce atılmaz, geçerli alanlarla birlikte söylenir. Yanlış yazılan ayar yok sayılınca
 // araç başka bir işi yapıp başarılı görünüyordu (MCP turu, 24 Aralık 2026; ilk kez Teşvik'te görüldü, TSV-01).
@@ -128,7 +129,7 @@ server.registerTool('sutun_kokeni', {
     const o = findCol(res, i, a.sutun); const tr = traceUp(res, o.key);
     out.push(`## ${colText(lang, o)} (${t(lang, 'lin.kind.' + o.kind)})`, o.expr ? '`' + o.expr + '`' : '', '', `**${t(lang, 'lin.leaves')}:** ${o.sources.map(s => srcText(lang, s)).join(', ') || t(lang, 'lin.none')}`);
     // 0.5.0: veritabanındaki açıklama (MS_Description / COMMENT)
-    const D = res.descriptions || {}; const dsc = [...new Set(o.sources.filter(s => s.column).map(s => D[`${String(s.table).split('.').pop().replace(/[\[\]"`]/g, '').toLowerCase()}.${String(s.column).toLowerCase()}`]).filter(Boolean).map(e => `${e.table}.${e.column}: ${e.text}`))];
+    const dsc = [...new Set(o.sources.filter(s => s.column).map(s => findDescription(res.descriptions, s.table, s.column)).filter(Boolean).map(e => `${e.table}.${e.column}: ${e.text}`))];
     if (dsc.length) out.push('', `**${t(lang, 'lin.desc')}:** ${dsc.join(' · ')}`);
     out.push('', `### ${t(lang, 'lin.chain')}`);
     for (const s of tr.steps.slice(0, 120)) out.push(`${'  '.repeat(Math.min(s.depth, 10))}- ${nodeName(s.node, lang)}.${colText(lang, s.col)} (${t(lang, 'lin.kind.' + s.col.kind)})${s.col.expr && s.col.kind !== 'direct' ? ': `' + s.col.expr + '`' : ''}${s.via && s.via.ambiguous ? ' [' + t(lang, 'lin.ambiguous') + ']' : s.via && s.via.inferred ? ' [' + t(lang, 'lin.inferred') + ']' : ''}`);

@@ -69,6 +69,8 @@ export function analyze(sql, opts = {}) {
 // --- şema ---
 // lower(eposta) AS eposta … GROUP BY lower(eposta): GROUP BY'daki eposta takma ad değil, tablonun sütunudur
 const kendiAdi = (e, ln) => { let var_ = false; const gez = x => { if (var_ || !x || typeof x !== 'object') return; if (Array.isArray(x)) return x.forEach(gez); if (x.k === 'col') { if (low(x.parts[x.parts.length - 1]) === ln) var_ = true; return; } if (x.type === 'select' || x.body) return; for (const k in x) if (k !== 'ref') gez(x[k]); }; if (e && e.k !== 'col') gez(e); return var_; };
+// Şemalı niteleyicinin (satis.siparis) gösterdiği takma adsız kaynak: tam ad, yoksa bir yanda yazılmamış veritabanı adıyla tek eşleşen
+const semaliKaynak = (srcs, full) => { const aday = srcs.filter(s => !s.alias && s.fullL && s.fullL.includes('.')); const tam = aday.find(s => s.fullL === full); if (tam) return tam; const u = aday.filter(s => s.fullL.endsWith('.' + full) || full.endsWith('.' + s.fullL)); return u.length === 1 ? u[0] : null; };
 class Schema {
   constructor() { this.full = new Map(); this.last = new Map(); this.adas = new Map(); this.count = 0; }
   add(parts, columns, from, meta, keys) {
@@ -462,7 +464,8 @@ class Analyzer {
     let srcs = scope.sources;
     if (q && q.length) {
       const ql = low(q[q.length - 1]), full = low(q.join('.'));
-      srcs = scope.sources.filter(s => s.aliasL === ql || (!s.alias && (s.nameL === ql || s.fullL === full)));
+      const kesin = q.length > 1 ? semaliKaynak(scope.sources, full) : null;
+      srcs = kesin ? [kesin] : scope.sources.filter(s => s.aliasL === ql || (!s.alias && (s.nameL === ql || s.fullL === full)));
       // BigQuery / Databricks yapı yıldızı: takma.yapi_sutunu.* (alanları şemasız bilinmez; bildirim yok)
       if (!srcs.length && q.length >= 2 && (this.d === 'bigquery' || this.d === 'databricks') && scope.sources.some(s => s.aliasL === low(q[0]) || s.nameL === low(q[0]))) return [];
       if (!srcs.length && q.length === 1 && (this.d === 'bigquery' || this.d === 'databricks') && scope.sources.some(s => !s.known || s.colNames.has(low(q[0])))) return []; // yapı sütunu.*
@@ -712,6 +715,8 @@ class Analyzer {
     if (parts.length >= 2) {
       const q = low(parts[parts.length - 2]), full = low(parts.slice(0, -1).join('.'));
       let depth = 0;
+      // satis.Siparis.id: şema yazıldıysa önce o şemadaki tablo; iki şemada aynı adlı tablo varken ilk yazılana bağlanıyordu
+      if (parts.length > 2) for (let sc = scope, dp = 0; sc; sc = sc.parent, dp++) { const src = semaliKaynak(sc.sources, full); if (src) return this.refTo(src, name, dp > 0, false); }
       // Takma ad verilen tablonun kendi adı gizlenir: "from l i" içinde l.pid dıştaki l'dir. Hiçbir yerde yoksa adın kendisi kabul edilir.
       for (const gizli of [false, true]) { depth = 0;
         for (let sc = scope; sc; sc = sc.parent, depth++) {

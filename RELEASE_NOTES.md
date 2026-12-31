@@ -7,6 +7,8 @@
 - **Liste düzeni.** Her bulgu tek satır; önem, ad ya da satıra göre sıralanır, düzeyler gizlenebilir. Seçilenin ayrıntısı ayrı yerde açılır, liste kaymaz. Ok tuşlarıyla gezilir; düzeltince sıradakine geçer.
 - **16 yeni T-SQL kuralı (toplam 90).** Yordam çağrısında eksik, fazla ya da yanlış parametre, tanımsız ya da açılmamış imleç, varsayılansız zorunlu sütun, kaldırılmış yazım, kullanılmayan değişken, başkasının işlemini geri alma, anahtarsız tablo ve ötekiler.
 - **Gereksiz uyarılar azaldı.** 425 açık kaynak depo tarandı, 400 uyarı tek tek okundu. Orta ve yüksek uyarılarda gereksiz olanların payı, hiç bakılmamış dosyalarda %45'ten %13'e indi (son ölçüm: 95 depo, 40 örnek). Boşaltıp yeniden doldurma, `TOP (0)`, süzgeç olarak yazılan `INNER JOIN`, sistem görünümleri ve benzerleri artık söylenmez ya da bilgi düzeyindedir.
+- **İki şemada aynı adlı tablo.** `satis.Siparis` ile `arsiv.Siparis` takma ad verilmeden birleştirilince sütun yanlış tabloya bağlanıyor, sağlam sorguya "yüksek" uyarı çıkıyordu. Sütun açıklamaları da artık karışmaz.
+- **Son seçtiğin dosya açılır.** Büyük dosya okunurken başka dosya seçilirse eskisi geç gelip ekranı ezmez.
 - **`TOP (SELECT …)` okunur.** Eskiden aynı ifadedeki CTE'lere yanlışlıkla "kullanılmıyor" deniyordu.
 - **GitHub eylemi.** `uses: ysfdurak/sorgu-haritasi@v0.13.0` bulguyu PR'da satırın yanında gösterir. Alt klasör taranınca satır notunun yanlış dosyayı göstermesi düzeltildi. SARIF çıktısı eklendi.
 - **Görselden tabloya zincir.** Power BI görselindeki sayının geçtiği ölçü, görünüm ve tablolar tek ekranda.
