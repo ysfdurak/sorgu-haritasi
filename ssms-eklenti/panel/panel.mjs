@@ -3,7 +3,7 @@
 //   panel → eklenti: {tip:'hazir'} · {tip:'git', satir} · {tip:'degistir', surum, sql} · {tip:'kopyala', metin}
 import { hydrate, mainStatement, outputsOf, safeFix, applyFixes } from '../../web/js/core.js';
 import { t, findingText, checkSql, ruleLabel } from '../../web/js/i18n.js';
-import { layoutStmt, mapSvg } from '../../web/js/map.js';
+import { layoutStmt, mapSvg, MAP_MAX } from '../../web/js/map.js';
 import { ignoreEdit } from '../../vscode/src/adapter.mjs';
 
 const $ = i => document.getElementById(i), kopru = window.chrome && window.chrome.webview;
@@ -15,15 +15,23 @@ const L = (tr, en) => (S.dil === 'tr' ? tr : en), T = (k, p) => t(S.dil, k, p);
 
 const isci = new Worker('isci.js');
 isci.onmessage = e => {
-  const m = e.data; if (m.id !== S.no || m.progress) return;
-  S.hata = m.ok ? '' : m.code === 'tooLarge' ? L('Sorgu çok uzun.', 'The query is too long.') : L('Çözümlenemedi.', 'Could not be analyzed.');
+  const m = e.data; if (m.progress) return;
+  calisan = false; clearTimeout(bekleme); if (sirada) { sirada = false; if (S.sql.trim()) { cozumle(); return; } } // bu arada metin değişti: eski sonuç çizilmez
+  if (m.id !== S.no) return;
+  S.hata = m.ok ? '' : m.code === 'tooLarge' ? L('Dosya çok büyük: panel en çok 10 MB okur.', 'The file is too large: the panel reads up to 10 MB.') : L('Çözümlenemedi.', 'Could not be analyzed.');
   S.d = m.ok ? hydrate(m.data) : null;
   if (S.d && !(S.elle && S.d.statements[S.ifade])) { S.elle = false; S.ifade = ifadeBul(S.imlec) ?? Math.max(0, mainStatement(S.d)); }
   if (S.d && S.dugum && !S.d.nodes.get(S.dugum)) S.dugum = null;
   ciz();
 };
-isci.onerror = () => { S.d = null; S.hata = L('Çözümlenemedi.', 'Could not be analyzed.'); ciz(); };
-const cozumle = () => isci.postMessage({ id: ++S.no, sql: S.sql, dialect: 'tsql', schema: '' });
+isci.onerror = () => { calisan = sirada = false; clearTimeout(bekleme); S.d = null; S.hata = L('Çözümlenemedi.', 'Could not be analyzed.'); ciz(); };
+// Aynı anda tek iş: büyük dosyada yazarken her duraklama yeni iş kuyruğa atıyor, panel dakikalarca eski metinleri okuyordu
+let calisan = false, sirada = false, bekleme;
+function cozumle() {
+  S.no++; if (calisan) { sirada = true; return; }
+  calisan = true; clearTimeout(bekleme); bekleme = setTimeout(() => { if (calisan && S.sql.trim()) $('ozet').textContent = L('Okunuyor…', 'Reading…'); }, 700);
+  isci.postMessage({ id: S.no, sql: S.sql, dialect: 'tsql', schema: '' });
+}
 function ifadeBul(satir) { if (!satir || !S.d) return null; let b = null; for (const st of S.d.statements) if (st.line <= satir && S.d.stats[st.index] && S.d.stats[st.index].mappable) b = st.index; return b; }
 
 if (kopru) kopru.addEventListener('message', e => {
@@ -84,15 +92,27 @@ function bulguCiz() {
 const dugumAdi = n => (n.kind === 'result' ? T('n.result') : n.name || T('n.sub'));
 function etiket(n) { const c = n.cols.filter(k => !k.endsWith('::*')).length; return { name: dugumAdi(n), sub: n.op && n.kind === 'target' ? n.op : `${n.fromStmt != null ? T('k.stage') : T('k.' + n.kind)}${c ? ' · ' + T('n.cols', { n: c }) : ''}` }; }
 function haritaCiz() {
-  const d = S.d, y = layoutStmt(d, S.ifade); if (!y.nodes.length) return `<p class="sol">${esc(T('map.empty'))}</p>`;
+  const d = S.d; if (!d.statements[S.ifade].nodes.length) return `<p class="sol">${esc(T('map.empty'))}</p>`;
+  const buyuk = d.statements[S.ifade].nodes.length > MAP_MAX, n = S.dugum && d.nodes.get(S.dugum);
+  if (buyuk) return (n ? dugumAyrinti(n) : '') + listeCiz();
+  const y = layoutStmt(d, S.ifade);
   const gen = Math.max(220, $('govde').clientWidth - 24), sig = Math.min(1, Math.max(.85, gen / y.width)), k = S.olcek || sig;
   const svg = mapSvg(y, { label: etiket, badge: n => { const f = d.findings.filter(x => x.node === n.id && x.stmt === S.ifade); return { high: f.filter(x => x.sev === 'high').length, mid: f.filter(x => x.sev === 'mid').length }; }, selected: S.dugum, title: L('Harita', 'Map') }).replace(/ width="([\d.]+)" height="([\d.]+)" role/, (_, w, h) => ` width="${Math.round(w * k)}" height="${Math.round(h * k)}" role`);
   let h = `<div class="arac"><span class="sol">${esc(L('Kutuya basın: sorgudaki yerine gider.', 'Click a box to go to its place in the query.'))}</span><button type="button" class="dg" data-olcek="-" aria-label="${esc(L('Küçült', 'Zoom out'))}">−</button><button type="button" class="dg" data-olcek="+" aria-label="${esc(L('Büyüt', 'Zoom in'))}">+</button><button type="button" class="dg" data-olcek="0">${esc(L('Sığdır', 'Fit'))}</button></div><div class="kap">${svg}</div>`;
-  const n = S.dugum && d.nodes.get(S.dugum);
-  if (n) {
-    const bag = (e, id) => `<li><button type="button" class="bag" data-node="${esc(id)}">${esc(dugumAdi(d.nodes.get(id)))}</button> ${esc(e.labels.filter(x => x !== 'FROM').join(' · '))}${e.conds.length ? `<br><code>${esc(e.conds.join('  ·  '))}</code>` : ''}</li>`;
+  return n ? h + dugumAyrinti(n) : h;
+}
+// Harita çok büyükse (MAP_MAX kutudan çok) çizilmez: okunmaz ve panel saniyelerce donardı. En çok bağı olan kutular önce gelir.
+function listeCiz() {
+  const d = S.d, bag = new Map(); for (const e of d.edges) if (e.stmt === S.ifade) { bag.set(e.from, (bag.get(e.from) || 0) + 1); bag.set(e.to, (bag.get(e.to) || 0) + 1); }
+  const hepsi = d.statements[S.ifade].nodes.map(i => d.nodes.get(i)).filter(Boolean).sort((a, b) => (bag.get(b.id) || 0) - (bag.get(a.id) || 0) || a.line - b.line), ilk = hepsi.slice(0, 150);
+  return `<p class="sol">${esc(L(`Harita çok büyük (${hepsi.length} kutu); en çok bağlananlardan ${ilk.length} tanesi listelendi.`, `The map is too large (${hepsi.length} boxes); the ${ilk.length} most connected are listed.`))}</p><ul class="liste">${ilk.map(x => `<li><button type="button" class="bag" data-node="${esc(x.id)}">${esc(dugumAdi(x))}</button> <span class="sol">${esc(L('satır', 'line'))} ${x.line} · ${bag.get(x.id) || 0} ${esc(L('bağ', 'links'))}</span></li>`).join('')}</ul>`;
+}
+function dugumAyrinti(n) {
+  const d = S.d; let h = '';
+  {
+    const enCok = 60, kisa = (l, f) => l.slice(0, enCok).map(f).join('') + (l.length > enCok ? `<li class="sol">… +${l.length - enCok}</li>` : ''), bag = (e, id) => `<li><button type="button" class="bag" data-node="${esc(id)}">${esc(dugumAdi(d.nodes.get(id)))}</button> ${esc(e.labels.filter(x => x !== 'FROM').join(' · '))}${e.conds.length ? `<br><code>${esc(e.conds.join('  ·  '))}</code>` : ''}</li>`;
     const g = d.edges.filter(e => e.to === n.id), c = d.edges.filter(e => e.from === n.id), fs = bulgular().filter(x => x.f.node === n.id);
-    h += `<div class="det"><b>${esc(dugumAdi(n))}</b> <button type="button" class="bag" data-git="${n.line}">${esc(L('satır', 'line'))} ${n.line}</button>${fs.map(x => `<br><button type="button" class="bag" data-ac="${x.i}"><span class="et ${x.f.sev}">${esc(T('sev.' + x.f.sev))}</span> ${esc(findingText(x.f, S.dil).title)}</button>`).join('')}${g.length ? `<p class="sol">${esc(T('det.fedBy'))}</p><ul>${g.map(e => bag(e, e.from)).join('')}</ul>` : ''}${c.length ? `<p class="sol">${esc(T('det.feeds'))}</p><ul>${c.map(e => bag(e, e.to)).join('')}</ul>` : ''}</div>`;
+    h += `<div class="det"><b>${esc(dugumAdi(n))}</b> <button type="button" class="bag" data-git="${n.line}">${esc(L('satır', 'line'))} ${n.line}</button>${fs.map(x => `<br><button type="button" class="bag" data-ac="${x.i}"><span class="et ${x.f.sev}">${esc(T('sev.' + x.f.sev))}</span> ${esc(findingText(x.f, S.dil).title)}</button>`).join('')}${g.length ? `<p class="sol">${esc(T('det.fedBy'))}</p><ul>${kisa(g, e => bag(e, e.from))}</ul>` : ''}${c.length ? `<p class="sol">${esc(T('det.feeds'))}</p><ul>${kisa(c, e => bag(e, e.to))}</ul>` : ''}</div>`;
   }
   return h;
 }

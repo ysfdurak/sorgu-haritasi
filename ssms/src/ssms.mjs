@@ -10,7 +10,7 @@ import { findingText, ruleLabel, t } from '../../web/js/i18n.js';
 import { cozMetin } from '../../web/js/readers.js';
 import { CONFIG_NAME } from '../../web/js/config.js';
 
-const EN_COK = 60, EN_BUYUK = 2_000_000;
+const EN_COK = 60, EN_BUYUK = 10_000_000;
 const SIRA = { high: 0, mid: 1, info: 2 };
 
 // SSMS 18'de denendi (30 Aralık 2026): Output penceresi çıktıyı konsolun (857) değil Windows'un ANSI kod sayfasıyla (1254) okur.
@@ -94,7 +94,7 @@ export function calistir(argv, { kok = __dirname, yaz, ac, simdi = Date.now() } 
   let buf, st; try { st = fs.statSync(dosya); buf = fs.readFileSync(dosya); } catch { yaz([(tr ? 'Dosya okunamadı: ' : 'File could not be read: ') + dosya, kaydet]); return 2; }
   const sql = cozMetin(buf);
   if (!sql.trim()) { yaz([(tr ? 'Dosya boş: ' : 'File is empty: ') + dosya, kaydet]); return 2; }
-  if (sql.length > EN_BUYUK) { yaz([tr ? 'Dosya çok büyük (en çok 2 milyon karakter).' : 'File is too large (2 million characters at most).']); return 2; }
+  if (sql.length > EN_BUYUK) { yaz([tr ? 'Dosya çok büyük (en çok 10 milyon karakter).' : 'File is too large (10 million characters at most).']); return 2; }
   const saat = new Date(st.mtimeMs).toLocaleTimeString(tr ? 'tr-TR' : 'en-GB');
   const bas = [`${tr ? 'Sorgu Haritası' : 'Query Map'} · ${path.basename(dosya)}`];
   // Pencerede sona yakın durur: SSMS dosyayı kendisi kaydetmiyor, eski hâlin okunduğu gözden kaçmasın (SSMS 18'de görüldü)

@@ -25,8 +25,9 @@ export function snippet(sql, e, max = 160) {
 // Gezgin: ifade ağacındaki sütun başvurularını ve alt sorguları sırayla verir
 export function walk(e, fn) {
   if (!e) return;
-  if (fn(e) === false) return;
-  for (const c of children(e)) walk(c, fn);
+  // Kendi yığınıyla: 1.200 halkalı a OR b OR c… tarayıcı işçisinin çağrı yığınını taşırıyordu (Node'un yığını daha büyük, testte görünmüyordu)
+  const y = [e];
+  while (y.length) { const x = y.pop(); if (!x || fn(x) === false) continue; const c = [...children(x)]; for (let i = c.length - 1; i >= 0; i--) y.push(c[i]); }
 }
 
 export function analyze(sql, opts = {}) {
@@ -126,7 +127,7 @@ const ONEK = /^(p|v|l|g|i|o|io|in|out|lv|gv|pi|po|par|prm|param|var)_/i; // yord
 class Analyzer {
   constructor(sql, parsed, schema, dialect) {
     this.sql = sql; this.parsed = parsed; this.schema = schema; this.d = dialect;
-    this.nodes = new Map(); this.cols = new Map(); this.edges = []; this.blocks = []; this.condUses = []; this.issues = []; this.assumed = [];
+    this.nodes = new Map(); this.cols = new Map(); this.edges = []; this.bagDizini = new Map(); this.blocks = []; this.condUses = []; this.issues = []; this.assumed = [];
     this.stmts = []; this.produced = new Map(); this.emptied = new Set(); this.n = 0;
   }
   run() {
@@ -216,9 +217,9 @@ class Analyzer {
   edge(from, to, kind, label, cond, at) {
     // Kendine bağ yalnız özyinelemeli CTE'de anlamlıdır (JOIN agac g ON g.id = c.ust_id): koşulu haritada ve belgede görünür
     if (!from || !to || (from === to && kind !== 'cte')) return;
-    const ex = this.edges.find(e => e.from === from && e.to === to);
+    const anahtar = from + '\0' + to, ex = this.bagDizini.get(anahtar); // binlerce ifadelik betikte her bağ için bütün bağları taramak saniyeler alıyordu
     if (ex) { ex.count++; if (label && !ex.labels.includes(label)) ex.labels.push(label); if (cond) ex.conds.push(cond); return; }
-    this.edges.push({ stmt: this.cur.index, from, to, kind, labels: label ? [label] : [], conds: cond ? [cond] : [], line: at ? at.line : null, count: 1 });
+    const bag = { stmt: this.cur.index, from, to, kind, labels: label ? [label] : [], conds: cond ? [cond] : [], line: at ? at.line : null, count: 1 }; this.edges.push(bag); this.bagDizini.set(anahtar, bag);
   }
 
   // --- ifade ---
@@ -306,25 +307,30 @@ class Analyzer {
   }
   get unusedCtes() { return this._unused || (this._unused = []); }
 
+  setKolu(body, env, consumer, outerScope, role, q) {
+    const before = (this._tmp && this._tmp.real === consumer ? this._tmp : consumer).order.slice();
+    const filterOp = body.op !== 'UNION' ? body.op : null;
+    const prevOp = this.branchOp; this.branchOp = filterOp || prevOp;
+    const rightSpecs = this.specsOnly(() => this.setExpr(body.right, env, consumer, outerScope, role, null, null, 2), consumer, body);
+    this.branchOp = prevOp;
+    this.setOps.push({ stmt: this.cur.index, node: consumer.id, op: body.op, all: body.all, at: body.opAt, line: body.line, widths: this.widths(body, before.length, rightSpecs) });
+    // sağ dalın sütunları konum olarak sol dalın sütunlarına eklenir
+    rightSpecs.forEach((sp, i) => {
+      const key = before[i]; if (!key) return; const col = this.cols.get(key);
+      // Çıkan değer yalnız birinci koldan gelir; ikinci kol hangi satırların kalacağını belirler
+      if (filterOp) { for (const d of sp.deps) this.condUses.push({ key: d.key, node: consumer.id, role: filterOp, line: body.line, stmt: this.cur.index }); col.union = body.op + (body.all ? ' ALL' : ''); return; }
+      col.deps.push(...sp.deps); if (col.kind !== sp.kind) col.kind = 'calc'; (col.branchExprs = col.branchExprs || []).push(sp.expr || ''); col.union = body.op + (body.all ? ' ALL' : '');
+    });
+    if (q) this.orderAndLimit(q, null, consumer, role);
+    if (body.op === 'UNION' && !body.all) this.unionDistinct.push({ node: consumer.id, line: body.line, s: body.opAt.s, stmt: this.cur.index });
+  }
   setExpr(body, env, consumer, outerScope, role, names, q, branch = 0) {
     if (body.type === 'query') return this.query(body, env, consumer, outerScope, role, names);
     if (body.type === 'set') {
-      const left = this.setExpr(body.left, env, consumer, outerScope, role, names, null, 1);
-      const before = (this._tmp && this._tmp.real === consumer ? this._tmp : consumer).order.slice();
-      const filterOp = body.op !== 'UNION' ? body.op : null;
-      const prevOp = this.branchOp; this.branchOp = filterOp || prevOp;
-      const rightSpecs = this.specsOnly(() => this.setExpr(body.right, env, consumer, outerScope, role, null, null, 2), consumer, body);
-      this.branchOp = prevOp;
-      this.setOps.push({ stmt: this.cur.index, node: consumer.id, op: body.op, all: body.all, at: body.opAt, line: body.line, widths: this.widths(body, before.length, rightSpecs) });
-      // sağ dalın sütunları konum olarak sol dalın sütunlarına eklenir
-      rightSpecs.forEach((sp, i) => {
-        const key = before[i]; if (!key) return; const col = this.cols.get(key);
-        // Çıkan değer yalnız birinci koldan gelir; ikinci kol hangi satırların kalacağını belirler
-        if (filterOp) { for (const d of sp.deps) this.condUses.push({ key: d.key, node: consumer.id, role: filterOp, line: body.line, stmt: this.cur.index }); col.union = body.op + (body.all ? ' ALL' : ''); return; }
-        col.deps.push(...sp.deps); if (col.kind !== sp.kind) col.kind = 'calc'; (col.branchExprs = col.branchExprs || []).push(sp.expr || ''); col.union = body.op + (body.all ? ' ALL' : '');
-      });
-      if (q) this.orderAndLimit(q, null, consumer, role);
-      if (body.op === 'UNION' && !body.all) this.unionDistinct.push({ node: consumer.id, line: body.line, s: body.opAt.s, stmt: this.cur.index });
+      // Zincir soldan iç içe ağaçtır; kol kol dönülür, iç içe çağrılmaz (binlerce kollu UNION ALL yığını taşırıyordu)
+      const kollar = []; let ilk = body; while (ilk.type === 'set') { kollar.push(ilk); ilk = ilk.left; }
+      const left = this.setExpr(ilk, env, consumer, outerScope, role, names, null, 1);
+      while (kollar.length) this.setKolu(kollar.pop(), env, consumer, outerScope, role, kollar.length ? null : q);
       return left;
     }
     if (body.type === 'values') {
@@ -622,7 +628,8 @@ class Analyzer {
   // İfadedeki başvuruları çözer; deps'e değer köken başvurularını, alt sorguların çıktısını ekler
   refs(e, scope, role, consumer, deps, subOut) {
     if (!e) return;
-    const visit = (x, inCond) => {
+    // Sıradaki düğümleri döndürür; dolaşma aşağıda kendi yığınıyla yapılır (uzun a + b + c… zinciri çağrı yığınını taşırıyordu)
+    const visit = x => {
       if (!x) return;
       if (x.k === 'col') {
         let r = x.degisken ? this.degiskenMi(x, scope, role) : this.resolve(x.parts, scope, role);
@@ -660,15 +667,14 @@ class Analyzer {
           this.query(q, scope.env || { ctes: new Map(), parent: null }, n, scope, 'sub');
           this.edge(n.id, consumer.id, 'derived', `${role} · ${n.subRole}`, null, q);
           if (x.k === 'subq' && deps && n.order.length) deps.push({ key: n.order[0] });
-          if (x.k === 'in' && x.query) visit(x.e);
+          if (x.k === 'in' && x.query) return [x.e];
         }
         if (x.k === 'in') return;
-        if (x.k !== 'subq' && x.k !== 'exists') for (const c of children(x)) visit(c);
-        return;
+        return x.k !== 'subq' && x.k !== 'exists' ? children(x) : null;
       }
-      for (const c of children(x)) visit(c);
+      return children(x);
     };
-    visit(e);
+    const y = [e]; while (y.length) { const c = visit(y.pop()); if (c) { const l = [...c]; for (let i = l.length - 1; i >= 0; i--) y.push(l[i]); } }
   }
 
   markUse(src, name, role, consumer) {
@@ -913,7 +919,7 @@ export function prefixGuess(srcs, ln) {
 }
 
 // mozfun.glam.percentile(…): şemalı kullanıcı işlevi, adı toplama işlevine benzese de toplama değildir (SAFE.SUM, sys.sum, geography::UnionAggregate toplamadır)
-export const toplar = x => AGG.has(x.u) && (!/[^:]\.[^.]+$/.test(String(x.name || '')) || /^(safe|sys|pg_catalog|dbms_\w+)\./i.test(x.name) || /::/.test(x.name));
+export const toplar = x => AGG.has(x.u) && !x.graf && /* WITHIN GROUP (GRAPH PATH): satırları değil yolun düğümlerini toplar */ (!/[^:]\.[^.]+$/.test(String(x.name || '')) || /^(safe|sys|pg_catalog|dbms_\w+)\./i.test(x.name) || /::/.test(x.name));
 export function classify(e) {
   if (!e) return 'const';
   if (e.k === 'col') return 'direct';

@@ -36,7 +36,7 @@ async function schemaFor(doc) {
 
 async function lint(doc) {
   if (!isSql(doc) || !settings(doc).get('enabled', true)) return;
-  const text = doc.getText(); if (text.length > 2_000_000) return;
+  const text = doc.getText(); if (text.length > 2_000_000) { collection.delete(doc.uri); lastFindings.delete(doc.uri.toString()); if (vscode.window.activeTextEditor && vscode.window.activeTextEditor.document === doc) { status.text = '$(map) –'; status.tooltip = T('Sorgu Haritası: dosya 2 MB\'tan büyük, yazarken denetlenmiyor. Web sürümü 10 MB\'a kadar okur.', 'Query Map: the file is over 2 MB, so it is not checked while typing. The web version reads up to 10 MB.'); status.show(); } return; }
   const { res, score } = analyze(text, { dialect: settings(doc).get('dialect', 'auto'), schema: await schemaFor(doc), config: await configFor(doc) });
   const ds = toDiagnostics(text, res, lang());
   const S = SEV();

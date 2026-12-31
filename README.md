@@ -117,7 +117,7 @@ npm run web                           # http://localhost:8080 (güvenlik başlı
 ## Güvenlik ve gizlilik
 
 - Sayfa dışarıya hiçbir istek atmaz: sıkı içerik güvenlik politikası (`web/_headers`), yazı tipleri depoda, ölçüm ya da analitik yok. Sorgu ve şema yalnız sayfanın belleğinde tutulur; adres çubuğuna konmaz, paylaşılabilir bağlantı yoktur.
-- Sorgudan gelen her ad ve SQL parçası ekrana, SVG'ye ve Markdown belgeye kaçışlanarak yazılır (testte HTML ve betik denemeleriyle doğrulanır). Metin boyutu 2 MB ile sınırlıdır.
+- Sorgudan gelen her ad ve SQL parçası ekrana, SVG'ye ve Markdown belgeye kaçışlanarak yazılır (testte HTML ve betik denemeleriyle doğrulanır). Metin boyutu 10 MB ile sınırlıdır.
 - MCP sunucusu yalnız başlatırken verilen klasörlerin altından `.sql`/`.txt` ve rapor katmanı dosyalarını (`.tmdl`, `.bim`, `.dtsx`, `.rdl`) okur; tek yazan araç yeni bir `.md` yazar, var olan dosyanın üzerine yazmaz.
 
 ## Lisans
