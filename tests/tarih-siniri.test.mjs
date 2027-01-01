@@ -33,3 +33,12 @@ test('bulgunun açıklaması da 10000 yılını yazmaz; BETWEEN … 9999-12-31 i
     for (const f of r.findings) for (const dil of ['tr', 'en']) assert.doesNotMatch(JSON.stringify(findingText(f, dil)), /10000/);
   }
 });
+
+test('kaydedilmiş bulgu listesi: nonSargable bulgusunun kimliği değişmez (bilinen bulgu "yeni" görünmez)', () => {
+  // cli.mjs key(): fix ve check dışındaki alanlar kimliğe girer. 1 Ocak 2027: "year" yerine "range" yazılınca bütün eski kayıtlar bozuluyordu.
+  for (const [sql, year] of [["SELECT id FROM f WHERE YEAR(bitis) = 9999", '9999'], ["SELECT id FROM f WHERE UPPER(ad) = 'A'", null]]) {
+    const b = run(sql, { dialect: 'tsql' }).findings.find(f => f.rule === 'nonSargable');
+    assert.deepEqual(Object.keys(b.params).filter(k => !['fix', 'check'].includes(k)), ['cond', 'fn', 'col', 'year']);
+    assert.equal(b.params.year == null ? null : String(b.params.year), year);
+  }
+});

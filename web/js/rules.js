@@ -428,7 +428,7 @@ export function runRules(res) {
           if (dialect === 'tsql' && inner.every(x => sistemTablosu(x.ref.src) || geciciTablo(x.ref.src) || /^(inserted|deleted)$/i.test(x.ref.src.name || ''))) return false;
           const yr = s.k === 'fn' && s.u === 'YEAR' && c.k === 'bin' && c.op === '=' && rest[0] && rest[0].k === 'lit' && /^\d{4}$/.test(String(rest[0].v)) ? +rest[0].v : null;
           const aralik = yr ? yilAraligi(src(inner[0]), yr, res.colType ? res.colType(inner[0]) : '') : null;
-          add('nonSargable', s.k === 'fn' && /^(LEN|LENGTH|DATALENGTH|CHAR_LENGTH)$/.test(s.u) ? 'info' : 'mid', { ...at, line: c.line, s: c.s }, fx({ cond: snip(c), fn: s.k === 'fn' ? s.u : 'CAST', col: inner[0].parts.join('.'), range: aralik }, aralik ? src(c) : null, aralik, c, !!yr && !!res.colType && s.args.length === 1 && s.args[0] === inner[0] && PLAIN_DATE.test(res.colType(inner[0]) || '')));
+          add('nonSargable', s.k === 'fn' && /^(LEN|LENGTH|DATALENGTH|CHAR_LENGTH)$/.test(s.u) ? 'info' : 'mid', { ...at, line: c.line, s: c.s }, fx({ cond: snip(c), fn: s.k === 'fn' ? s.u : 'CAST', col: inner[0].parts.join('.'), year: s.k === 'fn' && s.u === 'YEAR' && others[0] && others[0].k === 'lit' ? others[0].v : null /* bulgunun kimliğine girer (cli.mjs key): adı ve değeri değişmez */ }, aralik ? src(c) : null, aralik, c, !!yr && !!res.colType && s.args.length === 1 && s.args[0] === inner[0] && PLAIN_DATE.test(res.colType(inner[0]) || '')));
           return true;
         };
         // tutar * 500 > 5000: sütun hesabın içinde kaldığı için dizini kullanılamaz
