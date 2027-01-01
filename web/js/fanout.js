@@ -75,6 +75,8 @@ export function multipliers(res, start, eqs, consts, exprOf) {
     const u = uniqueBy(res, s, [...ls.map(l => l[0]), ...fixed(s)], exprOf);
     // Ulke.Code = Sehir.CountryCode: şemada tekil yazılmamış ama adı doğal anahtar; "kesin çoğalır" denmez
     if (u && !u.one && s.kind === 'table' && ls.length === 1 && /^(code|kod|kodu|sku|guid|uuid|barcode|barkod|isbn|email|iban)$/.test(low(ls[0][0].parts[ls[0][0].parts.length - 1]))) return { many: false, unknown: true, sure: false, rcol: ls[0][0], from: ls[0][1].ref.src };
+    // Şemada yalnız başka bir benzersiz anahtar (email UNIQUE) yazılı, join ise tablonun kendi kimliğiyle: kimlik birleşik anahtarın parçası değilse tek satır gelir
+    if (u && !u.one && s.kind === 'table') { const kim = ls.find(([x]) => keyByName(res, s, x)); if (kim && !(s.node.schemaKeys || []).some(k => k.cols.includes(low(kim[0].parts[kim[0].parts.length - 1])))) return { many: false, sure: false, rcol: kim[0], from: kim[1].ref.src }; }
     if (u) return { many: !u.one, sure: u.sure, rcol: ls[0][0], from: ls[0][1].ref.src };
     const hit = ls.find(([x, y]) => detailByName(res, s, x, y.ref.src));
     if (hit && ls.some(([x]) => keyByName(res, s, x))) return { many: false, sure: false, rcol: hit[0], from: hit[1].ref.src }; // başka bir kaynaktan kendi kimliğiyle bağlanmış: tek satır gelir

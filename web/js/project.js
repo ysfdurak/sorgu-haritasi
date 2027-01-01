@@ -198,7 +198,7 @@ export function runProject(files, opts = {}) {
     const mat = /materialized\s*=\s*['"](table|incremental|snapshot)['"]/i.test(f.sql) ? 'TABLE' : 'VIEW';
     const isModel = model && isSelectBody(j.sql) && !/(^|[\\/])(macros|tests|data-tests|analyses)[\\/]/i.test(f.name);
     if (isModel) dbtModels++;
-    return { ...f, sql: isModel ? `CREATE ${mat} ${model} AS ` + j.sql : j.sql, dbt: { model: isModel ? model : null, refs: j.refs, sources: j.sources }, original: f.sql };
+    return { ...f, sql: isModel ? `CREATE ${mat} ${model} AS ` + j.sql : j.sql, ham: (isModel ? `CREATE ${mat} ${model} AS ` : '') + f.sql, dbt: { model: isModel ? model : null, refs: j.refs, sources: j.sources }, original: f.sql };
   });
   if (dbtModels) {
     const byModel = new Map(files.filter(f => f.dbt && f.dbt.model).map(f => [f.dbt.model.toLowerCase().replace(TR_FOLD, trFold), f]));
@@ -255,7 +255,7 @@ export function runProject(files, opts = {}) {
   files.forEach((f, idx) => {
     if (opts.onProgress) opts.onProgress(idx, files.length, f.name);
     let res;
-    try { res = run(f.sql, { dialect: lehce(f), tahmin: otoLehce, projeTsql, schema, noFix: !!f.dbt, dbt: !!f.dbt, config: cfg }); }
+    try { res = run(f.sql, { dialect: lehce(f), tahmin: otoLehce, projeTsql, schema, noFix: !!f.dbt, dbt: !!f.dbt, ham: f.ham, config: cfg }); }
     catch (e) { out.push({ name: f.name, error: String(e && e.code || e && e.message || e), lines: f.sql.split('\n').length }); return; }
     // Test, örnek veri ve tohum dosyası: bütün tabloyu boşaltmak ya da iki tek kaydı çarpmak bilerek yazılır. Ayarda önemi yazılmış kural değişmez
     if (GOC_YOLU.test(f.name.replace(/\\/g, '/'))) { let n = 0; for (const x of res.findings) if (/^(unknownColumn|nonSargable|joinFunc|joinOr)$/.test(x.rule) && x.sev !== 'info' && !(cfg && cfg.rules && cfg.rules.has && cfg.rules.has(x.rule))) { x.sev = 'info'; n++; } if (n) res.stats = res.statements.map(st => stmtStats(res, st.index)); }

@@ -82,3 +82,15 @@ test('yeni desenler kötü girdide kilitlenmez', () => {
   run("SELECT c.s INTO v FROM c WHERE c.t = 1 LIMIT 1;\n" + c + 'x', { dialect: 'postgres' }); dizinOku('CREATE INDEX i ON t (' + ' '.repeat(20000) + 'x'); dizinOku('CREATE INDEX ' + 'a.'.repeat(5000)); dizinOku('CREATE INDEX i ON t ' + '('.repeat(16000));
   assert.ok(Date.now() - t0 < 3000, `${Date.now() - t0} ms`);
 });
+const K = (q, r, o) => f(q, o).filter(x => x.startsWith(r)).join();
+test('yersiz yüksek uyarılar: kimlikle bağlanan tablo, tek satırlık geçici tablo, UPDATE … FROM adımı, ClickHouse TTL, dbt şablonu', () => {
+  const c = "SELECT c.id, c.ad, SUM(o.t) AS s FROM musteri c LEFT JOIN siparis o ON o.musteri_id = c.id GROUP BY c.id, c.ad";
+  assert.equal(K(c, 'fanOut', { schema: 'CREATE TABLE musteri (id int, ad text, email text UNIQUE);' }), ''); assert.equal(K(c, 'fanOut', { schema: 'CREATE TABLE musteri (id int, dil int, ad text, PRIMARY KEY (id, dil));' }), 'fanOut:high');
+  const t = ic => `CREATE TEMP TABLE cc AS (SELECT ${ic} FROM sp);\nSELECT p.ad, COUNT(p.ad) AS o FROM p, cc WHERE p.rn = 2 GROUP BY p.ad;`, pg = { dialect: 'postgres' };
+  assert.equal(K(t('COUNT(DISTINCT x) AS n'), 'cartesian', pg), ''); assert.equal(K(t('x AS n'), 'cartesian', pg), 'cartesianComma:high');
+  const u = w => `CREATE FUNCTION pg.bitir(run_id uuid) RETURNS void LANGUAGE sql AS $$\nWITH t AS (SELECT x.a FROM x),\ns AS (UPDATE pg.st SET d = 1 FROM t WHERE ${w} RETURNING pg.st.*)\nSELECT s.d FROM s $$;`;
+  assert.equal(K(u('pg.st.run_id = bitir.run_id'), 'cartesian', pg), 'cartesianComma:info'); assert.equal(K(u('pg.st.tur = 3'), 'cartesian', pg), 'cartesianComma:mid');
+  assert.equal(K('CREATE TABLE t (a UInt8) ENGINE = MergeTree ORDER BY a TTL d + INTERVAL 30 DAY DELETE SETTINGS index_granularity = 8192;', 'dmlNoWhere', pg), '');
+  const d = q => P({ 'models/m.sql': q })[0].findings.filter(x => x.rule === 'eqNull').length;
+  assert.equal(d("SELECT a, {{ adapter.quote('m') }} = 1 AS m FROM {{ ref('t') }}"), 0); assert.equal(d("SELECT a FROM {{ ref('t') }} WHERE a = NULL"), 1);
+});
