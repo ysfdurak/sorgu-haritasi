@@ -12,7 +12,7 @@ Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod
 | Kimin için | Devraldığı raporun SQL'ini anlamaya çalışan analist ve BI geliştiricisi, sorgu inceleyen ekip lideri, Kesit SQL'de öğrenen kişi |
 | Canlı | https://sorgu-haritasi.ysfdurak.com |
 | Depo | https://github.com/ysfdurak/sorgu-haritasi |
-| Durum | 0.13.1 (1 Ocak 2027); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
+| Durum | 0.13.2 (1 Ocak 2027); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
 | Kapsam | 95 SQL kuralı, 8 Power BI model kuralı, 8 diyalekt, 10 MCP aracı |
 
 ## 2. Sorun ve kararlar

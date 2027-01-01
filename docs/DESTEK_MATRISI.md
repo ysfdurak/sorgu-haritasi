@@ -140,3 +140,19 @@ Sınırlar: kalan uyarıların hepsi elle okunmadı, her lehçe ve kural için r
 - **Gereksiz uyarı:** 110 gerçek SQL Server dosyasında orta ve yüksek düzeyde 233 uyarının yaklaşık 103'ü (%44) okununca işe yaramaz çıktı (sistem görünümünde `NOLOCK` 53, `CREATE TABLE … AS SELECT *` 13, sayı üreten `TOP`). Düzeltmeden sonra 109 uyarı kaldı.
 - **Düzeltirken bakılmamış 150 dosyada:** 256 uyarı 136'ya indi. Bu dosyalar okununca iki kalıp daha bulundu (`inserted` tablosu, geçici listeyi tüketen `TOP 1 @x`) ve 116'ya indi.
 - **2.525 T-SQL dosyasında** yeni "yüksek" kurallardan (yordam çağrısı, imleç, kaldırılmış yazım) hiç uyarı çıkmadı: çalışan kodda boşuna söylemiyorlar.
+
+## Köken araçlarının kendi sınavları (0.13.2, 1 Ocak 2027)
+
+Üç açık kaynak aracın deposundaki sorular ve beklenen cevaplar metin olarak okundu, bizim programdan geçirildi. Soruları ve cevapları biz seçmedik; üçüne de bu sürümden önce hiç bakılmamıştı. "Gerçek hata", tanım farkları tek tek ayıklandıktan sonra kalandır; ayıklamayı biz yaptık.
+
+| Sınav | Soru | İlk koşuda gerçek hata | Düzeltmeden sonra |
+|---|---|---|---|
+| sqllineage, sütun kökeni | 357 | 28 | 2 |
+| DataHub, desteklediğimiz lehçeler | 121 | 5 | 0 |
+| OpenLineage, tablolar | 166 | 10 | 0 |
+
+- **İlk koşu sütunu asıl ölçüdür.** Düzeltmeden sonraki sayı, sorular görüldükten sonradır. DataHub ve OpenLineage, sqllineage düzeltmeleri bittikten sonra açıldı.
+- **Ayıklanan tanım farkları:** güncellenen hedefin okunan sayılması, ara tablonun gösterilmesi, yüklenen dosyanın kaynak sayılması (sqllineage sayar, DataHub saymaz), yapı sütununun alanı, `DROP` ve `TRUNCATE`'in yazma sayılması, kullanılmayan CTE'nin tabloları, `CREATE TABLE … LIKE` (yalnız yapıyı kopyalar).
+- **Kalan 2:** Teradata'nın `(TITLE '…')` yazımı ve lehçesi yazılmamış tek sorguda yanlış tahmin. ClickHouse ve Teradata desteklenen lehçeler arasında değildir.
+- **Gerçek dosyalar:** 14.000 açık kaynak SQL dosyasında 0.13.1 ile karşılaştırıldı; 66 dosyada sonuç değişti, değişen köken satırları okundu, çökme yok.
+

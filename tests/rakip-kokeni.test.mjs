@@ -8,6 +8,16 @@ import { findingText } from '../web/js/i18n.js';
 const R = (d, s) => run(s, { dialect: d });
 const kok = (d, s) => { const r = R(d, s); assert.equal(r.issues.length, 0, `${s}\n${JSON.stringify(r.issues)}`); return r.statements.filter(x => x.result).map(x => `${x.target || ''}: ` + outputsOf(r, x.index).map(o => `${o.name}←${o.sources.map(k => `${k.table}.${k.column}`).sort().join('+')}`).join(' ')); };
 
+test('BigQuery: ON/BY listesi, INNER ve yalın CORRESPONDING hangi sütunların döneceğini belirler', () => {
+  const b = q => kok('bigquery', q);
+  assert.deepEqual(b('(SELECT c, d FROM bir) UNION ALL BY NAME ON (d) (SELECT d, c FROM iki)'), [': d←bir.d+iki.d']);
+  assert.deepEqual(b('SELECT x, ad FROM a INNER UNION ALL BY NAME SELECT kur, ad FROM b'), [': ad←a.ad+b.ad']);
+  assert.deepEqual(b('SELECT x, ad FROM a UNION ALL CORRESPONDING SELECT kur, ad FROM b'), [': ad←a.ad+b.ad']);
+  assert.deepEqual(b('SELECT x, ad FROM a LEFT UNION ALL BY NAME SELECT kur, ad FROM b'), [': x←a.x ad←a.ad+b.ad']);
+  for (const y of ['FULL OUTER', 'FULL', 'OUTER']) assert.deepEqual(b(`SELECT x, ad FROM a ${y} UNION ALL CORRESPONDING SELECT kur, ad FROM b`), [': x←a.x ad←a.ad+b.ad kur←b.kur'], y);
+  assert.deepEqual(b('SELECT x, ad FROM a UNION ALL STRICT CORRESPONDING BY (ad, x) SELECT x, ad FROM b'), [': ad←a.ad+b.ad x←a.x+b.x']);
+  assert.deepEqual(b('SELECT q.ad FROM (SELECT x, ad FROM a INNER UNION ALL BY NAME SELECT ad FROM b) q'), [': ad←a.ad+b.ad']);
+});
 test('BY NAME birleşiminde sütunlar sıraya göre değil ada göre eşlenir', () => {
   assert.deepEqual(kok('snowflake', 'INSERT INTO h SELECT ad, tutar FROM a UNION ALL BY NAME SELECT tutar, ad FROM b'), ['h: ad←a.ad+b.ad tutar←a.tutar+b.tutar']);
   assert.deepEqual(kok('bigquery', 'SELECT ad, tutar FROM a UNION ALL STRICT CORRESPONDING SELECT tutar, ad FROM b'), [': ad←a.ad+b.ad tutar←a.tutar+b.tutar']);

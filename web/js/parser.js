@@ -1438,20 +1438,20 @@ class Parser {
   setExpr(ilk) {
     let left = ilk || this.setTerm();
     // BigQuery: LEFT|FULL|INNER [OUTER] UNION ALL BY NAME … (eşleşmeyen sütunları ne yapacağını söyler; birleşen kaynaklar aynıdır)
-    const outerSet = () => { if (this.d !== 'bigquery' || !this.atW('LEFT', 'FULL', 'INNER')) return 0; const o = this.isW(this.peek(1), 'OUTER') ? 2 : 1; return this.isW(this.peek(o), 'UNION', 'INTERSECT', 'EXCEPT') ? o : 0; };
+    const outerSet = () => { if (this.d !== 'bigquery' || !this.atW('LEFT', 'FULL', 'INNER', 'OUTER')) return 0; const o = this.isW(this.peek(1), 'OUTER') ? 2 : 1; return this.isW(this.peek(o), 'UNION', 'INTERSECT', 'EXCEPT') ? o : 0; };
     let links = 0;
     while (this.atW('UNION', 'INTERSECT', 'EXCEPT', 'MINUS') || outerSet()) {
       this.chain(++links, LIMITS.kol);
-      const yan = outerSet() ? this.peek().u : null; for (let o = outerSet(); o > 0; o--) this.next();
+      let yan = outerSet() ? this.peek().u : null; for (let o = outerSet(); o > 0; o--) this.next();
       const st = this.peek(); const op = this.next().u;
       let all = false;
       if (this.eatW('ALL')) all = true; else this.eatW('DISTINCT');
       const opEnd = this.lastEnd;
       // BigQuery: UNION ALL BY NAME vb.
-      let byName = false; if (this.atW('BY') && this.isW(this.peek(1), 'NAME')) { this.next(); this.next(); byName = true; if (this.atW('ON') && this.atOp('(', 1)) { this.next(); this.skipBalanced(); } }
-      if (this.d === 'bigquery' && this.atW('STRICT', 'CORRESPONDING')) { if (this.next().u === 'STRICT') this.eatW('CORRESPONDING'); if (this.eatW('BY')) this.skipBalanced(); byName = true; }
+      let byName = false, liste = null; if (this.atW('BY') && this.isW(this.peek(1), 'NAME')) { this.next(); this.next(); byName = true; if (this.atW('ON') && this.atOp('(', 1)) { this.next(); liste = this.nameList(); } }
+      if (this.d === 'bigquery' && this.atW('STRICT', 'CORRESPONDING')) { if (this.next().u === 'STRICT') this.eatW('CORRESPONDING'); else yan = yan || 'INNER'; if (this.eatW('BY')) liste = this.nameList(); byName = true; }
       const right = this.setTerm();
-      left = this.span({ type: 'set', op, all, left, right, byName, yan, opAt: { s: st.s, end: opEnd } }, st);
+      left = this.span({ type: 'set', op, all, left, right, byName, yan, liste, opAt: { s: st.s, end: opEnd } }, st);
       left.s = left.left.s;
     }
     return left;

@@ -317,8 +317,13 @@ class Analyzer {
     this.branchOp = prevOp;
     this.setOps.push({ stmt: this.cur.index, node: consumer.id, op: body.op, all: body.all, at: body.opAt, line: body.line, widths: this.widths(body, before.length, rightSpecs) });
     // sağ dalın sütunları konum olarak sol dalın sütunlarına eklenir
-    // BY NAME / CORRESPONDING: sıra değil ad eşleşir. Yalnız sağda olan sütun sona eklenir (BigQuery'de INNER ve LEFT eklemez)
+    // BY NAME / CORRESPONDING: sıra değil ad eşleşir. Yalnız sağda olan sütun sona eklenir (BigQuery: LEFT eklemez, INNER ortak olmayanı iki yandan da atar, ON/BY listesi yalnız yazılanları o sırayla döndürür)
     const adi = c => low(c.asilAd || c.name), sol = body.byName ? new Map(before.map(k => [adi(this.cols.get(k)), k])) : null, tmp = this._tmp && this._tmp.real === consumer ? this._tmp : consumer;
+    if (sol && (body.liste || body.yan === 'INNER') && !sol.has('*') && !rightSpecs.some(sp => adi(sp) === '*')) {
+      const sag = new Set(rightSpecs.map(adi)), L = body.liste && body.liste.map(low), kalan = (L ? L.filter(a => sol.has(a)) : [...sol.keys()]).filter(a => body.yan !== 'INNER' || sag.has(a)).map(a => sol.get(a));
+      if (L) for (let i = rightSpecs.length - 1; i >= 0; i--) if (!L.includes(adi(rightSpecs[i]))) rightSpecs.splice(i, 1);
+      if (kalan.length) { const eski = new Set(before), dur = new Set(kalan); for (const k of before) if (!dur.has(k)) { for (const [a, v] of tmp.cols) if (v === k) tmp.cols.delete(a); this.cols.delete(k); sol.forEach((v, a) => v === k && sol.delete(a)); } tmp.order.splice(0, tmp.order.length, ...tmp.order.filter(k => !eski.has(k)), ...kalan); }
+    }
     rightSpecs.forEach((sp, i) => {
       let key = sol ? sol.get(adi(sp)) || sol.get('*') : before[i];
       if (sol && !key && !filterOp && !/^(INNER|LEFT)$/.test(body.yan || '')) { const { key: _k, node: _n, ...yeni } = sp; yeni.asilAd = sp.asilAd || sp.name; yeni.name = names && names[tmp.order.length] || sp.name; this.writeSpec(consumer, yeni); return; }
