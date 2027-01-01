@@ -276,6 +276,14 @@ KURAL = [
  ("triggerResult", "-", "tsql", "CREATE TRIGGER tr ON satis AFTER INSERT AS\nBEGIN\n  INSERT INTO kayit (id) SELECT i.id FROM inserted i;\nEND", []),
  ("unicodeLiteral", "+", "tsql", "SELECT s.id\nFROM satis s\nWHERE s.sehir = 'Москва'", [("unicodeLiteral", "info", 3)]),
  ("unicodeLiteral", "-", "tsql", "SELECT s.id\nFROM satis s\nWHERE s.sehir = 'Eskişehir' AND s.b = N'Москва'", []),
+ ("existsAggregate", "+", "tsql", "IF EXISTS (SELECT COUNT(*) FROM satis s WHERE s.id = 5)\n  PRINT 'var';", [("existsAggregate", "high", 1)]),
+ ("existsAggregate", "-", "tsql", "IF EXISTS (SELECT COUNT(*) FROM satis s GROUP BY s.kod HAVING COUNT(*) > 1)\n  PRINT 'var';", []),
+ ("noEffect", "+", "tsql", "DECLARE @x int = 3;\nSET @x = @x;\nSELECT s.id FROM satis s WHERE s.id = @x", [("noEffect", "mid", 2)]),
+ ("noEffect", "-", "tsql", "DECLARE @x int = 3;\nSET @x = @x + 1;\nSELECT s.id FROM satis s WHERE s.id = @x", []),
+ ("weakHash", "+", "tsql", "SELECT HASHBYTES('MD5', s.kod) AS h\nFROM satis s", [("weakHash", "info", 1)]),
+ ("weakHash", "-", "tsql", "SELECT HASHBYTES('SHA2_256', s.kod) AS h\nFROM satis s", []),
+ ("tempConstraint", "+", "tsql", "CREATE TABLE #t (id int NOT NULL, CONSTRAINT pk_t PRIMARY KEY (id));\nSELECT t.id FROM #t t", [("tempConstraint", "mid", 1)]),
+ ("tempConstraint", "-", "tsql", "CREATE TABLE #t (id int NOT NULL PRIMARY KEY);\nSELECT t.id FROM #t t", []),
 ]
 
 # Bulgu açıklamasının yönü: başlık + neden + öneri içinde bulunması (var) ve bulunmaması (yok) gereken anlam sözcükleri, iki dilde.
@@ -339,6 +347,10 @@ SOZ = {
  "xpCmdshell": [["hizmetinin yetkisiyle"], [], ["rights of the SQL Server service"], []],
  "triggerResult": [["beklemediği bir sonuç"], [], ["unexpected result"], []],
  "unicodeLiteral": [["dil sayfasına"], [], ["code page"], []],
+ "existsAggregate": [["bulmasa da bir satır döndürür"], [], ["returns one row even when nothing matches"], []],
+ "noEffect": [["hiçbir şeyi değiştirmez"], [], ["changes nothing"], []],
+ "weakHash": [["aynı özeti veren iki farklı metin"], [], ["Two different texts with the same"], []],
+ "tempConstraint": [["tempdb'de tektir"], [], ["unique in tempdb"], []],
  "typeNoLength": [["tek karakter|30 karakter"], [], ["one character|30 characters"], []],
  "decimalNoScale": [["yuvarlan", "\\(18, 0\\)"], [], ["round", "\\(18, 0\\)"], []],
  "rangeFrame": [["RANGE", "ROWS"], [], ["RANGE", "ROWS"], []],
@@ -366,6 +378,7 @@ SOZ = {
 
 # Neden cümlesinin tek başına söylemesi gereken iddia (başlık doğru, neden ters yazılırsa da yakalansın): [Türkçe, İngilizce]
 NEDEN = {
+ "existsAggregate": ["bulmasa da bir satır döndürür", "returns one row even when nothing matches"], "noEffect": ["hiçbir şeyi değiştirmez", "changes nothing"], "weakHash": ["aynı özeti veren iki farklı metin", "Two different texts with the same"], "tempConstraint": ["tempdb'de tektir", "unique in tempdb"],
  "noKey": ["iki kez eklenmesini", "added twice"], "insertOrder": ["ekleme sırasıyla saklamaz", "does not keep rows in insert order"], "constFunc": ["satır satır", "row by row"], "cursorOptions": ["güncellemeye açık", "updatable"], "settingOff": ["nesneyle birlikte saklanır", "stored with the object"],
  "procCall": ["hata verir", "fails at run time"], "cursorState": ["hata verir", "fails at run time"], "addNotNull": ["canlıda durur", "stops in production"], "isNumeric": ["hata verip durur", "stops with an error"], "removedSyntax": ["tanımaz", "do not recognise"], "deprecatedSyntax": ["Şimdilik çalışır", "still works"], "unusedDecl": ["hiçbir yerde geçmiyor", "never used"], "noCheck": ["güvenmez", "does not trust"], "rollbackNoBegin": ["çağıranın bütün değişikliklerini", "all of the caller"], "xpCmdshell": ["hizmetinin yetkisiyle", "rights of the SQL Server service"], "triggerResult": ["beklemediği bir sonuç", "unexpected result"],
  "cartesianJoin": ["bağlamıyor|koşulu yok", "not connect|no join condition"], "cartesianComma": ["çarpılır|bağlayan koşul yok|bağlamıyor", "multiplied|No WHERE"],

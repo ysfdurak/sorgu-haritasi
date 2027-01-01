@@ -851,6 +851,62 @@
 "code page"
 ]
 ],
+"existsAggregate": [
+[
+"bulmasa da bir satır döndürür"
+],
+[],
+[
+"returns one row even when nothing matches"
+],
+[],
+[
+"bulmasa da bir satır döndürür",
+"returns one row even when nothing matches"
+]
+],
+"noEffect": [
+[
+"hiçbir şeyi değiştirmez"
+],
+[],
+[
+"changes nothing"
+],
+[],
+[
+"hiçbir şeyi değiştirmez",
+"changes nothing"
+]
+],
+"weakHash": [
+[
+"aynı özeti veren iki farklı metin"
+],
+[],
+[
+"Two different texts with the same"
+],
+[],
+[
+"aynı özeti veren iki farklı metin",
+"Two different texts with the same"
+]
+],
+"tempConstraint": [
+[
+"tempdb'de tektir"
+],
+[],
+[
+"unique in tempdb"
+],
+[],
+[
+"tempdb'de tektir",
+"unique in tempdb"
+]
+],
 "typeNoLength": [
 [
 "tek karakter|30 karakter"
