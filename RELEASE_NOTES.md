@@ -9,7 +9,7 @@
 - **`SET a = DEFAULT`** sütun sayılmaz. **`SELECT … INTO … UNION`** hedefi bulunur. **`INSERT ALL`** her hedefin sütununu ve `WHEN` koşulundaki tabloyu gösterir; koşulu olan join'e "koşulsuz" denmez.
 - Spark'ta `AS` yazılmamış `WITH`, `{'a': sütun}`, `EXCEPT (yapı.alan)`, Trino ve DuckDB'de `x -> …`, Redshift `#geçici`, aynı adlı iç içe CTE okunur.
 - **İki kural.** Tablo sütununda uzunluğu yazılmamış `varchar` (tek karakter tutar) ve aynı işlemde iki veritabanına yazma. Toplam 95 SQL kuralı.
-- Power BI tarafı Measure Sieve 1.10.0 ile aynı.
+- Power BI tarafı Measure Sieve 1.10.0 ile aynı. Veri gösteren görseli olmayan dosya (birçok raporun bağlandığı ortak model) rapor yok sayılır, ölçülerine "kullanılmıyor" denmez.
 
 - **English.** Column lineage is more accurate. We ran the test suites of three open-source lineage tools for the first time and fixed what they showed. `UNION ALL BY NAME` and `CORRESPONDING` now match columns by name; before, they were matched by position without a warning. File loads and unloads, table renames, swaps and partition switches now link source and target. `SET a = DEFAULT`, `SELECT … INTO … UNION`, `INSERT ALL`, struct `EXCEPT`, object literals, lambdas and nested CTEs with the same name are read correctly. Two new rules: a `varchar` column without a length, and one transaction writing to two databases.
 
