@@ -138,6 +138,8 @@ export function runRules(res) {
     return fx(p, src(x), `${bas} ${g.where ? 'AND' : 'WHERE'} ${ek}${sql.slice(son, x.end)}`, x);
   };
   const disariCikmaz = b => { const o = blokDizini(res).okuyan.get(b.consumer) || []; return o.length > 0 && o.every(x => x.sel && !x.sel.items.some(it => it.star)); };
+  // ClickHouse desteklenen lehçe değildir: GROUP BY'ı başka kurala bağlıdır (takma ad, …State işlevleri, ANY)
+  const clickhouse = /\b(?:toStartOf\w+|LowCardinality|MergeTree|\w+SimpleState|ARRAY\s+JOIN|DateTime64)\b/.test(sql);
   const wraps = t => { if (t[0] !== '(' || t[t.length - 1] !== ')') return false; let d = 0; for (let i = 0; i < t.length; i++) { if (t[i] === '(') d++; else if (t[i] === ')' && --d === 0) return i === t.length - 1; } return false; };
   const flatGroup = gs => (gs || []).flatMap(g => g.k === 'row' || g.k === 'other' ? flatGroup(g.items) : g.k === 'fn' && /^(ROLLUP|CUBE|SETS|GROUPING SETS)$/.test(g.u) ? flatGroup(g.args) : [g]);
   const itemName = it => it.alias || (it.expr && it.expr.k === 'col' ? it.expr.parts[it.expr.parts.length - 1] : '');
@@ -233,6 +235,7 @@ export function runRules(res) {
       if (j.right.some(s => s.alias && b.scope.sources.some(o => o !== s && low(o.alias || '') === low(s.alias)))) continue; // aynı takma ad iki kez: koşulun hangisini gösterdiği bilinmez
       if (!j.on) { add('cartesianJoin', 'high', { ...at, line: j.line, s: j.s }, { join: `${j.kind} JOIN`, right: j.right.map(name).join(', '), cond: '' }); continue; }
       let altSorgu = false; walk(j.on, x => { if (subqueries(x).length) altSorgu = true; });
+      if (conjuncts(j.on).some(c => c.k === 'lit' && c.lt === 'bool' && c.v === 'TRUE')) continue; // ON true AND b.aktif = 'E': çarpım açıkça yazılmış
       if (altSorgu || hicDogru(j.on) || (j.on.k === 'lit' && j.on.lt === 'bool' && j.on.v === 'FALSE')) continue; // ON 1 = 0: hiç eşleşme yok, satır çoğalmaz (yalnız yapıyı kopyalama kalıbı) // ON c.oid = (SELECT f(b.x)): bağ alt sorgunun içinden kurulabilir
       if (dialect === 'postgres' && /[\w$)]\[\s*[a-z_]\w*\s*\]/i.test(src(j.on) || '')) continue; // ad = dizi[i]: dizin öteki kaynağın sütunu olabilir
       const used = srcsOf(j.on);
@@ -401,7 +404,7 @@ export function runRules(res) {
       const grupKaynak = new Set(flatGroup(sel.groupBy).map(asil).filter(g => g && g.k === 'col' && g.ref).flatMap(g => g.ref.srcs || [g.ref.src]));
       const anahtarli = flatGroup(sel.groupBy).map(asil).some(g => g && g.k === 'col' && /(^|_)(id|key|no|kod|kodu|code|uuid)$|[a-z]I[dD]$/i.test(g.parts[g.parts.length - 1])); // GROUP BY durum anahtar olamaz: önemli kalır
       const belki = missing.length && ['postgres', 'mysql', 'sqlite'].includes(dialect) && eksik.every(c => (c.ref.srcs || [c.ref.src]).some(k => k && ((dialect === 'mysql' && grupEsi(k)) || (anahtarli && k.kind === 'table' && !(k.node.schemaKeys || []).length && !k.known && grupKaynak.has(k)))));
-      if (missing.length) {
+      if (missing.length && !clickhouse) {
         const p = { cols: [...new Set(missing)].join(', '), lenient: dialect === 'mysql' || dialect === 'sqlite', ...(dialect === 'postgres' ? { pg: true } : {}) }, g0 = sel.groupBy[0], gz = sel.groupBy[sel.groupBy.length - 1];
         const duz = g0 && !sel.rollup && sel.groupBy.every(g => g.k === 'col' || g.k === 'lit' || (g.k === 'fn' && !/^(ROLLUP|CUBE|SETS|GROUPING SETS)$/.test(g.u)));
         add('groupByMissing', belki ? 'mid' : 'high', at, duz && g0.s != null ? yaz(p, g0.s, gz.end, `${sql.slice(g0.s, gz.end)}, ${[...new Set(eksik.map(src))].join(', ')}`, false) : p);
@@ -546,6 +549,7 @@ export function runRules(res) {
       // CLONE / COPY ve INSERT ALL'ın sütunları yazılmış kaynağı: metinde SELECT * yoktur (27 Aralık 2026)
       if (sel.items.every(it => !it.star || it.star.whole)) { /* bulgu değil */ }
       else if (b.role === 'insert' && (['ctas', 'select_into'].includes((res.statements[b.stmt] || {}).kind) || /^\s*CREATE\b/i.test(sql.slice((res.statements[b.stmt] || {}).s || 0)))) { /* hedef tablo bu sorgudan kuruluyor: sütunlar kayamaz */ }
+      else if (b.role === 'insert' && node && b.scope.sources.length === 1 && low(b.scope.sources[0].name || '') === low(node.name || '')) { /* INSERT INTO t SELECT * FROM t: sütun sırası aynıdır */ }
       else if (b.role === 'insert') add('selectStarInsert', (node && geciciTablo({ name: node.name })) || (b.scope.sources.length > 0 && b.scope.sources.every(s => (s.kind === 'derived' && s.colNames && s.colNames.size > 0 && !s.starUnknown && !/SELECT\s+(DISTINCT\s+)?([\w\[\]]+\.)?\*/i.test(sql.slice(s.s, s.end || s.s))) /* sütunlar iç sorguda yazılı */ || /^\s*OPEN(JSON|ROWSET|XML)\b/i.test(sql.slice(s.s, s.s + 20)))) ? 'info' : 'mid', at, yildiz({ target: node && node.name }));
       // Bu adımı okuyan her sorgu sütunları adıyla seçiyorsa yıldız dışarı çıkmaz: SELECT a, b FROM (SELECT *, ROW_NUMBER() … AS sira FROM t) x WHERE sira = 1
       else if (b.role !== 'view' && disariCikmaz(b)) { /* bulgu değil */ }

@@ -26,6 +26,9 @@ const CIFT = [
   ['tsql', 'SELECT x.id FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY k ORDER BY g DESC) AS sira FROM t) x WHERE x.sira = 1', 'selectStar', 'SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY k ORDER BY g DESC) AS sira FROM t) x WHERE x.sira = 1'],
   ['tsql', 'CREATE TABLE sahip (id int NOT NULL, ad varchar(20)) PRIMARY KEY (id);', 'noKey', 'CREATE TABLE sahip (id int NOT NULL, ad varchar(20));'],
   ['sqlite', 'SELECT k, COUNT(*) || "%" AS oran FROM t GROUP BY k', 'groupByMissing', 'SELECT k, m, COUNT(*) AS oran FROM t GROUP BY k'],
+  ['tsql', "CREATE TABLE Sehir (Id int PRIMARY KEY, UlkeKod char(3), Nufus int); CREATE TABLE Ulke (Id int PRIMARY KEY, Kod char(3), Kita varchar(9)); SELECT SUM(s.Nufus) AS n FROM Sehir s JOIN Ulke u ON u.Kod = s.UlkeKod WHERE u.Kita = 'Asya'", 'fanOut', "CREATE TABLE Sehir (Id int PRIMARY KEY, UlkeKod char(3), Nufus int); CREATE TABLE Mac (Id int PRIMARY KEY, SehirId int, Tur varchar(9)); SELECT SUM(s.Nufus) AS n FROM Sehir s JOIN Mac u ON u.SehirId = s.Id WHERE u.Tur = 'A'"],
+  ['postgres', "SELECT p.id FROM p JOIN b ON true AND b.aktif = 'E'", 'cartesianJoin', "SELECT p.id FROM p JOIN b ON b.aktif = 'E'"],
+  ['postgres', 'INSERT INTO t SELECT * FROM t WHERE id < 5', 'selectStarInsert', 'INSERT INTO t SELECT * FROM u WHERE id < 5'],
   ['tsql', 'SELECT takim, sumSimpleState(bayt) AS b, maxSimpleState(saat) AS s FROM t GROUP BY takim', 'groupByMissing', 'SELECT takim, bayt AS b FROM t GROUP BY takim'],
 ];
 for (const [d, temiz, kural, gercek] of CIFT) test(`susar · ${kural} · ${temiz.slice(0, 60).replace(/\n/g, ' ')}`, () => {
