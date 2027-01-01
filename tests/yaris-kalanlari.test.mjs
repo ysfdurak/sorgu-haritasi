@@ -91,10 +91,10 @@ test('Güçlendirme: seçim sonu virgülü, ((SELECT …) - x), INTERVAL n + 1 D
   temiz('postgres', 'SELECT ((SELECT x FROM a) UNION (SELECT x FROM b)) AS u FROM c', ['a', 'b', 'c']);
   temiz('bigquery', 'SELECT DATE_ADD(d, INTERVAL n + 1 DAY) AS s, x FROM ds.a JOIN ds.b USING (id)', ['ds.a', 'ds.b']);
   temiz('mysql', 'SELECT id FROM f WHERE t > NOW() - INTERVAL gun * 2 DAY AND k IN (SELECT k FROM kural)', ['f', 'kural']);
-  temiz('snowflake', "COPY INTO ham.s FROM @asama/s FILE_FORMAT = (TYPE = CSV)", [], ['ham.s']);
-  temiz('snowflake', "COPY INTO @cikis/s FROM gold.s FILE_FORMAT = (TYPE = CSV)", ['gold.s']);
-  temiz('snowflake', "COPY INTO 's3://k/x' FROM (SELECT id FROM gold.s JOIN gold.u USING (id))", ['gold.s', 'gold.u']);
-  temiz('snowflake', 'COPY INTO @cikis/s/ FROM (SELECT id FROM gold.s JOIN gold.u USING (id)) OVERWRITE = TRUE', ['gold.s', 'gold.u']);
+  temiz('snowflake', "COPY INTO ham.s FROM @asama/s FILE_FORMAT = (TYPE = CSV)", ['@asama/s'], ['ham.s']);
+  temiz('snowflake', "COPY INTO @cikis/s FROM gold.s FILE_FORMAT = (TYPE = CSV)", ['gold.s'], ['@cikis/s']);
+  temiz('snowflake', "COPY INTO 's3://k/x' FROM (SELECT id FROM gold.s JOIN gold.u USING (id))", ['gold.s', 'gold.u'], ['s3://k/x']);
+  temiz('snowflake', 'COPY INTO @cikis/s/ FROM (SELECT id FROM gold.s JOIN gold.u USING (id)) OVERWRITE = TRUE', ['gold.s', 'gold.u'], ['@cikis/s/']);
   temiz('databricks', "COPY INTO h FROM (SELECT a FROM 's3://k/y') FILEFORMAT = CSV", ['s3://k/y'], ['h']);
   temiz('snowflake', 'CREATE OR REPLACE TABLE h COPY GRANTS AS SELECT id FROM k', ['k'], ['h']); // COPY GRANTS kopya kaynağı değildir
   temiz('oracle', 'SELECT a.id FROM &sema..fatura a JOIN cari c ON c.id = a.cid', ['&sema..fatura', 'cari']);
@@ -314,7 +314,7 @@ test('Databricks ölçü görünümü: source SELECT ise tabloları okunur, join
 test('Snowflake: // satır yorumudur; dosya yolu ve aşama yolu yorum değildir', () => {
   for (const y of ["// Ali'nin notu", '//SELECT * FROM eski;', '// a /* b']) temiz('snowflake', `SELECT a ${y}\nFROM t ${y}\nWHERE b = 'x//y';\n${y}\nSELECT c FROM u`, ['t', 'u']);
   assert.deepEqual(oku('snowflake', 'PUT file:///tmp/a.csv @asama;\nSELECT c FROM u').oku, ['u']);
-  assert.equal(temiz('snowflake', 'COPY INTO t FROM @asama//gun/a.csv;\nSELECT c FROM u', ['u'], ['t']).r.statements.length, 2);
+  assert.equal(temiz('snowflake', 'COPY INTO t FROM @asama//gun/a.csv;\nSELECT c FROM u', ['@asama//gun/a.csv', 'u'], ['t']).r.statements.length, 2);
   assert.ok(oku('postgres', 'SELECT a // b FROM t').r.statements.length >= 1);
 });
 

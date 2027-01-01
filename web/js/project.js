@@ -28,7 +28,7 @@ export const normName = s => low(String(s || '').replace(/[\[\]"`]/g, '')).repla
 // Dinamik SQL'de adı çalışırken belli olan tablo ({@tablo}): iki dosyadaki aynı değişken adı aynı tablo demek değildir, dosyaya özel sayılır
 export const unknownTable = n => /\{(@[^}]*|…)\}[^.]*$/.test(n);
 const isTemp = n => unknownTable(n) || /^[#@]/.test(n) || /^tempdb\./.test(n) || /^__ssis_/.test(n);
-const WRITE_OPS = new Set(['INSERT', 'UPDATE', 'DELETE', 'MERGE', 'SELECT INTO', 'CREATE TABLE AS', 'OUTPUT INTO']);
+const WRITE_OPS = new Set(['INSERT', 'UPDATE', 'DELETE', 'MERGE', 'SELECT INTO', 'CREATE TABLE AS', 'OUTPUT INTO', 'COPY', 'RENAME', 'SWAP', 'SWITCH']);
 
 import { stmtScore, fileScore, COUNTED_ISSUES } from './score.js';
 import { assumedFiles } from './docgen.js';

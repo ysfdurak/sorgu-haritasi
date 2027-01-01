@@ -284,6 +284,8 @@ KURAL = [
  ("weakHash", "-", "tsql", "SELECT HASHBYTES('SHA2_256', s.kod) AS h\nFROM satis s", []),
  ("tempConstraint", "+", "tsql", "CREATE TABLE #t (id int NOT NULL, CONSTRAINT pk_t PRIMARY KEY (id));\nSELECT t.id FROM #t t", [("tempConstraint", "mid", 1)]),
  ("tempConstraint", "-", "tsql", "CREATE TABLE #t (id int NOT NULL PRIMARY KEY);\nSELECT t.id FROM #t t", []),
+ ("crossDbTran", "+", "tsql", "BEGIN TRAN;\nUPDATE satis.dbo.siparis SET durum = 2 WHERE id = 1;\nINSERT INTO arsiv.dbo.siparis (id) VALUES (1);\nCOMMIT;", [("crossDbTran", "info", 1)]),
+ ("crossDbTran", "-", "tsql", "BEGIN TRAN;\nUPDATE satis.dbo.siparis SET durum = 2 WHERE id = 1;\nINSERT INTO satis.dbo.gecmis (id) VALUES (1);\nCOMMIT;", []),
 ]
 
 # Bulgu açıklamasının yönü: başlık + neden + öneri içinde bulunması (var) ve bulunmaması (yok) gereken anlam sözcükleri, iki dilde.
@@ -330,6 +332,7 @@ SOZ = {
  "oldTypes": [["kullanımdan kalkacak"], [], ["removal list"], []],
  "floatMoney": [["yaklaşık"], [], ["approximately"], []],
  "ansiNullsOff": [["başka bir oturumda"], [], ["another session"], []],
+ "crossDbTran": [["iki taraf uyumsuz kalabilir"], [], ["out of step"], []],
  "noKey": [["iki kez eklenmesini"], [], ["added twice"], []],
  "insertOrder": [["ekleme sırasıyla saklamaz"], [], ["does not keep rows in insert order"], []],
  "constFunc": [["satır satır"], [], ["row by row"], []],
@@ -379,7 +382,7 @@ SOZ = {
 # Neden cümlesinin tek başına söylemesi gereken iddia (başlık doğru, neden ters yazılırsa da yakalansın): [Türkçe, İngilizce]
 NEDEN = {
  "existsAggregate": ["bulmasa da bir satır döndürür", "returns one row even when nothing matches"], "noEffect": ["hiçbir şeyi değiştirmez", "changes nothing"], "weakHash": ["aynı özeti veren iki farklı metin", "Two different texts with the same"], "tempConstraint": ["tempdb'de tektir", "unique in tempdb"],
- "noKey": ["iki kez eklenmesini", "added twice"], "insertOrder": ["ekleme sırasıyla saklamaz", "does not keep rows in insert order"], "constFunc": ["satır satır", "row by row"], "cursorOptions": ["güncellemeye açık", "updatable"], "settingOff": ["nesneyle birlikte saklanır", "stored with the object"],
+ "crossDbTran": ["uyumsuz kalabilir", "out of step"], "noKey": ["iki kez eklenmesini", "added twice"], "insertOrder": ["ekleme sırasıyla saklamaz", "does not keep rows in insert order"], "constFunc": ["satır satır", "row by row"], "cursorOptions": ["güncellemeye açık", "updatable"], "settingOff": ["nesneyle birlikte saklanır", "stored with the object"],
  "procCall": ["hata verir", "fails at run time"], "cursorState": ["hata verir", "fails at run time"], "addNotNull": ["canlıda durur", "stops in production"], "isNumeric": ["hata verip durur", "stops with an error"], "removedSyntax": ["tanımaz", "do not recognise"], "deprecatedSyntax": ["Şimdilik çalışır", "still works"], "unusedDecl": ["hiçbir yerde geçmiyor", "never used"], "noCheck": ["güvenmez", "does not trust"], "rollbackNoBegin": ["çağıranın bütün değişikliklerini", "all of the caller"], "xpCmdshell": ["hizmetinin yetkisiyle", "rights of the SQL Server service"], "triggerResult": ["beklemediği bir sonuç", "unexpected result"],
  "cartesianJoin": ["bağlamıyor|koşulu yok", "not connect|no join condition"], "cartesianComma": ["çarpılır|bağlayan koşul yok|bağlamıyor", "multiplied|No WHERE"],
  "leftToInner": ["eliyor|eler|elen|kaybol|düş|atar", "remov|disappear"], "notInNull": ["doğru olmaz", "never true"], "eqNull": ["hiçbir satırı seçmez", "selects no rows"], "oldOuterJoin": ["INNER'a döner", "turns into an inner"],
