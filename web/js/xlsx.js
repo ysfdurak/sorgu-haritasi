@@ -29,6 +29,15 @@ const xml = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const colName = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
 const sheetName = s => String(s).replace(/[\[\]:*?/\\]/g, ' ').slice(0, 31);
 
+// Excel hücresi en çok 32.767 karakter alır. Kesilen metnin sonuna … konur; dosya listesi adın ortasından değil ada göre kesilir ve kaç dosyanın dışarıda kaldığı yazar.
+const HUCRE = 32000;
+const hucreMetni = v => { const s = String(v); return s.length > HUCRE ? s.slice(0, HUCRE) + ' …' : s; };
+function dosyaListesi(adlar, tr) {
+  const tam = adlar.join(', '); if (tam.length <= HUCRE) return tam;
+  let n = 0, uz = 0; while (n < adlar.length && uz + adlar[n].length + 2 <= HUCRE - 60) uz += adlar[n++].length + 2;
+  return adlar.slice(0, n).join(', ') + (tr ? ` … ve ${adlar.length - n} dosya daha` : ` … and ${adlar.length - n} more files`);
+}
+
 // sheets: [{ name, rows: [[...]], widths?: [n...] }] — ilk satır başlıktır (kalın, dondurulmuş, süzgeçli)
 export function xlsx(sheets) {
   const files = [];
@@ -45,7 +54,7 @@ export function xlsx(sheets) {
       const ref = colName(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : (String(v ?? '').length > 60 ? ' s="2"' : '');
       if (typeof v === 'number' && Number.isFinite(v)) return `<c r="${ref}"${st}><v>${v}</v></c>`;
       if (v == null || v === '') return '';
-      return `<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${xml(String(v).slice(0, 32000))}</t></is></c>`;
+      return `<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${xml(hucreMetni(v))}</t></is></c>`;
     }).join('')}</row>`).join('');
     add(`xl/worksheets/sheet${i + 1}.xml`, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">${rows.length > 1 ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : ''}</sheetView></sheetViews><cols>${widths.map((w, c) => `<col min="${c + 1}" max="${c + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${body}</sheetData>${rows.length > 1 ? `<autoFilter ref="A1:${colName(nCols - 1)}${rows.length}"/>` : ''}</worksheet>`);
   });
@@ -56,7 +65,7 @@ export function xlsx(sheets) {
 export function projectXlsx(proj, lang = 'tr', ruleLabel = r => r, findingTitle = f => f.rule) {
   const tr = lang === 'tr'; const T = proj.totals; const F = proj.files;
   const ozet = [[tr ? 'Gösterge' : 'Measure', tr ? 'Değer' : 'Value'],
-    [tr ? 'Dosya' : 'Files', T.files], [tr ? 'Yüksek riskli dosya' : 'Files with high risk', T.filesHigh], [tr ? 'Orta riskli dosya' : 'Files with medium risk', T.filesMid], [tr ? 'Temiz dosya' : 'Clean files', T.filesClean],
+    [tr ? 'Dosya' : 'Files', T.files], [tr ? 'Yüksek riskli dosya' : 'Files with high risk', T.filesHigh], [tr ? 'Orta riskli dosya' : 'Files with medium risk', T.filesMid], [tr ? 'Temiz dosya' : 'Clean files', T.filesClean], [tr ? 'Sorgusu olmayan dosya' : 'Files without a query', T.filesEmpty || 0],
     [tr ? 'Bulgu: yüksek' : 'Findings: high', T.high], [tr ? 'Bulgu: orta' : 'Findings: medium', T.mid], [tr ? 'Bulgu: bilgi' : 'Findings: info', T.info],
     [tr ? 'Farklı formüllü metrik' : 'Metrics with differing formulas', T.metricsInconsistent || 0], [tr ? 'Okunamayan parça' : 'Unreadable parts', T.issues], [tr ? 'İfade' : 'Statements', T.statements], [tr ? 'Kalıcı tablo' : 'Persistent tables', T.tables], [tr ? 'Ortalama dosya puanı' : 'Average file score', proj.score ?? ''], [tr ? 'Diyalekt' : 'Dialect', proj.dialect]];
   for (const g of proj.powerbi || []) if ((g.unreadParts || []).length) ozet.push([tr ? `Power BI, okunamayan parça (${g.name})` : `Power BI, unreadable part (${g.name})`, g.unreadParts.join(', ')]);
@@ -67,7 +76,7 @@ export function projectXlsx(proj, lang = 'tr', ruleLabel = r => r, findingTitle 
   F.forEach(f => (f.findings || []).forEach(x => bulgular.push([f.name, x.line, sevTr[x.sev], ruleLabel(x.rule), findingTitle(x), x.params && x.params.fix ? x.params.fix.to : '', x.params && x.params.check ? checkSql(x.params.check, lang) : ''])));
   const tablolar = [[tr ? 'Tablo' : 'Table', tr ? 'Yazan dosya sayısı' : 'Writer files', tr ? 'Okuyan dosya sayısı' : 'Reader files', tr ? 'Yazan dosyalar' : 'Written by', tr ? 'Okuyan dosyalar' : 'Read by']];
   const fl = list => [...new Set(list.map(x => x.file))];
-  for (const t of proj.tables) tablolar.push([t.name, fl(t.writers).length, fl(t.readers).length, fl(t.writers).map(i => F[i].name).join(', '), fl(t.readers).map(i => F[i].name).join(', ')]);
+  for (const t of proj.tables) tablolar.push([t.name, fl(t.writers).length, fl(t.readers).length, dosyaListesi(fl(t.writers).map(i => F[i].name), tr), dosyaListesi(fl(t.readers).map(i => F[i].name), tr)]);
   const metrikler = [[tr ? 'Metrik' : 'Metric', tr ? 'Tür' : 'Type', tr ? 'Formül' : 'Formula', tr ? 'Kullanıldığı yerler' : 'Used in']];
   for (const m of proj.metrics || []) for (const v of m.variants) metrikler.push([m.name, m.type === 'formula' ? (tr ? 'formül farkı' : 'formula difference') : (tr ? 'kaynak farkı' : 'source difference'), v.expr, v.uses.map(u => `${F[u.file].name}:${u.line}`).join(', ')]);
   const besleme = [[tr ? 'Kaynak dosya' : 'From file', tr ? 'Hedef dosya' : 'To file', tr ? 'Bağ' : 'Link', tr ? 'Üzerinden' : 'Via']];

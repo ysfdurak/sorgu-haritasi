@@ -3,6 +3,11 @@
 ## Yayınlanmadı
 
 - **Düzeltme: `YEAR(bitis) = 9999` önerisi sorguyu bozmuyor.** Açık uçlu geçerlilik koşuluna `< '10000-01-01'` yazılıyordu; böyle bir tarih olmadığı için SQL Server hata verir. Artık yalnız `>= '9999-01-01'` önerilir. `BETWEEN … AND '9999-12-31'` ve `smalldatetime` sütununda 2079 için de aynı.
+- **Yazdığın sorgu klasör açınca kaybolmaz.** "Geri getir" düğmesi bu durumda da çıkar.
+- **Kural ayarı açık proje taramasını yeniler.** Eskiden ayar değişiyor, puan ve risk sayıları eski kalıyordu; uyarı da yoktu.
+- **Excel raporunda uzun dosya listesi adın ortasından kesilmez**; "… ve 544 dosya daha" yazar.
+- **Boş dosya "temiz" sayılmaz.** "3 dosyada sorgu yok" diye ayrı yazılır (ekran, MCP, komut satırı, belge ve Excel).
+- **English.** Text typed before opening a folder can be restored; changing a rule refreshes the open project scan; long file lists in Excel say how many files are left out; files without a query are no longer counted as clean.
 - **English.** The "safe" suggestion for `YEAR(end_date) = 9999` no longer writes the non-existent date 10000-01-01.
 
 ## 0.13.2 · 1 Ocak 2027
