@@ -27,6 +27,14 @@ test('Örnek proje: ciro görselinden sipariş satırına iner; yalnız ciroyu b
   assert.equal(traceBack(runProject(sampleProject('tr'), {}), { ref: 'Satış[Yok]' }), null);
 });
 
+test('Eski yıla sabitlenmiş sayfa süzgeci görselin yanında yazar; başka sayfadaki, gelecek yılı da içeren ve dilimleyicideki yazmaz', () => {
+  const Y = new Date().getFullYear(), suz = (...y) => ({ filters: [{ name: 'f', filter: { Version: 2, From: [{ Name: 's', Entity: 'Satış', Type: 0 }], Where: [{ Condition: { In: { Expressions: [{ Column: { Expression: { SourceRef: { Source: 's' } }, Property: 'Yıl' } }], Values: y.map(x => [{ Literal: { Value: x + 'L' } }]) } } }] } }] });
+  const uyari = (fc, ek = []) => { const F = sampleProject('tr').map(f => (/p1\/page\.json$/.test(f.name) ? { ...f, sql: JSON.stringify({ ...JSON.parse(f.sql), filterConfig: fc }) } : f)); return traceBack(runProject([...F, ...ek], { dialect: 'auto' }), { group: 'ornek/Satış', visual: 0 }); };
+  const T = uyari(suz(Y - 1)), v = T.nodes.find(n => n.kind === 'visual'); assert.deepEqual(v.warns.map(i => [T.warnings[i].rule, T.warnings[i].detail]), [['pinnedYear', `Yıl: ${Y - 1}`]]);
+  for (const d of ['tr', 'en']) { const x = chainText(T, d, t); assert.ok(x.includes(`Yıl: ${Y - 1}`)); assert.doesNotMatch(x, /undefined/); }
+  const yok = (...a) => !uyari(...a).warnings.some(w => w.rule === 'pinnedYear'); assert.ok(yok(suz(Y, Y + 1))); assert.ok(yok(undefined)); assert.ok(yok(undefined, [{ name: 'ornek/Satış.Report/definition/pages/p2/page.json', sql: JSON.stringify({ name: 'p2', displayName: 'Arşiv', filterConfig: suz(Y - 1) }) }]), 'başka sayfa');
+});
+
 const M = (src, col, shared = {}) => { const r = traceM(src, new Map(Object.entries(shared)), 'T'), c = r.column(col); return c ? c.from.map(f => { const s = r.sources[f.src]; return `${s.kind === 'table' ? s.name : s.kind === 'sql' ? 'sql' : s.fn}.${f.col}`; }).sort() : null; };
 const S = 'Source = Sql.Database("s", "d"), F = Source{[Schema="dbo",Item="Fact Sale"]}[Data], D = Source{[Schema="dbo",Item="Dim"]}[Data]';
 test('Power Query: yeniden adlandırma, seçme, hesap, birleştirme ve genişletme geriye izlenir', () => {
