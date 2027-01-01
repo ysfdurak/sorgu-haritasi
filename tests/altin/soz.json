@@ -613,6 +613,20 @@
 "another session"
 ]
 ],
+"crossDbTran": [
+[
+"iki taraf uyumsuz kalabilir"
+],
+[],
+[
+"out of step"
+],
+[],
+[
+"uyumsuz kalabilir",
+"out of step"
+]
+],
 "noKey": [
 [
 "iki kez eklenmesini"

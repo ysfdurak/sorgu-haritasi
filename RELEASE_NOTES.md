@@ -10,6 +10,30 @@
 - **English.** Text typed before opening a folder can be restored; changing a rule refreshes the open project scan; long file lists in Excel say how many files are left out; files without a query are no longer counted as clean.
 - **English.** The "safe" suggestion for `YEAR(end_date) = 9999` no longer writes the non-existent date 10000-01-01.
 
+## 0.13.2 · 1 Ocak 2027
+
+**Sütunun nereden geldiği daha doğru. Köken çıkaran üç açık kaynak aracın kendi sınavları ilk kez koşuldu; çıkan hatalar kapatıldı.**
+
+- **`UNION ALL BY NAME`** (Snowflake, BigQuery `CORRESPONDING`): sütunlar ada göre eşlenir. Önceden sıraya göre eşleniyor ve köken uyarısız yanlış çıkıyordu. BigQuery'de `ON (…)` listesi ve `INNER` hangi sütunların döneceğini belirler.
+- **Dosya ve tablo taşıma haritada.** `COPY`, `BULK INSERT`, `UNLOAD`, `COPY INTO @aşama`, `ALTER TABLE … RENAME / SWAP / SWITCH / EXCHANGE` ve `RENAME TABLE` artık kaynak ile hedefi bağlar; yeniden adlandırılan tabloda zincir kopmaz.
+- **`SET a = DEFAULT`** sütun sayılmaz. **`SELECT … INTO … UNION`** hedefi bulunur. **`INSERT ALL`** her hedefin sütununu ve `WHEN` koşulundaki tabloyu gösterir; koşulu olan join'e "koşulsuz" denmez.
+- Spark'ta `AS` yazılmamış `WITH`, `{'a': sütun}`, `EXCEPT (yapı.alan)`, Trino ve DuckDB'de `x -> …`, Redshift `#geçici`, aynı adlı iç içe CTE okunur.
+- **İki kural.** Tablo sütununda uzunluğu yazılmamış `varchar` (tek karakter tutar) ve aynı işlemde iki veritabanına yazma. Toplam 95 SQL kuralı.
+- Power BI tarafı Measure Sieve 1.10.0 ile aynı. Veri gösteren görseli olmayan dosya (birçok raporun bağlandığı ortak model) rapor yok sayılır, ölçülerine "kullanılmıyor" denmez.
+
+- **English.** Column lineage is more accurate. We ran the test suites of three open-source lineage tools for the first time and fixed what they showed. `UNION ALL BY NAME` and `CORRESPONDING` now match columns by name; before, they were matched by position without a warning. File loads and unloads, table renames, swaps and partition switches now link source and target. `SET a = DEFAULT`, `SELECT … INTO … UNION`, `INSERT ALL`, struct `EXCEPT`, object literals, lambdas and nested CTEs with the same name are read correctly. Two new rules: a `varchar` column without a length, and one transaction writing to two databases.
+
+## 0.13.1 · 1 Ocak 2027
+
+**Power BI tarafı Measure Sieve 1.9.0 ile eşitlendi.**
+
+- **Görselden tabloya zincirde yıl uyarısı.** Görselin sayfası ya da raporu süzgeç bölmesinde eski bir yıla sabitlenmişse görselin yanında yazar. Sayı doğru formülle geçen yılı gösteriyor olabilir.
+- **Değişen kaynak adresi** yalnız web adresinde değil, dosya, klasör ve OData kaynağında da bulunur.
+
+T-SQL kuralları, SSMS paneli ve VS Code eklentisi 0.13.0 ile aynıdır.
+
+- **English.** The Power BI part now matches Measure Sieve 1.9.0. In the chain from a visual to its tables you now see when the page or report filter is held to a past year: the formula can be right and still show last year. Changing source addresses are also found for files, folders and OData. T-SQL rules, the SSMS panel and the VS Code extension are the same as in 0.13.0.
+
 ## 0.13.0 · 31 Aralık 2026
 
 **SSMS'in içinde panel.** Bulgular, harita ve sütunların kaynağı sorgunun yanında durur, yazmayı bırakınca kendiliğinden yenilenir. Kaydetmek ya da tarayıcıya geçmek gerekmez.

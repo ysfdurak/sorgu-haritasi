@@ -428,7 +428,7 @@ export function runRules(res) {
           if (dialect === 'tsql' && inner.every(x => sistemTablosu(x.ref.src) || geciciTablo(x.ref.src) || /^(inserted|deleted)$/i.test(x.ref.src.name || ''))) return false;
           const yr = s.k === 'fn' && s.u === 'YEAR' && c.k === 'bin' && c.op === '=' && rest[0] && rest[0].k === 'lit' && /^\d{4}$/.test(String(rest[0].v)) ? +rest[0].v : null;
           const aralik = yr ? yilAraligi(src(inner[0]), yr, res.colType ? res.colType(inner[0]) : '') : null;
-          add('nonSargable', s.k === 'fn' && /^(LEN|LENGTH|DATALENGTH|CHAR_LENGTH)$/.test(s.u) ? 'info' : 'mid', { ...at, line: c.line, s: c.s }, fx({ cond: snip(c), fn: s.k === 'fn' ? s.u : 'CAST', col: inner[0].parts.join('.'), range: aralik }, aralik ? src(c) : null, aralik, c, !!yr && !!res.colType && s.args.length === 1 && s.args[0] === inner[0] && PLAIN_DATE.test(res.colType(inner[0]) || '')));
+          add('nonSargable', s.k === 'fn' && /^(LEN|LENGTH|DATALENGTH|CHAR_LENGTH)$/.test(s.u) ? 'info' : 'mid', { ...at, line: c.line, s: c.s }, fx({ cond: snip(c), fn: s.k === 'fn' ? s.u : 'CAST', col: inner[0].parts.join('.'), year: s.k === 'fn' && s.u === 'YEAR' && others[0] && others[0].k === 'lit' ? others[0].v : null /* bulgunun kimliğine girer (cli.mjs key): adı ve değeri değişmez */ }, aralik ? src(c) : null, aralik, c, !!yr && !!res.colType && s.args.length === 1 && s.args[0] === inner[0] && PLAIN_DATE.test(res.colType(inner[0]) || '')));
           return true;
         };
         // tutar * 500 > 5000: sütun hesabın içinde kaldığı için dizini kullanılamaz
@@ -727,7 +727,7 @@ export function runRules(res) {
   // {{ tekille('a') }} ya da {{ m(cte_name='a') }}: adım makroya adıyla veriliyor, kullanılıyor
   const makroMetni = res.jinja && res.raw ? (res.raw.match(/\{\{[^]*?\}\}/g) || []).join('\n').toLowerCase() : '';
   const adGeciyor = u => { const st = res.statements[u.stmt], ad = String(u.cte.name || '').toLowerCase(); return (sql.slice(st.s, st.end).toLowerCase().match(/[\w$#@ğüşıöç]+/g) || []).filter(z => z === ad).length > 1; };
-  for (const u of res.unusedCtes || []) if ((!res.statements[u.stmt] || ((readOk(res.statements[u.stmt]) || !adGeciyor(u)) && !new RegExp('\\bDATA\\s*=\\s*' + String(u.cte.name || '-').replace(/[^\w]/g, '.') + '\\b', 'i').test(sql.slice(res.statements[u.stmt].s, res.statements[u.stmt].end)))) && !(u.cte.name && [`'${u.cte.name}'`, `"${u.cte.name}"`].some(x => makroMetni.includes(x.toLowerCase())))) add('unusedCte', 'mid', { stmt: u.stmt, line: u.cte.def.line, s: u.cte.def.s, node: u.cte.node.id }, { name: u.cte.name });
+  for (const u of res.unusedCtes || []) if (!/^as$/i.test(u.cte.name || '') /* {{ paket }} as (…): adı şablondan gelen CTE */ && (!res.statements[u.stmt] || ((readOk(res.statements[u.stmt]) || !adGeciyor(u)) && !new RegExp('\\bDATA\\s*=\\s*' + String(u.cte.name || '-').replace(/[^\w]/g, '.') + '\\b', 'i').test(sql.slice(res.statements[u.stmt].s, res.statements[u.stmt].end)))) && !(u.cte.name && [`'${u.cte.name}'`, `"${u.cte.name}"`].some(x => makroMetni.includes(x.toLowerCase())))) add('unusedCte', 'mid', { stmt: u.stmt, line: u.cte.def.line, s: u.cte.def.s, node: u.cte.node.id }, { name: u.cte.name });
   // UNION (ALL'sız)
   for (const u of res.unionDistinct || []) add('unionDistinct', 'info', { stmt: u.stmt, line: u.line, s: u.s, node: u.node }, {});
   // Belirsiz sütunlar: blok başına tek bulgu
@@ -965,6 +965,9 @@ function tsqlRules(res, add, h) {
   tsqlDosya(res, add, { ...h, at: t => { si = 0; return at(t); } }); si = 0;
   tsqlRules2(res, add, { ...h, at: t => { si = 0; return at(t); } }); si = 0;
   let tetik = false, imlec = false;
+  // Lehçe tahminse yalnız T-SQL işareti varken: PostgreSQL, Snowflake ve Databricks'te uzunluksuz varchar sınırsızdır
+  const puan = res.tahmin && res.detected && res.detected.scores, tsqlKesin = !puan || Object.entries(puan).every(([k, v]) => k === 'tsql' ? v > 0 : v < puan.tsql);
+  const tanimlar = res.statements.filter(s => s.kind === 'create_table'), tabloTanimi = t => tanimlar.some(s => s.s <= t.s && t.s < s.end);
   const islenen = new Set(), degisken = new Map(); // değişken → 'metin' (30'dan uzun olabilir) | 'kisa' | 'sayi' | 'kesir'
   const tur = (i, dnm) => { // i: tür adı; boyu/ölçeği yazılmamışsa bildirir
     const u = AD(tk[i]), n = tk[i + 1];
@@ -998,6 +1001,8 @@ function tsqlRules(res, add, h) {
       else if (!deg && TUTAR_ADI.test(ad)) tur(ty, { sev: 'mid', ne: 'cast', kesir: true });
       continue;
     }
+    // CREATE TABLE t (ad varchar, …): sütunun boyu 1
+    if (t.t === 'word' && METIN.has(u) && !op(tk[i + 1], '(') && !op(tk[i + 1], '.') && tk[i - 1] && /^(word|qid)$/.test(tk[i - 1].t) && (op(tk[i - 2], '(') || op(tk[i - 2], ',')) && tsqlKesin && tabloTanimi(t)) { tur(i, { sev: 'mid', n: 1, ne: 'column' }); continue; }
     // DECLARE @a varchar · @a varchar = '…' (parametre): boy 1
     if (t.t === 'param' && t.v[0] === '@' && t.v[1] !== '@') {
       const j = AD(tk[i + 1]) === 'AS' ? i + 2 : i + 1;
@@ -1133,6 +1138,13 @@ function tsqlRules2(res, add, h) {
         let yaz = 0; for (let j = i + 2; j < tk.length && !(tk[j].t === 'word' && tk[j].u === 'COMMIT'); j++) if (tk[j].t === 'word' && /^(INSERT|UPDATE|DELETE|MERGE)$/.test(tk[j].u) && !/^(ON|FOR|AFTER|OF|THEN)$/.test(AD(tk[j - 1])) && !op(tk[j + 1], '(')) yaz++;
         if (!commitVar) { if (ilk('commit')) add('tranNoCommit', 'mid', at(t), {}); }
         else if (!atomik && yaz >= 2 && var_('COMMIT')) if (ilk('catch')) add('tranNoCatch', 'mid', at(t), { n: yaz });
+        // Aynı işlemde iki veritabanına yazma: UPDATE db1.dbo.t …; UPDATE db2.dbo.t …
+        const vt = new Map(); for (let j = i + 2; j < tk.length && !(tk[j].t === 'word' && /^(COMMIT|ROLLBACK)$/.test(tk[j].u)); j++) {
+          if (!(tk[j].t === 'word' && /^(INSERT|UPDATE|DELETE|MERGE)$/.test(tk[j].u))) continue;
+          let k = j + 1; while (tk[k] && /^(INTO|FROM)$/.test(AD(tk[k]))) k++;
+          if (adMi(tk[k]) && op(tk[k + 1], '.') && (op(tk[k + 2], '.') || (adMi(tk[k + 2]) && op(tk[k + 3], '.') && adMi(tk[k + 4]) && !op(tk[k + 5], '.'))) && !/^(tempdb)$/i.test(tk[k].v)) vt.set(tk[k].v.toLowerCase(), tk[k].v);
+        }
+        if (commitVar && vt.size > 1 && ilk('ikiVt')) add('crossDbTran', 'info', at(t), { dbs: [...vt.values()].slice(0, 4).join(', ') });
       }
       // IF koşul ⏎ ifade1 ⏎ ifade2: iki satır da içerden yazılmış ama BEGIN yok
       if (t.t === 'word' && (u === 'IF' || u === 'ELSE' || u === 'WHILE') && satirBasi(t) != null) {
