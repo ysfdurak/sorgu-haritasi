@@ -575,7 +575,7 @@ export function projectMarkdown(proj, lang = 'tr', label = (k, p) => k) {
   L.push(tr ? '## Dosyalar (puana göre, en düşük önce)' : '## Files (by score, lowest first)', '');
   L.push(tr ? '| Dosya | Puan | Yüksek | Orta | Bilgi | Okunamayan | Yazdığı tablolar |' : '| File | Score | High | Medium | Info | Unreadable | Writes |', '|---|---:|---:|---:|---:|---:|---|');
   for (const f of [...proj.files].sort((a, b) => (a.score ?? 101) - (b.score ?? 101))) {
-    L.push(`| ${md(f.name)} | ${f.error ? '!' : f.score ?? '—'} | ${f.high || 0} | ${f.mid || 0} | ${f.info || 0} | ${f.issues || 0} | ${(f.writes || []).map(w => '`' + md(w.name) + '`').join(', ')} |`);
+    L.push(`| ${md(f.name)} | ${f.error ? '!' : f.score ?? '—'} | ${f.high || 0} | ${f.mid || 0} | ${f.info || 0} | ${f.issues || 0} | ${(f.writes || []).slice(0, 6).map(w => '`' + md(w.name) + '`').join(', ')}${(f.writes || []).length > 6 ? ` +${f.writes.length - 6}` : ''} |`);
   }
   const av = assumedFiles(proj, lang, 200, md);
   if (av.length) L.push('', `## ${metin(lang, 'assumed.title')}`, '', av[0], '', ...av.slice(1));

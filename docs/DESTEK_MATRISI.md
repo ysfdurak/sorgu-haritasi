@@ -192,6 +192,17 @@ Dosyaları ve beklenen cevapları o araçların depolarından aldık; hangi depo
 - **Sınır:** okuyan biziz ve şema yoktu. Şema verildiğinde çift sayım ve `NOT IN` uyarıları kesinleşir ya da susar.
 - **Lehçe tahmini:** e-posta adresleri değişken sanıldığı için bazı MySQL dosyaları T-SQL diye okunuyordu; düzeldi.
 
+## Uyarının önemi sonuca etkisine göre (0.16.0, 1 Ocak 2027)
+
+Önceki sürümlerde yavaşlık uyarısı ile yanlış sonuç uyarısı aynı önemdeydi. Yeni ilke: yüksek, sonuç yanlış ya da sorgu hata verir; orta, sonuç büyük olasılıkla istenen değil; bilgi, sonuç değişmez. Azalmanın bir bölümü uyarının kalkması değil, bilgi notuna inmesidir.
+
+| Yüksek + orta | 0.15.0 | 0.16.0, ilk koşu | 0.16.0, okunanlar düzeltildikten sonra |
+|---|---:|---:|---:|
+| Daha önce hiç bakılmamış 54 depo, 1.122 dosya | 279 | 215 | 115 |
+| Geliştirirken okunan 153 depo, 2.909 dosya | 593 | – | 282 |
+
+Dürüst sayı ilk koşudur: kurallar o depolara göre ayarlanmadan alındı. İlk koşuda "bilinmeyen sütun" uyarısı 22'den 35'e çıkmıştı (`l_comment` ile `comment` yazım hatası sanılıyordu); düzeltildi. Düzeltmeden sonra kalanlardan 40 uyarı okundu: yaklaşık 25'i gerçekten bakmaya değerdi. Okuyan kuralları yazan tarafla aynıdır; bağımsız bir okuma değildir.
+
 ## Klasör taramasında gereksiz uyarı (0.15.0, 1 Ocak 2027)
 
 Daha önce bakılmamış 96 depodan 1.918 dosya (depo başına en çok 60), her depo bir klasör olarak tarandı.

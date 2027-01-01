@@ -1,5 +1,18 @@
 # Sürüm notları
 
+## 0.16.0 · 1 Ocak 2027
+
+**Uyarının önemi artık sonuca etkisine göre. Her kuralın örnekli sayfası var. VS Code eklentisi günlük kullanıma hazırlandı.**
+
+- **Yüksek ve orta, yanlış sonuç demektir.** Yavaşlık uyarıları (sütun üzerinde işlev, join'de `OR`) bilgi notudur; şemada o sütunla başlayan bir dizin varsa orta olur. Okunmayan CTE ve LEFT JOIN de sonucu değiştirmediği için bilgi notudur.
+- **Dizinler okunur.** `CREATE INDEX`, tablo içindeki `INDEX` / `KEY` ve `LOWER(ad)` gibi ifade dizinleri şemadan öğrenilir. Uygulamadaki hazır şema sorgusu SQL Server, PostgreSQL, MySQL, Oracle ve SQLite'ta dizini de getirir.
+- **"Böyle bir sütun yok" uyarısı yazım hatasını arar.** Klasörden toplanan şema eksik olabilir: tabloda yakın adlı bir sütun varsa uyarı çıkar ve adı önerilir, yoksa bilgi notudur. Şemayı siz verdiyseniz uyarı olarak kalır.
+- **Yersiz yüksek uyarılar kapatıldı.** Tablonun kendi kimliğiyle yapılan join'e "çift sayım" denmez; tek satırlık geçici tabloyla çarpım, `UPDATE … FROM` adımı, ClickHouse `TTL … DELETE` ve dbt şablonundaki değer de uyarı üretmez. dbt projesinde şablona özel susturmalar klasör taramasında çalışmıyordu; çalışıyor.
+- **Kural sayfaları.** [Kurallar](https://sorgu-haritasi.ysfdurak.com/kurallar): 109 kuralın her birinde neden, uyarı çıkan ve çıkmayan yazım, öneri. Web'deki karttan, VS Code'daki kural adından ve GitHub taramasından açılır.
+- **VS Code.** Altı çizilen yer artık satırın tamamı değil, hatalı parçadır. Ctrl+. menüsünde önce düzeltme gelir; kuralı çalışma alanında kapatma ve yersiz uyarı bildirme eklendi (bildirime sorgunuz yazılmaz). Örnek sorgu, başlangıç rehberi ve `queryMap.minSeverity` ayarı yeni. Bozuk ayar dosyası ve bulunamayan şema dosyası artık söylenir. Tarama raporu okunur biçimde açılır. Büyük dosyada bekleme kendiliğinden uzar.
+
+- **English.** Severity now follows the effect on the result: high and medium mean a wrong or probably wrong result. Speed warnings are notes, and become medium only when your schema has an index that starts with that column. Indexes are read from `CREATE INDEX`, inline `INDEX` / `KEY` and expression indexes, and the ready schema query returns them for SQL Server, PostgreSQL, MySQL, Oracle and SQLite. A missing column is a warning when a similar name exists in the table, otherwise a note, unless you gave the schema yourself. Several needless high warnings are gone, including double counting on joins by a table's own id. Every rule has a page with an example that triggers it and one that does not: [Rules](https://sorgu-haritasi.ysfdurak.com/rules). In VS Code the underline covers the faulty part instead of the whole line, fixes come first in the Ctrl+. menu, and you can turn a rule off for the workspace or report a false warning without sending your query. New: a sample query, a short walkthrough and `queryMap.minSeverity`. Broken settings files and missing schema files are now reported.
+
 ## 0.15.0 · 1 Ocak 2027
 
 **Klasör taramasında gereksiz uyarı yarıya indi, tarama hızlandı, hangi tablonun neyi beslediği tek tabloda görünüyor.**

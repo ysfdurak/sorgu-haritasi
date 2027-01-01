@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kurallar · Sorgu Haritası</title>
+<meta name="description" content="Sorgu Haritası SQL kuralları: her uyarının nedeni, uyarı çıkan ve çıkmayan yazım, öneri.">
+<link rel="canonical" href="https://sorgu-haritasi.ysfdurak.com/kurallar">
+<link rel="alternate" hreflang="tr" href="https://sorgu-haritasi.ysfdurak.com/kurallar"><link rel="alternate" hreflang="en" href="https://sorgu-haritasi.ysfdurak.com/rules">
+<link rel="apple-touch-icon" href="ikon/192.png"><link rel="stylesheet" href="fonts/fonts.css"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="kurallar.css"></head>
+<body><div class="wrap">
+<nav class="bar"><a href="./">Sorgu Haritası</a><a href="rules.html" hreflang="en" lang="en">English</a></nav>
+<header class="kbas"><h1>Kurallar</h1><p>109 kural. Her birinde uyarının nedeni, uyarı çıkan ve çıkmayan birer yazım var. Uyarı "buraya bak" demektir; sorgu çalıştırılmaz, veriye bakılmaz.</p><p class="muted">Yüksek: sonuç yanlış gelir ya da sorgu hata verir. Orta: sonuç büyük olasılıkla istenen değildir. Bilgi: sonucu değiştirmez; yavaşlık ve okunurluk. Yavaşlık uyarısı, şemada o sütunla başlayan bir dizin varsa orta olur.</p>
+<label class="kara"><span>Kural ara</span><input type="search" id="ara" autocomplete="off"></label><p id="bos" role="status" hidden>Bu sözcükle kural bulunamadı.</p></header>
+<main class="kliste">
+<article class="kural" id="fanOut"><header><span class="sev high">Yüksek</span><h3>Join satırları çoğaltıyor (çift sayım)</h3><a class="kk" href="#fanOut"><code>fanOut</code></a></header>
+<p>k (kalem) her s (satis) satırı için birden çok satır döndürebilir (join, anahtarını kapsamıyor). SUM(s.tutar) bu yüzden eşleşen satır sayısı kadar katlanır; ciro ya da adet olduğundan büyük görünür.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQLite</h4><pre>SELECT s.durum, SUM(s.tutar) AS t, SUM(k.adet) AS a
+FROM satis s
+JOIN kalem k ON k.satis_id = s.id
+GROUP BY s.durum</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id, SUM(s.tutar) AS t, k.a
+FROM satis s
+JOIN (SELECT x.satis_id, SUM(x.adet) AS a FROM kalem x GROUP BY x.satis_id) k ON k.satis_id = s.id
+GROUP BY s.id, k.a</pre></div></div>
+<p class="fix"><b>Öneri:</b> Detay tablosunu önce kendi anahtarına göre alt sorguda topla (JOIN (SELECT …, SUM(…) FROM k (kalem) GROUP BY …)), ya da başlık tutarını join'den önce hesapla. Kontrol sorgusu birden çok satırla eşleşen kayıtları sayar.</p></article>
+<article class="kural" id="alwaysFalse"><header><span class="sev high">Yüksek</span><h3>Hiç sağlanamayan koşul</h3><a class="kk" href="#alwaysFalse"><code>alwaysFalse</code></a></header>
+<p>s.durum aynı anda iki koşulu birden sağlayamaz; sorgu hata vermez ama hep boş döner.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.durum = 'A' AND s.durum = 'B'</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.durum IN ('A', 'B')</pre></div></div>
+<p class="fix"><b>Öneri:</b> İki değerden biri isteniyorsa s.durum IN (…) ya da OR yaz.</p></article>
+<article class="kural" id="alwaysTrue"><header><span class="sev high">Yüksek</span><h3>Hep sağlanan koşul</h3><a class="kk" href="#alwaysTrue"><code>alwaysTrue</code></a></header>
+<p>1 = 1 her satırda doğrudur; OR ile bağlandığı için yanındaki koşulların hiçbir etkisi kalmaz ve bütün satırlar gelir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.durum = 1 OR 1 = 1</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id
+FROM satis s
+WHERE 1 = 1 AND s.durum = 1</pre></div></div>
+<p class="fix"><b>Öneri:</b> Denemeden kaldıysa OR 1 = 1 parçasını sil; koşul eklemeyi kolaylaştırmak için yazıldıysa AND ile bağla.</p></article>
+<article class="kural" id="emptyRange"><header><span class="sev high">Yüksek</span><h3>Uçları ters BETWEEN</h3><a class="kk" href="#emptyRange"><code>emptyRange</code></a></header>
+<p>BETWEEN küçük değeri önce ister; bu yazımla sorgu hiç satır döndürmez.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.tutar BETWEEN 100 AND 10</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.tutar BETWEEN 10 AND 100</pre></div></div>
+<p class="fix"><b>Öneri:</b> Uçların yerini değiştir: BETWEEN küçük AND büyük.</p></article>
+<article class="kural" id="caseUnreachable"><header><span class="sev high">Yüksek</span><h3>CASE'te sıra gelmeyen dal</h3><a class="kk" href="#caseUnreachable"><code>caseUnreachable</code></a></header>
+<p>CASE ilk doğru dalda durur. s.tutar &gt; 100 olan her satır daha önce s.tutar &gt; 10 dalına girer; bu dalın sonucu ('buyuk') hiç görünmez.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>SELECT CASE WHEN s.tutar &gt; 10 THEN 'orta' WHEN s.tutar &gt; 100 THEN 'buyuk' END AS dilim
+FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT CASE WHEN s.tutar &gt; 100 THEN 'buyuk' WHEN s.tutar &gt; 10 THEN 'orta' END AS dilim
+FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> Dar koşulu üste al: önce WHEN x &gt; 100, sonra WHEN x &gt; 0.</p></article>
+<article class="kural" id="countElse"><header><span class="sev high">Yüksek</span><h3>COUNT(CASE … ELSE 0)</h3><a class="kk" href="#countElse"><code>countElse</code></a></header>
+<p>COUNT boş olmayan her değeri sayar ve ELSE 0 de bir değerdir. Koşula uymayan satırlar da sayılır; sonuç COUNT(*) ile aynı çıkar.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>SELECT COUNT(CASE WHEN s.durum = 'A' THEN 1 ELSE 0 END) AS acik
+FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT SUM(CASE WHEN s.durum = 'A' THEN 1 ELSE 0 END) AS acik
+FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> ELSE kısmını sil ya da COUNT yerine SUM(CASE WHEN … THEN 1 ELSE 0 END) yaz.</p></article>
+<article class="kural" id="cartesianComma"><header><span class="sev high">Yüksek</span><h3>Bağlanmamış virgüllü FROM</h3><a class="kk" href="#cartesianComma"><code>cartesianComma</code></a></header>
+<p>FROM'daki şu gruplar arasında WHERE'de bağlayan bir koşul yok: s (satis) | m (musteri). Gruplar birbiriyle çarpılır (kartezyen çarpım).</p>
+<div class="ikili"><div><h4>Uyarı çıkar · Snowflake</h4><pre>SELECT s.id, m.ad
+FROM satis s, musteri m
+WHERE s.tutar &gt; 5</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id, m.ad
+FROM satis s, musteri m
+WHERE s.musteri_id = m.id</pre></div></div>
+<p class="fix"><b>Öneri:</b> Tabloları JOIN … ON ile yaz; bağlantı koşulunu ON'a koy. Böylece eksik koşul hemen görünür.</p></article>
+<article class="kural" id="cartesianJoin"><header><span class="sev high">Yüksek</span><h3>Koşulsuz join</h3><a class="kk" href="#cartesianJoin"><code>cartesianJoin</code></a></header>
+<p>&quot;s.id = s.musteri_id&quot; koşulu join'in iki tarafını birbirine bağlamıyor. Sol taraftaki her satır sağdaki her satırla eşleşir; satır sayısı çarpılır, toplamlar şişer.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT s.id, m.ad
+FROM satis s
+JOIN musteri m ON s.id = s.musteri_id</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id, m.ad
+FROM satis s
+JOIN musteri m ON m.id = s.musteri_id</pre></div></div>
+<p class="fix"><b>Öneri:</b> ON koşuluna iki tablonun anahtar sütunlarını eşleyen bir eşitlik yaz. Çarpım bilerek isteniyorsa CROSS JOIN yazarak niyeti açık et.</p></article>
+<article class="kural" id="dmlNoWhere"><header><span class="sev high">Yüksek</span><h3>WHERE'siz UPDATE/DELETE</h3><a class="kk" href="#dmlNoWhere"><code>dmlNoWhere</code></a></header>
+<p>Bu DELETE tablodaki bütün satırları etkiler.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQLite</h4><pre>DELETE FROM satis</pre></div><div><h4>Uyarı çıkmaz</h4><pre>DELETE FROM satis
+WHERE id = 5</pre></div></div>
+<p class="fix"><b>Öneri:</b> Bilerek yapılmıyorsa WHERE koşulu ekle; önce aynı koşulla bir SELECT COUNT(*) çalıştırıp etkilenecek satır sayısını gör.</p></article>
+<article class="kural" id="eqNull"><header><span class="sev high">Yüksek</span><h3>= NULL karşılaştırması</h3><a class="kk" href="#eqNull"><code>eqNull</code></a></header>
+<p>&quot;s.durum = NULL&quot;: NULL ile karşılaştırmanın sonucu &quot;bilinmeyen&quot;dir; koşul hiçbir satırı seçmez.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.durum = NULL</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.durum IS NULL</pre></div></div>
+<p class="fix"><b>Öneri:</b> IS NULL yaz.</p></article>
+<article class="kural" id="groupByMissing"><header><span class="sev high">Yüksek</span><h3>GROUP BY'da olmayan sütun</h3><a class="kk" href="#groupByMissing"><code>groupByMissing</code></a></header>
+<p>Bu sütun ne GROUP BY'da ne de bir toplama fonksiyonunun içinde. SQL Server, PostgreSQL ve Oracle bu sorguda hata verir; MySQL ise rastgele bir satırdan değer getirir. PostgreSQL yalnız tablonun birincil anahtarı GROUP BY'daysa aynı tablonun öteki sütunlarına izin verir; anahtarı görmek için şemayı yapıştır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>SELECT s.durum, s.bolge, SUM(s.tutar) AS t
+FROM satis s
+GROUP BY s.durum</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.durum, s.bolge, SUM(s.tutar) AS t
+FROM satis s
+GROUP BY s.durum, s.bolge</pre></div></div>
+<p class="fix"><b>Öneri:</b> Sütunu GROUP BY'a ekle ya da MAX/MIN gibi bir toplama fonksiyonuyla hangi değerin istendiğini açıkça yaz.</p></article>
+<article class="kural" id="typeNoLength"><header><span class="sev high">Yüksek</span><h3>Uzunluksuz VARCHAR</h3><a class="kk" href="#typeNoLength"><code>typeNoLength</code></a></header>
+<p>Değişken ve parametrede uzunluksuz varchar tek karakter tutar: 'Istanbul' yazılır, 'I' kalır. Hata çıkmaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>DECLARE @a varchar = 'Istanbul'
+SELECT @a AS a</pre></div><div><h4>Uyarı çıkmaz</h4><pre>DECLARE @a varchar(50) = 'Istanbul'
+SELECT @a AS a</pre></div></div>
+<p class="fix"><b>Öneri:</b> Uzunluğu yaz: varchar(100). Sütunla karşılaştırılıyorsa sütunun boyunu kullan.</p></article>
+<article class="kural" id="isnullTruncate"><header><span class="sev high">Yüksek</span><h3>ISNULL metni kesiyor</h3><a class="kk" href="#isnullTruncate"><code>isnullTruncate</code></a></header>
+<p>ISNULL sonucu ilk değerin boyunda verir: @k en çok 3 karakter tuttuğu için 'Bilinmiyor' yerine 'Bil' gelir. Hata çıkmaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>DECLARE @k char(3)
+SELECT ISNULL(@k, 'Bilinmiyor') AS k</pre></div><div><h4>Uyarı çıkmaz</h4><pre>DECLARE @k char(30)
+SELECT ISNULL(@k, 'Bilinmiyor') AS k</pre></div></div>
+<p class="fix"><b>Öneri:</b> COALESCE kullan (en uzun türü seçer) ya da değişkenin boyunu büyüt.</p></article>
+<article class="kural" id="concurrentInTran"><header><span class="sev high">Yüksek</span><h3>İşlem içinde CONCURRENTLY</h3><a class="kk" href="#concurrentInTran"><code>concurrentInTran</code></a></header>
+<p>PostgreSQL bu komutu BEGIN … COMMIT arasında reddeder: betik burada hata verip durur ve önceki değişiklikler geri alınır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>BEGIN;
+CREATE INDEX CONCURRENTLY ix_satis_gun ON satis (gun);
+COMMIT;
+SELECT s.id FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>BEGIN;
+UPDATE satis SET durum = 2 WHERE id = 1;
+COMMIT;
+CREATE INDEX CONCURRENTLY ix_satis_gun ON satis (gun);
+SELECT s.id FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> Komutu işlemin dışına, kendi başına bir adıma al.</p></article>
+<article class="kural" id="dupAssign"><header><span class="sev high">Yüksek</span><h3>Aynı sütuna iki atama</h3><a class="kk" href="#dupAssign"><code>dupAssign</code></a></header>
+<p>Veritabanı bir sütunun iki kez atanmasını kabul etmez: ifade hata verir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>UPDATE satis
+SET durum = 2,
+  durum = 3
+WHERE id = 1</pre></div><div><h4>Uyarı çıkmaz</h4><pre>UPDATE satis
+SET durum = 2,
+  adet = 3
+WHERE id = 1</pre></div></div>
+<p class="fix"><b>Öneri:</b> Atamalardan birini sil ya da ötekinin sütun adını düzelt.</p></article>
+<article class="kural" id="selfCompare"><header><span class="sev high">Yüksek</span><h3>Sütun kendisiyle karşılaştırılıyor</h3><a class="kk" href="#selfCompare"><code>selfCompare</code></a></header>
+<p>Koşul dolu her satırda doğrudur: yalnız NULL olanları eler, istenen süzme yapılmaz. Çoğunlukla ikinci takma ad yanlış yazılmıştır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.kod = s.kod</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.kod = s.eski_kod</pre></div></div>
+<p class="fix"><b>Öneri:</b> Karşılaştırılacak öteki tablonun takma adını yaz.</p></article>
+<article class="kural" id="fetchMismatch"><header><span class="sev high">Yüksek</span><h3>FETCH sütun sayısı tutmuyor</h3><a class="kk" href="#fetchMismatch"><code>fetchMismatch</code></a></header>
+<p>c 2 sütun seçiyor, FETCH 1 değişkene okuyor. SQL Server bunu çalışırken reddeder.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT s.id, s.ad FROM satis s;
+OPEN c;
+FETCH NEXT FROM c INTO @i;</pre></div><div><h4>Uyarı çıkmaz</h4><pre>DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT s.id FROM satis s;
+OPEN c;
+FETCH NEXT FROM c INTO @i;</pre></div></div>
+<p class="fix"><b>Öneri:</b> INTO listesini imlecin sütunlarıyla eşitle.</p></article>
+<article class="kural" id="procCall"><header><span class="sev high">Yüksek</span><h3>Hatalı yordam çağrısı</h3><a class="kk" href="#procCall"><code>procCall</code></a></header>
+<p>dbo.p bu dosyada kuruluyor ve @c adında parametresi yok. Çağrı çalışırken hata verir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>CREATE PROCEDURE dbo.p @a int, @b int = 1 AS SELECT s.id FROM satis s WHERE s.id = @a AND s.b = @b;
+GO
+EXEC dbo.p @c = 5, @a = 1;</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CREATE PROCEDURE dbo.p @a int, @b int = 1 AS SELECT s.id FROM satis s WHERE s.id = @a AND s.b = @b;
+GO
+EXEC dbo.p @a = 5;</pre></div></div>
+<p class="fix"><b>Öneri:</b> Parametre adını yordamın tanımından düzelt.</p></article>
+<article class="kural" id="cursorState"><header><span class="sev high">Yüksek</span><h3>Hatalı imleç kullanımı</h3><a class="kk" href="#cursorState"><code>cursorState</code></a></header>
+<p>c kuruluyor ama OPEN edilmeden FETCH yapılıyor. Çalışırken hata verir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>CREATE PROCEDURE dbo.p AS
+BEGIN
+  DECLARE @i int;
+  DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT s.id FROM satis s;
+  FETCH NEXT FROM c INTO @i;
+END</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CREATE PROCEDURE dbo.p AS
+BEGIN
+  DECLARE @i int;
+  DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT s.id FROM satis s;
+  OPEN c;
+  FETCH NEXT FROM c INTO @i;
+END</pre></div></div>
+<p class="fix"><b>Öneri:</b> Önce OPEN c; yaz.</p></article>
+<article class="kural" id="removedSyntax"><header><span class="sev high">Yüksek</span><h3>Kaldırılmış yazım</h3><a class="kk" href="#removedSyntax"><code>removedSyntax</code></a></header>
+<p>Güncel SQL Server sürümleri bunu tanımaz; betik yeni sunucuda söz dizimi hatasıyla durur.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>DBCC CONCURRENCYVIOLATION;
+SELECT s.id FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>DBCC CHECKDB;
+SELECT s.id FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> Satırı kaldır.</p></article>
+<article class="kural" id="existsAggregate"><header><span class="sev high">Yüksek</span><h3>EXISTS içinde COUNT</h3><a class="kk" href="#existsAggregate"><code>existsAggregate</code></a></header>
+<p>GROUP BY olmayan COUNT hiç kayıt bulmasa da bir satır döndürür. EXISTS satırın içine değil varlığına bakar: koşul aradığın kayıt olmasa da sağlanır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>IF EXISTS (SELECT COUNT(*) FROM satis s WHERE s.id = 5)
+  PRINT 'var';</pre></div><div><h4>Uyarı çıkmaz</h4><pre>IF EXISTS (SELECT COUNT(*) FROM satis s GROUP BY s.kod HAVING COUNT(*) &gt; 1)
+  PRINT 'var';</pre></div></div>
+<p class="fix"><b>Öneri:</b> EXISTS (SELECT 1 FROM …) yaz.</p></article>
+<article class="kural" id="raiserrorLog"><header><span class="sev high">Yüksek</span><h3>WITH LOG yazılmamış RAISERROR</h3><a class="kk" href="#raiserrorLog"><code>raiserrorLog</code></a></header>
+<p>19 ve üstü düzeyde WITH LOG zorunludur. Yazılmadığında kendi iletin değil, SQL Server'ın 2754 numaralı hatası görünür.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT s.id FROM satis s;
+RAISERROR ('Kayit yok', 20, 1);</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id FROM satis s;
+RAISERROR ('Kayit yok', 20, 1) WITH LOG;</pre></div></div>
+<p class="fix"><b>Öneri:</b> Düzeyi 16 yap. Gerçekten günlüğe yazılacaksa WITH LOG ekle; sunucu yöneticisi yetkisi ister.</p></article>
+<article class="kural" id="mergeDeleteBySource"><header><span class="sev high">Yüksek</span><h3>MERGE kaynakta olmayanı siler</h3><a class="kk" href="#mergeDeleteBySource"><code>mergeDeleteBySource</code></a></header>
+<p>WHEN NOT MATCHED BY SOURCE THEN DELETE, kaynakta karşılığı olmayan her hedef satırını siler. Kaynak WHERE ile süzülmüş: süzgecin dışında kalan bütün hedef satırları da silinir (ör. yalnız aktif müşteriler kaynaksa pasifler hedeften gider).</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>MERGE INTO hedef h
+USING (SELECT x.id, x.ad FROM kaynak x WHERE x.aktif = 1) k ON h.id = k.id
+WHEN MATCHED THEN UPDATE SET h.ad = k.ad
+WHEN NOT MATCHED BY SOURCE THEN DELETE;</pre></div><div><h4>Uyarı çıkmaz</h4><pre>MERGE INTO hedef h
+USING kaynak k ON h.id = k.id
+WHEN MATCHED THEN UPDATE SET h.ad = k.ad
+WHEN NOT MATCHED THEN INSERT (id, ad) VALUES (k.id, k.ad);</pre></div></div>
+<p class="fix"><b>Öneri:</b> Süzgeci DELETE koşuluna da ekle: WHEN NOT MATCHED BY SOURCE AND &lt;aynı koşul&gt; THEN DELETE. Çalıştırmadan önce kaynağın satır sayısını kontrol et; silmek yerine pasif işaretlemeyi (UPDATE SET aktif = 0) düşün.</p></article>
+<article class="kural" id="notInNull"><header><span class="sev high">Yüksek</span><h3>NOT IN ve NULL</h3><a class="kk" href="#notInNull"><code>notInNull</code></a></header>
+<p>&quot;s.durum NOT IN (1, NULL)&quot;: listedeki NULL yüzünden koşul hiçbir satır için doğru olmaz. Hata da vermez.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · BigQuery</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.durum NOT IN (1, NULL)</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.durum NOT IN (1) AND s.durum IS NOT NULL</pre></div></div>
+<p class="fix"><b>Öneri:</b> NULL'u listeden çıkar; boş olanları da elemek istiyorsan ayrıca AND sütun IS NOT NULL yaz.</p></article>
+<article class="kural" id="unknownColumn"><header><span class="sev high">Yüksek</span><h3>Şemada olmayan sütun</h3><a class="kk" href="#unknownColumn"><code>unknownColumn</code></a></header>
+<p>Şemada musteri tablosunda tutar sütunu yok. Veritabanı hata vermez; adı dıştaki s.tutar diye okur. Koşul neredeyse her satırda doğru olur ve süzme anlamını yitirir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · MySQL</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.musteri_id IN (SELECT tutar FROM musteri)</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id, s.tutar
+FROM satis s
+WHERE s.musteri_id IN (SELECT id FROM musteri)</pre></div></div>
+<p class="fix"><b>Öneri:</b> Alt sorguda doğru sütunu tablo adıyla yaz: SELECT musteri.&lt;sütun&gt;.</p></article>
+<article class="kural" id="colCount"><header><span class="sev high">Yüksek</span><h3>Sütun sayısı tutmuyor</h3><a class="kk" href="#colCount"><code>colCount</code></a></header>
+<p>Kolların sütun sayısı eşit olmalıdır; her veritabanı bu sorguyu hatayla reddeder.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · Snowflake</h4><pre>SELECT s.id, s.ad FROM satis s
+UNION ALL
+SELECT m.id FROM musteri m</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id, s.ad FROM satis s
+UNION ALL
+SELECT m.id, m.ad FROM musteri m</pre></div></div>
+<p class="fix"><b>Öneri:</b> Eksik kola sütunu ekle; değeri yoksa NULL AS ad yaz.</p></article>
+<article class="kural" id="stepNameMismatch"><header><span class="sev mid">Orta</span><h3>SSIS adım adı ile yazılan tablo uyuşmuyor</h3><a class="kk" href="#stepNameMismatch"><code>stepNameMismatch</code></a></header>
+<p>Adımın adı satis tablosunu anıyor ama adım musteri tablosuna yazıyor. Kopyala-yapıştır hatası olabilir: adı geçen tablo hiç işlenmiyor, yazılan tablo iki kez işleniyor olabilir.</p>
+<p class="fix"><b>Öneri:</b> Adımın SQL'ini adıyla karşılaştır; yanlışsa doğru tabloya çevir, doğruysa adımı yeniden adlandır.</p></article>
+<article class="kural" id="sumDistinct"><header><span class="sev mid">Orta</span><h3>SUM(DISTINCT …)</h3><a class="kk" href="#sumDistinct"><code>sumDistinct</code></a></header>
+<p>SUM(DISTINCT …) kaydı değil değeri tekilleştirir: s.tutar değeri 100 olan iki ayrı kayıt toplama bir kez girer. Çoğu zaman satırları çoğaltan bir join'in üstünü örtmek için yazılır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>SELECT SUM(DISTINCT s.tutar) AS ciro
+FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT SUM(s.tutar) AS ciro
+FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> Çoğaltan tabloyu önce kendi içinde topla, sonra bağla; DISTINCT'i kaldır.</p></article>
+<article class="kural" id="existsUncorrelated"><header><span class="sev mid">Orta</span><h3>Bağlanmamış EXISTS</h3><a class="kk" href="#existsUncorrelated"><code>existsUncorrelated</code></a></header>
+<p>EXISTS (SELECT 1 FROM satis s WHERE s.durum = 'A'): içeride dıştaki tablonun hiçbir sütunu geçmiyor. İçeride tek bir satır bile varsa dıştaki bütün satırlar gelir, yoksa hiçbiri gelmez.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>SELECT m.ad
+FROM musteri m
+WHERE EXISTS (SELECT 1 FROM satis s WHERE s.durum = 'A')</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT m.ad
+FROM musteri m
+WHERE EXISTS (SELECT 1 FROM satis s WHERE s.musteri_id = m.id AND s.durum = 'A')</pre></div></div>
+<p class="fix"><b>Öneri:</b> Bağlayan koşulu ekle: … WHERE s.musteri_id = m.id. Bilerek genel bir ön koşul olarak yazıldıysa bu notu yok say.</p></article>
+<article class="kural" id="andOrPrecedence"><header><span class="sev mid">Orta</span><h3>AND/OR önceliği</h3><a class="kk" href="#andOrPrecedence"><code>andOrPrecedence</code></a></header>
+<p>Parantez yokken &quot;a = 1 OR a = 2 AND b = 3&quot;, &quot;a = 1 OR (a = 2 AND b = 3)&quot; diye okunur; b koşulu yalnız ikinci seçeneğe uygulanır. Aynı sütun OR'un iki yanında olduğu için niyet büyük olasılıkla &quot;(a = 1 OR a = 2) AND b = 3&quot; idi.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · Oracle</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.durum = 1 OR s.durum = 2 AND s.tur = 3</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id
+FROM satis s
+WHERE (s.durum = 1 OR s.durum = 2) AND s.tur = 3</pre></div></div>
+<p class="fix"><b>Öneri:</b> Parantezle niyeti açık yaz; aynı sütunun seçenekleri için IN (1, 2) kullan.</p></article>
+<article class="kural" id="avgInt"><header><span class="sev mid">Orta</span><h3>Tamsayı ortalaması</h3><a class="kk" href="#avgInt"><code>avgInt</code></a></header>
+<p>s.adet türü int; SQL Server'da AVG bu durumda kesirli kısmı atar (2, 3, 3 → 2).</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT AVG(s.adet) AS o
+FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT AVG(1.0 * s.adet) AS o
+FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> AVG(CAST(s.adet AS decimal(18,2))) ya da AVG(1.0 * s.adet) kullan.</p></article>
+<article class="kural" id="betweenDate"><header><span class="sev mid">Orta</span><h3>Tarih-saatte BETWEEN</h3><a class="kk" href="#betweenDate"><code>betweenDate</code></a></header>
+<p>&quot;s.kayit_zamani BETWEEN '2026-01-01' AND '2026-01-31'&quot;: s.kayit_zamani saat de tutuyorsa 2026-01-31 günü 00:00'dan sonraki kayıtlar dışarda kalır; son günün verisi eksik gelir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · Databricks</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.kayit_zamani BETWEEN '2026-01-01' AND '2026-01-31'</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.kayit_zamani &gt;= '2026-01-01' AND s.kayit_zamani &lt; '2026-02-01'</pre></div></div>
+<p class="fix"><b>Öneri:</b> Bitişi bir sonraki günün başı olarak yaz: s.kayit_zamani &gt;= &lt;başlangıç&gt; AND s.kayit_zamani &lt; &lt;bitişten sonraki gün&gt;</p></article>
+<article class="kural" id="countStarOuter"><header><span class="sev mid">Orta</span><h3>LEFT JOIN + COUNT(*): eşleşmeyen de sayılır</h3><a class="kk" href="#countStarOuter"><code>countStarOuter</code></a></header>
+<p>LEFT JOIN nedeniyle s (satis) tarafında karşılığı olmayan m (musteri) satırı da sonuçta bir kez kalır ve COUNT(*) onu 1 sayar. Hiç kaydı olmayan, raporda 0 yerine 1 görünür.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · BigQuery</h4><pre>SELECT m.id, COUNT(*) AS n
+FROM musteri m
+LEFT JOIN satis s ON s.musteri_id = m.id
+GROUP BY m.id</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT m.id, COUNT(s.id) AS n
+FROM musteri m
+LEFT JOIN satis s ON s.musteri_id = m.id
+GROUP BY m.id</pre></div></div>
+<p class="fix"><b>Öneri:</b> Eşleşen kayıtları saymak için COUNT(*) yerine COUNT(s.musteri_id) yaz: karşılığı olmayan satırda bu sütun NULL'dur, sayılmaz.</p></article>
+<article class="kural" id="divZero"><header><span class="sev mid">Orta</span><h3>Sıfıra bölme</h3><a class="kk" href="#divZero"><code>divZero</code></a></header>
+<p>(s.fiyat - s.indirim) sıfır olduğunda sorgu &quot;sıfıra bölme&quot; hatasıyla durur; rapor hiç çıkmaz. (MySQL ve SQLite hata yerine NULL döndürür.)</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>SELECT s.tutar / (s.fiyat - s.indirim) AS o
+FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.tutar / NULLIF(s.fiyat - s.indirim, 0) AS o
+FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> Paydayı NULLIF ile koru: … / NULLIF((s.fiyat - s.indirim), 0). Sonuç NULL olur; gerekirse COALESCE(…, 0) ile sıfıra çevir.</p></article>
+<article class="kural" id="formatSlow"><header><span class="sev mid">Orta</span><h3>Koşulda FORMAT()</h3><a class="kk" href="#formatSlow"><code>formatSlow</code></a></header>
+<p>SQL Server'da FORMAT her satır için .NET çağrısı yapar; CONVERT'ten onlarca kat yavaştır ve koşulda kullanılınca dizin de kullanılamaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT s.id
+FROM satis s
+WHERE FORMAT(s.tarih, 'yyyyMM') = '202601'</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.tarih &gt;= '20260101' AND s.tarih &lt; '20260201'</pre></div></div>
+<p class="fix"><b>Öneri:</b> Koşulu sütunun kendisi üzerine kur: t &gt;= '2026-01-01' AND t &lt; '2026-02-01'.</p></article>
+<article class="kural" id="implicitConv"><header><span class="sev mid">Orta</span><h3>Gizli tür dönüşümü</h3><a class="kk" href="#implicitConv"><code>implicitConv</code></a></header>
+<p>s.kod metin (varchar(20)) ama sayıyla karşılaştırılıyor. Veritabanı her satırda sütunu sayıya çevirir: dizin kullanılamaz ve sayı olmayan bir değer (&quot;A12&quot;) sorguyu hatayla durdurur.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.kod = 12345</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.kod = '12345'</pre></div></div>
+<p class="fix"><b>Öneri:</b> Sabiti metin olarak yaz: kod = '12345'.</p></article>
+<article class="kural" id="intDivision"><header><span class="sev mid">Orta</span><h3>Tamsayı bölmesi</h3><a class="kk" href="#intDivision"><code>intDivision</code></a></header>
+<p>İki tarafı da tamsayı olan bölme kesirli kısmı atar: 3 / 4 = 0. Oran ve yüzde hesaplarında sonuç sessizce 0 ya da eksik çıkar.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT s.durum, COUNT(s.id) / COUNT(*) AS o
+FROM satis s
+GROUP BY s.durum</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.durum, 1.0 * COUNT(s.id) / COUNT(*) AS o
+FROM satis s
+GROUP BY s.durum</pre></div></div>
+<p class="fix"><b>Öneri:</b> Bir tarafı ondalığa çevir: 1.0 * pay / payda ya da CAST(pay AS decimal(18,4)) / payda.</p></article>
+<article class="kural" id="decimalNoScale"><header><span class="sev mid">Orta</span><h3>Ondalıksız DECIMAL</h3><a class="kk" href="#decimalNoScale"><code>decimalNoScale</code></a></header>
+<p>Yalın decimal, decimal(18, 0) demektir: 12.75 yuvarlanıp 13 olur. Tutar ve oranlarda kuruşlar sessizce kaybolur.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>DECLARE @kur decimal
+SELECT @kur AS k</pre></div><div><h4>Uyarı çıkmaz</h4><pre>DECLARE @kur decimal(18, 4)
+SELECT @kur AS k</pre></div></div>
+<p class="fix"><b>Öneri:</b> Basamağı yaz: decimal(18, 2). Tam sayı isteniyorsa bigint daha açıktır.</p></article>
+<article class="kural" id="atIdentity"><header><span class="sev mid">Orta</span><h3>@@IDENTITY</h3><a class="kk" href="#atIdentity"><code>atIdentity</code></a></header>
+<p>Tabloda tetikleyici varsa ve o da bir tabloya kayıt ekliyorsa @@IDENTITY tetikleyicinin ürettiği numarayı döndürür; kayıt yanlış satıra bağlanır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT @@IDENTITY AS id</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT SCOPE_IDENTITY() AS id</pre></div></div>
+<p class="fix"><b>Öneri:</b> SCOPE_IDENTITY() ya da INSERT … OUTPUT inserted.id kullan.</p></article>
+<article class="kural" id="triggerOneRow"><header><span class="sev mid">Orta</span><h3>Tek satır varsayan tetikleyici</h3><a class="kk" href="#triggerOneRow"><code>triggerOneRow</code></a></header>
+<p>Tetikleyici satır başına değil ifade başına bir kez çalışır. Tek UPDATE 500 satırı değiştirirse inserted 500 satır taşır, @id yalnız birini alır; öteki 499 satır işlenmez.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>CREATE TRIGGER trg ON stok AFTER UPDATE AS
+BEGIN
+  DECLARE @id int;
+  SELECT @id = i.id FROM inserted i;
+END</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT i.id, i.miktar
+FROM inserted i</pre></div></div>
+<p class="fix"><b>Öneri:</b> inserted tablosuna join ile bağlanıp bütün satırları tek ifadede işle.</p></article>
+<article class="kural" id="scalarManyRows"><header><span class="sev mid">Orta</span><h3>Tek değer beklenen yerde çok satır</h3><a class="kk" href="#scalarManyRows"><code>scalarManyRows</code></a></header>
+<p>(SELECT m.ad FROM musteri m) tek değer beklenen yerde duruyor ama WHERE, TOP ya da toplam içermiyor. musteri tablosunda ikinci satır oluştuğu gün sorgu hata verip durur.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT s.id, (SELECT m.ad FROM musteri m) AS ad
+FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id, (SELECT MAX(m.ad) FROM musteri m) AS ad
+FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> Hangi satırın istendiğini WHERE ile yaz ya da MAX / TOP (1) … ORDER BY kullan.</p></article>
+<article class="kural" id="assignManyRows"><header><span class="sev mid">Orta</span><h3>Değişkene çok satırdan atama</h3><a class="kk" href="#assignManyRows"><code>assignManyRows</code></a></header>
+<p>SELECT @x = … musteri tablosunun bütün satırlarını gezer ve sonuncusu kalır. Hangi satırın sona kaldığı belirsizdir; tablo büyüyünce değer sessizce değişir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>DECLARE @x int
+SELECT @x = m.id FROM musteri m</pre></div><div><h4>Uyarı çıkmaz</h4><pre>DECLARE @x int
+SELECT @x = m.id FROM musteri m WHERE m.kod = 5</pre></div></div>
+<p class="fix"><b>Öneri:</b> WHERE ile tek satıra in ya da TOP (1) … ORDER BY yaz. Birden çok satır hataysa SET @x = (SELECT …) kullan; o zaman hata verir.</p></article>
+<article class="kural" id="dateLanguage"><header><span class="sev mid">Orta</span><h3>Dile bağlı tarih yazımı</h3><a class="kk" href="#dateLanguage"><code>dateLanguage</code></a></header>
+<p>'01/02/2026' bir oturumda 2026-02-01, başka dildeki oturumda 2026-01-02 diye okunur. Hata çıkmaz, yalnız yanlış günler gelir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.tarih = '01/02/2026'</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.tarih = '20260201'</pre></div></div>
+<p class="fix"><b>Öneri:</b> Dilden bağımsız yaz: '20261231' ya da CONVERT(date, '31.12.2026', 104).</p></article>
+<article class="kural" id="tableLock"><header><span class="sev mid">Orta</span><h3>Tabloyu kilitleyen değişiklik</h3><a class="kk" href="#tableLock"><code>tableLock</code></a></header>
+<p>Dizin kurulurken tabloya INSERT, UPDATE ve DELETE yapılamaz; okuma sürer. Küçük tabloda fark edilmez, büyük tabloda uygulama durur.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>CREATE INDEX ix_satis_gun ON satis (gun);
+SELECT s.id FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CREATE INDEX CONCURRENTLY ix_satis_gun ON satis (gun);
+SELECT s.id FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> CREATE INDEX CONCURRENTLY kullan.</p></article>
+<article class="kural" id="dropCascade"><header><span class="sev mid">Orta</span><h3>CASCADE ile silme</h3><a class="kk" href="#dropCascade"><code>dropCascade</code></a></header>
+<p>satis nesnesine bağlı görünümler ve kısıtlar da sorulmadan silinir. Hangileri olduğu betikte yazmaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>DROP TABLE satis CASCADE;
+SELECT s.id FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>DROP TABLE satis;
+SELECT s.id FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> CASCADE yazmadan çalıştır: PostgreSQL bağlı nesneleri listeler. Silinecekleri ayrı ayrı yaz.</p></article>
+<article class="kural" id="nameTooLong"><header><span class="sev mid">Orta</span><h3>63 baytı aşan ad</h3><a class="kk" href="#nameTooLong"><code>nameTooLong</code></a></header>
+<p>PostgreSQL adın ilk 63 baytını tutar; bu ad 71 bayt. Başı aynı olan iki uzun ad tek ada düşer, kesilen adı arayan kod nesneyi bulamaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>ALTER TABLE satis ADD COLUMN son_alti_ayda_en_az_iki_kez_alisveris_yapmis_musterilerin_toplam_tutari numeric(12,2);
+SELECT s.id FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>ALTER TABLE satis ADD COLUMN son_alti_ayda_alisveris_yapan_musterilerin_toplam_tutari numeric(12,2);
+SELECT s.id FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> Adı 63 bayta indir.</p></article>
+<article class="kural" id="tranNoCatch"><header><span class="sev mid">Orta</span><h3>Hata yakalamasız işlem</h3><a class="kk" href="#tranNoCatch"><code>tranNoCatch</code></a></header>
+<p>BEGIN TRANSACTION içinde 2 yazma var ama TRY/CATCH, XACT_ABORT ya da @@ERROR denetimi yok. SQL Server çoğu hatada yalnız o ifadeyi geri alır ve devam eder; COMMIT öteki yarısını kalıcı yapar.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>BEGIN TRANSACTION;
+UPDATE stok SET x = 1 WHERE id = 1;
+UPDATE satis SET x = 1 WHERE id = 1;
+COMMIT;</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+UPDATE stok SET x = 1 WHERE id = 1;
+UPDATE satis SET x = 1 WHERE id = 1;
+COMMIT;</pre></div></div>
+<p class="fix"><b>Öneri:</b> Başa SET XACT_ABORT ON yaz; açıklama gerekiyorsa TRY … CATCH içinde ROLLBACK kullan.</p></article>
+<article class="kural" id="tranNoCommit"><header><span class="sev mid">Orta</span><h3>Kapanmayan işlem</h3><a class="kk" href="#tranNoCommit"><code>tranNoCommit</code></a></header>
+<p>BEGIN TRANSACTION var, dosyada COMMIT ya da ROLLBACK yok. Bağlantı açık kaldıkça tablolar kilitli kalır; bağlantı kapanınca değişiklikler geri alınır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>BEGIN TRANSACTION;
+UPDATE stok SET x = 1 WHERE id = 1;</pre></div><div><h4>Uyarı çıkmaz</h4><pre>BEGIN TRANSACTION;
+UPDATE stok SET x = 1 WHERE id = 1;
+COMMIT;</pre></div></div>
+<p class="fix"><b>Öneri:</b> İşin sonuna COMMIT, hata yoluna ROLLBACK ekle.</p></article>
+<article class="kural" id="nestedTran"><header><span class="sev mid">Orta</span><h3>İç içe BEGIN</h3><a class="kk" href="#nestedTran"><code>nestedTran</code></a></header>
+<p>PostgreSQL iç içe işlem açmaz. İkinci BEGIN yok sayılır, ilk COMMIT her şeyi kapatır; ardından gelen ifadeler işlemin dışında çalışır ve ROLLBACK onları geri almaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>BEGIN;
+SELECT s.id FROM satis s;
+BEGIN;
+SELECT m.id FROM musteri m;
+COMMIT;</pre></div><div><h4>Uyarı çıkmaz</h4><pre>BEGIN;
+SELECT s.id FROM satis s;
+COMMIT;
+BEGIN;
+SELECT m.id FROM musteri m;
+COMMIT;</pre></div></div>
+<p class="fix"><b>Öneri:</b> Fazladan BEGIN'i sil. Bir bölümü ayrıca geri alabilmek için SAVEPOINT kullan.</p></article>
+<article class="kural" id="triggerOff"><header><span class="sev mid">Orta</span><h3>Kapalı kalan tetikleyici</h3><a class="kk" href="#triggerOff"><code>triggerOff</code></a></header>
+<p>DISABLE TRIGGER var, dosyada ENABLE TRIGGER yok. Denetim kaydı ya da hesaplama o andan sonra sessizce durur; PostgreSQL'de yabancı anahtar denetimi de tetikleyicidir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>DISABLE TRIGGER trg_log ON dbo.satis;
+SELECT s.id FROM dbo.satis s;</pre></div><div><h4>Uyarı çıkmaz</h4><pre>DISABLE TRIGGER trg_log ON dbo.satis;
+SELECT s.id FROM dbo.satis s;
+ENABLE TRIGGER trg_log ON dbo.satis;</pre></div></div>
+<p class="fix"><b>Öneri:</b> İşin sonuna ENABLE TRIGGER ekle.</p></article>
+<article class="kural" id="ifNoBegin"><header><span class="sev mid">Orta</span><h3>BEGIN'siz IF</h3><a class="kk" href="#ifNoBegin"><code>ifNoBegin</code></a></header>
+<p>İki satır da IF altında içerden yazılmış ama BEGIN … END yok. &quot;UPDATE stok SET x = 1&quot; koşula bağlı; &quot;DELETE FROM satis WHERE id =&quot; koşul ne olursa olsun çalışır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>IF @n &gt; 0
+  UPDATE stok SET x = 1 WHERE id = 1;
+  DELETE FROM satis WHERE id = 1;</pre></div><div><h4>Uyarı çıkmaz</h4><pre>IF @n &gt; 0
+BEGIN
+  UPDATE stok SET x = 1 WHERE id = 1;
+  DELETE FROM satis WHERE id = 1;
+END</pre></div></div>
+<p class="fix"><b>Öneri:</b> İki satırı BEGIN … END içine al ya da ikinci satırı girintisiz yaz.</p></article>
+<article class="kural" id="sqlInjection"><header><span class="sev mid">Orta</span><h3>Parametre çalıştırılan metne ekleniyor</h3><a class="kk" href="#sqlInjection"><code>sqlInjection</code></a></header>
+<p>@ad içine yazılan her şey komut olarak çalışır; tek tırnak içeren bir ad sorguyu bozar, kötü niyetli bir metin tablo silebilir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>CREATE PROCEDURE p @ad nvarchar(50) AS
+BEGIN
+  DECLARE @s nvarchar(max) = N'SELECT id FROM m WHERE ad = ''' + @ad + '''';
+  EXEC (@s);
+END</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CREATE PROCEDURE p @ad nvarchar(50) AS
+BEGIN
+  EXEC sp_executesql N'SELECT id FROM musteri WHERE ad = @ad', N'@ad nvarchar(50)', @ad = @ad;
+END</pre></div></div>
+<p class="fix"><b>Öneri:</b> Değer ise sp_executesql ile parametre olarak ver; tablo ya da sütun adıysa QUOTENAME ile sar.</p></article>
+<article class="kural" id="hardPassword"><header><span class="sev mid">Orta</span><h3>Koda yazılmış parola</h3><a class="kk" href="#hardPassword"><code>hardPassword</code></a></header>
+<p>Bu dosyayı gören herkes parolayı da görür. Depoya girdiyse silinse bile geçmişte kalır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>CREATE LOGIN rapor WITH PASSWORD = 'Kx7!depo2026';
+SELECT 1 AS a</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT m.id FROM musteri m WHERE m.kod = 'Kx7!depo2026'</pre></div></div>
+<p class="fix"><b>Öneri:</b> Parolayı değiştir; betikte sqlcmd değişkeni ya da gizli değer kasası kullan.</p></article>
+<article class="kural" id="cursorLeak"><header><span class="sev mid">Orta</span><h3>Bırakılmayan imleç</h3><a class="kk" href="#cursorLeak"><code>cursorLeak</code></a></header>
+<p>c açılıyor ama DEALLOCATE edilmiyor. İmleç bağlantı boyunca yaşar; aynı bağlantıda ikinci çalıştırma &quot;imleç zaten var&quot; hatası verir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>DECLARE c CURSOR FAST_FORWARD FOR SELECT s.id FROM satis s;
+OPEN c;
+CLOSE c;</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> Sonuna CLOSE ve DEALLOCATE ekle ya da imleci LOCAL kur.</p></article>
+<article class="kural" id="rowcountLeft"><header><span class="sev mid">Orta</span><h3>Açık kalan SET ROWCOUNT</h3><a class="kk" href="#rowcountLeft"><code>rowcountLeft</code></a></header>
+<p>Bundan sonraki bütün sorgular en çok 100 satır döndürür ya da değiştirir. Sonraki ifadeler eksik çalışır, hata çıkmaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SET ROWCOUNT 100;
+DELETE FROM satis WHERE x = 1;</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SET ROWCOUNT 0;
+DELETE FROM satis WHERE x = 1;</pre></div></div>
+<p class="fix"><b>Öneri:</b> İşin ardından SET ROWCOUNT 0 yaz; daha iyisi TOP (n) kullan.</p></article>
+<article class="kural" id="ageByYear"><header><span class="sev mid">Orta</span><h3>DATEDIFF ile yaş</h3><a class="kk" href="#ageByYear"><code>ageByYear</code></a></header>
+<p>DATEDIFF(YEAR, m.dogum_tarihi, GETDATE()) geçen yılı değil, aradaki yılbaşı sayısını verir: 31 Aralık doğumlu biri 1 Ocak'ta 1 yaşında görünür. Doğum günü gelmemiş herkes bir yaş büyük çıkar.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT DATEDIFF(YEAR, m.dogum_tarihi, GETDATE()) AS yas
+FROM musteri m</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT DATEDIFF(YEAR, m.dogum_tarihi, GETDATE())
+  - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, m.dogum_tarihi, GETDATE()), m.dogum_tarihi) &gt; GETDATE() THEN 1 ELSE 0 END AS yas
+FROM musteri m</pre></div></div>
+<p class="fix"><b>Öneri:</b> Bu yılki doğum günü gelmediyse 1 çıkar: DATEDIFF(YEAR, d, g) - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, d, g), d) &gt; g THEN 1 ELSE 0 END.</p></article>
+<article class="kural" id="floatMoney"><header><span class="sev mid">Orta</span><h3>Tutar için FLOAT</h3><a class="kk" href="#floatMoney"><code>floatMoney</code></a></header>
+<p>float kuruşları yaklaşık tutar: 0.1 + 0.2 tam 0.3 etmez. Toplamlar kuruş kaydırır, eşitlik karşılaştırması tutmayabilir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>DECLARE @tutar float;
+SELECT @tutar AS a</pre></div><div><h4>Uyarı çıkmaz</h4><pre>DECLARE @tutar decimal(18, 2);
+SELECT @tutar AS a</pre></div></div>
+<p class="fix"><b>Öneri:</b> decimal(18, 2) ya da gereken basamakla decimal kullan.</p></article>
+<article class="kural" id="ansiNullsOff"><header><span class="sev mid">Orta</span><h3>ANSI_NULLS kapalı</h3><a class="kk" href="#ansiNullsOff"><code>ansiNullsOff</code></a></header>
+<p>Kapalıyken = NULL doğru sonuç verir gibi görünür; aynı sorgu başka bir oturumda ya da raporda boş döner. Dizinli görünüm ve hesaplanmış sütun dizini de çalışmaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SET ANSI_NULLS OFF;
+SELECT s.id FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SET ANSI_NULLS ON;
+SELECT s.id FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> ON yap, koşulları IS NULL ile yaz.</p></article>
+<article class="kural" id="addNotNull"><header><span class="sev mid">Orta</span><h3>Varsayılansız zorunlu sütun</h3><a class="kk" href="#addNotNull"><code>addNotNull</code></a></header>
+<p>Tabloda satır varsa eski satırlara yazılacak değer olmadığı için ALTER TABLE hata verir. Boş deneme veritabanında çalışır, canlıda durur.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>ALTER TABLE satis ADD onay bit NOT NULL;
+SELECT s.id FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>ALTER TABLE satis ADD onay bit NOT NULL DEFAULT (0);
+SELECT s.id FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> onay … NOT NULL CONSTRAINT df_onay DEFAULT (…) yaz; ya da önce NULL ekle, doldur, sonra NOT NULL yap.</p></article>
+<article class="kural" id="isNumeric"><header><span class="sev mid">Orta</span><h3>ISNUMERIC ile sayı denetimi</h3><a class="kk" href="#isNumeric"><code>isNumeric</code></a></header>
+<p>ISNUMERIC(s.kod): '$', ',' ve '1e4' için de 1 döner. Ardından gelen CAST ya da CONVERT bu değerlerde hata verip durur.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT ISNUMERIC(s.kod) AS k FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT TRY_CONVERT(int, s.kod) AS k FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> TRY_CONVERT(int, …) IS NOT NULL kullan (hedef türle).</p></article>
+<article class="kural" id="noCheck"><header><span class="sev mid">Orta</span><h3>Denetlenmeyen kısıt</h3><a class="kk" href="#noCheck"><code>noCheck</code></a></header>
+<p>WITH NOCHECK yüzünden satis tablosundaki eski satırlar kurala uymasa da kalır. SQL Server kısıta güvenmez ve sorguları hızlandırmak için kullanmaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>ALTER TABLE satis WITH NOCHECK ADD CONSTRAINT fk FOREIGN KEY (mid) REFERENCES musteri (id);
+SELECT s.id FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>ALTER TABLE satis WITH CHECK ADD CONSTRAINT fk FOREIGN KEY (mid) REFERENCES musteri (id);
+SELECT s.id FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> ALTER TABLE satis WITH CHECK CHECK CONSTRAINT fk; ile eski satırları da denetlet.</p></article>
+<article class="kural" id="noEffect"><header><span class="sev mid">Orta</span><h3>Etkisi olmayan yazım</h3><a class="kk" href="#noEffect"><code>noEffect</code></a></header>
+<p>Satır hiçbir şeyi değiştirmez. Çoğunlukla sağdaki ad yanlış yazılmıştır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>DECLARE @x int = 3;
+SET @x = @x;
+SELECT s.id FROM satis s WHERE s.id = @x</pre></div><div><h4>Uyarı çıkmaz</h4><pre>DECLARE @x int = 3;
+SET @x = @x + 1;
+SELECT s.id FROM satis s WHERE s.id = @x</pre></div></div>
+<p class="fix"><b>Öneri:</b> Atanmak istenen değeri yaz ya da satırı sil.</p></article>
+<article class="kural" id="grantInProc"><header><span class="sev mid">Orta</span><h3>Yordamın içinde kalan GRANT</h3><a class="kk" href="#grantInProc"><code>grantInProc</code></a></header>
+<p>Yordam ile GRANT arasında GO yok. GRANT gövdenin parçası olur: yetki kurulumda verilmez, yordam her çalıştığında verilmeye çalışılır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>CREATE PROCEDURE dbo.satis_oku AS
+SELECT s.id FROM dbo.satis s;
+GRANT EXECUTE ON dbo.satis_oku TO rapor;</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CREATE PROCEDURE dbo.satis_oku AS
+SELECT s.id FROM dbo.satis s;
+GO
+GRANT EXECUTE ON dbo.satis_oku TO rapor;</pre></div></div>
+<p class="fix"><b>Öneri:</b> GRANT satırından önce GO yaz.</p></article>
+<article class="kural" id="dbOption"><header><span class="sev mid">Orta</span><h3>Zararlı veritabanı ayarı</h3><a class="kk" href="#dbOption"><code>dbOption</code></a></header>
+<p>Dosya sürekli küçülüp yeniden büyür; dizinler parçalanır ve sunucu beklenmedik anda yavaşlar.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>ALTER DATABASE depo SET AUTO_SHRINK ON;
+SELECT s.id FROM satis s;</pre></div><div><h4>Uyarı çıkmaz</h4><pre>ALTER DATABASE depo SET AUTO_SHRINK OFF;
+SELECT s.id FROM satis s;</pre></div></div>
+<p class="fix"><b>Öneri:</b> AUTO_SHRINK OFF yaz.</p></article>
+<article class="kural" id="dupIndex"><header><span class="sev mid">Orta</span><h3>Yinelenen dizin</h3><a class="kk" href="#dupIndex"><code>dupIndex</code></a></header>
+<p>satis tablosunda ikisi de (musteri_id) üzerine kurulu. İkincisi hiçbir okumayı hızlandırmaz, her yazmayı yavaşlatır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>CREATE INDEX ix_a ON dbo.satis (musteri_id);
+CREATE INDEX ix_b ON dbo.satis (musteri_id);</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CREATE INDEX ix_a ON dbo.satis (musteri_id);
+CREATE INDEX ix_b ON dbo.satis (musteri_id, tarih);</pre></div></div>
+<p class="fix"><b>Öneri:</b> Birini sil.</p></article>
+<article class="kural" id="tempConstraint"><header><span class="sev mid">Orta</span><h3>Geçici tabloda adlı kısıt</h3><a class="kk" href="#tempConstraint"><code>tempConstraint</code></a></header>
+<p>Tablo adı her oturumda ayrıdır ama kısıt adı tempdb'de tektir. Yordam aynı anda ikinci kez çalışırsa #t kurulurken &quot;there is already an object named&quot; hatası verir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>CREATE TABLE #t (id int NOT NULL, CONSTRAINT pk_t PRIMARY KEY (id));
+SELECT t.id FROM #t t</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CREATE TABLE #t (id int NOT NULL PRIMARY KEY);
+SELECT t.id FROM #t t</pre></div></div>
+<p class="fix"><b>Öneri:</b> CONSTRAINT pk_t bölümünü sil; SQL Server kendisi tekil ad verir.</p></article>
+<article class="kural" id="rollbackNoBegin"><header><span class="sev mid">Orta</span><h3>Başkasının işlemini geri alma</h3><a class="kk" href="#rollbackNoBegin"><code>rollbackNoBegin</code></a></header>
+<p>ROLLBACK var ama yordam BEGIN TRANSACTION yazmıyor. Açık işlem varsa çağıranın bütün değişikliklerini geri alır, yoksa hata verir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>CREATE PROCEDURE dbo.p AS
+BEGIN
+  UPDATE satis SET x = 1 WHERE id = 1;
+  ROLLBACK;
+END</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CREATE PROCEDURE dbo.p AS
+BEGIN
+  UPDATE satis SET x = 1 WHERE id = 1;
+  IF @@TRANCOUNT &gt; 0 ROLLBACK;
+END</pre></div></div>
+<p class="fix"><b>Öneri:</b> IF @@TRANCOUNT &gt; 0 ile denetle ya da işlemi yordamın içinde aç; hatayı THROW ile çağırana bırak.</p></article>
+<article class="kural" id="xpCmdshell"><header><span class="sev mid">Orta</span><h3>xp_cmdshell</h3><a class="kk" href="#xpCmdshell"><code>xpCmdshell</code></a></header>
+<p>Komut SQL Server hizmetinin yetkisiyle çalışır. Yordamı çağırabilen ya da metni değiştirebilen biri sunucuda komut çalıştırabilir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>EXEC xp_cmdshell 'dir';
+SELECT s.id FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>EXEC sp_help;
+SELECT s.id FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> SQL Server Agent işi ya da dışarıdan çalışan bir betik kullan; kalacaksa metne kullanıcı girdisi ekleme.</p></article>
+<article class="kural" id="triggerResult"><header><span class="sev mid">Orta</span><h3>Sonuç döndüren tetikleyici</h3><a class="kk" href="#triggerResult"><code>triggerResult</code></a></header>
+<p>Tetikleyicideki SELECT, INSERT ya da UPDATE yapan uygulamaya beklemediği bir sonuç gönderir; uygulama yanlış sonucu okuyabilir ya da hata verebilir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>CREATE TRIGGER tr ON satis AFTER INSERT AS
+BEGIN
+  SELECT i.id FROM inserted i;
+END</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CREATE TRIGGER tr ON satis AFTER INSERT AS
+BEGIN
+  INSERT INTO kayit (id) SELECT i.id FROM inserted i;
+END</pre></div></div>
+<p class="fix"><b>Öneri:</b> Deneme için yazıldıysa SELECT satırını kaldır; değer gerekiyorsa değişkene ya da tabloya al.</p></article>
+<article class="kural" id="lastValueFrame"><header><span class="sev mid">Orta</span><h3>LAST_VALUE çerçevesi</h3><a class="kk" href="#lastValueFrame"><code>lastValueFrame</code></a></header>
+<p>LAST_VALUE(s.tutar) OVER (PARTITION BY s.durum ORDER BY s.tarih): OVER içinde ORDER BY var ama çerçeve yazılmamış. Varsayılan çerçeve &quot;başlangıçtan bu satıra kadar&quot; olduğu için LAST_VALUE her satırda kendi değerini döndürür.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · BigQuery</h4><pre>SELECT s.id, LAST_VALUE(s.tutar) OVER (PARTITION BY s.durum ORDER BY s.tarih) AS son
+FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id, LAST_VALUE(s.tutar) OVER (PARTITION BY s.durum ORDER BY s.tarih ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS son, FIRST_VALUE(s.tutar) OVER (PARTITION BY s.durum ORDER BY s.tarih) AS ilk
+FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> Çerçeveyi yaz: ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING; ya da tersine sıralayıp FIRST_VALUE kullan.</p></article>
+<article class="kural" id="leftToInner"><header><span class="sev mid">Orta</span><h3>LEFT JOIN'i INNER'a çeviren koşul</h3><a class="kk" href="#leftToInner"><code>leftToInner</code></a></header>
+<p>m (musteri) LEFT JOIN ile bağlanmış ama WHERE'deki &quot;m.bolge = 'EGE'&quot; koşulu eşleşmeyen (NULL gelen) satırları eliyor. Sonuç INNER JOIN ile aynı olur; eşleşmesi olmayan satırlar sessizce kaybolur.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · MySQL</h4><pre>SELECT s.id, m.ad
+FROM satis s
+LEFT JOIN musteri m ON m.id = s.musteri_id
+WHERE m.bolge = 'EGE'</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id, m.ad
+FROM satis s
+LEFT JOIN musteri m ON m.id = s.musteri_id AND m.bolge = 'EGE'</pre></div></div>
+<p class="fix"><b>Öneri:</b> Koşulu ON'a taşı (… ON &lt;eşleşme&gt; AND m.bolge = 'EGE'); böylece eşleşmeyen satırlar NULL değerlerle kalır. Eşleşmeyenler istenmiyorsa INNER JOIN yaz.</p></article>
+<article class="kural" id="nolock"><header><span class="sev mid">Orta</span><h3>NOLOCK</h3><a class="kk" href="#nolock"><code>nolock</code></a></header>
+<p>Kirli okuma: henüz onaylanmamış, geri alınabilecek kayıtlar okunur; sayfa bölünmesi sırasında aynı satır iki kez gelebilir ya da hiç gelmeyebilir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT s.id
+FROM satis s WITH (NOLOCK)</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id
+FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> Raporlama için READ COMMITTED SNAPSHOT ya da SNAPSHOT yalıtım düzeyini kullan.</p></article>
+<article class="kural" id="selectStarInsert"><header><span class="sev mid">Orta</span><h3>INSERT … SELECT *</h3><a class="kk" href="#selectStarInsert"><code>selectStarInsert</code></a></header>
+<p>Sütunlar sırayla eşlenir; kaynak tabloya bir sütun eklenirse ya da sıra değişirse veriler yanlış sütuna yazılır ya da ifade hata verir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · Oracle</h4><pre>INSERT INTO arsiv
+SELECT * FROM satis</pre></div><div><h4>Uyarı çıkmaz</h4><pre>INSERT INTO arsiv (id, tutar)
+SELECT s.id, s.tutar FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> INSERT INTO hedef (a, b, c) SELECT a, b, c … biçiminde iki tarafı da açıkça yaz.</p></article>
+<article class="kural" id="topNoOrder"><header><span class="sev mid">Orta</span><h3>Sırasız TOP/LIMIT</h3><a class="kk" href="#topNoOrder"><code>topNoOrder</code></a></header>
+<p>Sıralama verilmediği için hangi satırların geleceği belirsizdir; her çalıştırmada farklı satırlar gelebilir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT TOP 5 s.id
+FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT TOP 5 s.id
+FROM satis s
+ORDER BY s.tutar DESC</pre></div></div>
+<p class="fix"><b>Öneri:</b> TOP ile birlikte hangi satırların istendiğini belirleyen bir ORDER BY yaz.</p></article>
+<article class="kural" id="monthNoYear"><header><span class="sev info">Bilgi</span><h3>Yılsız ay gruplaması</h3><a class="kk" href="#monthNoYear"><code>monthNoYear</code></a></header>
+<p>Veri birden çok yıl içeriyorsa 2025 Ocak ile 2026 Ocak aynı satırda toplanır. Sorguda yılı ya da s.tarih aralığını sınırlayan bir koşul yok.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT MONTH(s.tarih) AS ay, SUM(s.tutar) AS ciro
+FROM satis s
+GROUP BY MONTH(s.tarih)</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT YEAR(s.tarih) AS yil, MONTH(s.tarih) AS ay, SUM(s.tutar) AS ciro
+FROM satis s
+GROUP BY YEAR(s.tarih), MONTH(s.tarih)</pre></div></div>
+<p class="fix"><b>Öneri:</b> GROUP BY'a yılı da ekle ya da WHERE ile tek yıl seç. Mevsim etkisine bilerek bakılıyorsa bu notu yok say.</p></article>
+<article class="kural" id="ambiguousCol"><header><span class="sev info">Bilgi</span><h3>Tablo adı yazılmamış sütun</h3><a class="kk" href="#ambiguousCol"><code>ambiguousCol</code></a></header>
+<p>Birden çok tablo var ve bu sütunların hangisinden geldiği sorgudan okunamıyor. Tablolardan birine aynı adlı sütun eklenirse sorgu hata verir ya da başka sütunu okur.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · BigQuery</h4><pre>SELECT s.id, tutar
+FROM satis s
+JOIN musteri m ON m.id = s.musteri_id AND m.aktif = 1</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id, s.tutar
+FROM satis s
+JOIN musteri m ON m.id = s.musteri_id AND m.aktif = 1</pre></div></div>
+<p class="fix"><b>Öneri:</b> Her sütunu takma adla yaz (s.tutar). Şemayı yapıştırırsan harita da bunları çözer.</p></article>
+<article class="kural" id="countColumn"><header><span class="sev info">Bilgi</span><h3>COUNT(sütun) boşları saymaz</h3><a class="kk" href="#countColumn"><code>countColumn</code></a></header>
+<p>COUNT(s.aciklama) yalnız s.aciklama dolu olan satırları sayar. Amaç satır ya da kayıt sayısıysa sonuç eksik çıkar.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQLite</h4><pre>SELECT s.durum, COUNT(s.aciklama) AS n
+FROM satis s
+GROUP BY s.durum</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.durum, COUNT(*) AS n
+FROM satis s
+GROUP BY s.durum</pre></div></div>
+<p class="fix"><b>Öneri:</b> Satır sayısı için COUNT(*), farklı kayıt sayısı için COUNT(DISTINCT anahtar) kullan. Dolu olanları saymak bilinçliyse bu notu yok say.</p></article>
+<article class="kural" id="distinctGroupBy"><header><span class="sev info">Bilgi</span><h3>GROUP BY ile gereksiz DISTINCT</h3><a class="kk" href="#distinctGroupBy"><code>distinctGroupBy</code></a></header>
+<p>GROUP BY zaten her grubu tek satıra indirir; DISTINCT bir şey değiştirmez. Çoğu zaman başka bir yerdeki çoğalmanın (yanlış join) üstünü örtmek için eklenmiştir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · MySQL</h4><pre>SELECT DISTINCT s.durum, SUM(s.tutar) AS t
+FROM satis s
+GROUP BY s.durum</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.durum, COUNT(DISTINCT s.musteri_id) AS t
+FROM satis s
+GROUP BY s.durum</pre></div></div>
+<p class="fix"><b>Öneri:</b> DISTINCT'i kaldır; satırlar yine çoğalıyorsa join koşullarını kontrol et.</p></article>
+<article class="kural" id="distinctJoin"><header><span class="sev info">Bilgi</span><h3>Join + DISTINCT</h3><a class="kk" href="#distinctJoin"><code>distinctJoin</code></a></header>
+<p>Join satırları çoğaltıyorsa DISTINCT bu çoğalmayı gizler; ama aynı sorguda toplama varsa toplamlar yine şişmiş olabilir. Ayrıca DISTINCT büyük tablolarda pahalıdır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · Databricks</h4><pre>SELECT DISTINCT m.ad
+FROM satis s
+JOIN musteri m ON m.id = s.musteri_id</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT DISTINCT s.durum
+FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> Çoğalmanın hangi join'den geldiğini bul; o tabloyu önce anahtara göre tekilleştir ya da EXISTS kullan.</p></article>
+<article class="kural" id="joinFunc"><header><span class="sev info">Bilgi</span><h3>Join koşulunda fonksiyon</h3><a class="kk" href="#joinFunc"><code>joinFunc</code></a></header>
+<p>&quot;UPPER(m.kod) = s.kod&quot;: sütun bir fonksiyonun içinde olduğu için indeks kullanılamaz. Tür dönüşümü (ör. metin ↔ sayı) baştaki sıfırlar ya da boşluklar yüzünden eşleşmeyi bozabilir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · Oracle</h4><pre>SELECT s.id, m.ad
+FROM satis s
+JOIN musteri m ON UPPER(m.kod) = s.kod</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id, m.ad
+FROM satis s
+JOIN musteri m ON m.kod = s.kod</pre></div></div>
+<p class="fix"><b>Öneri:</b> İki tarafın türünü kaynakta eşitle ya da dönüşümü tek bir ara adımda bir kez yap.</p></article>
+<article class="kural" id="joinOr"><header><span class="sev info">Bilgi</span><h3>Join koşulunda OR</h3><a class="kk" href="#joinOr"><code>joinOr</code></a></header>
+<p>&quot;m.id = s.musteri_id OR m.kod = s.kod&quot;: OR'lu join koşulunda veritabanı indeks kullanamaz ve iki koşul birden tutan satırlar iki kez eşleşebilir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>SELECT s.id, m.ad
+FROM satis s
+JOIN musteri m ON m.id = s.musteri_id OR m.kod = s.kod</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id, m.ad
+FROM satis s
+JOIN musteri m ON m.id = s.musteri_id AND (m.aktif = 1 OR m.aktif IS NULL)</pre></div></div>
+<p class="fix"><b>Öneri:</b> İki ayrı join ya da UNION ALL ile iki sorguya bölmeyi dene.</p></article>
+<article class="kural" id="rangeFrame"><header><span class="sev info">Bilgi</span><h3>Yürüyen toplamda eşit satırlar</h3><a class="kk" href="#rangeFrame"><code>rangeFrame</code></a></header>
+<p>SUM(s.t) OVER (ORDER BY s.gun): çerçeve yazılmayınca RANGE geçerli olur. Aynı gün iki satır varsa ikisi de o günün son toplamını gösterir; satır satır artmaz. Sıra sütunu tekilse fark etmez.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT s.x, SUM(s.t) OVER (ORDER BY s.gun) AS y
+FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.x, SUM(s.t) OVER (ORDER BY s.gun ROWS UNBOUNDED PRECEDING) AS y, SUM(s.t) OVER (ORDER BY s.gun, s.id) AS z, SUM(s.t) OVER (PARTITION BY s.gun) AS w
+FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> Satır satır ilerlemesi isteniyorsa ROWS UNBOUNDED PRECEDING yaz ve sıraya tekil bir sütun ekle.</p></article>
+<article class="kural" id="insertNoColumns"><header><span class="sev info">Bilgi</span><h3>Sütun adı yazılmamış INSERT</h3><a class="kk" href="#insertNoColumns"><code>insertNoColumns</code></a></header>
+<p>Değerler tablodaki sıraya göre yerleşir. Tabloya sütun eklenirse ifade hata verir; sıra değişirse değerler yanlış sütuna yazılır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>INSERT INTO stok VALUES (1, 2)</pre></div><div><h4>Uyarı çıkmaz</h4><pre>INSERT INTO stok (a, b) VALUES (1, 2)</pre></div></div>
+<p class="fix"><b>Öneri:</b> Sütunları yaz: INSERT INTO tablo (a, b, c) …</p></article>
+<article class="kural" id="renameBreaks"><header><span class="sev info">Bilgi</span><h3>Adı değişen tablo ya da sütun</h3><a class="kk" href="#renameBreaks"><code>renameBreaks</code></a></header>
+<p>Eski adı yazan uygulama ve raporlar bu betik çalıştığı anda hata vermeye başlar.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>ALTER TABLE satis RENAME COLUMN tutar TO ciro;
+SELECT s.id FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>ALTER TABLE satis ADD COLUMN ciro numeric(12,2);
+SELECT s.id FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> Yeni sütunu ekle, ikisini birlikte yaz, okuyanları taşı, eskisini en son kaldır.</p></article>
+<article class="kural" id="spPrefix"><header><span class="sev info">Bilgi</span><h3>sp_ ile başlayan yordam</h3><a class="kk" href="#spPrefix"><code>spPrefix</code></a></header>
+<p>SQL Server sp_ ile başlayan adı önce sistem yordamları arasında arar. Aynı adda bir sistem yordamı varsa ya da sonraki sürümde eklenirse seninki değil o çalışır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>CREATE PROCEDURE dbo.sp_satis AS
+SELECT s.id FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CREATE PROCEDURE dbo.usp_satis AS
+SELECT s.id FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> Başka bir önek kullan (usp_ gibi) ya da önek yazma.</p></article>
+<article class="kural" id="crossDbTran"><header><span class="sev info">Bilgi</span><h3>İki veritabanına yazan işlem</h3><a class="kk" href="#crossDbTran"><code>crossDbTran</code></a></header>
+<p>BEGIN TRANSACTION içinde satis, arsiv veritabanlarına yazılıyor. Veritabanları ayrı ayrı yedekten dönülürse ya da biri başka sunucuya geçerse iki taraf uyumsuz kalabilir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>BEGIN TRAN;
+UPDATE satis.dbo.siparis SET durum = 2 WHERE id = 1;
+INSERT INTO arsiv.dbo.siparis (id) VALUES (1);
+COMMIT;</pre></div><div><h4>Uyarı çıkmaz</h4><pre>BEGIN TRAN;
+UPDATE satis.dbo.siparis SET durum = 2 WHERE id = 1;
+INSERT INTO satis.dbo.gecmis (id) VALUES (1);
+COMMIT;</pre></div></div>
+<p class="fix"><b>Öneri:</b> Yazmaları tek veritabanında topla; olmuyorsa öteki tarafı ayrı, yeniden çalıştırılabilen bir adım yap.</p></article>
+<article class="kural" id="dropColumn"><header><span class="sev info">Bilgi</span><h3>Silinen sütun</h3><a class="kk" href="#dropColumn"><code>dropColumn</code></a></header>
+<p>Sütunu hâlâ okuyan ya da yazan uygulama silme çalıştığı anda hata verir. Silinen veri geri gelmez.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>ALTER TABLE satis DROP COLUMN kod;
+SELECT s.id FROM satis s;</pre></div><div><h4>Uyarı çıkmaz</h4><pre>ALTER TABLE satis DROP CONSTRAINT kod;
+SELECT s.id FROM satis s;</pre></div></div>
+<p class="fix"><b>Öneri:</b> Önce uygulamadan kaldır ve yayınla, sütunu sonraki sürümde sil.</p></article>
+<article class="kural" id="countExists"><header><span class="sev info">Bilgi</span><h3>Var mı diye COUNT</h3><a class="kk" href="#countExists"><code>countExists</code></a></header>
+<p>COUNT(*) eşleşen her satırı okur; EXISTS ilk satırda durur. Tablo büyüdükçe fark büyür, sonuç aynıdır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT s.id
+FROM satis s
+WHERE (SELECT COUNT(*) FROM musteri m WHERE m.id = s.mid) &gt; 0</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id
+FROM satis s
+WHERE EXISTS (SELECT 1 FROM musteri m WHERE m.id = s.mid)</pre></div></div>
+<p class="fix"><b>Öneri:</b> IF EXISTS (SELECT 1 FROM …) yaz.</p></article>
+<article class="kural" id="oldTypes"><header><span class="sev info">Bilgi</span><h3>Eski metin türü</h3><a class="kk" href="#oldTypes"><code>oldTypes</code></a></header>
+<p>ntext yıllardır kullanımdan kalkacak türler arasında; = ile karşılaştırılamaz, GROUP BY ve DISTINCT ile kullanılamaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>DECLARE @n ntext;
+SELECT @n AS a</pre></div><div><h4>Uyarı çıkmaz</h4><pre>DECLARE @n nvarchar(max);
+SELECT @n AS a</pre></div></div>
+<p class="fix"><b>Öneri:</b> nvarchar(max) kullan.</p></article>
+<article class="kural" id="noKey"><header><span class="sev info">Bilgi</span><h3>Anahtarsız tablo</h3><a class="kk" href="#noKey"><code>noKey</code></a></header>
+<p>Birincil anahtar, tekil ya da kümelenmiş dizin yok. Aynı satırın iki kez eklenmesini engelleyen bir şey yoktur ve tek satır aramak bütün tabloyu okutur.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>CREATE TABLE siparis (id int NOT NULL, ad varchar(20));
+SELECT s.id FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CREATE TABLE siparis (id int NOT NULL PRIMARY KEY, ad varchar(20));
+SELECT s.id FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> Satırı tek başına belirleyen sütuna PRIMARY KEY ekle. Yalnız toplu yükleme için kullanılan ara tabloda gerekmez.</p></article>
+<article class="kural" id="insertOrder"><header><span class="sev info">Bilgi</span><h3>Eklerken sıralama</h3><a class="kk" href="#insertOrder"><code>insertOrder</code></a></header>
+<p>Tablo satırları ekleme sırasıyla saklamaz; ORDER BY burada yalnız ek iş yapar. Okurken sıra istiyorsan orada yazman gerekir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>INSERT INTO yedek (id) SELECT s.id FROM satis s ORDER BY s.id</pre></div><div><h4>Uyarı çıkmaz</h4><pre>INSERT INTO yedek (id) SELECT s.id FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> ORDER BY satırını kaldır. Sıra numarası (IDENTITY) üretmek için yazıldıysa kalsın.</p></article>
+<article class="kural" id="constFunc"><header><span class="sev info">Bilgi</span><h3>Sabit döndüren işlev</h3><a class="kk" href="#constFunc"><code>constFunc</code></a></header>
+<p>f her zaman 7 döndürüyor ama sorguda satır satır çağrılabilir ve dizin kullanımını engelleyebilir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>CREATE FUNCTION dbo.f() RETURNS int AS
+BEGIN
+  RETURN 7;
+END</pre></div><div><h4>Uyarı çıkmaz</h4><pre>CREATE FUNCTION dbo.f(@a int) RETURNS int AS
+BEGIN
+  RETURN @a + 7;
+END</pre></div></div>
+<p class="fix"><b>Öneri:</b> Değeri değişkene ya da ayar tablosuna koy.</p></article>
+<article class="kural" id="cursorOptions"><header><span class="sev info">Bilgi</span><h3>Ağır kurulan imleç</h3><a class="kk" href="#cursorOptions"><code>cursorOptions</code></a></header>
+<p>Seçenek yazılmayınca SQL Server güncellemeye açık bir imleç kurar. Yalnız ileri doğru okunuyorsa bu ek kilit ve iş demektir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>DECLARE c CURSOR FOR SELECT s.id FROM satis s;
+OPEN c;
+DEALLOCATE c;</pre></div><div><h4>Uyarı çıkmaz</h4><pre>DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT s.id FROM satis s;
+OPEN c;
+DEALLOCATE c;</pre></div></div>
+<p class="fix"><b>Öneri:</b> DECLARE c CURSOR LOCAL FAST_FORWARD FOR … yaz.</p></article>
+<article class="kural" id="settingOff"><header><span class="sev info">Bilgi</span><h3>Kapalı kurulum ayarı</h3><a class="kk" href="#settingOff"><code>settingOff</code></a></header>
+<p>Ayar nesneyle birlikte saklanır. Bu nesneler dizinli görünüm, hesaplanmış sütun dizini ve filtreli dizinle birlikte kullanılamaz; ekleme ve güncelleme hata verebilir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SET QUOTED_IDENTIFIER OFF;
+GO
+CREATE VIEW v AS SELECT s.id FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SET QUOTED_IDENTIFIER ON;
+GO
+CREATE VIEW v AS SELECT s.id FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> SET QUOTED_IDENTIFIER ON yap.</p></article>
+<article class="kural" id="deprecatedSyntax"><header><span class="sev info">Bilgi</span><h3>Kullanımdan kalkan yazım</h3><a class="kk" href="#deprecatedSyntax"><code>deprecatedSyntax</code></a></header>
+<p>Şimdilik çalışır ama Microsoft gelecek sürümlerde kaldıracağını duyurdu. Yeni kodda kullanılmamalı.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>DBCC DBREINDEX ('satis');
+SELECT s.id FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>ALTER INDEX ALL ON satis REBUILD;
+SELECT s.id FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> Yerine: ALTER INDEX … REBUILD</p></article>
+<article class="kural" id="unusedDecl"><header><span class="sev info">Bilgi</span><h3>Kullanılmayan değişken</h3><a class="kk" href="#unusedDecl"><code>unusedDecl</code></a></header>
+<p>Tanımlanıyor ama hiçbir yerde geçmiyor. Artık kalmış ya da başka bir adla yazılmış olabilir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>DECLARE @x int;
+SELECT s.id FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>DECLARE @x int = 3;
+SELECT s.id FROM satis s WHERE s.id = @x</pre></div></div>
+<p class="fix"><b>Öneri:</b> Adı kontrol et; gerekmiyorsa kaldır.</p></article>
+<article class="kural" id="weakHash"><header><span class="sev info">Bilgi</span><h3>Zayıf özet işlevi</h3><a class="kk" href="#weakHash"><code>weakHash</code></a></header>
+<p>MD5 için aynı özeti veren iki farklı metin üretilebiliyor; SQL Server 2016'dan beri kullanımdan kalkmış sayılır. Yalnız değişen satırı bulmak için kullanılıyorsa sorun küçüktür.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT HASHBYTES('MD5', s.kod) AS h
+FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT HASHBYTES('SHA2_256', s.kod) AS h
+FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> HASHBYTES('SHA2_256', …) kullan; saklanan özetin sütununu 32 bayta çıkar.</p></article>
+<article class="kural" id="unicodeLiteral"><header><span class="sev info">Bilgi</span><h3>N'siz özel harf</h3><a class="kk" href="#unicodeLiteral"><code>unicodeLiteral</code></a></header>
+<p>N yazılmayınca metin veritabanının dil sayfasına çevrilir. O sayfada olmayan harfler (Kiril, Yunan, Arap …) soru işaretine döner ve arama kayıt bulmaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.sehir = 'Москва'</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.sehir = N'Москва'</pre></div></div>
+<p class="fix"><b>Öneri:</b> Başına N koy: N'Москва'.</p></article>
+<article class="kural" id="leadingWildcard"><header><span class="sev info">Bilgi</span><h3>Baştan % ile LIKE</h3><a class="kk" href="#leadingWildcard"><code>leadingWildcard</code></a></header>
+<p>&quot;s.ad LIKE '%an'&quot;: baştaki joker yüzünden indeks kullanılamaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · BigQuery</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.ad LIKE '%an'</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.ad LIKE 'an%'</pre></div></div>
+<p class="fix"><b>Öneri:</b> Mümkünse aramayı başlangıçtan yap ('abc%') ya da tam metin araması kullan.</p></article>
+<article class="kural" id="nonSargable"><header><span class="sev info">Bilgi</span><h3>Dizin kullanamayan koşul</h3><a class="kk" href="#nonSargable"><code>nonSargable</code></a></header>
+<p>&quot;YEAR(s.tarih) = 2026&quot;: sütun fonksiyonun içinde kaldığı için veritabanı bu sütundaki indeksi kullanamaz; tablonun tamamı taranır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT s.id
+FROM satis s
+WHERE YEAR(s.tarih) = 2026</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id
+FROM satis s
+WHERE s.tarih &gt;= '20260101' AND s.tarih &lt; '20270101'</pre></div></div>
+<p class="fix"><b>Öneri:</b> Aralık koşulu yaz: s.tarih &gt;= '2026-01-01' AND s.tarih &lt; '2027-01-01'</p></article>
+<article class="kural" id="nullConcat"><header><span class="sev info">Bilgi</span><h3>NULL ile metin birleştirme</h3><a class="kk" href="#nullConcat"><code>nullConcat</code></a></header>
+<p>&quot;+&quot; ile birleştirmede m.ad, m.soyad sütunlarından biri boşsa (NULL) bütün metin NULL olur; örneğin ikinci adı olmayan kişinin tam adı boş görünür.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT m.ad + ' ' + m.soyad AS tam
+FROM musteri m</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT m.ad || ' ' || m.soyad AS tam
+FROM musteri m</pre></div></div>
+<p class="fix"><b>Öneri:</b> Her parçayı ISNULL/COALESCE(…, '') ile sar ya da CONCAT() / CONCAT_WS(' ', …) kullan (SQL Server'da NULL'u boş sayar).</p></article>
+<article class="kural" id="oldOuterJoin"><header><span class="sev info">Bilgi</span><h3>Oracle (+) dış birleşim</h3><a class="kk" href="#oldOuterJoin"><code>oldOuterJoin</code></a></header>
+<p>m.id: (+) ile yazılan dış join'de koşullardan birinde (+) unutulursa join sessizce INNER'a döner. Okuması da zordur.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · Oracle</h4><pre>SELECT s.id, m.ad
+FROM satis s, musteri m
+WHERE s.musteri_id = m.id(+)</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id, m.ad
+FROM satis s
+LEFT JOIN musteri m ON m.id = s.musteri_id</pre></div></div>
+<p class="fix"><b>Öneri:</b> LEFT JOIN … ON ile yaz.</p></article>
+<article class="kural" id="orderByOrdinal"><header><span class="sev info">Bilgi</span><h3>ORDER BY sıra numarası</h3><a class="kk" href="#orderByOrdinal"><code>orderByOrdinal</code></a></header>
+<p>Seçim listesine bir sütun eklenip çıkarılınca sıralama sessizce başka bir sütuna kayar.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · Databricks</h4><pre>SELECT s.id, s.tutar
+FROM satis s
+ORDER BY 2 DESC</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id, s.tutar
+FROM satis s
+ORDER BY s.tutar DESC</pre></div></div>
+<p class="fix"><b>Öneri:</b> Sütunun adını ya da takma adını yaz: ORDER BY Tutar DESC.</p></article>
+<article class="kural" id="orderInSub"><header><span class="sev info">Bilgi</span><h3>Alt sorguda TOP'suz ORDER BY</h3><a class="kk" href="#orderInSub"><code>orderInSub</code></a></header>
+<p>İç sorgudaki sıralama dış sorguda korunmaz; boşa iş yapılır. SQL Server TOP olmadan bunu hata olarak reddeder; eski raporlardaki TOP 100 PERCENT … ORDER BY kalıbı çalışır ama sıralamayı yine garanti etmez.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>WITH q AS (
+  SELECT s.id FROM satis s ORDER BY s.tutar
+)
+SELECT q.id
+FROM q</pre></div><div><h4>Uyarı çıkmaz</h4><pre>WITH q AS (
+  SELECT s.id FROM satis s ORDER BY s.tutar LIMIT 5
+)
+SELECT q.id
+FROM q</pre></div></div>
+<p class="fix"><b>Öneri:</b> ORDER BY'ı en dıştaki sorguya taşı; TOP 100 PERCENT'i kaldır.</p></article>
+<article class="kural" id="rowNumberTie"><header><span class="sev info">Bilgi</span><h3>ROW_NUMBER sırası tekil değil</h3><a class="kk" href="#rowNumberTie"><code>rowNumberTie</code></a></header>
+<p>ROW_NUMBER() OVER (PARTITION BY s.musteri_id ORDER BY s.gun): ORDER BY sütunları satırı tek başına belirlemiyor. Eşit değerli satırlardan hangisinin 1 olacağı çalıştırmadan çalıştırmaya değişebilir; &quot;rn = 1&quot; ile tekilleştirme her seferinde farklı satırı seçebilir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT s.id, ROW_NUMBER() OVER (PARTITION BY s.musteri_id ORDER BY s.gun) AS sira
+FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id, ROW_NUMBER() OVER (PARTITION BY s.musteri_id ORDER BY s.gun, s.id) AS sira
+FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> ORDER BY'ın sonuna anahtarı ekle (id) ki sıra her zaman aynı olsun.</p></article>
+<article class="kural" id="selectStar"><header><span class="sev info">Bilgi</span><h3>SELECT *</h3><a class="kk" href="#selectStar"><code>selectStar</code></a></header>
+<p>Kaynak tabloya sütun eklenince ya da sırası değişince bu adımın çıktısı da değişir. Hangi sütunların kullanıldığı sorgudan okunamaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>WITH q AS (
+  SELECT * FROM satis
+)
+SELECT *
+FROM q</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT *
+FROM satis</pre></div></div>
+<p class="fix"><b>Öneri:</b> Gereken sütunları tek tek yaz.</p></article>
+<article class="kural" id="unionDistinct"><header><span class="sev info">Bilgi</span><h3>ALL’sız UNION</h3><a class="kk" href="#unionDistinct"><code>unionDistinct</code></a></header>
+<p>UNION (ALL olmadan) iki tarafta birebir aynı olan satırları teke indirir. Sonuç toplanacaksa aynı tutarlı iki gerçek kayıttan biri kaybolur.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT s.id FROM satis s
+UNION
+SELECT m.id FROM musteri m</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id FROM satis s
+UNION ALL
+SELECT m.id FROM musteri m</pre></div></div>
+<p class="fix"><b>Öneri:</b> Yinelenenlerin silinmesi istenmiyorsa UNION ALL yaz.</p></article>
+<article class="kural" id="unusedCte"><header><span class="sev info">Bilgi</span><h3>Kullanılmayan CTE</h3><a class="kk" href="#unusedCte"><code>unusedCte</code></a></header>
+<p>Tanımlanmış ama hiçbir yerde okunmuyor. Bazı veritabanlarında yine de hesaplanır; okuyanı da yanıltır.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>WITH q AS (
+  SELECT m.id FROM musteri m
+)
+SELECT s.id
+FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>WITH q AS (
+  SELECT m.id FROM musteri m
+)
+SELECT s.id
+FROM satis s
+JOIN q ON q.id = s.musteri_id</pre></div></div>
+<p class="fix"><b>Öneri:</b> Kaldır ya da kullanılması gereken yere bağla.</p></article>
+<article class="kural" id="unusedJoin"><header><span class="sev info">Bilgi</span><h3>Kullanılmayan join</h3><a class="kk" href="#unusedJoin"><code>unusedJoin</code></a></header>
+<p>m (musteri) LEFT JOIN ile bağlanmış ama sütunlarından hiçbiri kullanılmıyor. Eşleşme tekilse gereksiz iştir; tekil değilse satırları çoğaltıp toplamları şişirir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · SQL Server</h4><pre>SELECT s.id
+FROM satis s
+LEFT JOIN musteri m ON m.id = s.musteri_id</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.id, m.ad
+FROM satis s
+LEFT JOIN musteri m ON m.id = s.musteri_id</pre></div></div>
+<p class="fix"><b>Öneri:</b> Join'i kaldır.</p></article>
+</main>
+<section class="kekip"><h2>Ekip kuralları</h2><p>Hata değil, ekip alışkanlığıdır; kapalı gelir, puanı etkilemez. Kural ayarlarından grup grup açılır.</p>
+<details><summary>Hız (33)</summary><ul><li id="existsStar"><code>existsStar</code> EXISTS içinde SELECT *</li><li id="inSubquery"><code>inSubquery</code> IN içinde alt sorgu</li><li id="notEqual"><code>notEqual</code> Süzmede eşit değildir</li><li id="orWhere"><code>orWhere</code> WHERE içinde OR</li><li id="tableVarJoin"><code>tableVarJoin</code> Tablo değişkeniyle birleştirme</li><li id="corrSub"><code>corrSub</code> Her satırda çalışan alt sorgu</li><li id="udfRow"><code>udfRow</code> Satır satır çalışan işlev</li><li id="manyJoins"><code>manyJoins</code> Çok tablolu birleştirme</li><li id="aggDistinct"><code>aggDistinct</code> Toplama içinde DISTINCT</li><li id="antiJoin"><code>antiJoin</code> Eşleşmeyenler LEFT JOIN ile aranıyor</li><li id="nestedView"><code>nestedView</code> Görünümün içinde görünüm</li><li id="viewJoin"><code>viewJoin</code> Tablo ile görünüm birleştiriliyor</li><li id="fkNoIndex"><code>fkNoIndex</code> Dizini olmayan yabancı anahtar</li><li id="manyIndexes"><code>manyIndexes</code> Tabloda çok dizin var</li><li id="noClustered"><code>noClustered</code> Kümelenmiş dizini olmayan tablo</li><li id="withRecompile"><code>withRecompile</code> WITH RECOMPILE ile yordam</li><li id="cursorUsed"><code>cursorUsed</code> İmleç kullanımı</li><li id="waitFor"><code>waitFor</code> Bilerek bekletme</li><li id="queryHint"><code>queryHint</code> Sorguya plan dayatma</li><li id="selectInto"><code>selectInto</code> SELECT INTO</li><li id="ddlDml"><code>ddlDml</code> Yordamda tanım ile veri karışık</li><li id="linkedServer"><code>linkedServer</code> Başka sunucudan okuma</li><li id="paramChanged"><code>paramChanged</code> Değeri değiştirilen parametre</li><li id="getdateTwice"><code>getdateTwice</code> Günün saati birkaç kez okunuyor</li><li id="noCount"><code>noCount</code> SET NOCOUNT ON yok</li><li id="noCompression"><code>noCompression</code> Sıkıştırma seçeneği yazılmamış</li><li id="fullText"><code>fullText</code> Tam metin araması</li><li id="infoSchema"><code>infoSchema</code> INFORMATION_SCHEMA kullanımı</li><li id="isolationSet"><code>isolationSet</code> Yalıtım düzeyi değiştiriliyor</li><li id="wideKey"><code>wideKey</code> Geniş birincil anahtar</li><li id="rangeWritten"><code>rangeWritten</code> RANGE ile pencere</li><li id="indexOverlap"><code>indexOverlap</code> Birbirini kapsayan dizinler</li><li id="cursorStatic"><code>cursorStatic</code> STATIC imleç</li></ul></details>
+<details><summary>Tasarım (31)</summary><ul><li id="noTryCatch"><code>noTryCatch</code> Hata yakalaması olmayan yordam</li><li id="noTran"><code>noTran</code> İşlemsiz birden çok yazma</li><li id="xactAbort"><code>xactAbort</code> SET XACT_ABORT ON yok</li><li id="moneyType"><code>moneyType</code> MONEY türü</li><li id="variantType"><code>variantType</code> sql_variant türü</li><li id="approxType"><code>approxType</code> Yaklaşık sayı türü</li><li id="longChar"><code>longChar</code> Uzun sabit boylu metin</li><li id="shortVarchar"><code>shortVarchar</code> Bir iki karakterlik VARCHAR</li><li id="nullNotWritten"><code>nullNotWritten</code> NULL ya da NOT NULL yazılmamış sütun</li><li id="unnamedConstraint"><code>unnamedConstraint</code> Adı yazılmamış kısıt</li><li id="indexKind"><code>indexKind</code> Türü yazılmamış dizin</li><li id="crossDb"><code>crossDb</code> Veritabanı adı yazılmış nesne</li><li id="insertExec"><code>insertExec</code> INSERT … EXEC</li><li id="execString"><code>execString</code> EXEC ile metin çalıştırma</li><li id="dynamicSql"><code>dynamicSql</code> Dinamik SQL</li><li id="noReturn"><code>noReturn</code> Dönüş değeri vermeyen yordam</li><li id="returnIgnored"><code>returnIgnored</code> Dönüş değeri okunmayan çağrı</li><li id="gotoUsed"><code>gotoUsed</code> GOTO</li><li id="tempCollation"><code>tempCollation</code> Geçici tabloda harf düzeni yazılmamış</li><li id="ownCollation"><code>ownCollation</code> Sütuna özel harf düzeni</li><li id="notForRepl"><code>notForRepl</code> NOT FOR REPLICATION</li><li id="sameColType"><code>sameColType</code> Aynı adlı sütun farklı türde</li><li id="onlyIdentity"><code>onlyIdentity</code> Tekilliği yalnız sıra numarasında olan tablo</li><li id="pkUpdate"><code>pkUpdate</code> Birincil anahtar güncelleniyor</li><li id="printUsed"><code>printUsed</code> PRINT bırakılmış</li><li id="objectProperty"><code>objectProperty</code> OBJECTPROPERTY</li><li id="starAny"><code>starAny</code> SELECT * (sonuçta)</li><li id="oneRowGuess"><code>oneRowGuess</code> Tek satır döneceği belli olmayan alt sorgu</li><li id="cursorNotFreed"><code>cursorNotFreed</code> Kapatılmayan yerel imleç</li><li id="cursorTwice"><code>cursorTwice</code> Aynı imleç adı iki kez</li><li id="dateSetting"><code>dateSetting</code> Tarih ayarı değiştiriliyor</li></ul></details>
+<details><summary>Adlandırma (17)</summary><ul><li id="noSchema"><code>noSchema</code> Şema adı yazılmamış nesne</li><li id="fnPrefix"><code>fnPrefix</code> fn_ ile başlayan işlev</li><li id="typePrefix"><code>typePrefix</code> Türü adında yazan nesne</li><li id="shortAlias"><code>shortAlias</code> Tek harfli takma ad</li><li id="noAlias"><code>noAlias</code> Takma adı olmayan tablo</li><li id="shortVar"><code>shortVar</code> Tek harfli değişken</li><li id="reservedName"><code>reservedName</code> Ayrılmış sözcükle adlandırma</li><li id="spaceName"><code>spaceName</code> Boşluk ya da özel işaretli ad</li><li id="digitName"><code>digitName</code> Adının sonunda sayı olan tablo</li><li id="varCase"><code>varCase</code> Değişken farklı harflerle yazılmış</li><li id="longColName"><code>longColName</code> Üç parçalı sütun adı</li><li id="ordinalParam"><code>ordinalParam</code> Adı yazılmamış parametre</li><li id="aliasEquals"><code>aliasEquals</code> Eşittir ile takma ad</li><li id="strAlias"><code>strAlias</code> Tırnak içinde takma ad</li><li id="colNoName"><code>colNoName</code> Adı olmayan hesaplanmış sütun</li><li id="selfAlias"><code>selfAlias</code> Kendi adını alan sütun</li><li id="aliasNoAs"><code>aliasNoAs</code> AS yazılmamış takma ad</li></ul></details>
+<details><summary>Biçim (25)</summary><ul><li id="keywordCase"><code>keywordCase</code> Anahtar sözcüklerde harf düzeni</li><li id="semicolon"><code>semicolon</code> Noktalı virgül yok</li><li id="neqForm"><code>neqForm</code> != yazımı</li><li id="topParen"><code>topParen</code> Ayraçsız TOP</li><li id="noBegin"><code>noBegin</code> BEGIN … END olmayan IF ya da WHILE</li><li id="procNoBegin"><code>procNoBegin</code> Gövdesi BEGIN … END içinde olmayan yordam</li><li id="commaJoin"><code>commaJoin</code> Virgülle birleştirme</li><li id="rightJoin"><code>rightJoin</code> RIGHT JOIN</li><li id="caseNoElse"><code>caseNoElse</code> ELSE yazılmamış CASE</li><li id="elseNull"><code>elseNull</code> Gereksiz ELSE NULL</li><li id="nestedCase"><code>nestedCase</code> İç içe CASE</li><li id="caseCoalesce"><code>caseCoalesce</code> COALESCE yerine CASE</li><li id="castMix"><code>castMix</code> Tür dönüşümü iki biçimde</li><li id="nullFnMix"><code>nullFnMix</code> Boş değer işlevi iki biçimde</li><li id="usingJoin"><code>usingJoin</code> USING ile birleştirme</li><li id="distinctParen"><code>distinctParen</code> DISTINCT (…)</li><li id="joinSubquery"><code>joinSubquery</code> JOIN içinde alt sorgu</li><li id="cursorOld"><code>cursorOld</code> Eski imleç yazımı</li><li id="cursorScope"><code>cursorScope</code> Kapsamı yazılmamış imleç</li><li id="trailingSpace"><code>trailingSpace</code> Satır sonunda boşluk</li><li id="tabMix"><code>tabMix</code> Sekme ve boşluk karışık</li><li id="longLine"><code>longLine</code> Uzun satır</li><li id="commaPlace"><code>commaPlace</code> Virgülün yeri karışık</li><li id="emptyStatement"><code>emptyStatement</code> Boş ifade</li><li id="blankLines"><code>blankLines</code> Art arda boş satırlar</li></ul></details>
+<h2>Kuralı kapatma</h2><p>Bir kuralı kapatmak ya da önemini değiştirmek için klasörün köküne .sorgu-haritasi.json koyun:</p><pre>{ "kurallar": { "leftToInner": "kapali" } }</pre><p>Tek satırda susturmak için üstüne yazın:</p><pre>-- sorgu-haritasi: yoksay leftToInner</pre></section>
+<footer class="bar"><a href="https://github.com/ysfdurak/sorgu-haritasi">GitHub</a><a href="https://ysfdurak.com">ysfdurak.com</a></footer>
+</div><script src="js/kurallar.js" type="module"></script></body></html>

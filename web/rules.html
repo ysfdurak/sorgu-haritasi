@@ -1,0 +1,835 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rules · Query Map</title>
+<meta name="description" content="Query Map SQL rules: why each warning appears, code that triggers it, code that does not, and the suggestion.">
+<link rel="canonical" href="https://sorgu-haritasi.ysfdurak.com/rules">
+<link rel="alternate" hreflang="tr" href="https://sorgu-haritasi.ysfdurak.com/kurallar"><link rel="alternate" hreflang="en" href="https://sorgu-haritasi.ysfdurak.com/rules">
+<link rel="apple-touch-icon" href="ikon/192.png"><link rel="stylesheet" href="fonts/fonts.css"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="kurallar.css"></head>
+<body><div class="wrap">
+<nav class="bar"><a href="./?lang=en">Query Map</a><a href="kurallar.html" hreflang="tr" lang="tr">Türkçe</a></nav>
+<header class="kbas"><h1>Rules</h1><p>109 rules. Each one shows why it warns, code that triggers it and code that does not. A warning means "look here": the query is never run and your data is never read.</p><p class="muted">High: the result is wrong or the query fails. Medium: the result is probably not what was meant. Info: the result does not change; speed and readability. A speed warning becomes medium when the schema has an index that starts with that column.</p>
+<label class="kara"><span>Search rules</span><input type="search" id="ara" autocomplete="off"></label><p id="bos" role="status" hidden>No rule matches this word.</p></header>
+<main class="kliste">
+<article class="kural" id="fanOut"><header><span class="sev high">High</span><h3>Join multiplies rows (double counting)</h3><a class="kk" href="#fanOut"><code>fanOut</code></a></header>
+<p>k (item) can return several rows per s (sales) row (the join does not cover its key). SUM(s.amount) is therefore multiplied by the number of matching rows; revenue or quantity looks larger than it is.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQLite</h4><pre>SELECT s.status, SUM(s.amount) AS t, SUM(k.quantity) AS a
+FROM sales s
+JOIN item k ON k.sale_id = s.id
+GROUP BY s.status</pre></div><div><h4>No warning</h4><pre>SELECT s.id, SUM(s.amount) AS t, k.a
+FROM sales s
+JOIN (SELECT x.sale_id, SUM(x.quantity) AS a FROM item x GROUP BY x.sale_id) k ON k.sale_id = s.id
+GROUP BY s.id, k.a</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Aggregate the detail table by its key in a subquery first (JOIN (SELECT …, SUM(…) FROM k (item) GROUP BY …)), or compute the header amount before the join. The check query counts records that match more than one row.</p></article>
+<article class="kural" id="alwaysFalse"><header><span class="sev high">High</span><h3>Condition never true</h3><a class="kk" href="#alwaysFalse"><code>alwaysFalse</code></a></header>
+<p>s.status cannot meet both conditions at once; the query runs without an error but always returns nothing.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.status = 'A' AND s.status = 'B'</pre></div><div><h4>No warning</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.status IN ('A', 'B')</pre></div></div>
+<p class="fix"><b>Suggestion:</b> If either value is wanted, write s.status IN (…) or OR.</p></article>
+<article class="kural" id="alwaysTrue"><header><span class="sev high">High</span><h3>Condition always true</h3><a class="kk" href="#alwaysTrue"><code>alwaysTrue</code></a></header>
+<p>1 = 1 is true for every row; joined with OR, it cancels the conditions next to it and every row comes back.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.status = 1 OR 1 = 1</pre></div><div><h4>No warning</h4><pre>SELECT s.id
+FROM sales s
+WHERE 1 = 1 AND s.status = 1</pre></div></div>
+<p class="fix"><b>Suggestion:</b> If it is left over from a test, delete OR 1 = 1; if it is there to make adding conditions easier, join it with AND.</p></article>
+<article class="kural" id="emptyRange"><header><span class="sev high">High</span><h3>Reversed BETWEEN</h3><a class="kk" href="#emptyRange"><code>emptyRange</code></a></header>
+<p>BETWEEN needs the smaller value first; written this way the query returns no rows.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.amount BETWEEN 100 AND 10</pre></div><div><h4>No warning</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.amount BETWEEN 10 AND 100</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Swap the ends: BETWEEN smaller AND larger.</p></article>
+<article class="kural" id="caseUnreachable"><header><span class="sev high">High</span><h3>Unreachable CASE branch</h3><a class="kk" href="#caseUnreachable"><code>caseUnreachable</code></a></header>
+<p>CASE stops at the first true branch. Every row with s.amount &gt; 100 already goes into s.amount &gt; 10, so the result of this branch ('large') never appears.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>SELECT CASE WHEN s.amount &gt; 10 THEN 'medium' WHEN s.amount &gt; 100 THEN 'large' END AS band
+FROM sales s</pre></div><div><h4>No warning</h4><pre>SELECT CASE WHEN s.amount &gt; 100 THEN 'large' WHEN s.amount &gt; 10 THEN 'medium' END AS band
+FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Put the narrower condition first: WHEN x &gt; 100, then WHEN x &gt; 0.</p></article>
+<article class="kural" id="countElse"><header><span class="sev high">High</span><h3>COUNT(CASE … ELSE 0)</h3><a class="kk" href="#countElse"><code>countElse</code></a></header>
+<p>COUNT counts every non-null value, and ELSE 0 is a value too. Rows that do not match are counted as well; the result equals COUNT(*).</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>SELECT COUNT(CASE WHEN s.status = 'A' THEN 1 ELSE 0 END) AS open_count
+FROM sales s</pre></div><div><h4>No warning</h4><pre>SELECT SUM(CASE WHEN s.status = 'A' THEN 1 ELSE 0 END) AS open_count
+FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Remove the ELSE, or write SUM(CASE WHEN … THEN 1 ELSE 0 END) instead of COUNT.</p></article>
+<article class="kural" id="cartesianComma"><header><span class="sev high">High</span><h3>Unconnected comma FROM</h3><a class="kk" href="#cartesianComma"><code>cartesianComma</code></a></header>
+<p>No WHERE condition links these groups in FROM: s (sales) | m (customer). They are multiplied with each other (Cartesian product).</p>
+<div class="ikili"><div><h4>Triggers the warning · Snowflake</h4><pre>SELECT s.id, m.name
+FROM sales s, customer m
+WHERE s.amount &gt; 5</pre></div><div><h4>No warning</h4><pre>SELECT s.id, m.name
+FROM sales s, customer m
+WHERE s.customer_id = m.id</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write the tables with JOIN … ON and put the link in ON, so a missing condition is visible at once.</p></article>
+<article class="kural" id="cartesianJoin"><header><span class="sev high">High</span><h3>Join without condition</h3><a class="kk" href="#cartesianJoin"><code>cartesianJoin</code></a></header>
+<p>&quot;s.id = s.customer_id&quot; does not connect the two sides of the join. Every row on the left matches every row on the right; row counts multiply and totals inflate.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT s.id, m.name
+FROM sales s
+JOIN customer m ON s.id = s.customer_id</pre></div><div><h4>No warning</h4><pre>SELECT s.id, m.name
+FROM sales s
+JOIN customer m ON m.id = s.customer_id</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write an equality on the key columns of both tables in ON. If the product is intended, write CROSS JOIN to make it explicit.</p></article>
+<article class="kural" id="dmlNoWhere"><header><span class="sev high">High</span><h3>UPDATE/DELETE without WHERE</h3><a class="kk" href="#dmlNoWhere"><code>dmlNoWhere</code></a></header>
+<p>This DELETE affects every row in the table.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQLite</h4><pre>DELETE FROM sales</pre></div><div><h4>No warning</h4><pre>DELETE FROM sales
+WHERE id = 5</pre></div></div>
+<p class="fix"><b>Suggestion:</b> If it is not intended, add a WHERE condition; first run SELECT COUNT(*) with the same condition to see how many rows will change.</p></article>
+<article class="kural" id="eqNull"><header><span class="sev high">High</span><h3>= NULL comparison</h3><a class="kk" href="#eqNull"><code>eqNull</code></a></header>
+<p>&quot;s.status = NULL&quot;: comparing with NULL yields &quot;unknown&quot;; the condition selects no rows.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.status = NULL</pre></div><div><h4>No warning</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.status IS NULL</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write IS NULL.</p></article>
+<article class="kural" id="groupByMissing"><header><span class="sev high">High</span><h3>Column missing from GROUP BY</h3><a class="kk" href="#groupByMissing"><code>groupByMissing</code></a></header>
+<p>This column is neither in GROUP BY nor inside an aggregate. SQL Server, PostgreSQL and Oracle reject the query; MySQL returns a value from an arbitrary row. PostgreSQL allows other columns of a table only if its primary key is in GROUP BY; paste the schema so the key is known.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>SELECT s.status, s.region, SUM(s.amount) AS t
+FROM sales s
+GROUP BY s.status</pre></div><div><h4>No warning</h4><pre>SELECT s.status, s.region, SUM(s.amount) AS t
+FROM sales s
+GROUP BY s.status, s.region</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Add the column to GROUP BY or state which value you want with an aggregate such as MAX or MIN.</p></article>
+<article class="kural" id="typeNoLength"><header><span class="sev high">High</span><h3>VARCHAR without length</h3><a class="kk" href="#typeNoLength"><code>typeNoLength</code></a></header>
+<p>In a variable or parameter, varchar without a length holds one character: 'London' goes in, 'L' remains. There is no error.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>DECLARE @a varchar = 'London'
+SELECT @a AS a</pre></div><div><h4>No warning</h4><pre>DECLARE @a varchar(50) = 'London'
+SELECT @a AS a</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write the length: varchar(100). When comparing with a column, use the column's length.</p></article>
+<article class="kural" id="isnullTruncate"><header><span class="sev high">High</span><h3>ISNULL cuts the text</h3><a class="kk" href="#isnullTruncate"><code>isnullTruncate</code></a></header>
+<p>ISNULL returns the length of its first value: @k holds at most 3 characters, so you get 'Unk' instead of 'Unknown'. There is no error.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>DECLARE @k char(3)
+SELECT ISNULL(@k, 'Unknown') AS k</pre></div><div><h4>No warning</h4><pre>DECLARE @k char(30)
+SELECT ISNULL(@k, 'Unknown') AS k</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Use COALESCE (it takes the longest type) or make the variable longer.</p></article>
+<article class="kural" id="concurrentInTran"><header><span class="sev high">High</span><h3>CONCURRENTLY inside a transaction</h3><a class="kk" href="#concurrentInTran"><code>concurrentInTran</code></a></header>
+<p>PostgreSQL rejects this command between BEGIN and COMMIT: the script stops here with an error and earlier changes are rolled back.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>BEGIN;
+CREATE INDEX CONCURRENTLY ix_sales_order_date ON sales (order_date);
+COMMIT;
+SELECT s.id FROM sales s</pre></div><div><h4>No warning</h4><pre>BEGIN;
+UPDATE sales SET status = 2 WHERE id = 1;
+COMMIT;
+CREATE INDEX CONCURRENTLY ix_sales_order_date ON sales (order_date);
+SELECT s.id FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Move the command out of the transaction, into a step of its own.</p></article>
+<article class="kural" id="dupAssign"><header><span class="sev high">High</span><h3>Same column assigned twice</h3><a class="kk" href="#dupAssign"><code>dupAssign</code></a></header>
+<p>The database does not accept two assignments to one column: the statement fails.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>UPDATE sales
+SET status = 2,
+  status = 3
+WHERE id = 1</pre></div><div><h4>No warning</h4><pre>UPDATE sales
+SET status = 2,
+  quantity = 3
+WHERE id = 1</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Delete one of the assignments or correct the other column name.</p></article>
+<article class="kural" id="selfCompare"><header><span class="sev high">High</span><h3>Column compared with itself</h3><a class="kk" href="#selfCompare"><code>selfCompare</code></a></header>
+<p>The condition is true for every filled row: it drops only NULLs and the intended filter does nothing. Usually the second alias is mistyped.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.code = s.code</pre></div><div><h4>No warning</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.code = s.old_code</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write the alias of the other table.</p></article>
+<article class="kural" id="fetchMismatch"><header><span class="sev high">High</span><h3>FETCH column count differs</h3><a class="kk" href="#fetchMismatch"><code>fetchMismatch</code></a></header>
+<p>c selects 2 columns but FETCH reads into 1 variables. SQL Server rejects this at run time.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT s.id, s.name FROM sales s;
+OPEN c;
+FETCH NEXT FROM c INTO @i;</pre></div><div><h4>No warning</h4><pre>DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT s.id FROM sales s;
+OPEN c;
+FETCH NEXT FROM c INTO @i;</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Match the INTO list to the columns of the cursor.</p></article>
+<article class="kural" id="procCall"><header><span class="sev high">High</span><h3>Wrong procedure call</h3><a class="kk" href="#procCall"><code>procCall</code></a></header>
+<p>dbo.p is created in this file and has no parameter called @c. The call fails at run time.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>CREATE PROCEDURE dbo.p @a int, @b int = 1 AS SELECT s.id FROM sales s WHERE s.id = @a AND s.b = @b;
+GO
+EXEC dbo.p @c = 5, @a = 1;</pre></div><div><h4>No warning</h4><pre>CREATE PROCEDURE dbo.p @a int, @b int = 1 AS SELECT s.id FROM sales s WHERE s.id = @a AND s.b = @b;
+GO
+EXEC dbo.p @a = 5;</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Correct the parameter name from the procedure definition.</p></article>
+<article class="kural" id="cursorState"><header><span class="sev high">High</span><h3>Wrong cursor use</h3><a class="kk" href="#cursorState"><code>cursorState</code></a></header>
+<p>c is declared, but FETCH runs without an OPEN. This fails at run time.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>CREATE PROCEDURE dbo.p AS
+BEGIN
+  DECLARE @i int;
+  DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT s.id FROM sales s;
+  FETCH NEXT FROM c INTO @i;
+END</pre></div><div><h4>No warning</h4><pre>CREATE PROCEDURE dbo.p AS
+BEGIN
+  DECLARE @i int;
+  DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT s.id FROM sales s;
+  OPEN c;
+  FETCH NEXT FROM c INTO @i;
+END</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write OPEN c; first.</p></article>
+<article class="kural" id="removedSyntax"><header><span class="sev high">High</span><h3>Removed syntax</h3><a class="kk" href="#removedSyntax"><code>removedSyntax</code></a></header>
+<p>Current SQL Server versions do not recognise it; the script stops with a syntax error on a new server.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>DBCC CONCURRENCYVIOLATION;
+SELECT s.id FROM sales s</pre></div><div><h4>No warning</h4><pre>DBCC CHECKDB;
+SELECT s.id FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Remove the line.</p></article>
+<article class="kural" id="existsAggregate"><header><span class="sev high">High</span><h3>COUNT inside EXISTS</h3><a class="kk" href="#existsAggregate"><code>existsAggregate</code></a></header>
+<p>COUNT without GROUP BY returns one row even when nothing matches. EXISTS checks that a row is there, not what it holds: the condition is met even when the record does not exist.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>IF EXISTS (SELECT COUNT(*) FROM sales s WHERE s.id = 5)
+  PRINT 'var';</pre></div><div><h4>No warning</h4><pre>IF EXISTS (SELECT COUNT(*) FROM sales s GROUP BY s.code HAVING COUNT(*) &gt; 1)
+  PRINT 'var';</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write EXISTS (SELECT 1 FROM …).</p></article>
+<article class="kural" id="raiserrorLog"><header><span class="sev high">High</span><h3>RAISERROR without WITH LOG</h3><a class="kk" href="#raiserrorLog"><code>raiserrorLog</code></a></header>
+<p>WITH LOG is required from level 19 up. Without it SQL Server raises its own error 2754 instead of your message.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT s.id FROM sales s;
+RAISERROR ('Record missing', 20, 1);</pre></div><div><h4>No warning</h4><pre>SELECT s.id FROM sales s;
+RAISERROR ('Record missing', 20, 1) WITH LOG;</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Use level 16. If it must go to the log, add WITH LOG; that needs sysadmin rights.</p></article>
+<article class="kural" id="mergeDeleteBySource"><header><span class="sev high">High</span><h3>MERGE deletes rows missing from source</h3><a class="kk" href="#mergeDeleteBySource"><code>mergeDeleteBySource</code></a></header>
+<p>WHEN NOT MATCHED BY SOURCE THEN DELETE removes every target row that has no match in the source. The source is filtered with WHERE: every target row outside that filter is deleted too (e.g. if only active customers are in the source, inactive ones disappear from the target).</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>MERGE INTO target h
+USING (SELECT x.id, x.name FROM source x WHERE x.active = 1) k ON h.id = k.id
+WHEN MATCHED THEN UPDATE SET h.name = k.name
+WHEN NOT MATCHED BY SOURCE THEN DELETE;</pre></div><div><h4>No warning</h4><pre>MERGE INTO target h
+USING source k ON h.id = k.id
+WHEN MATCHED THEN UPDATE SET h.name = k.name
+WHEN NOT MATCHED THEN INSERT (id, name) VALUES (k.id, k.name);</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Add the filter to the DELETE condition: WHEN NOT MATCHED BY SOURCE AND &lt;same condition&gt; THEN DELETE. Check the source row count before running; consider soft-deleting (UPDATE SET active = 0) instead.</p></article>
+<article class="kural" id="notInNull"><header><span class="sev high">High</span><h3>NOT IN and NULL</h3><a class="kk" href="#notInNull"><code>notInNull</code></a></header>
+<p>&quot;s.status NOT IN (1, NULL)&quot;: because of the NULL in the list the condition is never true for any row. It raises no error either.</p>
+<div class="ikili"><div><h4>Triggers the warning · BigQuery</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.status NOT IN (1, NULL)</pre></div><div><h4>No warning</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.status NOT IN (1) AND s.status IS NOT NULL</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Remove NULL from the list; to drop empty values as well, add AND column IS NOT NULL.</p></article>
+<article class="kural" id="unknownColumn"><header><span class="sev high">High</span><h3>Column not in the schema</h3><a class="kk" href="#unknownColumn"><code>unknownColumn</code></a></header>
+<p>According to the schema customer has no column amount. The database raises no error; it reads the name as the outer s.amount. The condition is then true for almost every row and filters nothing.</p>
+<div class="ikili"><div><h4>Triggers the warning · MySQL</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.customer_id IN (SELECT amount FROM customer)</pre></div><div><h4>No warning</h4><pre>SELECT s.id, s.amount
+FROM sales s
+WHERE s.customer_id IN (SELECT id FROM customer)</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write the right column with its table name in the subquery: SELECT customer.&lt;column&gt;.</p></article>
+<article class="kural" id="colCount"><header><span class="sev high">High</span><h3>Column count mismatch</h3><a class="kk" href="#colCount"><code>colCount</code></a></header>
+<p>All branches must have the same number of columns; every database rejects this query.</p>
+<div class="ikili"><div><h4>Triggers the warning · Snowflake</h4><pre>SELECT s.id, s.name FROM sales s
+UNION ALL
+SELECT m.id FROM customer m</pre></div><div><h4>No warning</h4><pre>SELECT s.id, s.name FROM sales s
+UNION ALL
+SELECT m.id, m.name FROM customer m</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Add the column to the shorter branch; write NULL AS name if there is no value.</p></article>
+<article class="kural" id="stepNameMismatch"><header><span class="sev mid">Medium</span><h3>SSIS step name and written table differ</h3><a class="kk" href="#stepNameMismatch"><code>stepNameMismatch</code></a></header>
+<p>The step name mentions sales but the step writes to customer. This may be a copy-paste error: the named table is never processed while the written one is processed twice.</p>
+<p class="fix"><b>Suggestion:</b> Compare the step SQL with its name; fix the table if wrong, or rename the step if right.</p></article>
+<article class="kural" id="sumDistinct"><header><span class="sev mid">Medium</span><h3>SUM(DISTINCT …)</h3><a class="kk" href="#sumDistinct"><code>sumDistinct</code></a></header>
+<p>SUM(DISTINCT …) removes duplicate values, not duplicate records: two separate records with s.amount = 100 are added once. It is often written to hide a join that multiplies rows.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>SELECT SUM(DISTINCT s.amount) AS revenue
+FROM sales s</pre></div><div><h4>No warning</h4><pre>SELECT SUM(s.amount) AS revenue
+FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Aggregate the multiplying table first, then join it; drop DISTINCT.</p></article>
+<article class="kural" id="existsUncorrelated"><header><span class="sev mid">Medium</span><h3>Uncorrelated EXISTS</h3><a class="kk" href="#existsUncorrelated"><code>existsUncorrelated</code></a></header>
+<p>EXISTS (SELECT 1 FROM sales s WHERE s.status = 'A'): no column of the outer table appears inside. If there is even one row inside, every outer row is returned; otherwise none is.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>SELECT m.name
+FROM customer m
+WHERE EXISTS (SELECT 1 FROM sales s WHERE s.status = 'A')</pre></div><div><h4>No warning</h4><pre>SELECT m.name
+FROM customer m
+WHERE EXISTS (SELECT 1 FROM sales s WHERE s.customer_id = m.id AND s.status = 'A')</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Add the linking condition: … WHERE s.customer_id = c.id. If it is meant as a general precondition, ignore this note.</p></article>
+<article class="kural" id="andOrPrecedence"><header><span class="sev mid">Medium</span><h3>AND/OR precedence</h3><a class="kk" href="#andOrPrecedence"><code>andOrPrecedence</code></a></header>
+<p>Without parentheses &quot;a = 1 OR a = 2 AND b = 3&quot; reads as &quot;a = 1 OR (a = 2 AND b = 3)&quot;; the b condition only applies to the second option. The same column appears on both sides of OR, so the intent was most likely &quot;(a = 1 OR a = 2) AND b = 3&quot;.</p>
+<div class="ikili"><div><h4>Triggers the warning · Oracle</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.status = 1 OR s.status = 2 AND s.kind = 3</pre></div><div><h4>No warning</h4><pre>SELECT s.id
+FROM sales s
+WHERE (s.status = 1 OR s.status = 2) AND s.kind = 3</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Make the intent explicit with parentheses; use IN (1, 2) for options of the same column.</p></article>
+<article class="kural" id="avgInt"><header><span class="sev mid">Medium</span><h3>Integer average</h3><a class="kk" href="#avgInt"><code>avgInt</code></a></header>
+<p>s.quantity is int; in SQL Server AVG then drops the fraction (2, 3, 3 → 2).</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT AVG(s.quantity) AS o
+FROM sales s</pre></div><div><h4>No warning</h4><pre>SELECT AVG(1.0 * s.quantity) AS o
+FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Use AVG(CAST(s.quantity AS decimal(18,2))) or AVG(1.0 * s.quantity).</p></article>
+<article class="kural" id="betweenDate"><header><span class="sev mid">Medium</span><h3>BETWEEN on date-time</h3><a class="kk" href="#betweenDate"><code>betweenDate</code></a></header>
+<p>&quot;s.created_at BETWEEN '2026-01-01' AND '2026-01-31'&quot;: if s.created_at also stores a time, records after 00:00 on 2026-01-31 are left out; the last day is incomplete.</p>
+<div class="ikili"><div><h4>Triggers the warning · Databricks</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.created_at BETWEEN '2026-01-01' AND '2026-01-31'</pre></div><div><h4>No warning</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.created_at &gt;= '2026-01-01' AND s.created_at &lt; '2026-02-01'</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write the end as the start of the next day: s.created_at &gt;= &lt;start&gt; AND s.created_at &lt; &lt;day after end&gt;</p></article>
+<article class="kural" id="countStarOuter"><header><span class="sev mid">Medium</span><h3>LEFT JOIN + COUNT(*): unmatched rows counted</h3><a class="kk" href="#countStarOuter"><code>countStarOuter</code></a></header>
+<p>Because of the LEFT JOIN, a m (customer) row with no match in s (sales) still appears once and COUNT(*) counts it as 1. A record that has none shows 1 instead of 0.</p>
+<div class="ikili"><div><h4>Triggers the warning · BigQuery</h4><pre>SELECT m.id, COUNT(*) AS n
+FROM customer m
+LEFT JOIN sales s ON s.customer_id = m.id
+GROUP BY m.id</pre></div><div><h4>No warning</h4><pre>SELECT m.id, COUNT(s.id) AS n
+FROM customer m
+LEFT JOIN sales s ON s.customer_id = m.id
+GROUP BY m.id</pre></div></div>
+<p class="fix"><b>Suggestion:</b> To count matches, write COUNT(s.customer_id) instead of COUNT(*): that column is NULL in unmatched rows, so they are not counted.</p></article>
+<article class="kural" id="divZero"><header><span class="sev mid">Medium</span><h3>Division by zero</h3><a class="kk" href="#divZero"><code>divZero</code></a></header>
+<p>When (s.price - s.discount) is zero the query stops with a divide-by-zero error and the report never runs. (MySQL and SQLite return NULL instead.)</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>SELECT s.amount / (s.price - s.discount) AS o
+FROM sales s</pre></div><div><h4>No warning</h4><pre>SELECT s.amount / NULLIF(s.price - s.discount, 0) AS o
+FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Guard the divisor with NULLIF: … / NULLIF((s.price - s.discount), 0). The result is NULL; wrap in COALESCE(…, 0) if you need zero.</p></article>
+<article class="kural" id="formatSlow"><header><span class="sev mid">Medium</span><h3>FORMAT() in a condition</h3><a class="kk" href="#formatSlow"><code>formatSlow</code></a></header>
+<p>In SQL Server FORMAT makes a .NET call per row; it is many times slower than CONVERT and in a condition it also prevents index use.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT s.id
+FROM sales s
+WHERE FORMAT(s.sale_date, 'yyyyMM') = '202601'</pre></div><div><h4>No warning</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.sale_date &gt;= '20260101' AND s.sale_date &lt; '20260201'</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Build the condition on the column itself: t &gt;= '2026-01-01' AND t &lt; '2026-02-01'.</p></article>
+<article class="kural" id="implicitConv"><header><span class="sev mid">Medium</span><h3>Implicit type conversion</h3><a class="kk" href="#implicitConv"><code>implicitConv</code></a></header>
+<p>s.code is text (varchar(20)) but compared to a number. The database converts the column on every row: no index use, and a non-numeric value (&quot;A12&quot;) stops the query with an error.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.code = 12345</pre></div><div><h4>No warning</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.code = '12345'</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write the constant as text: code = '12345'.</p></article>
+<article class="kural" id="intDivision"><header><span class="sev mid">Medium</span><h3>Integer division</h3><a class="kk" href="#intDivision"><code>intDivision</code></a></header>
+<p>Dividing two integers drops the fraction: 3 / 4 = 0. Ratios and percentages silently come out as 0 or too low.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT s.status, COUNT(s.id) / COUNT(*) AS o
+FROM sales s
+GROUP BY s.status</pre></div><div><h4>No warning</h4><pre>SELECT s.status, 1.0 * COUNT(s.id) / COUNT(*) AS o
+FROM sales s
+GROUP BY s.status</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Make one side decimal: 1.0 * numerator / denominator or CAST(numerator AS decimal(18,4)) / denominator.</p></article>
+<article class="kural" id="decimalNoScale"><header><span class="sev mid">Medium</span><h3>DECIMAL without scale</h3><a class="kk" href="#decimalNoScale"><code>decimalNoScale</code></a></header>
+<p>Plain decimal means decimal(18, 0): 12.75 is rounded to 13. Cents disappear silently from amounts and rates.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>DECLARE @rate decimal
+SELECT @rate AS k</pre></div><div><h4>No warning</h4><pre>DECLARE @rate decimal(18, 4)
+SELECT @rate AS k</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write the scale: decimal(18, 2). If whole numbers are intended, bigint says so more clearly.</p></article>
+<article class="kural" id="atIdentity"><header><span class="sev mid">Medium</span><h3>@@IDENTITY</h3><a class="kk" href="#atIdentity"><code>atIdentity</code></a></header>
+<p>If the table has a trigger that inserts into another table, @@IDENTITY returns the number the trigger generated, and the record gets linked to the wrong row.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT @@IDENTITY AS id</pre></div><div><h4>No warning</h4><pre>SELECT SCOPE_IDENTITY() AS id</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Use SCOPE_IDENTITY() or INSERT … OUTPUT inserted.id.</p></article>
+<article class="kural" id="triggerOneRow"><header><span class="sev mid">Medium</span><h3>Trigger assumes one row</h3><a class="kk" href="#triggerOneRow"><code>triggerOneRow</code></a></header>
+<p>A trigger runs once per statement, not once per row. If one UPDATE changes 500 rows, inserted holds 500 rows and @id gets only one of them; the other 499 are not processed.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>CREATE TRIGGER trg ON stock AFTER UPDATE AS
+BEGIN
+  DECLARE @id int;
+  SELECT @id = i.id FROM inserted i;
+END</pre></div><div><h4>No warning</h4><pre>SELECT i.id, i.qty
+FROM inserted i</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Join to inserted and handle all rows in one statement.</p></article>
+<article class="kural" id="scalarManyRows"><header><span class="sev mid">Medium</span><h3>Many rows where one value is expected</h3><a class="kk" href="#scalarManyRows"><code>scalarManyRows</code></a></header>
+<p>(SELECT m.name FROM customer m) stands where one value is expected but has no WHERE, TOP or aggregate. The day customer gets a second row, the query stops with an error.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT s.id, (SELECT m.name FROM customer m) AS name
+FROM sales s</pre></div><div><h4>No warning</h4><pre>SELECT s.id, (SELECT MAX(m.name) FROM customer m) AS name
+FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Say which row you want with WHERE, or use MAX / TOP (1) … ORDER BY.</p></article>
+<article class="kural" id="assignManyRows"><header><span class="sev mid">Medium</span><h3>Variable set from many rows</h3><a class="kk" href="#assignManyRows"><code>assignManyRows</code></a></header>
+<p>SELECT @x = … walks through every row of customer and the last one stays. Which row comes last is not fixed, so the value changes silently as the table grows.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>DECLARE @x int
+SELECT @x = m.id FROM customer m</pre></div><div><h4>No warning</h4><pre>DECLARE @x int
+SELECT @x = m.id FROM customer m WHERE m.code = 5</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Narrow to one row with WHERE or write TOP (1) … ORDER BY. If several rows would be a mistake, use SET @x = (SELECT …), which raises an error.</p></article>
+<article class="kural" id="dateLanguage"><header><span class="sev mid">Medium</span><h3>Language-dependent date</h3><a class="kk" href="#dateLanguage"><code>dateLanguage</code></a></header>
+<p>'01/02/2026' is read as 2026-02-01 in one session and as 2026-01-02 in a session with another language. There is no error, only the wrong days.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.sale_date = '01/02/2026'</pre></div><div><h4>No warning</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.sale_date = '20260201'</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write it language-neutral: '20261231' or CONVERT(date, '31.12.2026', 104).</p></article>
+<article class="kural" id="tableLock"><header><span class="sev mid">Medium</span><h3>Statement that locks the table</h3><a class="kk" href="#tableLock"><code>tableLock</code></a></header>
+<p>While the index is built, INSERT, UPDATE and DELETE on the table wait; reads go on. You will not notice on a small table; on a large one the application stops.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>CREATE INDEX ix_sales_order_date ON sales (order_date);
+SELECT s.id FROM sales s</pre></div><div><h4>No warning</h4><pre>CREATE INDEX CONCURRENTLY ix_sales_order_date ON sales (order_date);
+SELECT s.id FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Use CREATE INDEX CONCURRENTLY.</p></article>
+<article class="kural" id="dropCascade"><header><span class="sev mid">Medium</span><h3>Deletion with CASCADE</h3><a class="kk" href="#dropCascade"><code>dropCascade</code></a></header>
+<p>Views and constraints that depend on sales are dropped without asking. The script does not say which ones.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>DROP TABLE sales CASCADE;
+SELECT s.id FROM sales s</pre></div><div><h4>No warning</h4><pre>DROP TABLE sales;
+SELECT s.id FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Run it without CASCADE: PostgreSQL lists the dependent objects. Drop the ones you mean by name.</p></article>
+<article class="kural" id="nameTooLong"><header><span class="sev mid">Medium</span><h3>Name longer than 63 bytes</h3><a class="kk" href="#nameTooLong"><code>nameTooLong</code></a></header>
+<p>PostgreSQL keeps the first 63 bytes of a name; this one is 69 bytes. Two long names with the same beginning become one, and code that looks for the full name does not find the object.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>ALTER TABLE sales ADD COLUMN total_amount_of_customers_who_bought_at_least_twice_in_last_half_year numeric(12,2);
+SELECT s.id FROM sales s</pre></div><div><h4>No warning</h4><pre>ALTER TABLE sales ADD COLUMN total_amount_of_customers_who_bought_in_last_half_year numeric(12,2);
+SELECT s.id FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Shorten the name to 63 bytes.</p></article>
+<article class="kural" id="tranNoCatch"><header><span class="sev mid">Medium</span><h3>Transaction without error handling</h3><a class="kk" href="#tranNoCatch"><code>tranNoCatch</code></a></header>
+<p>There are 2 writes inside BEGIN TRANSACTION but no TRY/CATCH, XACT_ABORT or @@ERROR check. On most errors SQL Server undoes only that statement and goes on; COMMIT then keeps the other half.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>BEGIN TRANSACTION;
+UPDATE stock SET x = 1 WHERE id = 1;
+UPDATE sales SET x = 1 WHERE id = 1;
+COMMIT;</pre></div><div><h4>No warning</h4><pre>SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+UPDATE stock SET x = 1 WHERE id = 1;
+UPDATE sales SET x = 1 WHERE id = 1;
+COMMIT;</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write SET XACT_ABORT ON at the top; if you need a message, ROLLBACK inside TRY … CATCH.</p></article>
+<article class="kural" id="tranNoCommit"><header><span class="sev mid">Medium</span><h3>Transaction never closed</h3><a class="kk" href="#tranNoCommit"><code>tranNoCommit</code></a></header>
+<p>There is a BEGIN TRANSACTION but no COMMIT or ROLLBACK in the file. The tables stay locked while the connection is open, and the changes are undone when it closes.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>BEGIN TRANSACTION;
+UPDATE stock SET x = 1 WHERE id = 1;</pre></div><div><h4>No warning</h4><pre>BEGIN TRANSACTION;
+UPDATE stock SET x = 1 WHERE id = 1;
+COMMIT;</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Add COMMIT at the end and ROLLBACK on the error path.</p></article>
+<article class="kural" id="nestedTran"><header><span class="sev mid">Medium</span><h3>BEGIN inside a transaction</h3><a class="kk" href="#nestedTran"><code>nestedTran</code></a></header>
+<p>PostgreSQL has no nested transactions. The second BEGIN is ignored and the first COMMIT closes everything; later statements run outside the transaction and ROLLBACK does not undo them.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>BEGIN;
+SELECT s.id FROM sales s;
+BEGIN;
+SELECT m.id FROM customer m;
+COMMIT;</pre></div><div><h4>No warning</h4><pre>BEGIN;
+SELECT s.id FROM sales s;
+COMMIT;
+BEGIN;
+SELECT m.id FROM customer m;
+COMMIT;</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Delete the extra BEGIN. Use SAVEPOINT to undo one part on its own.</p></article>
+<article class="kural" id="triggerOff"><header><span class="sev mid">Medium</span><h3>Trigger left switched off</h3><a class="kk" href="#triggerOff"><code>triggerOff</code></a></header>
+<p>There is a DISABLE TRIGGER but no ENABLE TRIGGER in the file. The audit record or calculation silently stops from then on; in PostgreSQL foreign keys are checked by triggers too.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>DISABLE TRIGGER trg_log ON dbo.sales;
+SELECT s.id FROM dbo.sales s;</pre></div><div><h4>No warning</h4><pre>DISABLE TRIGGER trg_log ON dbo.sales;
+SELECT s.id FROM dbo.sales s;
+ENABLE TRIGGER trg_log ON dbo.sales;</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Add ENABLE TRIGGER at the end.</p></article>
+<article class="kural" id="ifNoBegin"><header><span class="sev mid">Medium</span><h3>IF without BEGIN</h3><a class="kk" href="#ifNoBegin"><code>ifNoBegin</code></a></header>
+<p>Both lines are indented under IF but there is no BEGIN … END. &quot;UPDATE stock SET x = 1&quot; depends on the condition; &quot;DELETE FROM sales WHERE id =&quot; always runs.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>IF @n &gt; 0
+  UPDATE stock SET x = 1 WHERE id = 1;
+  DELETE FROM sales WHERE id = 1;</pre></div><div><h4>No warning</h4><pre>IF @n &gt; 0
+BEGIN
+  UPDATE stock SET x = 1 WHERE id = 1;
+  DELETE FROM sales WHERE id = 1;
+END</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Put both lines inside BEGIN … END, or remove the indent of the second one.</p></article>
+<article class="kural" id="sqlInjection"><header><span class="sev mid">Medium</span><h3>Parameter added to executed text</h3><a class="kk" href="#sqlInjection"><code>sqlInjection</code></a></header>
+<p>Whatever is written into @name runs as a command; a name with an apostrophe breaks the query and a hostile text can drop a table.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>CREATE PROCEDURE p @name nvarchar(50) AS
+BEGIN
+  DECLARE @s nvarchar(max) = N'SELECT id FROM m WHERE name = ''' + @name + '''';
+  EXEC (@s);
+END</pre></div><div><h4>No warning</h4><pre>CREATE PROCEDURE p @name nvarchar(50) AS
+BEGIN
+  EXEC sp_executesql N'SELECT id FROM customer WHERE name = @name', N'@name nvarchar(50)', @name = @name;
+END</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Pass values as parameters with sp_executesql; wrap table and column names in QUOTENAME.</p></article>
+<article class="kural" id="hardPassword"><header><span class="sev mid">Medium</span><h3>Password in the code</h3><a class="kk" href="#hardPassword"><code>hardPassword</code></a></header>
+<p>Anyone who sees this file also sees the password. If it reached a repository it stays in the history even after it is deleted.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>CREATE LOGIN report WITH PASSWORD = 'Kx7!depot2026';
+SELECT 1 AS a</pre></div><div><h4>No warning</h4><pre>SELECT m.id FROM customer m WHERE m.code = 'Kx7!depot2026'</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Change the password; use a sqlcmd variable or a secret store in the script.</p></article>
+<article class="kural" id="cursorLeak"><header><span class="sev mid">Medium</span><h3>Cursor never released</h3><a class="kk" href="#cursorLeak"><code>cursorLeak</code></a></header>
+<p>c is opened but not deallocated. It lives as long as the connection, and a second run on the same connection fails with &quot;cursor already exists&quot;.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>DECLARE c CURSOR FAST_FORWARD FOR SELECT s.id FROM sales s;
+OPEN c;
+CLOSE c;</pre></div><div><h4>No warning</h4><pre>SELECT s.id FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Add CLOSE and DEALLOCATE at the end, or declare the cursor LOCAL.</p></article>
+<article class="kural" id="rowcountLeft"><header><span class="sev mid">Medium</span><h3>SET ROWCOUNT left on</h3><a class="kk" href="#rowcountLeft"><code>rowcountLeft</code></a></header>
+<p>Every query after this returns or changes at most 100 rows. Later statements work on part of the data and there is no error.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SET ROWCOUNT 100;
+DELETE FROM sales WHERE x = 1;</pre></div><div><h4>No warning</h4><pre>SET ROWCOUNT 0;
+DELETE FROM sales WHERE x = 1;</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write SET ROWCOUNT 0 afterwards; better, use TOP (n).</p></article>
+<article class="kural" id="ageByYear"><header><span class="sev mid">Medium</span><h3>Age by DATEDIFF</h3><a class="kk" href="#ageByYear"><code>ageByYear</code></a></header>
+<p>DATEDIFF(YEAR, m.birth_date, GETDATE()) counts New Year's Days in between, not years passed: someone born on 31 December is 1 on 1 January. Everyone whose birthday is still to come looks a year older.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT DATEDIFF(YEAR, m.birth_date, GETDATE()) AS age
+FROM customer m</pre></div><div><h4>No warning</h4><pre>SELECT DATEDIFF(YEAR, m.birth_date, GETDATE())
+  - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, m.birth_date, GETDATE()), m.birth_date) &gt; GETDATE() THEN 1 ELSE 0 END AS age
+FROM customer m</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Subtract 1 if the birthday has not come yet: DATEDIFF(YEAR, d, t) - CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, d, t), d) &gt; t THEN 1 ELSE 0 END.</p></article>
+<article class="kural" id="floatMoney"><header><span class="sev mid">Medium</span><h3>FLOAT for money</h3><a class="kk" href="#floatMoney"><code>floatMoney</code></a></header>
+<p>float keeps cents only approximately: 0.1 + 0.2 is not exactly 0.3. Totals drift by cents and equality checks may fail.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>DECLARE @amount float;
+SELECT @amount AS a</pre></div><div><h4>No warning</h4><pre>DECLARE @amount decimal(18, 2);
+SELECT @amount AS a</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Use decimal(18, 2) or decimal with the scale you need.</p></article>
+<article class="kural" id="ansiNullsOff"><header><span class="sev mid">Medium</span><h3>ANSI_NULLS off</h3><a class="kk" href="#ansiNullsOff"><code>ansiNullsOff</code></a></header>
+<p>While it is off, = NULL seems to work; the same query returns nothing in another session or report. Indexed views and indexes on computed columns also stop working.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SET ANSI_NULLS OFF;
+SELECT s.id FROM sales s</pre></div><div><h4>No warning</h4><pre>SET ANSI_NULLS ON;
+SELECT s.id FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Turn it ON and write the conditions with IS NULL.</p></article>
+<article class="kural" id="addNotNull"><header><span class="sev mid">Medium</span><h3>Required column without default</h3><a class="kk" href="#addNotNull"><code>addNotNull</code></a></header>
+<p>If the table has rows, there is no value to put in them, so ALTER TABLE fails. It works on an empty test database and stops in production.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>ALTER TABLE sales ADD approved bit NOT NULL;
+SELECT s.id FROM sales s</pre></div><div><h4>No warning</h4><pre>ALTER TABLE sales ADD approved bit NOT NULL DEFAULT (0);
+SELECT s.id FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write approved … NOT NULL CONSTRAINT df_approved DEFAULT (…), or add it as NULL, fill it, then make it NOT NULL.</p></article>
+<article class="kural" id="isNumeric"><header><span class="sev mid">Medium</span><h3>ISNUMERIC check</h3><a class="kk" href="#isNumeric"><code>isNumeric</code></a></header>
+<p>ISNUMERIC(s.code): it also returns 1 for '$', ',' and '1e4'. The CAST or CONVERT that follows stops with an error on those values.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT ISNUMERIC(s.code) AS k FROM sales s</pre></div><div><h4>No warning</h4><pre>SELECT TRY_CONVERT(int, s.code) AS k FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Use TRY_CONVERT(int, …) IS NOT NULL with your target type.</p></article>
+<article class="kural" id="noCheck"><header><span class="sev mid">Medium</span><h3>Unchecked constraint</h3><a class="kk" href="#noCheck"><code>noCheck</code></a></header>
+<p>Because of WITH NOCHECK, old rows in sales stay even if they break the rule. SQL Server does not trust the constraint and will not use it to speed up queries.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>ALTER TABLE sales WITH NOCHECK ADD CONSTRAINT fk FOREIGN KEY (mid) REFERENCES customer (id);
+SELECT s.id FROM sales s</pre></div><div><h4>No warning</h4><pre>ALTER TABLE sales WITH CHECK ADD CONSTRAINT fk FOREIGN KEY (mid) REFERENCES customer (id);
+SELECT s.id FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Have the old rows checked too: ALTER TABLE sales WITH CHECK CHECK CONSTRAINT fk;</p></article>
+<article class="kural" id="noEffect"><header><span class="sev mid">Medium</span><h3>Code with no effect</h3><a class="kk" href="#noEffect"><code>noEffect</code></a></header>
+<p>The line changes nothing. Usually the name on the right is mistyped.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>DECLARE @x int = 3;
+SET @x = @x;
+SELECT s.id FROM sales s WHERE s.id = @x</pre></div><div><h4>No warning</h4><pre>DECLARE @x int = 3;
+SET @x = @x + 1;
+SELECT s.id FROM sales s WHERE s.id = @x</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write the value you meant to assign, or delete the line.</p></article>
+<article class="kural" id="grantInProc"><header><span class="sev mid">Medium</span><h3>GRANT inside a procedure</h3><a class="kk" href="#grantInProc"><code>grantInProc</code></a></header>
+<p>There is no GO between the procedure and GRANT. GRANT becomes part of the body: the right is not given at install, and the procedure tries to give it on every run.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>CREATE PROCEDURE dbo.read_sales AS
+SELECT s.id FROM dbo.sales s;
+GRANT EXECUTE ON dbo.read_sales TO report;</pre></div><div><h4>No warning</h4><pre>CREATE PROCEDURE dbo.read_sales AS
+SELECT s.id FROM dbo.sales s;
+GO
+GRANT EXECUTE ON dbo.read_sales TO report;</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write GO before the GRANT line.</p></article>
+<article class="kural" id="dbOption"><header><span class="sev mid">Medium</span><h3>Harmful database option</h3><a class="kk" href="#dbOption"><code>dbOption</code></a></header>
+<p>The file keeps shrinking and growing again; indexes fragment and the server slows down at odd moments.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>ALTER DATABASE depot SET AUTO_SHRINK ON;
+SELECT s.id FROM sales s;</pre></div><div><h4>No warning</h4><pre>ALTER DATABASE depot SET AUTO_SHRINK OFF;
+SELECT s.id FROM sales s;</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write AUTO_SHRINK OFF.</p></article>
+<article class="kural" id="dupIndex"><header><span class="sev mid">Medium</span><h3>Duplicate index</h3><a class="kk" href="#dupIndex"><code>dupIndex</code></a></header>
+<p>Both are built on (customer_id) of sales. The second speeds up no read and slows every write.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>CREATE INDEX ix_a ON dbo.sales (customer_id);
+CREATE INDEX ix_b ON dbo.sales (customer_id);</pre></div><div><h4>No warning</h4><pre>CREATE INDEX ix_a ON dbo.sales (customer_id);
+CREATE INDEX ix_b ON dbo.sales (customer_id, sale_date);</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Drop one of them.</p></article>
+<article class="kural" id="tempConstraint"><header><span class="sev mid">Medium</span><h3>Named constraint on a temp table</h3><a class="kk" href="#tempConstraint"><code>tempConstraint</code></a></header>
+<p>The table name is separate for every session, but the constraint name is unique in tempdb. If the procedure runs twice at the same time, creating #t fails with &quot;there is already an object named&quot;.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>CREATE TABLE #t (id int NOT NULL, CONSTRAINT pk_t PRIMARY KEY (id));
+SELECT t.id FROM #t t</pre></div><div><h4>No warning</h4><pre>CREATE TABLE #t (id int NOT NULL PRIMARY KEY);
+SELECT t.id FROM #t t</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Delete CONSTRAINT pk_t; SQL Server gives it a unique name.</p></article>
+<article class="kural" id="rollbackNoBegin"><header><span class="sev mid">Medium</span><h3>Rollback of the caller's transaction</h3><a class="kk" href="#rollbackNoBegin"><code>rollbackNoBegin</code></a></header>
+<p>There is a ROLLBACK but no BEGIN TRANSACTION in the procedure. If a transaction is open it undoes all of the caller's changes; if not, it fails.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>CREATE PROCEDURE dbo.p AS
+BEGIN
+  UPDATE sales SET x = 1 WHERE id = 1;
+  ROLLBACK;
+END</pre></div><div><h4>No warning</h4><pre>CREATE PROCEDURE dbo.p AS
+BEGIN
+  UPDATE sales SET x = 1 WHERE id = 1;
+  IF @@TRANCOUNT &gt; 0 ROLLBACK;
+END</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Check IF @@TRANCOUNT &gt; 0, or start the transaction inside the procedure; pass the error to the caller with THROW.</p></article>
+<article class="kural" id="xpCmdshell"><header><span class="sev mid">Medium</span><h3>xp_cmdshell</h3><a class="kk" href="#xpCmdshell"><code>xpCmdshell</code></a></header>
+<p>The command runs with the rights of the SQL Server service. Anyone who can call the procedure or change the text can run commands on the server.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>EXEC xp_cmdshell 'dir';
+SELECT s.id FROM sales s</pre></div><div><h4>No warning</h4><pre>EXEC sp_help;
+SELECT s.id FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Use a SQL Server Agent job or an external script; if it must stay, never add user input to the text.</p></article>
+<article class="kural" id="triggerResult"><header><span class="sev mid">Medium</span><h3>Trigger returning rows</h3><a class="kk" href="#triggerResult"><code>triggerResult</code></a></header>
+<p>A SELECT in a trigger sends an unexpected result to the application that ran the INSERT or UPDATE; the application may read the wrong result or fail.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>CREATE TRIGGER tr ON sales AFTER INSERT AS
+BEGIN
+  SELECT i.id FROM inserted i;
+END</pre></div><div><h4>No warning</h4><pre>CREATE TRIGGER tr ON sales AFTER INSERT AS
+BEGIN
+  INSERT INTO record (id) SELECT i.id FROM inserted i;
+END</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Remove the SELECT if it was for testing; otherwise put the value into a variable or a table.</p></article>
+<article class="kural" id="lastValueFrame"><header><span class="sev mid">Medium</span><h3>LAST_VALUE frame</h3><a class="kk" href="#lastValueFrame"><code>lastValueFrame</code></a></header>
+<p>LAST_VALUE(s.amount) OVER (PARTITION BY s.status ORDER BY s.sale_date): OVER has ORDER BY but no frame. The default frame is &quot;start to current row&quot;, so LAST_VALUE returns each row's own value.</p>
+<div class="ikili"><div><h4>Triggers the warning · BigQuery</h4><pre>SELECT s.id, LAST_VALUE(s.amount) OVER (PARTITION BY s.status ORDER BY s.sale_date) AS last_value
+FROM sales s</pre></div><div><h4>No warning</h4><pre>SELECT s.id, LAST_VALUE(s.amount) OVER (PARTITION BY s.status ORDER BY s.sale_date ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS last_value, FIRST_VALUE(s.amount) OVER (PARTITION BY s.status ORDER BY s.sale_date) AS first_value
+FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write the frame: ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING; or sort descending and use FIRST_VALUE.</p></article>
+<article class="kural" id="leftToInner"><header><span class="sev mid">Medium</span><h3>Condition turning LEFT JOIN into INNER</h3><a class="kk" href="#leftToInner"><code>leftToInner</code></a></header>
+<p>m (customer) is joined with LEFT JOIN, but &quot;m.region = 'EAST'&quot; in WHERE removes the unmatched (NULL) rows. The result equals an INNER JOIN; rows without a match silently disappear.</p>
+<div class="ikili"><div><h4>Triggers the warning · MySQL</h4><pre>SELECT s.id, m.name
+FROM sales s
+LEFT JOIN customer m ON m.id = s.customer_id
+WHERE m.region = 'EAST'</pre></div><div><h4>No warning</h4><pre>SELECT s.id, m.name
+FROM sales s
+LEFT JOIN customer m ON m.id = s.customer_id AND m.region = 'EAST'</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Move the condition into ON (… ON &lt;match&gt; AND m.region = 'EAST') so unmatched rows stay with NULLs. If they are not wanted, write INNER JOIN.</p></article>
+<article class="kural" id="nolock"><header><span class="sev mid">Medium</span><h3>NOLOCK</h3><a class="kk" href="#nolock"><code>nolock</code></a></header>
+<p>Dirty reads: uncommitted rows that may be rolled back are read; during page splits a row can be returned twice or not at all.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT s.id
+FROM sales s WITH (NOLOCK)</pre></div><div><h4>No warning</h4><pre>SELECT s.id
+FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> For reporting use READ COMMITTED SNAPSHOT or SNAPSHOT isolation.</p></article>
+<article class="kural" id="selectStarInsert"><header><span class="sev mid">Medium</span><h3>INSERT … SELECT *</h3><a class="kk" href="#selectStarInsert"><code>selectStarInsert</code></a></header>
+<p>Columns are matched by position; if a column is added to the source or the order changes, data goes into the wrong column or the statement fails.</p>
+<div class="ikili"><div><h4>Triggers the warning · Oracle</h4><pre>INSERT INTO archive
+SELECT * FROM sales</pre></div><div><h4>No warning</h4><pre>INSERT INTO archive (id, amount)
+SELECT s.id, s.amount FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write both sides explicitly: INSERT INTO target (a, b, c) SELECT a, b, c …</p></article>
+<article class="kural" id="topNoOrder"><header><span class="sev mid">Medium</span><h3>TOP/LIMIT without ORDER BY</h3><a class="kk" href="#topNoOrder"><code>topNoOrder</code></a></header>
+<p>Without an order, which rows come back is undefined; it can differ between runs.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT TOP 5 s.id
+FROM sales s</pre></div><div><h4>No warning</h4><pre>SELECT TOP 5 s.id
+FROM sales s
+ORDER BY s.amount DESC</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Add an ORDER BY that defines which rows TOP should keep.</p></article>
+<article class="kural" id="monthNoYear"><header><span class="sev info">Info</span><h3>Month grouped without year</h3><a class="kk" href="#monthNoYear"><code>monthNoYear</code></a></header>
+<p>If the data covers several years, January 2025 and January 2026 are added up in one row. Nothing in the query limits the year or the s.sale_date range.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT MONTH(s.sale_date) AS month_no, SUM(s.amount) AS revenue
+FROM sales s
+GROUP BY MONTH(s.sale_date)</pre></div><div><h4>No warning</h4><pre>SELECT YEAR(s.sale_date) AS year_no, MONTH(s.sale_date) AS month_no, SUM(s.amount) AS revenue
+FROM sales s
+GROUP BY YEAR(s.sale_date), MONTH(s.sale_date)</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Add the year to GROUP BY or pick a single year in WHERE. If you are looking at seasonality on purpose, ignore this note.</p></article>
+<article class="kural" id="ambiguousCol"><header><span class="sev info">Info</span><h3>Unqualified column</h3><a class="kk" href="#ambiguousCol"><code>ambiguousCol</code></a></header>
+<p>There are several tables and which one these columns come from cannot be read from the query. If a same-named column is added to another table, the query fails or reads the other column.</p>
+<div class="ikili"><div><h4>Triggers the warning · BigQuery</h4><pre>SELECT s.id, amount
+FROM sales s
+JOIN customer m ON m.id = s.customer_id AND m.active = 1</pre></div><div><h4>No warning</h4><pre>SELECT s.id, s.amount
+FROM sales s
+JOIN customer m ON m.id = s.customer_id AND m.active = 1</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Qualify each column with an alias (o.amount). If you paste the schema, the map resolves them too.</p></article>
+<article class="kural" id="countColumn"><header><span class="sev info">Info</span><h3>COUNT(column) skips NULLs</h3><a class="kk" href="#countColumn"><code>countColumn</code></a></header>
+<p>COUNT(s.note) counts only rows where s.note is filled. If you meant the number of rows or records, the result is too low.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQLite</h4><pre>SELECT s.status, COUNT(s.note) AS n
+FROM sales s
+GROUP BY s.status</pre></div><div><h4>No warning</h4><pre>SELECT s.status, COUNT(*) AS n
+FROM sales s
+GROUP BY s.status</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Use COUNT(*) for rows, COUNT(DISTINCT key) for distinct records. Ignore this note if counting filled values is intended.</p></article>
+<article class="kural" id="distinctGroupBy"><header><span class="sev info">Info</span><h3>Redundant DISTINCT with GROUP BY</h3><a class="kk" href="#distinctGroupBy"><code>distinctGroupBy</code></a></header>
+<p>GROUP BY already reduces each group to one row; DISTINCT changes nothing. It is often added to hide duplication caused elsewhere (a wrong join).</p>
+<div class="ikili"><div><h4>Triggers the warning · MySQL</h4><pre>SELECT DISTINCT s.status, SUM(s.amount) AS t
+FROM sales s
+GROUP BY s.status</pre></div><div><h4>No warning</h4><pre>SELECT s.status, COUNT(DISTINCT s.customer_id) AS t
+FROM sales s
+GROUP BY s.status</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Remove DISTINCT; if rows still multiply, check the join conditions.</p></article>
+<article class="kural" id="distinctJoin"><header><span class="sev info">Info</span><h3>Join + DISTINCT</h3><a class="kk" href="#distinctJoin"><code>distinctJoin</code></a></header>
+<p>If a join multiplies rows, DISTINCT hides it; but totals in the same query can still be inflated. DISTINCT is also expensive on large tables.</p>
+<div class="ikili"><div><h4>Triggers the warning · Databricks</h4><pre>SELECT DISTINCT m.name
+FROM sales s
+JOIN customer m ON m.id = s.customer_id</pre></div><div><h4>No warning</h4><pre>SELECT DISTINCT s.status
+FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Find which join multiplies rows; deduplicate that table by key first, or use EXISTS.</p></article>
+<article class="kural" id="joinFunc"><header><span class="sev info">Info</span><h3>Function in join condition</h3><a class="kk" href="#joinFunc"><code>joinFunc</code></a></header>
+<p>&quot;UPPER(m.code) = s.code&quot;: the column is wrapped in a function, so its index cannot be used. A type conversion (e.g. text ↔ number) can break matching because of leading zeros or spaces.</p>
+<div class="ikili"><div><h4>Triggers the warning · Oracle</h4><pre>SELECT s.id, m.name
+FROM sales s
+JOIN customer m ON UPPER(m.code) = s.code</pre></div><div><h4>No warning</h4><pre>SELECT s.id, m.name
+FROM sales s
+JOIN customer m ON m.code = s.code</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Align the types at the source, or convert once in a single intermediate step.</p></article>
+<article class="kural" id="joinOr"><header><span class="sev info">Info</span><h3>OR in join condition</h3><a class="kk" href="#joinOr"><code>joinOr</code></a></header>
+<p>&quot;m.id = s.customer_id OR m.code = s.code&quot;: the database cannot use an index for an OR join, and rows that meet both conditions can match twice.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>SELECT s.id, m.name
+FROM sales s
+JOIN customer m ON m.id = s.customer_id OR m.code = s.code</pre></div><div><h4>No warning</h4><pre>SELECT s.id, m.name
+FROM sales s
+JOIN customer m ON m.id = s.customer_id AND (m.active = 1 OR m.active IS NULL)</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Try splitting into two joins or two queries combined with UNION ALL.</p></article>
+<article class="kural" id="rangeFrame"><header><span class="sev info">Info</span><h3>Running total with ties</h3><a class="kk" href="#rangeFrame"><code>rangeFrame</code></a></header>
+<p>SUM(s.t) OVER (ORDER BY s.order_date): without a frame, RANGE applies. If two rows share the same day, both show that day's final total instead of growing row by row. It makes no difference when the order column is unique.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT s.x, SUM(s.t) OVER (ORDER BY s.order_date) AS y
+FROM sales s</pre></div><div><h4>No warning</h4><pre>SELECT s.x, SUM(s.t) OVER (ORDER BY s.order_date ROWS UNBOUNDED PRECEDING) AS y, SUM(s.t) OVER (ORDER BY s.order_date, s.id) AS z, SUM(s.t) OVER (PARTITION BY s.order_date) AS w
+FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> For a row-by-row total write ROWS UNBOUNDED PRECEDING and add a unique column to the order.</p></article>
+<article class="kural" id="insertNoColumns"><header><span class="sev info">Info</span><h3>INSERT without columns</h3><a class="kk" href="#insertNoColumns"><code>insertNoColumns</code></a></header>
+<p>Values go in by the order of the table. If a column is added the statement fails; if the order changes, values land in the wrong column.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>INSERT INTO stock VALUES (1, 2)</pre></div><div><h4>No warning</h4><pre>INSERT INTO stock (a, b) VALUES (1, 2)</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Name the columns: INSERT INTO table (a, b, c) …</p></article>
+<article class="kural" id="renameBreaks"><header><span class="sev info">Info</span><h3>Renamed table or column</h3><a class="kk" href="#renameBreaks"><code>renameBreaks</code></a></header>
+<p>Applications and reports that use the old name start failing the moment this script runs.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>ALTER TABLE sales RENAME COLUMN amount TO revenue;
+SELECT s.id FROM sales s</pre></div><div><h4>No warning</h4><pre>ALTER TABLE sales ADD COLUMN revenue numeric(12,2);
+SELECT s.id FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Add the new column, write both, move the readers, drop the old one last.</p></article>
+<article class="kural" id="spPrefix"><header><span class="sev info">Info</span><h3>Procedure name with sp_</h3><a class="kk" href="#spPrefix"><code>spPrefix</code></a></header>
+<p>SQL Server looks up names that start with sp_ among the system procedures first. If a system procedure has the same name, or a later version adds one, that one runs instead of yours.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>CREATE PROCEDURE dbo.sp_sales AS
+SELECT s.id FROM sales s</pre></div><div><h4>No warning</h4><pre>CREATE PROCEDURE dbo.usp_sales AS
+SELECT s.id FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Use another prefix (such as usp_) or none.</p></article>
+<article class="kural" id="crossDbTran"><header><span class="sev info">Info</span><h3>Transaction across databases</h3><a class="kk" href="#crossDbTran"><code>crossDbTran</code></a></header>
+<p>Inside BEGIN TRANSACTION the script writes to sales, archive. If the databases are restored separately, or one fails over to another server, the two sides can end up out of step.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>BEGIN TRAN;
+UPDATE sales.dbo.orders SET status = 2 WHERE id = 1;
+INSERT INTO archive.dbo.orders (id) VALUES (1);
+COMMIT;</pre></div><div><h4>No warning</h4><pre>BEGIN TRAN;
+UPDATE sales.dbo.orders SET status = 2 WHERE id = 1;
+INSERT INTO sales.dbo.history (id) VALUES (1);
+COMMIT;</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Keep the writes in one database; if that is not possible, make the other side a separate step that can be run again.</p></article>
+<article class="kural" id="dropColumn"><header><span class="sev info">Info</span><h3>Dropped column</h3><a class="kk" href="#dropColumn"><code>dropColumn</code></a></header>
+<p>An application that still reads or writes the column fails as soon as this runs. The dropped data does not come back.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>ALTER TABLE sales DROP COLUMN code;
+SELECT s.id FROM sales s;</pre></div><div><h4>No warning</h4><pre>ALTER TABLE sales DROP CONSTRAINT code;
+SELECT s.id FROM sales s;</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Remove it from the application and release that first; drop the column in the next release.</p></article>
+<article class="kural" id="countExists"><header><span class="sev info">Info</span><h3>COUNT to check existence</h3><a class="kk" href="#countExists"><code>countExists</code></a></header>
+<p>COUNT(*) reads every matching row; EXISTS stops at the first. The gap grows with the table, the result is the same.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT s.id
+FROM sales s
+WHERE (SELECT COUNT(*) FROM customer m WHERE m.id = s.mid) &gt; 0</pre></div><div><h4>No warning</h4><pre>SELECT s.id
+FROM sales s
+WHERE EXISTS (SELECT 1 FROM customer m WHERE m.id = s.mid)</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write IF EXISTS (SELECT 1 FROM …).</p></article>
+<article class="kural" id="oldTypes"><header><span class="sev info">Info</span><h3>Outdated text type</h3><a class="kk" href="#oldTypes"><code>oldTypes</code></a></header>
+<p>ntext has been on the removal list for years; it cannot be compared with = or used with GROUP BY and DISTINCT.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>DECLARE @n ntext;
+SELECT @n AS a</pre></div><div><h4>No warning</h4><pre>DECLARE @n nvarchar(max);
+SELECT @n AS a</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Use nvarchar(max).</p></article>
+<article class="kural" id="noKey"><header><span class="sev info">Info</span><h3>Table without a key</h3><a class="kk" href="#noKey"><code>noKey</code></a></header>
+<p>There is no primary key, unique or clustered index. Nothing stops the same row from being added twice, and finding one row reads the whole table.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>CREATE TABLE orders (id int NOT NULL, name varchar(20));
+SELECT s.id FROM sales s</pre></div><div><h4>No warning</h4><pre>CREATE TABLE orders (id int NOT NULL PRIMARY KEY, name varchar(20));
+SELECT s.id FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Add a PRIMARY KEY on the column that identifies a row. A staging table used only for bulk loads does not need one.</p></article>
+<article class="kural" id="insertOrder"><header><span class="sev info">Info</span><h3>Sorting while inserting</h3><a class="kk" href="#insertOrder"><code>insertOrder</code></a></header>
+<p>A table does not keep rows in insert order; ORDER BY only adds work here. If you need an order, write it where you read.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>INSERT INTO backup (id) SELECT s.id FROM sales s ORDER BY s.id</pre></div><div><h4>No warning</h4><pre>INSERT INTO backup (id) SELECT s.id FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Remove the ORDER BY. Keep it if it is there to number the rows (IDENTITY).</p></article>
+<article class="kural" id="constFunc"><header><span class="sev info">Info</span><h3>Function returning a constant</h3><a class="kk" href="#constFunc"><code>constFunc</code></a></header>
+<p>f always returns 7, but a query may call it row by row and it can prevent index use.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>CREATE FUNCTION dbo.f() RETURNS int AS
+BEGIN
+  RETURN 7;
+END</pre></div><div><h4>No warning</h4><pre>CREATE FUNCTION dbo.f(@a int) RETURNS int AS
+BEGIN
+  RETURN @a + 7;
+END</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Put the value in a variable or a settings table.</p></article>
+<article class="kural" id="cursorOptions"><header><span class="sev info">Info</span><h3>Heavy cursor</h3><a class="kk" href="#cursorOptions"><code>cursorOptions</code></a></header>
+<p>Without options SQL Server builds an updatable cursor. If it is only read forward, that means extra locks and work.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>DECLARE c CURSOR FOR SELECT s.id FROM sales s;
+OPEN c;
+DEALLOCATE c;</pre></div><div><h4>No warning</h4><pre>DECLARE c CURSOR LOCAL FAST_FORWARD FOR SELECT s.id FROM sales s;
+OPEN c;
+DEALLOCATE c;</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write DECLARE c CURSOR LOCAL FAST_FORWARD FOR ….</p></article>
+<article class="kural" id="settingOff"><header><span class="sev info">Info</span><h3>Setting switched off</h3><a class="kk" href="#settingOff"><code>settingOff</code></a></header>
+<p>The setting is stored with the object. Such objects cannot be used with indexed views, indexes on computed columns or filtered indexes; inserts and updates may fail.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SET QUOTED_IDENTIFIER OFF;
+GO
+CREATE VIEW v AS SELECT s.id FROM sales s</pre></div><div><h4>No warning</h4><pre>SET QUOTED_IDENTIFIER ON;
+GO
+CREATE VIEW v AS SELECT s.id FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Set QUOTED_IDENTIFIER ON.</p></article>
+<article class="kural" id="deprecatedSyntax"><header><span class="sev info">Info</span><h3>Deprecated syntax</h3><a class="kk" href="#deprecatedSyntax"><code>deprecatedSyntax</code></a></header>
+<p>It still works, but Microsoft has announced that it will be removed in a future version. Do not use it in new code.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>DBCC DBREINDEX ('sales');
+SELECT s.id FROM sales s</pre></div><div><h4>No warning</h4><pre>ALTER INDEX ALL ON sales REBUILD;
+SELECT s.id FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Use instead: ALTER INDEX … REBUILD</p></article>
+<article class="kural" id="unusedDecl"><header><span class="sev info">Info</span><h3>Unused variable</h3><a class="kk" href="#unusedDecl"><code>unusedDecl</code></a></header>
+<p>It is declared but never used. It may be left over, or written under another name.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>DECLARE @x int;
+SELECT s.id FROM sales s</pre></div><div><h4>No warning</h4><pre>DECLARE @x int = 3;
+SELECT s.id FROM sales s WHERE s.id = @x</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Check the name; remove it if it is not needed.</p></article>
+<article class="kural" id="weakHash"><header><span class="sev info">Info</span><h3>Weak hash function</h3><a class="kk" href="#weakHash"><code>weakHash</code></a></header>
+<p>Two different texts with the same MD5 hash can be produced; it has been deprecated since SQL Server 2016. If it only finds changed rows, the risk is small.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT HASHBYTES('MD5', s.code) AS h
+FROM sales s</pre></div><div><h4>No warning</h4><pre>SELECT HASHBYTES('SHA2_256', s.code) AS h
+FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Use HASHBYTES('SHA2_256', …); widen the column that stores the hash to 32 bytes.</p></article>
+<article class="kural" id="unicodeLiteral"><header><span class="sev info">Info</span><h3>Special letters without N</h3><a class="kk" href="#unicodeLiteral"><code>unicodeLiteral</code></a></header>
+<p>Without N the text is converted to the code page of the database. Letters that page does not have (Cyrillic, Greek, Arabic …) turn into question marks and the search finds nothing.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.city = 'Москва'</pre></div><div><h4>No warning</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.city = N'Москва'</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Put N in front: N'Москва'.</p></article>
+<article class="kural" id="leadingWildcard"><header><span class="sev info">Info</span><h3>LIKE with leading %</h3><a class="kk" href="#leadingWildcard"><code>leadingWildcard</code></a></header>
+<p>&quot;s.name LIKE '%ts'&quot;: the leading wildcard prevents index use.</p>
+<div class="ikili"><div><h4>Triggers the warning · BigQuery</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.name LIKE '%ts'</pre></div><div><h4>No warning</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.name LIKE 'ts%'</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Search from the start ('abc%') if possible, or use full-text search.</p></article>
+<article class="kural" id="nonSargable"><header><span class="sev info">Info</span><h3>Condition that cannot use an index</h3><a class="kk" href="#nonSargable"><code>nonSargable</code></a></header>
+<p>&quot;YEAR(s.sale_date) = 2026&quot;: because the column stays inside the function, its index cannot be used and the whole table is scanned.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT s.id
+FROM sales s
+WHERE YEAR(s.sale_date) = 2026</pre></div><div><h4>No warning</h4><pre>SELECT s.id
+FROM sales s
+WHERE s.sale_date &gt;= '20260101' AND s.sale_date &lt; '20270101'</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Use a range: s.sale_date &gt;= '2026-01-01' AND s.sale_date &lt; '2027-01-01'</p></article>
+<article class="kural" id="nullConcat"><header><span class="sev info">Info</span><h3>Concatenation with NULL</h3><a class="kk" href="#nullConcat"><code>nullConcat</code></a></header>
+<p>With &quot;+&quot;, if any of m.name, m.surname is empty (NULL) the whole text becomes NULL; e.g. a person without a middle name gets a blank full name.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT m.name + ' ' + m.surname AS full_name
+FROM customer m</pre></div><div><h4>No warning</h4><pre>SELECT m.name || ' ' || m.surname AS full_name
+FROM customer m</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Wrap each piece in ISNULL/COALESCE(…, '') or use CONCAT() / CONCAT_WS(' ', …) (SQL Server treats NULL as empty).</p></article>
+<article class="kural" id="oldOuterJoin"><header><span class="sev info">Info</span><h3>Oracle (+) outer join</h3><a class="kk" href="#oldOuterJoin"><code>oldOuterJoin</code></a></header>
+<p>m.id: if (+) is forgotten in one of the conditions, the outer join silently turns into an inner join. It is also hard to read.</p>
+<div class="ikili"><div><h4>Triggers the warning · Oracle</h4><pre>SELECT s.id, m.name
+FROM sales s, customer m
+WHERE s.customer_id = m.id(+)</pre></div><div><h4>No warning</h4><pre>SELECT s.id, m.name
+FROM sales s
+LEFT JOIN customer m ON m.id = s.customer_id</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write LEFT JOIN … ON.</p></article>
+<article class="kural" id="orderByOrdinal"><header><span class="sev info">Info</span><h3>ORDER BY position</h3><a class="kk" href="#orderByOrdinal"><code>orderByOrdinal</code></a></header>
+<p>When a column is added to or removed from the select list, the sort silently moves to another column.</p>
+<div class="ikili"><div><h4>Triggers the warning · Databricks</h4><pre>SELECT s.id, s.amount
+FROM sales s
+ORDER BY 2 DESC</pre></div><div><h4>No warning</h4><pre>SELECT s.id, s.amount
+FROM sales s
+ORDER BY s.amount DESC</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write the column name or alias: ORDER BY Amount DESC.</p></article>
+<article class="kural" id="orderInSub"><header><span class="sev info">Info</span><h3>ORDER BY without TOP in subquery</h3><a class="kk" href="#orderInSub"><code>orderInSub</code></a></header>
+<p>The inner order is not kept by the outer query; it is wasted work. SQL Server rejects it without TOP; the old TOP 100 PERCENT … ORDER BY pattern runs but still does not guarantee the order.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>WITH q AS (
+  SELECT s.id FROM sales s ORDER BY s.amount
+)
+SELECT q.id
+FROM q</pre></div><div><h4>No warning</h4><pre>WITH q AS (
+  SELECT s.id FROM sales s ORDER BY s.amount LIMIT 5
+)
+SELECT q.id
+FROM q</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Move ORDER BY to the outermost query and drop TOP 100 PERCENT.</p></article>
+<article class="kural" id="rowNumberTie"><header><span class="sev info">Info</span><h3>ROW_NUMBER order not unique</h3><a class="kk" href="#rowNumberTie"><code>rowNumberTie</code></a></header>
+<p>ROW_NUMBER() OVER (PARTITION BY s.customer_id ORDER BY s.order_date): the ORDER BY columns do not identify a row. Which of the tied rows gets 1 can change between runs; deduplicating with &quot;rn = 1&quot; may pick a different row each time.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT s.id, ROW_NUMBER() OVER (PARTITION BY s.customer_id ORDER BY s.order_date) AS rn
+FROM sales s</pre></div><div><h4>No warning</h4><pre>SELECT s.id, ROW_NUMBER() OVER (PARTITION BY s.customer_id ORDER BY s.order_date, s.id) AS rn
+FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Add the key to the end of ORDER BY (id) so the order is always the same.</p></article>
+<article class="kural" id="selectStar"><header><span class="sev info">Info</span><h3>SELECT *</h3><a class="kk" href="#selectStar"><code>selectStar</code></a></header>
+<p>When a column is added to the source table or the order changes, this step's output changes too. Which columns are used cannot be read from the query.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>WITH q AS (
+  SELECT * FROM sales
+)
+SELECT *
+FROM q</pre></div><div><h4>No warning</h4><pre>SELECT *
+FROM sales</pre></div></div>
+<p class="fix"><b>Suggestion:</b> List the needed columns one by one.</p></article>
+<article class="kural" id="unionDistinct"><header><span class="sev info">Info</span><h3>UNION without ALL</h3><a class="kk" href="#unionDistinct"><code>unionDistinct</code></a></header>
+<p>UNION (without ALL) collapses rows that are identical on both sides. If the result is summed, one of two genuine records with the same amount is lost.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT s.id FROM sales s
+UNION
+SELECT m.id FROM customer m</pre></div><div><h4>No warning</h4><pre>SELECT s.id FROM sales s
+UNION ALL
+SELECT m.id FROM customer m</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write UNION ALL unless removing duplicates is intended.</p></article>
+<article class="kural" id="unusedCte"><header><span class="sev info">Info</span><h3>Unused CTE</h3><a class="kk" href="#unusedCte"><code>unusedCte</code></a></header>
+<p>It is defined but never read. Some databases still compute it, and it misleads the reader.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>WITH q AS (
+  SELECT m.id FROM customer m
+)
+SELECT s.id
+FROM sales s</pre></div><div><h4>No warning</h4><pre>WITH q AS (
+  SELECT m.id FROM customer m
+)
+SELECT s.id
+FROM sales s
+JOIN q ON q.id = s.customer_id</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Remove it or connect it where it should be used.</p></article>
+<article class="kural" id="unusedJoin"><header><span class="sev info">Info</span><h3>Unused join</h3><a class="kk" href="#unusedJoin"><code>unusedJoin</code></a></header>
+<p>m (customer) is joined with LEFT JOIN but none of its columns are used. If the match is unique it is wasted work; if not, it multiplies rows and inflates totals.</p>
+<div class="ikili"><div><h4>Triggers the warning · SQL Server</h4><pre>SELECT s.id
+FROM sales s
+LEFT JOIN customer m ON m.id = s.customer_id</pre></div><div><h4>No warning</h4><pre>SELECT s.id, m.name
+FROM sales s
+LEFT JOIN customer m ON m.id = s.customer_id</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Remove the join.</p></article>
+</main>
+<section class="kekip"><h2>Team rules</h2><p>These are team habits, not errors. They are off by default and do not affect the score. Turn them on group by group in the rule settings.</p>
+<details><summary>Performance (33)</summary><ul><li id="existsStar"><code>existsStar</code> SELECT * inside EXISTS</li><li id="inSubquery"><code>inSubquery</code> Subquery inside IN</li><li id="notEqual"><code>notEqual</code> Not-equal in a filter</li><li id="orWhere"><code>orWhere</code> OR in WHERE</li><li id="tableVarJoin"><code>tableVarJoin</code> Join with a table variable</li><li id="corrSub"><code>corrSub</code> Subquery that runs per row</li><li id="udfRow"><code>udfRow</code> Function called row by row</li><li id="manyJoins"><code>manyJoins</code> Query with many joins</li><li id="aggDistinct"><code>aggDistinct</code> DISTINCT inside an aggregate</li><li id="antiJoin"><code>antiJoin</code> Unmatched rows found with LEFT JOIN</li><li id="nestedView"><code>nestedView</code> View inside a view</li><li id="viewJoin"><code>viewJoin</code> Table joined with a view</li><li id="fkNoIndex"><code>fkNoIndex</code> Foreign key without an index</li><li id="manyIndexes"><code>manyIndexes</code> Many indexes on one table</li><li id="noClustered"><code>noClustered</code> Table without a clustered index</li><li id="withRecompile"><code>withRecompile</code> Procedure WITH RECOMPILE</li><li id="cursorUsed"><code>cursorUsed</code> Cursor used</li><li id="waitFor"><code>waitFor</code> Deliberate wait</li><li id="queryHint"><code>queryHint</code> Plan forced by a hint</li><li id="selectInto"><code>selectInto</code> SELECT INTO</li><li id="ddlDml"><code>ddlDml</code> DDL mixed with DML in a procedure</li><li id="linkedServer"><code>linkedServer</code> Reading from another server</li><li id="paramChanged"><code>paramChanged</code> Parameter overwritten</li><li id="getdateTwice"><code>getdateTwice</code> Current time read several times</li><li id="noCount"><code>noCount</code> SET NOCOUNT ON missing</li><li id="noCompression"><code>noCompression</code> Compression not stated</li><li id="fullText"><code>fullText</code> Full-text search</li><li id="infoSchema"><code>infoSchema</code> INFORMATION_SCHEMA used</li><li id="isolationSet"><code>isolationSet</code> Isolation level changed</li><li id="wideKey"><code>wideKey</code> Wide primary key</li><li id="rangeWritten"><code>rangeWritten</code> Window with RANGE</li><li id="indexOverlap"><code>indexOverlap</code> Overlapping indexes</li><li id="cursorStatic"><code>cursorStatic</code> STATIC cursor</li></ul></details>
+<details><summary>Design (31)</summary><ul><li id="noTryCatch"><code>noTryCatch</code> Procedure without error handling</li><li id="noTran"><code>noTran</code> Several writes without a transaction</li><li id="xactAbort"><code>xactAbort</code> SET XACT_ABORT ON missing</li><li id="moneyType"><code>moneyType</code> MONEY type</li><li id="variantType"><code>variantType</code> sql_variant type</li><li id="approxType"><code>approxType</code> Approximate number type</li><li id="longChar"><code>longChar</code> Long fixed-length text</li><li id="shortVarchar"><code>shortVarchar</code> VARCHAR of one or two characters</li><li id="nullNotWritten"><code>nullNotWritten</code> Column without NULL or NOT NULL</li><li id="unnamedConstraint"><code>unnamedConstraint</code> Constraint without a name</li><li id="indexKind"><code>indexKind</code> Index kind not stated</li><li id="crossDb"><code>crossDb</code> Object with a database name</li><li id="insertExec"><code>insertExec</code> INSERT … EXEC</li><li id="execString"><code>execString</code> Text run with EXEC</li><li id="dynamicSql"><code>dynamicSql</code> Dynamic SQL</li><li id="noReturn"><code>noReturn</code> Procedure without a return value</li><li id="returnIgnored"><code>returnIgnored</code> Return value not read</li><li id="gotoUsed"><code>gotoUsed</code> GOTO</li><li id="tempCollation"><code>tempCollation</code> Temp table without a collation</li><li id="ownCollation"><code>ownCollation</code> Column with its own collation</li><li id="notForRepl"><code>notForRepl</code> NOT FOR REPLICATION</li><li id="sameColType"><code>sameColType</code> Same column name, different type</li><li id="onlyIdentity"><code>onlyIdentity</code> Unique only by its identity number</li><li id="pkUpdate"><code>pkUpdate</code> Primary key updated</li><li id="printUsed"><code>printUsed</code> PRINT left in</li><li id="objectProperty"><code>objectProperty</code> OBJECTPROPERTY</li><li id="starAny"><code>starAny</code> SELECT * in the final result</li><li id="oneRowGuess"><code>oneRowGuess</code> Subquery that may return several rows</li><li id="cursorNotFreed"><code>cursorNotFreed</code> Local cursor not freed</li><li id="cursorTwice"><code>cursorTwice</code> Cursor name used twice</li><li id="dateSetting"><code>dateSetting</code> Date setting changed</li></ul></details>
+<details><summary>Naming (17)</summary><ul><li id="noSchema"><code>noSchema</code> Object without a schema name</li><li id="fnPrefix"><code>fnPrefix</code> Function name with fn_</li><li id="typePrefix"><code>typePrefix</code> Object named after its kind</li><li id="shortAlias"><code>shortAlias</code> One-letter alias</li><li id="noAlias"><code>noAlias</code> Table without an alias</li><li id="shortVar"><code>shortVar</code> One-letter variable</li><li id="reservedName"><code>reservedName</code> Reserved word as a name</li><li id="spaceName"><code>spaceName</code> Name with a space or symbol</li><li id="digitName"><code>digitName</code> Table name ending in digits</li><li id="varCase"><code>varCase</code> Variable written in different case</li><li id="longColName"><code>longColName</code> Three-part column name</li><li id="ordinalParam"><code>ordinalParam</code> Parameter without its name</li><li id="aliasEquals"><code>aliasEquals</code> Alias written with equals</li><li id="strAlias"><code>strAlias</code> Alias in single quotes</li><li id="colNoName"><code>colNoName</code> Computed column without a name</li><li id="selfAlias"><code>selfAlias</code> Column aliased to its own name</li><li id="aliasNoAs"><code>aliasNoAs</code> Alias without AS</li></ul></details>
+<details><summary>Style (25)</summary><ul><li id="keywordCase"><code>keywordCase</code> Keyword case</li><li id="semicolon"><code>semicolon</code> Missing semicolon</li><li id="neqForm"><code>neqForm</code> != used</li><li id="topParen"><code>topParen</code> TOP without parentheses</li><li id="noBegin"><code>noBegin</code> IF or WHILE without BEGIN … END</li><li id="procNoBegin"><code>procNoBegin</code> Procedure body without BEGIN … END</li><li id="commaJoin"><code>commaJoin</code> Join with a comma</li><li id="rightJoin"><code>rightJoin</code> RIGHT JOIN</li><li id="caseNoElse"><code>caseNoElse</code> CASE without ELSE</li><li id="elseNull"><code>elseNull</code> Redundant ELSE NULL</li><li id="nestedCase"><code>nestedCase</code> Nested CASE</li><li id="caseCoalesce"><code>caseCoalesce</code> CASE instead of COALESCE</li><li id="castMix"><code>castMix</code> Conversion written two ways</li><li id="nullFnMix"><code>nullFnMix</code> NULL function written two ways</li><li id="usingJoin"><code>usingJoin</code> Join with USING</li><li id="distinctParen"><code>distinctParen</code> DISTINCT (…)</li><li id="joinSubquery"><code>joinSubquery</code> Subquery inside JOIN</li><li id="cursorOld"><code>cursorOld</code> Old cursor form</li><li id="cursorScope"><code>cursorScope</code> Cursor scope not stated</li><li id="trailingSpace"><code>trailingSpace</code> Trailing spaces</li><li id="tabMix"><code>tabMix</code> Tabs and spaces mixed</li><li id="longLine"><code>longLine</code> Long line</li><li id="commaPlace"><code>commaPlace</code> Comma position mixed</li><li id="emptyStatement"><code>emptyStatement</code> Empty statement</li><li id="blankLines"><code>blankLines</code> Repeated blank lines</li></ul></details>
+<h2>Turning a rule off</h2><p>To turn a rule off or change its severity, put a .sorgu-haritasi.json file in the root folder:</p><pre>{ "rules": { "leftToInner": "off" } }</pre><p>To silence one line, write this above it:</p><pre>-- query-map: ignore leftToInner</pre></section>
+<footer class="bar"><a href="https://github.com/ysfdurak/sorgu-haritasi">GitHub</a><a href="https://ysfdurak.com">ysfdurak.com</a></footer>
+</div><script src="js/kurallar.js" type="module"></script></body></html>

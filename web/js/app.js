@@ -1,7 +1,7 @@
 // Sorgu Haritası arayüzü. Durum tek bir nesnede (S) tutulur; her değişiklikten sonra ilgili parça
 // yeniden çizilir. Çözümleme Web Worker'da yapılır; sonuç hydrate() ile Map'li yapıya döner.
 // Ekrana yazılan her metin esc() ile kaçışlanır: tablo ve sütun adları kullanıcının sorgusundan gelir.
-import { t, findingText, DICT, ruleLabel, RULE_LABELS, checkSql, diffText, diffSummary, diffHasText, DIFF_GROUPS } from './i18n.js';
+import { t, findingText, DICT, ruleLabel, RULE_LABELS, checkSql, diffText, diffSummary, diffHasText, DIFF_GROUPS, ruleUrl } from './i18n.js';
 import { EK, EK_GRUP, EK_GRUP_AD, EK_ADLAR } from './ek-kural.js';
 import { hydrate, traceUp, traceDown, outputsOf, mainStatement, applyFixes, applyRisky, fixText, safeFix } from './core.js';
 import { LIMITS } from './parser.js';
@@ -44,7 +44,7 @@ function applyStatic() {
   document.documentElement.lang = S.lang;
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = L(el.dataset.i18n);
   for (const el of document.querySelectorAll('[data-i18n-attr]')) for (const pair of el.dataset.i18nAttr.split(',')) { const [a, k] = pair.split(':'); el.setAttribute(a, L(k)); }
-  $('langSwitch').setAttribute('lang', S.lang === 'tr' ? 'en' : 'tr');
+  $('langSwitch').setAttribute('lang', S.lang === 'tr' ? 'en' : 'tr'); $('kurallarLink').href = S.lang === 'tr' ? 'kurallar.html' : 'rules.html';
   document.title = S.lang === 'tr' ? 'Sorgu Haritası · SQL sorgusunun haritası, sütun kökeni ve riskleri' : 'Query Map · Map, column lineage and risks of a SQL query';
   document.querySelector('.brand h1').textContent = $('altAd').textContent = S.lang === 'tr' ? 'Sorgu Haritası' : 'Query Map';
   if (ILK && ILK.dosya) document.title = ILK.dosya + ' · ' + $('altAd').textContent;
@@ -322,7 +322,7 @@ function riskPanel() {
       <p class="meta muted fs13">${S.riskAll ? esc(L('risk.stmt', { n: f.stmt + 1 })) + ' · ' : ''}<button type="button" class="link" data-goline="${f.line}" data-gostmt="${f.stmt}">${esc(L('risk.line', { n: f.line }))}</button>${f.node && d.nodes.get(f.node) ? ` · <button type="button" class="link" data-shownode="${esc(f.node)}" data-gostmt="${f.stmt}">${esc(L('tab.map'))}: ${esc(nodeName(d.nodes.get(f.node)))}</button>` : ''}</p>
       ${f0.yer ? `<details class="yerler"><summary>${esc(L('risk.more', { n: f0.yer.length }))}</summary><p class="fs13">${f0.yer.slice(0, 200).map(y => `<button type="button" class="link" data-goline="${y.line}" data-gostmt="${y.stmt}">${esc(L('risk.line', { n: y.line }))}</button>`).join(' · ')}</p></details>` : ''}<p>${esc(ft.why)}</p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p>${fx ? `<div class="fixsql"><div class="fixhead"><b>${esc(L('fix.title'))}</b>${fx.del ? '' : `<button type="button" class="btn ghost sm" data-copyfix="${esc(fx.to)}">${esc(L('fix.copy'))}</button>`}</div><pre class="was" aria-label="${esc(L('fix.was'))}">${esc(fx.from)}</pre><pre class="now" aria-label="${esc(L('fix.now'))}">${esc(fixText(fx, S.lang))}</pre>${fx.safe ? '' : `<p class="muted fs13 m0">${esc(L('fix.changes'))}</p>`}</div>` : ''}
       ${f.params && f.params.check ? `<details class="chk"><summary>${esc(L('chk.title'))}</summary><p class="muted fs13">${esc(L('chk.hint'))}</p><pre>${esc(checkSql(f.params.check, S.lang))}</pre><button type="button" class="btn ghost sm" data-copyfix="${esc(checkSql(f.params.check, S.lang))}">${esc(L('fix.copy'))}</button></details>` : ''}
-      <div class="ract">${fx && fx.safe ? `<button type="button" class="btn sm" data-applyone="${fi}">${esc(L('fix.one'))}</button>` : fx && !fx.dinamik ? `<button type="button" class="btn ghost sm" data-applyone="${fi}">${esc(L('fix.risky'))}</button>` : ''}<button type="button" class="btn ghost sm" data-ignore="${fi}" title="${esc(L('risk.ignoreTitle', { r: f.rule }))}">${esc(L('risk.ignore'))}</button></div></article>`;
+      <div class="ract">${fx && fx.safe ? `<button type="button" class="btn sm" data-applyone="${fi}">${esc(L('fix.one'))}</button>` : fx && !fx.dinamik ? `<button type="button" class="btn ghost sm" data-applyone="${fi}">${esc(L('fix.risky'))}</button>` : ''}<button type="button" class="btn ghost sm" data-ignore="${fi}" title="${esc(L('risk.ignoreTitle', { r: f.rule }))}">${esc(L('risk.ignore'))}</button>${ruleUrl(f.rule, S.lang) ? `<a class="fs13" href="${ruleUrl(f.rule, S.lang)}" target="_blank" rel="noopener">${esc(L('risk.rule'))}</a>` : ''}</div></article>`;
   }
   return h + (acildi ? '</div></details>' : '</div>') + ekPanel(ekler);
 }

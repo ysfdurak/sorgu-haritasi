@@ -24,7 +24,7 @@ import { parseConfig } from '../web/js/config.js';
 import { yerEki } from '../web/js/tekrar.js';
 import { readProjectFile, PROJECT_EXT, BINARY_EXT, cozMetin } from '../web/js/readers.js';
 import { projectXlsx } from '../web/js/xlsx.js';
-import { t, findingText, ruleLabel } from '../web/js/i18n.js';
+import { t, findingText, ruleLabel, ruleUrl, SITE } from '../web/js/i18n.js';
 
 process.stdout.on('error', e => { if (e.code === 'EPIPE') process.exit(process.exitCode || 0); throw e; }); // | head ile kesilirse sessiz çık
 const args = process.argv.slice(2);
@@ -109,7 +109,7 @@ if (opt.degisen) {
 if (opt.json) await fs.writeFile(opt.json, JSON.stringify(result, null, 1));
 if (opt.sarif) {
   const LV = { high: 'error', mid: 'warning', info: 'note' }, kurallar = [...new Map(all.map(f => [f.rule, f])).values()];
-  await fs.writeFile(opt.sarif, JSON.stringify({ $schema: 'https://json.schemastore.org/sarif-2.1.0.json', version: '2.1.0', runs: [{ tool: { driver: { name: 'Query Map', informationUri: 'https://sorgu-haritasi.ysfdurak.com', rules: kurallar.map(f => ({ id: f.rule, shortDescription: { text: ruleLabel(f.rule, lang) }, defaultConfiguration: { level: LV[f.sev] } })) } },
+  await fs.writeFile(opt.sarif, JSON.stringify({ $schema: 'https://json.schemastore.org/sarif-2.1.0.json', version: '2.1.0', runs: [{ tool: { driver: { name: 'Query Map', informationUri: 'https://sorgu-haritasi.ysfdurak.com', rules: kurallar.map(f => ({ id: f.rule, shortDescription: { text: ruleLabel(f.rule, lang) }, ...(ruleUrl(f.rule, lang) ? { helpUri: ruleUrl(f.rule, lang, SITE) } : {}), defaultConfiguration: { level: LV[f.sev] } })) } },
     results: all.map(f => ({ ruleId: f.rule, level: LV[f.sev], message: { text: f.title }, partialFingerprints: { queryMap: f.key }, locations: [{ physicalLocation: { artifactLocation: { uri: encodeURI(yolu(f.file)) }, region: { startLine: Math.max(1, f.line || 1) } } }] })) }] }, null, 1));
 }
 if (opt.md) await fs.writeFile(opt.md, (impactMd ? impactMd + '\n\n' : '') + projectMarkdown(P, lang, r => ruleLabel(r, lang)));
