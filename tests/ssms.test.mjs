@@ -2,6 +2,7 @@
 import './_ortak.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -63,3 +64,19 @@ test('en önemli bulgu ve özet çıktının sonunda, açıklama satırları kı
   assert.equal(kodla('şı', 1200).toString('utf16le'), 'şı');
 });
 test('tırnaksız $(ItemPath) boşlukta bölünse de yol birleşir', () => { assert.deepEqual(argOku(['C:\\Ra', 'por.sql', '--dil', 'tr']), { o: { dil: 'tr' }, dosya: 'C:\\Ra por.sql' }); });
+test('kurulum sayfasının CSP özeti sayfadaki betikle aynı (betik değişince özet de değişmeli)', () => {
+  // KURULUM.html 'unsafe-inline' yerine betiğin sha256 özetine izin verir. Betik değişip özet kalırsa tarayıcı betiği
+  // çalıştırmaz: dil düğmesi ve Kopyala ölür. Yeni özet: bu testin hata iletisinde.
+  const h = fs.readFileSync(new URL('../ssms/paket/KURULUM.html', import.meta.url), 'utf8');
+  const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(h)[1];
+  assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
+  // Betikler düzenli ifadeyle değil indexOf ile ayrılır (CodeQL "bad HTML filtering regexp"); büyük harfli etiket de sayılır
+  const kucuk = h.toLowerCase(), betikler = [];
+  for (let i = kucuk.indexOf('<script'); i >= 0; i = kucuk.indexOf('<script', i + 1)) {
+    const bas = kucuk.indexOf('>', i) + 1, son = kucuk.indexOf('</script', bas);
+    betikler.push(`'sha256-${crypto.createHash('sha256').update(h.slice(bas, son < 0 ? h.length : son), 'utf8').digest('base64')}'`);
+  }
+  assert.equal(betikler.length, 1, 'satır içi betik sayısı değişti; her biri için CSP özeti gerekir');
+  const izin = (/script-src ([^;]+)/.exec(csp) || [, ''])[1].trim().split(/\s+/).filter(s => s.startsWith("'sha256-"));
+  assert.deepEqual(izin, betikler, `CSP script-src şu olmalı: ${betikler.join(' ')}`);
+});

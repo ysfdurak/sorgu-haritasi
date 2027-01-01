@@ -1,5 +1,10 @@
 # Sürüm notları
 
+## Sıradaki sürüm (yayımlanmadı)
+
+- **Virgülle yazılan tablolarda bağlantı koşulu haritada.** `FROM satis s, tarih t WHERE s.tarih_id = t.id` yazımında koşul artık bağlantının üstünde görünüyor (etiket: WHERE), `JOIN … ON`'daki gibi. Süzgeçler (`t.yil = 2026`) ve dış sorguya bağlanan koşullar bağlantıya yazılmaz. Sınır: `OR` grubunun içine yazılmış bağlayan eşitlik alınmaz.
+- **English.** For comma-separated tables, the WHERE equality that links them now shows on the edge (label: WHERE), as it does for `JOIN … ON`.
+
 ## 0.13.1 · 1 Ocak 2027
 
 **Power BI tarafı Measure Sieve 1.9.0 ile eşitlendi.**

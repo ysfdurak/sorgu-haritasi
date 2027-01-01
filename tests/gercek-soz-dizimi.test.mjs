@@ -69,6 +69,22 @@ test('yeni yazımlar eski anlamı bozmaz: T-SQL ISNULL(…) işlev, Spark TRANSF
   assert.deepEqual(koken('bigquery', 'SELECT EXTRACT(WEEK(MONDAY) FROM kayit_zamani) AS hafta FROM p.d.siparis'), { hafta: ['p.d.siparis.kayit_zamani'] });
 });
 
+// 27 Aralık 2026: TPC-DS ve TPC-H'nin 121 sorgusundan 112'si tabloları virgülle yazıp WHERE'de bağlıyor. Haritada bağlantının
+// üstünde koşul yoktu (585 bağlayan eşitlikten yalnız JOIN … ON ile yazılan 35'i görünüyordu).
+test('virgüllü birleşim: WHERE\'deki bağlayan eşitlik bağlantının üstünde, süzgeç ve dış sorgu koşulu değil', () => {
+  const kenar = (q, d) => { const r = run(q, { dialect: d }); return Object.fromEntries(r.edges.map(e => [r.nodes.get(e.from).name, [e.labels.join('+'), e.conds.join(' | ')]])); };
+  assert.deepEqual(kenar('SELECT s.tutar FROM satis s, tarih t, urun u WHERE s.tarih_id = t.id AND u.id = s.urun_id AND t.yil = 2026'),
+    { satis: ['FROM', ''], tarih: ['FROM+WHERE', 's.tarih_id = t.id'], urun: ['FROM+WHERE', 'u.id = s.urun_id'] });
+  // aynı FROM grubunun içindeki eşitlik (zaten JOIN … ON ile bağlı) ikinci kez yazılmaz
+  assert.deepEqual(kenar('SELECT * FROM a JOIN b ON a.id = b.id, c WHERE c.k = b.k AND a.z = b.z'),
+    { a: ['FROM', ''], b: ['INNER JOIN', 'a.id = b.id'], c: ['FROM+WHERE', 'c.k = b.k'] });
+  // alt sorgudaki dış sorgu bağlantısı (u.id = t.id) kenara yazılmaz; alt sorgunun kendi iki tablosu bağlanır
+  const alt = kenar('SELECT * FROM t WHERE EXISTS (SELECT 1 FROM u, v WHERE u.id = t.id AND u.k = v.k)');
+  assert.deepEqual([alt.u, alt.v], [['FROM', ''], ['FROM+WHERE', 'u.k = v.k']]);
+  // tek tablo ve JOIN'li sorguda hiçbir şey değişmez
+  assert.deepEqual(kenar('SELECT * FROM a JOIN b ON a.id = b.id WHERE a.x = b.x'), { a: ['FROM', ''], b: ['INNER JOIN', 'a.id = b.id'] });
+});
+
 test('yapı (struct) alanı takma adla: köken sütunun kendisi, takma ad sütun sanılmaz', () => {
   assert.deepEqual(koken('bigquery', 'SELECT t.adres.il.kod AS x, adres.il AS y FROM p.d.musteri t'), { x: ['p.d.musteri.adres'], y: ['p.d.musteri.adres'] });
   assert.deepEqual(koken('databricks', 'SELECT t.adres.il AS x FROM s.musteri t JOIN s.siparis u ON u.id = t.id'), { x: ['s.musteri.adres'] });
