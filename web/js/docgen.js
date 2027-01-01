@@ -63,6 +63,16 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
   L.push(`**${t(lang, 'in.dialect')}:** ${t(lang, 'd.' + data.dialect)}  `);
   if (data.statements.length > 1) L.push(text(t(lang, 'sum.script', { n: data.statements.length, read: mapped.length })) + '  ');
   L.push(text(riskText(data, null, lang)), '');
+  const bulgulariYaz = fs => {
+    for (const f of fs) {
+      const ft = findingText(f, lang);
+      L.push(`- **${t(lang, 'sev.' + f.sev)}** · ${t(lang, 'risk.line', { n: f.line })} · ${text(ft.title)}  `, `  ${text(ft.why)}  `, `  _${t(lang, 'risk.fix')}:_ ${text(ft.fix)}`);
+      // SQL kod bloğu: "<etiket" dizileri "< etiket" yapılır; SQL'de anlam aynıdır, Markdown görüntüleyicide etiket oluşmaz
+      const safeSql = x => String(x).replace(/<(?=[A-Za-z\/!?])/g, '< ').replace(/```/g, "'''");
+      if (f.params && f.params.fix) L.push('', '  ```sql', '  -- ' + t(lang, 'fix.title') + (f.params.fix.safe ? '' : ' (' + t(lang, 'fix.mayChange') + ')'), ...safeSql(fixText(f.params.fix, lang)).split('\n').map(x => '  ' + x), '  ```');
+      if (f.params && f.params.check) L.push('', '  ```sql', '  -- ' + t(lang, 'chk.title'), ...safeSql(checkSql(f.params.check, lang)).split('\n').map(x => '  ' + x), '  ```');
+    }
+  };
   const multi = mapped.length > 1;
   for (const s of mapped) {
     const h = multi ? '###' : '##';
@@ -106,16 +116,12 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
     L.push(`${h} ${t(lang, 'doc.h.risks')}`, '');
     if (!fs.length) { const k = issueList(data, lang).length; L.push(text(k ? t(lang, 'sum.risk0Part', { n: k }) : t(lang, 'risk.none')), ''); }
     const av = assumedText(data, s.index, lang); if (av) L.push(text(av), '');
-    for (const f of fs) {
-      const ft = findingText(f, lang);
-      L.push(`- **${t(lang, 'sev.' + f.sev)}** · ${t(lang, 'risk.line', { n: f.line })} · ${text(ft.title)}  `, `  ${text(ft.why)}  `, `  _${t(lang, 'risk.fix')}:_ ${text(ft.fix)}`);
-      // SQL kod bloğu: "<etiket" dizileri "< etiket" yapılır; SQL'de anlam aynıdır, Markdown görüntüleyicide etiket oluşmaz
-      const safeSql = x => String(x).replace(/<(?=[A-Za-z\/!?])/g, '< ').replace(/```/g, "'''");
-      if (f.params && f.params.fix) L.push('', '  ```sql', '  -- ' + t(lang, 'fix.title') + (f.params.fix.safe ? '' : ' (' + t(lang, 'fix.mayChange') + ')'), ...safeSql(fixText(f.params.fix, lang)).split('\n').map(x => '  ' + x), '  ```');
-      if (f.params && f.params.check) L.push('', '  ```sql', '  -- ' + t(lang, 'chk.title'), ...safeSql(checkSql(f.params.check, lang)).split('\n').map(x => '  ' + x), '  ```');
-    }
+    bulgulariYaz(fs);
     L.push('');
   }
+  // Haritası çıkmayan ifadelerin (CREATE INDEX, ALTER TABLE…) bulguları: başta sayılıp aşağıda hiç yazılmıyordu
+  const haritali = new Set(mapped.map(s => s.index)), kalan = data.findings.filter(f => !haritali.has(f.stmt));
+  if (kalan.length) { L.push(`## ${t(lang, 'doc.h.risks')}`, ''); bulgulariYaz(kalan); L.push(''); }
   const issues = issueList(data, lang);
   if (issues.length) {
     L.push(`## ${t(lang, 'doc.h.issues')}`, '');

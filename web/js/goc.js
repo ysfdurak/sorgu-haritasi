@@ -20,7 +20,7 @@ export function gocKurallari(res, add, h) {
   const kurulu = a => a && yeni.has(a.kisa), kaydet = a => { if (a) yeni.add(a.kisa); };
   const yaz = (tur, t, a, ek = {}) => { const k = kilit.get(tur); if (k) { k.n++; return; } kilit.set(tur, { t, n: 1, p: { tur, table: a ? a.ad : '', ...ek } }); };
   // Ekleme önerisi: ifadenin içindeki bir yere sözcük koyar
-  const ekle = (i0, i1, metin) => ({ from: sql.slice(i0.s, i1.e), to: `${sql.slice(i0.s, i1.e)} ${metin}`, node: i0 });
+  const ekle = (i0, i1, metin, son = i1) => { const z = son.e - i0.s < 500 ? son : i1; return { from: sql.slice(i0.s, z.e), to: `${sql.slice(i0.s, i1.e)} ${metin}${sql.slice(i1.e, z.e)}`, node: i0 }; };
 
   for (const x of ifadeler) {
     const a = AD(x[0]), b = AD(x[1]), t0 = x[0];
@@ -33,7 +33,7 @@ export function gocKurallari(res, add, h) {
       if (AD(x[u]) === 'INDEX') {
         const es = AD(x[u + 1]) === 'CONCURRENTLY', on = x.findIndex(t => AD(t) === 'ON'), T = on > 0 ? adOku(x, gec(x, on + 1, 'ONLY')) : null;
         if (es && islem) { if (ilk('esIslem')) add('concurrentInTran', 'high', at(t0), { cmd: 'CREATE INDEX CONCURRENTLY' }); }
-        else if (!es && !kurulu(T)) yaz('index', t0, T, islem ? { islem: true } : { duzelt: ekle(t0, x[u], 'CONCURRENTLY') });
+        else if (!es && !kurulu(T)) yaz('index', t0, T, islem ? { islem: true } : { duzelt: ekle(t0, x[u], 'CONCURRENTLY', x[x.length - 1]) });
       }
       continue;
     }
@@ -41,13 +41,13 @@ export function gocKurallari(res, add, h) {
     if (a === 'DROP' && b === 'INDEX') {
       const es = AD(x[2]) === 'CONCURRENTLY';
       if (es && islem) { if (ilk('esIslem')) add('concurrentInTran', 'high', at(t0), { cmd: 'DROP INDEX CONCURRENTLY' }); }
-      else if (!es) yaz('dropIndex', t0, adOku(x, gec(x, 2, 'IF', 'EXISTS')), islem ? { islem: true } : { duzelt: ekle(t0, x[1], 'CONCURRENTLY') });
+      else if (!es) yaz('dropIndex', t0, adOku(x, gec(x, 2, 'IF', 'EXISTS')), islem ? { islem: true } : { duzelt: ekle(t0, x[1], 'CONCURRENTLY', x[x.length - 1]) });
       continue;
     }
     if (a === 'REINDEX') {
       const es = x.some((t, i) => i < 9 && AD(t) === 'CONCURRENTLY'), i = x.findIndex(t => /^(INDEX|TABLE|SCHEMA|DATABASE|SYSTEM)$/.test(AD(t)));
       if (es && islem) { if (ilk('esIslem')) add('concurrentInTran', 'high', at(t0), { cmd: 'REINDEX CONCURRENTLY' }); }
-      else if (!es && i > 0 && AD(x[i]) !== 'SYSTEM') yaz('reindex', t0, adOku(x, i + 1), islem ? { islem: true } : { duzelt: ekle(t0, x[i], 'CONCURRENTLY') });
+      else if (!es && i > 0 && AD(x[i]) !== 'SYSTEM') yaz('reindex', t0, adOku(x, i + 1), islem ? { islem: true } : { duzelt: ekle(t0, x[i], 'CONCURRENTLY', x[x.length - 1]) });
       continue;
     }
     if (a === 'VACUUM') { if (x.slice(1, 8).some((t, i, L) => AD(t) === 'FULL' && !/^(FALSE|OFF|0)$/.test(AD(L[i + 1]) || (L[i + 1] || {}).v || ''))) yaz('rewrite', t0, null, { cmd: 'VACUUM FULL' }); continue; }

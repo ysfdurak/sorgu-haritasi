@@ -105,7 +105,7 @@ test('adı olmayan ya da yinelenen sütunda yıldız açılmaz; saklı ad lehçe
   const f = (q, dialect) => { const x = run(q, { dialect }).findings.find(y => y.rule === 'selectStar' && y.params.fix); return x ? x.params.fix.to : null; };
   assert.equal(f('SELECT * FROM (SELECT * FROM (SELECT a, COUNT(*) FROM t GROUP BY a) x) q', 'postgres'), null);
   assert.equal(f('SELECT * FROM (SELECT * FROM (SELECT a, b + 1 FROM t) x) q', 'tsql'), null);
-  assert.equal(f('SELECT * FROM (SELECT * FROM (SELECT a, [order], [iki ad] FROM t) x) q', 'tsql'), 'a, [order], [iki ad]');
+  assert.equal(f('CREATE VIEW v AS SELECT * FROM (SELECT a, [order], [iki ad] FROM t) x', 'tsql'), 'a, [order], [iki ad]');
   assert.equal(f('SELECT * FROM (SELECT * FROM (SELECT a, "Iki Ad" FROM t) x) q', 'postgres'), null);
 });
 test('"Yine de uygula": tek öneri yazılır, yeri tutmuyorsa ya da sorgu bozulacaksa yazılmaz', () => {

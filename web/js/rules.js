@@ -787,9 +787,8 @@ export function runRules(res) {
   const makroMetni = res.jinja && res.raw ? (res.raw.match(/\{\{[^]*?\}\}/g) || []).join('\n').toLowerCase() : '';
   const adGeciyor = u => { const st = res.statements[u.stmt], ad = String(u.cte.name || '').toLowerCase(); return (sql.slice(st.s, st.end).toLowerCase().match(/[\w$#@ğüşıöç]+/g) || []).filter(z => z === ad).length > 1; };
   for (const u of res.unusedCtes || []) if (!(res.jinja && /NULL/.test(u.cte.name || '')) /* flattened_{{ app }} */ && !(u.cte.def.query && u.cte.def.query.returning) /* veri yazan CTE okunmasa da çalışır */ && !(res.issues.length && (adGeciyor(u) || new RegExp('\\b(?:FROM|JOIN)\\s+' + String(u.cte.name || '-').replace(/[^\w]/g, '.') + '\\b', 'i').test(sql))) && !/^as$/i.test(u.cte.name || '') /* {{ paket }} as (…): adı şablondan gelen CTE */ && (!res.statements[u.stmt] || ((readOk(res.statements[u.stmt]) || !adGeciyor(u)) && !new RegExp('\\bDATA\\s*=\\s*' + String(u.cte.name || '-').replace(/[^\w]/g, '.') + '\\b', 'i').test(sql.slice(res.statements[u.stmt].s, res.statements[u.stmt].end)))) && !(u.cte.name && [`'${u.cte.name}'`, `"${u.cte.name}"`].some(x => makroMetni.includes(x.toLowerCase())))) add('unusedCte', 'mid', { stmt: u.stmt, line: u.cte.def.line, s: u.cte.def.s, node: u.cte.node.id }, u.cte.def.kes ? sil({ name: u.cte.name }, u.cte.def.kes.s, u.cte.def.kes.end, true) : { name: u.cte.name });
-  // UNION (ALL'sız)
-  for (const u of res.unionDistinct || []) if (!/^UNION\s+DISTINCT\b/i.test(sql.slice(u.s, u.s + 40))) add( // DISTINCT açıkça yazılmışsa tekilleştirme istenmiştir
-    'unionDistinct', 'info', { stmt: u.stmt, line: u.line, s: u.s, node: u.node }, /^UNION\b(?!\s+DISTINCT)/i.test(sql.slice(u.s, u.s + 20)) ? yaz({}, u.s, u.s + 5, sql.slice(u.s, u.s + 5) + ' ALL', false) : {});
+  // UNION (ALL'sız). UNION DISTINCT açıkça yazılmışsa tekilleştirme istenmiştir, söylenmez
+  for (const u of res.unionDistinct || []) if (!/^UNION\s+DISTINCT\b/i.test(sql.slice(u.s, u.s + 40))) add('unionDistinct', 'info', { stmt: u.stmt, line: u.line, s: u.s, node: u.node }, /^UNION\b(?!\s+DISTINCT)/i.test(sql.slice(u.s, u.s + 20)) ? yaz({}, u.s, u.s + 5, sql.slice(u.s, u.s + 5) + ' ALL', false) : {});
   // Belirsiz sütunlar: blok başına tek bulgu
   const amb = new Map();
   for (const a of res.ambiguous || []) { if (/^%\d+$/.test(a.name)) continue; /* SAP sorgu parametresi [%0] */ const k = a.stmt + '|' + a.block; if (!amb.has(k)) amb.set(k, { ...a, names: new Set(), guessed: 0 }); const g = amb.get(k); if (!g.names.has(a.name) && a.guessed) g.guessed++; g.names.add(a.name); }
@@ -813,7 +812,7 @@ export function runRules(res) {
   // PostgreSQL geçiş betiği. Lehçe tahminse yalnız PostgreSQL işareti varken
   if (dialect === 'postgres' && !res.jinja && (!res.tahmin || (res.detected && res.detected.scores && res.detected.scores.postgres > 0)) && /\b(?:ALTER|CREATE|DROP|REINDEX|VACUUM|CLUSTER|TRUNCATE)\b|[\w$]{60}/i.test(sql)) {
     const soylendi = new Set();
-    gocKurallari(res, add, { fx, ilk: k => !soylendi.has(k) && !!soylendi.add(k), at: t => { let j = 0; res.statements.forEach((s, i) => { if (!s.assembled && s.s <= t.s) j = i; }); return { stmt: j, line: t.line, s: t.s, node: null, dis: true }; } });
+    gocKurallari(res, add, { fx, ilk: k => !soylendi.has(k) && !!soylendi.add(k), at: t => { const S = res.statements, okur = i => !!(S[i] && res.nodes && [...res.nodes.values()].some(n => n.stmt === S[i].index)); /* DDL haritalanmaz: bulgu ardından gelen ilk sorguya yazılır, yoksa öncekine */ let j = S.findIndex((s, i) => !s.assembled && s.end > t.s && okur(i)); if (j < 0) for (j = S.length - 1; j > 0 && !okur(j); j--); if (j < 0 || !okur(j)) j = Math.max(0, S.findIndex(s => s.end > t.s)); return { stmt: j, line: t.line, s: t.s, node: null, dis: true }; } });
   }
   // UPDATE t SET a = 1, a = 2: aynı sütuna iki değer. MySQL ve SQLite sonuncuyu alır, ötekiler hata verir
   for (const b of res.blocks) if (b.dml && /^UPDATE$/i.test(b.dml.kind) && (b.dml.sets || []).length > 1) { // MERGE'in UPDATE ve INSERT kolları aynı sütunu ayrı ayrı yazar

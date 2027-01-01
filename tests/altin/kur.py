@@ -227,7 +227,7 @@ def risk_bos_cte(k):
 
 def risk_union(k):
     q = k.birlesik(); q.birles = [("UNION", q.birles[0][1])]; q.isaret["birles"] = "r"
-    return q, [("unionDistinct", "info", "r")]
+    return q, [] if k.d == "bigquery" else [("unionDistinct", "info", "r")]  # 0.14.0: BigQuery'de UNION DISTINCT açıkça yazılır, tekilleştirme istenmiştir
 
 
 def risk_distinct(k):
@@ -264,6 +264,7 @@ def risk_grup_eksik(k):
 
 def risk_yildiz(k):
     a = Tablo(k.r.choice(list(TABLO)), "t1"); ic = Sorgu(a, [], [], k.filtre(a), yildiz=True); ic.isaret["blok"] = "r"; c = Cte("hepsi", "h", ic)
+    k.r.sample(a.sutunlar(), 2)  # çekiliş sırası korunur: sonraki sorular değişmesin
     q = Sorgu(c, [], yildiz=True, ctes=[("hepsi", ic)])  # 0.14.0: sütunları adıyla seçen dış sorguda yıldız dışarı çıkmaz, bulgu değildir
     return q, [("selectStar", "info", "r")]
 

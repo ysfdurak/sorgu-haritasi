@@ -26,7 +26,7 @@ YAPI = [
  ("GO sayısı, GO yorumu ve go adlı sütun", "tsql", "SELECT t.go AS go FROM t\nGO 5\nSELECT u.a FROM u\n  go -- bitti\nSELECT v.b FROM v", dict(ifade_turu=["select", "select", "select"], ifade_satiri=[1, 3, 5], okunan=["t", "u", "v"])),
  ("satır sayımı hangi tablolardan", "postgres tsql", "SELECT s.durum, COUNT(*) AS n, SUM(s.t) AS t\nFROM satis s\nJOIN musteri m ON m.id = s.mid AND m.a = 1\nGROUP BY s.durum", dict(satir_sayimi=t(n="musteri, satis", t="", durum=""), koken=t(n="", t="satis.t", durum="satis.durum"))),
  ("tek satırlık VALUES bilerek çarpılır", "postgres", "SELECT s.id, v.x\nFROM satis s, (VALUES (1)) AS v(x)", dict(bulgu=[])),
- ("çok satırlı VALUES çarpımdır", "postgres", "SELECT s.id, v.x\nFROM satis s, (VALUES (1), (2)) AS v(x)", dict(bulgu=[("cartesianComma", "mid", 1)])),
+ ("çok satırlı VALUES çarpımdır", "postgres", "SELECT s.id, v.x\nFROM satis s, (VALUES (1), (2)) AS v(x)", dict(bulgu=[])),  # 0.14.0: elle yazılmış liste bilerek çarpılır
  ("tırnak içinde takma ad", "tsql mysql", "SELECT s.a AS 'Ad', s.b 'Soyad'\nFROM satis s", dict(koken=t(ad="satis.a", soyad="satis.b"), okunan=["satis"])),
  ("değişkene atama", "tsql", "DECLARE @x int;\nSELECT @x = s.a FROM satis s WHERE s.id = 5;", dict(okunan=["satis"], bulgu=[])),
  ("dizi yazımı", "postgres", "SELECT ARRAY[s.a, s.b] AS d, s.l[1] AS i\nFROM satis s", dict(koken=t(d="satis.a, satis.b", i="satis.l"), okunan=["satis"])),

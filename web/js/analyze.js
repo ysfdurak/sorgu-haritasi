@@ -513,6 +513,7 @@ class Analyzer {
         for (const c of s.colList) { if (except.has(low(c))) continue; const col = this.srcCol(s, c); out.push({ name: outName(c), kind: 'direct', deps: [{ key: col.key }], expr: `${s.alias || s.name}.${c}`, line: it.line, viaStar: true }); }
       } else {
         const col = this.srcCol(s, '*');
+        if (srcs.length === 1) for (const [a, b] of it.star.rename || []) out.push({ name: b, kind: 'direct', deps: [{ key: this.srcCol(s, a).key }], expr: `${s.alias || s.name}.${a}`, line: it.line, viaStar: true }); // şema bilinmese de RENAME (a AS b) yazılı: b, a'dan gelir
         out.push({ name: '*', kind: 'star', deps: [{ key: col.key, inferred: true }], star: true, sources: [s], expr: `${s.alias || s.name}.*`, line: it.line });
       }
     }

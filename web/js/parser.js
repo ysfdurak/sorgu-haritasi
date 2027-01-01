@@ -2160,6 +2160,7 @@ class Parser {
     if (st.t === 'word') {
       const u = st.u; const nx = this.peek(1); const callNext = !!nx && nx.t === 'op' && nx.v === '(';
       if (CLAUSE_STOP.has(u) && !callNext && !this.softName(st) && u !== 'LEFT' && u !== 'RIGHT' && !(u === 'START' && !this.isW(this.peek(1), 'WITH'))) { this.issue('unexpected', st); return this.span({ k: 'other', empty: true }, st); }
+      if (this.d === 'postgres' && u === 'U' && nx && nx.v === '&' && nx.s === st.e && this.peek(2) && this.peek(2).s === nx.e && (this.peek(2).t === 'str' || this.peek(2).t === 'qid')) { this.next(); this.next(); return this.primary(); } // U&'\0061'
       if (u === 'NULL') { this.next(); return this.span({ k: 'lit', lt: 'null' }, st); }
       if (u === 'TRUE' || u === 'FALSE') { this.next(); return this.span({ k: 'lit', lt: 'bool', v: u }, st); }
       if (u === 'CASE') return this.caseExpr();

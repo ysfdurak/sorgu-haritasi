@@ -39,7 +39,7 @@ ZOR = [
     ("FULL JOIN … USING", ["postgres", "snowflake", "bigquery", "databricks", "sqlite", "oracle"], "SELECT COALESCE(s.x, 0) AS x, k.y\nFROM {a} s\nFULL JOIN {b} k USING (id)", dict(oku="{a} {b}", yaz="", kok={"1.x": "{a}.x", "1.y": "{b}.y"})),
     ("QUALIFY", ["snowflake", "bigquery", "databricks"], "SELECT s.kid, s.x\nFROM {a} s\nWHERE s.x > 0\nQUALIFY ROW_NUMBER() OVER (PARTITION BY s.kid ORDER BY s.tarih DESC) = 1", dict(oku="{a}", yaz="", kok={"1.kid": "{a}.kid", "1.x": "{a}.x"})),
     ("DISTINCT ON", ["postgres"], "SELECT DISTINCT ON (s.kid) s.kid, s.x\nFROM {a} s\nORDER BY s.kid, s.tarih DESC", dict(oku="{a}", yaz="", kok={"1.kid": "{a}.kid", "1.x": "{a}.x"})),
-    ("Oracle (+)", ["oracle"], "SELECT s.id, k.ad\nFROM {a} s, {b} k\nWHERE s.kid = k.id (+)", dict(oku="{a} {b}", yaz="", bag=["LEFT JOIN (+) {b} ON s.kid = k.id (+)"], kok={"1.id": "{a}.id", "1.ad": "{b}.ad"}, bulgu=[("oldOuterJoin", "mid", 3)])),
+    ("Oracle (+)", ["oracle"], "SELECT s.id, k.ad\nFROM {a} s, {b} k\nWHERE s.kid = k.id (+)", dict(oku="{a} {b}", yaz="", bag=["LEFT JOIN (+) {b} ON s.kid = k.id (+)"], kok={"1.id": "{a}.id", "1.ad": "{b}.ad"}, bulgu=[("oldOuterJoin", "info", 3)])),
     ("CONNECT BY", ["oracle"], "SELECT k.id, LEVEL AS derinlik\nFROM {a} k\nSTART WITH k.ust_id IS NULL\nCONNECT BY PRIOR k.id = k.ust_id", dict(oku="{a}", yaz="", kok={"1.id": "{a}.id", "1.derinlik": ""})),
     ("JSON yolu", ["snowflake"], "SELECT s.veri:musteri.il::STRING AS il, s.id\nFROM {a} s", dict(oku="{a}", yaz="", kok={"1.il": "{a}.veri", "1.id": "{a}.id"})),
     ("UNNEST", ["bigquery"], "SELECT s.id, e\nFROM {a} s, UNNEST(s.etiketler) AS e", dict(oku="{a}", yaz="")),
