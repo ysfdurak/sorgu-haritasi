@@ -345,3 +345,4 @@ main.acilis { min-height: 100vh }
 .eklist { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; margin: 4px 0 10px }
 .ekler { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 14px } .ekler h3 { font-size: 17px } .ekler p { margin: 6px 0 }
 .ek { border-bottom: 1px solid var(--line); padding: 7px 0; font-size: 14px } .ek summary { cursor: pointer; overflow-wrap: anywhere }
+.bilgiler { margin-top: 12px } .bilgiler > summary { cursor: pointer; font-weight: 600; font-size: 14.5px; padding: 6px 0 } .bilgiler > .risks { margin-top: 8px }

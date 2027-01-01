@@ -307,8 +307,11 @@ function riskPanel() {
   const nfix = list.filter(safeFix).length, nman = list.filter(f => f.params && f.params.fix).length - nfix;
   if (nfix) h += `<div class="btns"><button type="button" class="btn" data-applyfix="1">${esc(L('fix.applyAll', { n: nfix }))}</button><span class="muted fs13">${esc(L('fix.note'))}</span></div>`;
   if (nman) h += `<p class="muted fs13 m0" id="fixManual">${esc(L('fix.manual', { n: nman }))}</p>`;
+  // Yüksek ya da orta bulgu varken bilgi düzeyi kapalı durur: önemli olan önce görünür
+  const nInfo = list.filter(f => f.sev === 'info').length, kapat = nInfo > 0 && nInfo < list.length; let acildi = false;
   h += '<div class="risks">';
   for (const f of list) {
+    if (kapat && f.sev === 'info' && !acildi) { acildi = true; h += `</div><details class="bilgiler"${S.bilgiAcik ? ' open' : ''}><summary>${esc(L('risk.infos', { n: nInfo }))}</summary><div class="risks">`; }
     const ft = findingText(f, S.lang);
     const fx = f.params && f.params.fix;
     const fi = d.findings.indexOf(f);
@@ -318,7 +321,7 @@ function riskPanel() {
       ${f.params && f.params.check ? `<details class="chk"><summary>${esc(L('chk.title'))}</summary><p class="muted fs13">${esc(L('chk.hint'))}</p><pre>${esc(checkSql(f.params.check, S.lang))}</pre><button type="button" class="btn ghost sm" data-copyfix="${esc(checkSql(f.params.check, S.lang))}">${esc(L('fix.copy'))}</button></details>` : ''}
       <div class="ract">${fx && fx.safe ? `<button type="button" class="btn sm" data-applyone="${fi}">${esc(L('fix.one'))}</button>` : fx && !fx.dinamik ? `<button type="button" class="btn ghost sm" data-applyone="${fi}">${esc(L('fix.risky'))}</button>` : ''}<button type="button" class="btn ghost sm" data-ignore="${fi}" title="${esc(L('risk.ignoreTitle', { r: f.rule }))}">${esc(L('risk.ignore'))}</button></div></article>`;
   }
-  return h + '</div>' + ekPanel(ekler);
+  return h + (acildi ? '</div></details>' : '</div>') + ekPanel(ekler);
 }
 // Ekip kuralları: hata değil yazım kararıdır; risklerin altında, gruplu ve kısa durur
 function ekPanel(ekler) {
@@ -697,6 +700,7 @@ document.addEventListener('keydown', (ev) => {
   }
   if (ev.key === 'Escape' && S.node) { S.node = null; renderPanel(); }
 });
+document.addEventListener('toggle', ev => { if (ev.target.classList && ev.target.classList.contains('bilgiler')) S.bilgiAcik = ev.target.open; }, true);
 document.addEventListener('change', (ev) => {
   if (ev.target.id === 'zcWarn') { S.zcWarn = ev.target.checked; renderPrPanel(); $('zcWarn').focus(); return; }
   if (ev.target.id === 'prFolder') { S.prFolder = ev.target.value; S.prShow = 50; renderPrPanel(); $('prFolder').focus(); return; }
