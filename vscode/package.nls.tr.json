@@ -9,5 +9,6 @@
   "set.language.auto": "VS Code arayüz diliyle aynı",
   "set.dialect": "SQL diyalekti. \"auto\" sorgudan tahmin eder.",
   "set.schemaFile": "Çalışma alanına göre şema dosyası: CREATE TABLE betikleri ya da web uygulamasındaki şema sorgusunun çıktısı. Türe ve anahtara dayanan kurallar kesinleşir.",
-  "set.delay": "Yazmayı bıraktıktan sonra beklenecek süre (ms)."
+  "set.delay": "Yazmayı bıraktıktan sonra beklenecek süre (ms).",
+  "set.teamRules": "Ekip kurallarını da göster: hız (performance), tasarım (design), ad (naming), biçim (style). Hata değildir, puana girmez. Kendiliğinden kapalıdır."
 }

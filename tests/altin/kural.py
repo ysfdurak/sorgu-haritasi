@@ -19,6 +19,8 @@ DAYANAK = {
  "betweenDate": {"postgres": "tür tanımı: date saat tutmaz"},
 }
 # Dizini olmayan lehçeler: sütunu işleve sokmanın süzgeci yavaşlattığına dayanak bulunamadı; bu bulguyu bekleyen soru sete girmez
+# 0.14.0: bu lehçelerde soru yine sorulur, beklenen: susmak
+SUSAR = {"joinFunc": ("snowflake", "bigquery", "databricks")}
 DIZINSIZ = {"nonSargable": ("snowflake", "bigquery", "databricks")}
 def haric(*x): return " ".join(d for d in H.split() if d not in x)
 G = "\nGROUP BY s.durum"
@@ -46,9 +48,9 @@ KURAL = [
  ("leftToInner", "-", H, J + "LEFT JOIN musteri m ON m.id = s.musteri_id AND m.bolge = 'EGE'", []),
  ("leftToInner", "-", H, J + "LEFT JOIN musteri m ON m.id = s.musteri_id\nWHERE m.id IS NULL", []),
  ("leftToInner", "-", "tsql postgres mysql", J + "LEFT JOIN musteri m ON m.id = s.musteri_id\nWHERE m.bolge = 'EGE' OR m.id IS NULL", []),
- ("leftToInner", "-", H, J + "LEFT JOIN musteri m ON m.id = s.musteri_id\nWHERE COALESCE(m.bolge, 'YOK') = 'YOK'", [("nonSargable", "mid", 4)]),
+ ("leftToInner", "-", H, J + "LEFT JOIN musteri m ON m.id = s.musteri_id\nWHERE COALESCE(m.bolge, 'YOK') = 'YOK'", [("nonSargable", "info", 4)]),
  ("leftToInner", "-", "tsql postgres", J + "LEFT JOIN musteri m ON m.id = s.musteri_id\nWHERE s.tutar > 5", []),
- ("oldOuterJoin", "+", "oracle", "SELECT s.id, m.ad\nFROM satis s, musteri m\nWHERE s.musteri_id = m.id(+)", [("oldOuterJoin", "mid", 3)]),
+ ("oldOuterJoin", "+", "oracle", "SELECT s.id, m.ad\nFROM satis s, musteri m\nWHERE s.musteri_id = m.id(+)", [("oldOuterJoin", "info", 3)]),
  ("oldOuterJoin", "-", "oracle", J + "LEFT JOIN musteri m ON m.id = s.musteri_id", []),
  ("joinOr", "+", H, J + "JOIN musteri m ON m.id = s.musteri_id OR m.kod = s.kod", [("joinOr", "mid", 3)]),
  ("joinOr", "-", H, J + "JOIN musteri m ON m.id = s.musteri_id AND (m.aktif = 1 OR m.aktif IS NULL)", []),
@@ -160,7 +162,7 @@ KURAL = [
  ("nolock", "+", "tsql", "SELECT s.id\nFROM satis s WITH (NOLOCK)", [("nolock", "mid", 2)]),
  ("nolock", "+", "tsql", "SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED;", [("nolock", "mid", 1)]),
  ("nolock", "-", "tsql", "SELECT s.id\nFROM satis s WITH (INDEX(ix_1))", []),
- ("selectStar", "+", H, "WITH q AS (\n  SELECT * FROM satis\n)\nSELECT q.id\nFROM q", [("selectStar", "info", 2)]),
+ ("selectStar", "+", H, "WITH q AS (\n  SELECT * FROM satis\n)\nSELECT *\nFROM q", [("selectStar", "info", 2)]),
  ("selectStar", "-", H, "SELECT *\nFROM satis", []),
  ("selectStarInsert", "+", H, "INSERT INTO arsiv\nSELECT * FROM satis", [("selectStarInsert", "mid", 2)]),
  ("selectStarInsert", "-", H, "INSERT INTO arsiv (id, tutar)\nSELECT s.id, s.tutar FROM satis s", []),
@@ -284,8 +286,36 @@ KURAL = [
  ("weakHash", "-", "tsql", "SELECT HASHBYTES('SHA2_256', s.kod) AS h\nFROM satis s", []),
  ("tempConstraint", "+", "tsql", "CREATE TABLE #t (id int NOT NULL, CONSTRAINT pk_t PRIMARY KEY (id));\nSELECT t.id FROM #t t", [("tempConstraint", "mid", 1)]),
  ("tempConstraint", "-", "tsql", "CREATE TABLE #t (id int NOT NULL PRIMARY KEY);\nSELECT t.id FROM #t t", []),
+ ("raiserrorLog", "+", "tsql", "SELECT s.id FROM satis s;\nRAISERROR ('Kayit yok', 20, 1);", [("raiserrorLog", "high", 2)]),
+ ("raiserrorLog", "-", "tsql", "SELECT s.id FROM satis s;\nRAISERROR ('Kayit yok', 20, 1) WITH LOG;", []),
+ ("grantInProc", "+", "tsql", "CREATE PROCEDURE dbo.satis_oku AS\nSELECT s.id FROM dbo.satis s;\nGRANT EXECUTE ON dbo.satis_oku TO rapor;", [("grantInProc", "mid", 3)]),
+ ("grantInProc", "-", "tsql", "CREATE PROCEDURE dbo.satis_oku AS\nSELECT s.id FROM dbo.satis s;\nGO\nGRANT EXECUTE ON dbo.satis_oku TO rapor;", []),
+ ("dbOption", "+", "tsql", "ALTER DATABASE depo SET AUTO_SHRINK ON;\nSELECT s.id FROM satis s;", [("dbOption", "mid", 1)]),
+ ("dbOption", "-", "tsql", "ALTER DATABASE depo SET AUTO_SHRINK OFF;\nSELECT s.id FROM satis s;", []),
+ ("dupIndex", "+", "tsql", "CREATE INDEX ix_a ON dbo.satis (musteri_id);\nCREATE INDEX ix_b ON dbo.satis (musteri_id);", [("dupIndex", "mid", 2)]),
+ ("dupIndex", "-", "tsql", "CREATE INDEX ix_a ON dbo.satis (musteri_id);\nCREATE INDEX ix_b ON dbo.satis (musteri_id, tarih);", []),
  ("crossDbTran", "+", "tsql", "BEGIN TRAN;\nUPDATE satis.dbo.siparis SET durum = 2 WHERE id = 1;\nINSERT INTO arsiv.dbo.siparis (id) VALUES (1);\nCOMMIT;", [("crossDbTran", "info", 1)]),
  ("crossDbTran", "-", "tsql", "BEGIN TRAN;\nUPDATE satis.dbo.siparis SET durum = 2 WHERE id = 1;\nINSERT INTO satis.dbo.gecmis (id) VALUES (1);\nCOMMIT;", []),
+ # 0.14.0 · rakip sınavlarından gelen yedi kural
+ ("tableLock", "+", "postgres", "CREATE INDEX ix_satis_gun ON satis (gun);\nSELECT s.id FROM satis s", [("tableLock", "mid", 1)]),
+ ("tableLock", "+", "postgres", "ALTER TABLE satis ADD CONSTRAINT fk_m FOREIGN KEY (musteri_id) REFERENCES musteri (id);\nSELECT s.id FROM satis s", [("tableLock", "mid", 1)]),
+ ("tableLock", "-", "postgres", "CREATE INDEX CONCURRENTLY ix_satis_gun ON satis (gun);\nSELECT s.id FROM satis s", []),
+ ("tableLock", "-", "postgres", "CREATE TABLE yeni (id int);\nCREATE INDEX ix_yeni ON yeni (id);\nSELECT s.id FROM satis s", []),
+ ("concurrentInTran", "+", "postgres", "BEGIN;\nCREATE INDEX CONCURRENTLY ix_satis_gun ON satis (gun);\nCOMMIT;\nSELECT s.id FROM satis s", [("concurrentInTran", "high", 2)]),
+ ("concurrentInTran", "-", "postgres", "BEGIN;\nUPDATE satis SET durum = 2 WHERE id = 1;\nCOMMIT;\nCREATE INDEX CONCURRENTLY ix_satis_gun ON satis (gun);\nSELECT s.id FROM satis s", []),
+ ("renameBreaks", "+", "postgres", "ALTER TABLE satis RENAME COLUMN tutar TO ciro;\nSELECT s.id FROM satis s", [("renameBreaks", "info", 1)]),
+ ("renameBreaks", "-", "postgres", "ALTER TABLE satis ADD COLUMN ciro numeric(12,2);\nSELECT s.id FROM satis s", []),
+ ("dropCascade", "+", "postgres", "DROP TABLE satis CASCADE;\nSELECT s.id FROM satis s", [("dropCascade", "mid", 1)]),
+ ("dropCascade", "-", "postgres", "DROP TABLE satis;\nSELECT s.id FROM satis s", []),
+ ("nameTooLong", "+", "postgres", "ALTER TABLE satis ADD COLUMN son_alti_ayda_en_az_iki_kez_alisveris_yapmis_musterilerin_toplam_tutari numeric(12,2);\nSELECT s.id FROM satis s", [("nameTooLong", "mid", 1)]),
+ ("nameTooLong", "-", "postgres", "ALTER TABLE satis ADD COLUMN son_alti_ayda_alisveris_yapan_musterilerin_toplam_tutari numeric(12,2);\nSELECT s.id FROM satis s", []),
+ ("dupAssign", "+", "tsql postgres", "UPDATE satis\nSET durum = 2,\n  durum = 3\nWHERE id = 1", [("dupAssign", "high", 3)]),
+ ("dupAssign", "-", "tsql postgres", "UPDATE satis\nSET durum = 2,\n  adet = 3\nWHERE id = 1", []),
+ ("spPrefix", "+", "tsql", "CREATE PROCEDURE dbo.sp_satis AS\nSELECT s.id FROM satis s", [("spPrefix", "info", 1)]),
+ ("spPrefix", "-", "tsql", "CREATE PROCEDURE dbo.usp_satis AS\nSELECT s.id FROM satis s", []),
+ ("selfCompare", "+", "postgres bigquery", "SELECT s.id\nFROM satis s\nWHERE s.kod = s.kod", [("selfCompare", "high", 3)]),
+ ("alwaysTrue", "+", "tsql postgres", "SELECT s.id\nFROM satis s\nWHERE s.durum = 1 OR 1 = 1", [("alwaysTrue", "high", 3)]),
+ ("alwaysTrue", "-", "tsql postgres", "SELECT s.id\nFROM satis s\nWHERE 1 = 1 AND s.durum = 1", []),
 ]
 
 # Bulgu açıklamasının yönü: başlık + neden + öneri içinde bulunması (var) ve bulunmaması (yok) gereken anlam sözcükleri, iki dilde.
@@ -332,7 +362,19 @@ SOZ = {
  "oldTypes": [["kullanımdan kalkacak"], [], ["removal list"], []],
  "floatMoney": [["yaklaşık"], [], ["approximately"], []],
  "ansiNullsOff": [["başka bir oturumda"], [], ["another session"], []],
+ "raiserrorLog": [["2754"], [], ["2754"], []],
+ "grantInProc": [["gövdenin parçası"], [], ["part of the body"], []],
+ "dbOption": [["AUTO_SHRINK OFF"], [], ["AUTO_SHRINK OFF"], []],
+ "dupIndex": [["Birini sil"], [], ["Drop one"], []],
  "crossDbTran": [["iki taraf uyumsuz kalabilir"], [], ["out of step"], []],
+ "alwaysTrue": [["etkisi kalmaz|her zaman doğrudur"], [], ["cancels|always true"], []],
+ "tableLock": [["yapılamaz|yazılamaz|okunamaz|birikir"], [], ["wait|cannot|neither|queue"], []],
+ "concurrentInTran": [["reddeder"], [], ["rejects"], []],
+ "renameBreaks": [["hata vermeye başlar"], [], ["start failing"], []],
+ "dropCascade": [["Hangileri olduğu betikte yazmaz"], [], ["does not say which"], []],
+ "nameTooLong": [["ilk 63 bayt"], [], ["first 63 bytes"], []],
+ "dupAssign": [["kabul etmez|son yazılan"], [], ["does not accept|last value"], []],
+ "spPrefix": [["sistem yordamları arasında"], [], ["system procedures first"], []],
  "noKey": [["iki kez eklenmesini"], [], ["added twice"], []],
  "insertOrder": [["ekleme sırasıyla saklamaz"], [], ["does not keep rows in insert order"], []],
  "constFunc": [["satır satır"], [], ["row by row"], []],
@@ -382,7 +424,7 @@ SOZ = {
 # Neden cümlesinin tek başına söylemesi gereken iddia (başlık doğru, neden ters yazılırsa da yakalansın): [Türkçe, İngilizce]
 NEDEN = {
  "existsAggregate": ["bulmasa da bir satır döndürür", "returns one row even when nothing matches"], "noEffect": ["hiçbir şeyi değiştirmez", "changes nothing"], "weakHash": ["aynı özeti veren iki farklı metin", "Two different texts with the same"], "tempConstraint": ["tempdb'de tektir", "unique in tempdb"],
- "crossDbTran": ["uyumsuz kalabilir", "out of step"], "noKey": ["iki kez eklenmesini", "added twice"], "insertOrder": ["ekleme sırasıyla saklamaz", "does not keep rows in insert order"], "constFunc": ["satır satır", "row by row"], "cursorOptions": ["güncellemeye açık", "updatable"], "settingOff": ["nesneyle birlikte saklanır", "stored with the object"],
+ "raiserrorLog": ["WITH LOG zorunludur", "WITH LOG is required"], "grantInProc": ["yetki kurulumda verilmez", "not given at install"], "dbOption": ["küçülüp yeniden büyür", "shrinking and growing"], "dupIndex": ["her yazmayı yavaşlatır", "slows every write"], "crossDbTran": ["uyumsuz kalabilir", "out of step"], "alwaysTrue": ["etkisi kalmaz|her zaman doğrudur", "cancels|always true"], "tableLock": ["yapılamaz|yazılamaz|okunamaz|birikir", "wait|cannot|neither|queue"], "concurrentInTran": ["reddeder", "rejects"], "renameBreaks": ["hata vermeye", "start failing"], "dropCascade": ["betikte yazmaz", "does not say"], "nameTooLong": ["63 bayt", "63 bytes"], "dupAssign": ["kabul etmez|son yazılan", "does not accept|last value"], "spPrefix": ["sistem yordamları", "system procedures"], "noKey": ["iki kez eklenmesini", "added twice"], "insertOrder": ["ekleme sırasıyla saklamaz", "does not keep rows in insert order"], "constFunc": ["satır satır", "row by row"], "cursorOptions": ["güncellemeye açık", "updatable"], "settingOff": ["nesneyle birlikte saklanır", "stored with the object"],
  "procCall": ["hata verir", "fails at run time"], "cursorState": ["hata verir", "fails at run time"], "addNotNull": ["canlıda durur", "stops in production"], "isNumeric": ["hata verip durur", "stops with an error"], "removedSyntax": ["tanımaz", "do not recognise"], "deprecatedSyntax": ["Şimdilik çalışır", "still works"], "unusedDecl": ["hiçbir yerde geçmiyor", "never used"], "noCheck": ["güvenmez", "does not trust"], "rollbackNoBegin": ["çağıranın bütün değişikliklerini", "all of the caller"], "xpCmdshell": ["hizmetinin yetkisiyle", "rights of the SQL Server service"], "triggerResult": ["beklemediği bir sonuç", "unexpected result"],
  "cartesianJoin": ["bağlamıyor|koşulu yok", "not connect|no join condition"], "cartesianComma": ["çarpılır|bağlayan koşul yok|bağlamıyor", "multiplied|No WHERE"],
  "leftToInner": ["eliyor|eler|elen|kaybol|düş|atar", "remov|disappear"], "notInNull": ["doğru olmaz", "never true"], "eqNull": ["hiçbir satırı seçmez", "selects no rows"], "oldOuterJoin": ["INNER'a döner", "turns into an inner"],

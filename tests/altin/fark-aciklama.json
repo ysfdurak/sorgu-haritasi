@@ -711,5 +711,629 @@
   "sayi": 86,
   "ozet": "098d89e9bca6",
   "neden": "Açıklama önerinin kendisinden kurulur: eşitlik dışındaki koşulda (> , <=) eskiden yanlış aralık yazıyordu, 9999'da 10000-01-01 yazıyordu."
+ },
+ {
+  "tur": "bulgu − ambiguousCol",
+  "sayi": 180,
+  "ozet": "a52d9a01013b",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): SEMI/ANTI JOIN'in sağı ve betik değişkeni belirsizlik sayılmıyor; satır değeri tablo adıdır."
+ },
+ {
+  "tur": "bulgu − selectStar",
+  "sayi": 107,
+  "ozet": "61e675783650",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu + selfCompare",
+  "sayi": 80,
+  "ozet": "6d5e07fd36da",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): sütunun kendisiyle karşılaştırılması her lehçede söyleniyor."
+ },
+ {
+  "tur": "bulgu + tableLock",
+  "sayi": 72,
+  "ozet": "d24e6bc28089",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): PostgreSQL geçiş betiği kuralları (yeni)."
+ },
+ {
+  "tur": "bulgu − unusedCte",
+  "sayi": 54,
+  "ozet": "3752d5a84ba6",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu + spPrefix",
+  "sayi": 41,
+  "ozet": "92a3932e9dbf",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): sp_ öneki (yeni kural)."
+ },
+ {
+  "tur": "bulgu − dmlNoWhere",
+  "sayi": 34,
+  "ozet": "70f682cb16c6",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu − cartesianComma",
+  "sayi": 34,
+  "ozet": "efd1987e7a55",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu − cartesianJoin",
+  "sayi": 34,
+  "ozet": "4b64c5204b13",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu − nonSargable",
+  "sayi": 30,
+  "ozet": "b8fec8668a30",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu − joinFunc",
+  "sayi": 21,
+  "ozet": "cb0151bfe9b1",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu + dupAssign",
+  "sayi": 19,
+  "ozet": "11070b7afb00",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): aynı sütuna iki atama (yeni kural)."
+ },
+ {
+  "tur": "bulgu + renameBreaks",
+  "sayi": 18,
+  "ozet": "31558f9b3daa",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): PostgreSQL geçiş betiği kuralları (yeni)."
+ },
+ {
+  "tur": "bulgu − unusedJoin",
+  "sayi": 18,
+  "ozet": "10fd663fd845",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu + alwaysTrue",
+  "sayi": 18,
+  "ozet": "3919eb46a8a4",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): OR 1 = 1 süzgeci kapatır, söyleniyor."
+ },
+ {
+  "tur": "bulgu − fanOut",
+  "sayi": 18,
+  "ozet": "a497b409d384",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu + dropCascade",
+  "sayi": 16,
+  "ozet": "7aab8133b7bb",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): PostgreSQL geçiş betiği kuralları (yeni)."
+ },
+ {
+  "tur": "bulgu − orderInSub",
+  "sayi": 15,
+  "ozet": "5bd97874ceea",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu − groupByMissing",
+  "sayi": 14,
+  "ozet": "ee1294c0214c",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu + nameTooLong",
+  "sayi": 13,
+  "ozet": "0a6bd132bd82",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): 63 baytı aşan ad sessizce kesilir (yeni kural)."
+ },
+ {
+  "tur": "bulgu + concurrentInTran",
+  "sayi": 12,
+  "ozet": "d249a4cf1114",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): PostgreSQL geçiş betiği kuralları (yeni)."
+ },
+ {
+  "tur": "bulgu − divZero",
+  "sayi": 11,
+  "ozet": "82c52159b292",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari-014.test.mjs): WHERE b > 0 yazılmışsa SUM(b) sıfır olamaz."
+ },
+ {
+  "tur": "bulgu − noKey",
+  "sayi": 11,
+  "ozet": "162868b94f60",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu + cartesianJoin",
+  "sayi": 10,
+  "ozet": "a0f844ff2776",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): koşulu yarıda kesilmiş bozuk metin: takma adın kendisi satır değeri okunuyor; okunamadı bildirimi de var."
+ },
+ {
+  "tur": "bulgu + colCount",
+  "sayi": 10,
+  "ozet": "1097d0cae232",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): sütunları bilinen yıldız açılarak sayılıyor."
+ },
+ {
+  "tur": "bulgu + unusedJoin",
+  "sayi": 8,
+  "ozet": "47c8c2125546",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): zincirleme USING ve boru sözdizimi artık okunuyor."
+ },
+ {
+  "tur": "bulgu + dbOption",
+  "sayi": 7,
+  "ozet": "919ec37fbbc9",
+  "neden": "0.14.0, yeni kural: AUTO_SHRINK, AUTO_CLOSE ve PAGE_VERIFY NONE."
+ },
+ {
+  "tur": "bulgu + grantInProc",
+  "sayi": 7,
+  "ozet": "3a27f5b34e25",
+  "neden": "0.14.0, yeni kural: GO unutulduğu için yordamın içinde kalan GRANT."
+ },
+ {
+  "tur": "bulgu + raiserrorLog",
+  "sayi": 6,
+  "ozet": "a928d07b7aa0",
+  "neden": "0.14.0, yeni kural: 19 ve üstü düzeyde WITH LOG yazılmamış RAISERROR."
+ },
+ {
+  "tur": "bulgu + dupIndex",
+  "sayi": 6,
+  "ozet": "69bacba61c55",
+  "neden": "0.14.0, yeni kural: aynı sütunlara iki kez kurulan dizin."
+ },
+ {
+  "tur": "bulgu − ifNoBegin",
+  "sayi": 6,
+  "ozet": "058abe4ca4a9",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari-014.test.mjs): MySQL WHILE … DO … END WHILE bloğu BEGIN istemez."
+ },
+ {
+  "tur": "bulgu − unknownColumn",
+  "sayi": 6,
+  "ozet": "96930eade870",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu − selectStarInsert",
+  "sayi": 5,
+  "ozet": "81c881f31a5b",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu − notInNull",
+  "sayi": 5,
+  "ozet": "54a8e8b3b06b",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu − distinctGroupBy",
+  "sayi": 5,
+  "ozet": "166a695514f3",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu − andOrPrecedence",
+  "sayi": 5,
+  "ozet": "3d8c90b2c397",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari-014.test.mjs): (a AND b) OR (c AND d) biçiminde her kol ayrı durumu anlatır."
+ },
+ {
+  "tur": "bulgu − existsUncorrelated",
+  "sayi": 5,
+  "ozet": "cebbfde2fed2",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari-014.test.mjs): EXISTS (SELECT 1 FROM ara_adım) koşulu bilerek açıp kapatır."
+ },
+ {
+  "tur": "bulgu − unionDistinct",
+  "sayi": 5,
+  "ozet": "2c219d809638",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu + topNoOrder",
+  "sayi": 4,
+  "ozet": "564a60ba45dd",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "bulgu − intDivision",
+  "sayi": 4,
+  "ozet": "d9163661c709",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu − oldTypes",
+  "sayi": 4,
+  "ozet": "c66fa32f80ef",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu − countColumn",
+  "sayi": 4,
+  "ozet": "dac15c678c07",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari-014.test.mjs): yanında COUNT(*) olan COUNT(sütun) dolu kayıtları bilerek sayar."
+ },
+ {
+  "tur": "bulgu − eqNull",
+  "sayi": 4,
+  "ozet": "892988cdf70a",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu − procCall",
+  "sayi": 3,
+  "ozet": "7b3369b1ceb8",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): gerçek dosyalarda tek tek okunup yersiz bulunan durumlar; kuralın asıl soruları duruyor."
+ },
+ {
+  "tur": "bulgu + ambiguousCol",
+  "sayi": 1,
+  "ozet": "10df04ec0ad4",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "bulgu + leftToInner",
+  "sayi": 1,
+  "ozet": "62e634dce50c",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): koşulu yarıda kesilmiş bozuk metin; okunamadı bildirimi de var."
+ },
+ {
+  "tur": "öneri nonSargable",
+  "sayi": 827,
+  "ozet": "617787e78de6",
+  "neden": "0.14.0, düzeltme önerileri (tests/duzeltme-sonuc.test.mjs): YEAR <, >, DATE … BETWEEN, LEFT … = için aralık ve LIKE önerisi eklendi (805 girdi). 22 girdide öneri kalktı: sütun metin türünde (metin aralığı tarih aralığı değildir) ya da lehçe Oracle (YEAR yoktur, düz metin tarih oturum biçimine bağlıdır)."
+ },
+ {
+  "tur": "öneri orderInSub",
+  "sayi": 385,
+  "ozet": "bf329f3d6e4e",
+  "neden": "0.14.0, düzeltme önerileri (tests/duzeltme-sonuc.test.mjs): öneri bu kuralda yeni yazılıyor ya da daha çok yazımı kapsıyor; sonuç iki veritabanında önce ve sonra çalıştırılıp karşılaştırıldı."
+ },
+ {
+  "tur": "öneri unusedCte",
+  "sayi": 288,
+  "ozet": "e270e151e018",
+  "neden": "0.14.0, düzeltme önerileri (tests/duzeltme-sonuc.test.mjs): öneri bu kuralda yeni yazılıyor ya da daha çok yazımı kapsıyor; sonuç iki veritabanında önce ve sonra çalıştırılıp karşılaştırıldı."
+ },
+ {
+  "tur": "öneri unionDistinct",
+  "sayi": 208,
+  "ozet": "54f11338beba",
+  "neden": "0.14.0, düzeltme önerileri (tests/duzeltme-sonuc.test.mjs): öneri bu kuralda yeni yazılıyor ya da daha çok yazımı kapsıyor; sonuç iki veritabanında önce ve sonra çalıştırılıp karşılaştırıldı."
+ },
+ {
+  "tur": "öneri groupByMissing",
+  "sayi": 202,
+  "ozet": "089cc7b08e57",
+  "neden": "0.14.0, düzeltme önerileri (tests/duzeltme-sonuc.test.mjs): öneri bu kuralda yeni yazılıyor ya da daha çok yazımı kapsıyor; sonuç iki veritabanında önce ve sonra çalıştırılıp karşılaştırıldı."
+ },
+ {
+  "tur": "öneri notInNull",
+  "sayi": 186,
+  "ozet": "f3a403e4076a",
+  "neden": "0.14.0, düzeltme önerileri (tests/duzeltme-sonuc.test.mjs): öneri bu kuralda yeni yazılıyor ya da daha çok yazımı kapsıyor; sonuç iki veritabanında önce ve sonra çalıştırılıp karşılaştırıldı."
+ },
+ {
+  "tur": "köken",
+  "sayi": 178,
+  "ozet": "03ce633a2897",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN'in sağı, satır değeri, USING takma adı ve çok tablolu DELETE doğru kaynağa bağlanıyor."
+ },
+ {
+  "tur": "birleşim",
+  "sayi": 169,
+  "ozet": "cfc5e44d9edd",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "bildirim − unexpected",
+  "sayi": 113,
+  "ozet": "f271914b38f1",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): yazım artık okunuyor, bildirim kalktı ya da bozuk yerin kendisini gösteriyor."
+ },
+ {
+  "tur": "bulgu düzeyi nonSargable",
+  "sayi": 107,
+  "ozet": "25f84adb7f68",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari-014.test.mjs): dizini kullanan hazır bir yazımı olmayan işlevde (ABS, COALESCE, kullanıcı işlevi) bilgi notu."
+ },
+ {
+  "tur": "öneri unusedJoin",
+  "sayi": 92,
+  "ozet": "16efdb7c2728",
+  "neden": "0.14.0, düzeltme önerileri (tests/duzeltme-sonuc.test.mjs): öneri bu kuralda yeni yazılıyor ya da daha çok yazımı kapsıyor; sonuç iki veritabanında önce ve sonra çalıştırılıp karşılaştırıldı."
+ },
+ {
+  "tur": "öneri distinctGroupBy",
+  "sayi": 87,
+  "ozet": "3d1bdb1ce663",
+  "neden": "0.14.0, düzeltme önerileri (tests/duzeltme-sonuc.test.mjs): öneri bu kuralda yeni yazılıyor ya da daha çok yazımı kapsıyor; sonuç iki veritabanında önce ve sonra çalıştırılıp karşılaştırıldı."
+ },
+ {
+  "tur": "ifadeler",
+  "sayi": 86,
+  "ozet": "b1f4ad54f08f",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "tablolar",
+  "sayi": 72,
+  "ozet": "02eb76ff4069",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "öneri selectStar",
+  "sayi": 69,
+  "ozet": "7f3dacd263fa",
+  "neden": "0.14.0, düzeltme önerileri (tests/duzeltme-sonuc.test.mjs): öneri bu kuralda yeni yazılıyor ya da daha çok yazımı kapsıyor; sonuç iki veritabanında önce ve sonra çalıştırılıp karşılaştırıldı."
+ },
+ {
+  "tur": "bildirim − unresolved",
+  "sayi": 51,
+  "ozet": "61380cf6bb9a",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): yazım artık okunuyor, bildirim kalktı ya da bozuk yerin kendisini gösteriyor."
+ },
+ {
+  "tur": "bulgu düzeyi oldOuterJoin",
+  "sayi": 39,
+  "ozet": "2c880d4e401c",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): (+) yazımı hata değildir, bilgi düzeyine indi."
+ },
+ {
+  "tur": "öneri selectStarInsert",
+  "sayi": 35,
+  "ozet": "dcc073013712",
+  "neden": "0.14.0, düzeltme önerileri (tests/duzeltme-sonuc.test.mjs): öneri bu kuralda yeni yazılıyor ya da daha çok yazımı kapsıyor; sonuç iki veritabanında önce ve sonra çalıştırılıp karşılaştırıldı."
+ },
+ {
+  "tur": "bildirim − expected",
+  "sayi": 31,
+  "ozet": "1df46c8eb6b6",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): yazım artık okunuyor, bildirim kalktı ya da bozuk yerin kendisini gösteriyor."
+ },
+ {
+  "tur": "bildirim − unsupported",
+  "sayi": 29,
+  "ozet": "bad5f9b247db",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): yazım artık okunuyor, bildirim kalktı ya da bozuk yerin kendisini gösteriyor."
+ },
+ {
+  "tur": "bulgu düzeyi topNoOrder",
+  "sayi": 15,
+  "ozet": "dbb63d429c13",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari-014.test.mjs): sıralı küme işlevinden ya da dışa bağlı olmayan tek satırlık alt sorgudan okumada bilgi notu."
+ },
+ {
+  "tur": "bulgu düzeyi dmlNoWhere",
+  "sayi": 15,
+  "ozet": "4aa29d4672dc",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): geçiş betiğinde ve taşınan kayıtlarda bütün satırlar bilerek yazılır."
+ },
+ {
+  "tur": "bulgu satırı selfCompare",
+  "sayi": 14,
+  "ozet": "5453483d6cf8",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): bulgu artık ifade ağacından geliyor; birden çok satıra yayılan koşulda satır koşulun başıdır."
+ },
+ {
+  "tur": "öneri insertNoColumns",
+  "sayi": 9,
+  "ozet": "8fae0fd675bc",
+  "neden": "0.14.0, düzeltme önerileri (tests/duzeltme-sonuc.test.mjs): öneri bu kuralda yeni yazılıyor ya da daha çok yazımı kapsıyor; sonuç iki veritabanında önce ve sonra çalıştırılıp karşılaştırıldı."
+ },
+ {
+  "tur": "bildirim − unknownAlias",
+  "sayi": 8,
+  "ozet": "5389b53aba15",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): yazım artık okunuyor, bildirim kalktı ya da bozuk yerin kendisini gösteriyor."
+ },
+ {
+  "tur": "bulgu düzeyi cartesianComma",
+  "sayi": 5,
+  "ozet": "94e965fad7f8",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari-014.test.mjs): iki tabloda da tek kayıt doğal anahtarıyla seçilmiş."
+ },
+ {
+  "tur": "bulgu düzeyi intDivision",
+  "sayi": 4,
+  "ozet": "0520f8487d83",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari-014.test.mjs): SELECT 1/COUNT(*) kayıt yoksa hata versin diye yazılır."
+ },
+ {
+  "tur": "bulgu satırı ambiguousCol",
+  "sayi": 2,
+  "ozet": "6ac4e7875ec6",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "bildirim + unexpected",
+  "sayi": 2,
+  "ozet": "81997bdea558",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): yarıda kesilmiş metin: boru sözdizimi okunduğu için sorun artık kesildiği yerde bildiriliyor."
+ },
+ {
+  "tur": "bildirim ≠ expected",
+  "sayi": 2,
+  "ozet": "2ff9e48ef55e",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): yazım artık okunuyor, bildirim kalktı ya da bozuk yerin kendisini gösteriyor."
+ },
+ {
+  "tur": "bulgu satırı selectStar",
+  "sayi": 1,
+  "ozet": "9975a9423581",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "bildirim ≠ unexpected",
+  "sayi": 1,
+  "ozet": "8e87b0fafdc1",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): yazım artık okunuyor, bildirim kalktı ya da bozuk yerin kendisini gösteriyor."
+ },
+ {
+  "tur": "puan",
+  "sayi": 1166,
+  "ozet": "017947d5f27a",
+  "neden": "0.14.0: aşağıda tek tek açıklanan bulgu ekleme ve çıkarmalarının puana yansıması."
+ },
+ {
+  "tur": "bulgu önem sırası",
+  "sayi": 1138,
+  "ozet": "eb4684164046",
+  "neden": "0.14.0: aşağıda açıklanan bulgu ekleme ve çıkarmalarının sıraya yansıması."
+ },
+ {
+  "tur": "sayaçlar",
+  "sayi": 181,
+  "ozet": "9c69a80d2bdb",
+  "neden": "0.14.0: okunan yeni yazımlar ve SEMI/ANTI ayrımı nedeniyle sütun ve ifade sayıları."
+ },
+ {
+  "tur": "koşulda kullanım",
+  "sayi": 122,
+  "ozet": "7e2c7024dca5",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "sütun ifadesi",
+  "sayi": 111,
+  "ozet": "6eb93c2d22db",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "sütun sırası",
+  "sayi": 107,
+  "ozet": "921ae7631f5e",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "sütun türü",
+  "sayi": 104,
+  "ozet": "8c684bdf94a1",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "ifade sırası",
+  "sayi": 86,
+  "ozet": "605a7ff7f363",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "haritadaki satır",
+  "sayi": 76,
+  "ozet": "444ef24accba",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "lehçe tahmini",
+  "sayi": 12,
+  "ozet": "fd2fd26b26ba",
+  "neden": "0.14.0, yersiz uyarı çalışması (tests/yersiz-uyari.test.mjs): timestamp without time zone PostgreSQL, set verify / set feedback Oracle izidir."
+ },
+ {
+  "tur": "sürüm farkı",
+  "sayi": 6,
+  "ozet": "bf9c0a3893f1",
+  "neden": "0.14.0, düzeltme önerileri (tests/duzeltme-sonuc.test.mjs): UNION bulgusu artık öneri taşıyor; fark listesinde aynı satır."
+ },
+ {
+  "tur": "MCP duzeltilmis_sql",
+  "sayi": 6,
+  "ozet": "21f15661352a",
+  "neden": "0.14.0: 'topluca uygulanmaz' ifadesi; öneri tek tek uygulanabiliyor."
+ },
+ {
+  "tur": "klasör: files",
+  "sayi": 4,
+  "ozet": "ba6382bbacce",
+  "neden": "0.14.0, düzeltme önerileri (tests/duzeltme-sonuc.test.mjs): SELECT * bulgusu öneri taşıyor; kapanmayan yorumun bildirimi aynı yerde başka türle yazılıyor."
+ },
+ {
+  "tur": "MCP riskleri_listele",
+  "sayi": 2,
+  "ozet": "9632cb58c740",
+  "neden": "0.14.0: 'topluca uygulanmaz' ifadesi; öneri tek tek uygulanabiliyor."
+ },
+ {
+  "tur": "sorgu belgesi EN",
+  "sayi": 30720,
+  "ozet": "eba5d9870595",
+  "neden": "0.14.0: belge, haritası çıkmayan ifadelerin (CREATE INDEX…) bulgularını da yazıyor; öneri metinleri değişti."
+ },
+ {
+  "tur": "sorgu belgesi TR",
+  "sayi": 30720,
+  "ozet": "4cc13e175987",
+  "neden": "0.14.0: belge, haritası çıkmayan ifadelerin (CREATE INDEX…) bulgularını da yazıyor; öneri metinleri değişti."
+ },
+ {
+  "tur": "bulgu metni TR nonSargable",
+  "sayi": 817,
+  "ozet": "2a39cb45a6ca",
+  "neden": "0.14.0, düzeltme önerileri (tests/duzeltme-sonuc.test.mjs): YEAR <, >, DATE … BETWEEN, LEFT … = için aralık ve LIKE önerisi eklendi (805 girdi). 22 girdide öneri kalktı: sütun metin türünde (metin aralığı tarih aralığı değildir) ya da lehçe Oracle (YEAR yoktur, düz metin tarih oturum biçimine bağlıdır)."
+ },
+ {
+  "tur": "bulgu metni EN nonSargable",
+  "sayi": 817,
+  "ozet": "062de498eb23",
+  "neden": "0.14.0, düzeltme önerileri (tests/duzeltme-sonuc.test.mjs): YEAR <, >, DATE … BETWEEN, LEFT … = için aralık ve LIKE önerisi eklendi (805 girdi). 22 girdide öneri kalktı: sütun metin türünde (metin aralığı tarih aralığı değildir) ya da lehçe Oracle (YEAR yoktur, düz metin tarih oturum biçimine bağlıdır)."
+ },
+ {
+  "tur": "bulgu metni TR fanOut",
+  "sayi": 5,
+  "ozet": "035c5ad0750c",
+  "neden": "0.14.0: GROUP BY 1, 2 sıra numarası gerçek sütuna çözülüyor; metin artık anahtarın hangi parçasının bağlanmadığını söylüyor."
+ },
+ {
+  "tur": "bulgu metni EN fanOut",
+  "sayi": 5,
+  "ozet": "02026e26cd15",
+  "neden": "0.14.0: GROUP BY 1, 2 sıra numarası gerçek sütuna çözülüyor; metin artık anahtarın hangi parçasının bağlanmadığını söylüyor."
+ },
+ {
+  "tur": "bulgu metni TR procCall",
+  "sayi": 4,
+  "ozet": "7325074a1234",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "bulgu metni EN procCall",
+  "sayi": 4,
+  "ozet": "a8848da782ad",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "bulgu metni TR ambiguousCol",
+  "sayi": 3,
+  "ozet": "386316b27ace",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "bulgu metni EN ambiguousCol",
+  "sayi": 3,
+  "ozet": "980b3b3c1cea",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "bulgu metni TR selectStar",
+  "sayi": 1,
+  "ozet": "8c715227f0cd",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "bulgu metni EN selectStar",
+  "sayi": 1,
+  "ozet": "5fdb236f7c01",
+  "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
  }
 ]

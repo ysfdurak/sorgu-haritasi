@@ -20,8 +20,8 @@ KURAL2 = [
  ("groupByMissing", "-", "postgres tsql", "SELECT s.a, COUNT(*) AS n\nFROM satis s\nGROUP BY s.a\nORDER BY COUNT(*) DESC, s.a", []),
  ("distinctGroupBy", "-", "tsql postgres", "SELECT DISTINCT s.a, SUM(s.t) AS t\nFROM satis s\nGROUP BY ROLLUP(s.a)", []),
  # LEFT JOIN sonrası süzgeçler
- *[("leftToInner", "+", "tsql postgres mysql", L + k, [("leftToInner", "mid", 4)] + ek) for k, ek in [("m.puan BETWEEN 1 AND 5", []), ("m.bolge IN ('A', 'B')", []), ("m.bolge LIKE 'A%'", []), ("m.puan > s.tutar", []), ("NOT (m.bolge = 'A')", []), ("s.tur = 1 AND m.bolge = 'A'", []), ("(m.bolge = 'A' OR m.bolge = 'B')", []), ("COALESCE(m.bolge, 'YOK') = 'A'", [("nonSargable", "mid", 4)])]],
- *[("leftToInner", "-", "tsql postgres mysql", L + k, ek) for k, ek in [("(m.bolge = 'A' OR s.tur = 1)", []), ("NOT (m.id IS NOT NULL)", []), ("m.bolge IS NULL", []), ("COALESCE(m.puan, 0) = 0", [("nonSargable", "mid", 4)])]],
+ *[("leftToInner", "+", "tsql postgres mysql", L + k, [("leftToInner", "mid", 4)] + ek) for k, ek in [("m.puan BETWEEN 1 AND 5", []), ("m.bolge IN ('A', 'B')", []), ("m.bolge LIKE 'A%'", []), ("m.puan > s.tutar", []), ("NOT (m.bolge = 'A')", []), ("s.tur = 1 AND m.bolge = 'A'", []), ("(m.bolge = 'A' OR m.bolge = 'B')", []), ("COALESCE(m.bolge, 'YOK') = 'A'", [("nonSargable", "info", 4)])]],
+ *[("leftToInner", "-", "tsql postgres mysql", L + k, ek) for k, ek in [("(m.bolge = 'A' OR s.tur = 1)", []), ("NOT (m.id IS NOT NULL)", []), ("m.bolge IS NULL", []), ("COALESCE(m.puan, 0) = 0", [("nonSargable", "info", 4)])]],
  ("leftToInner", "+", "tsql", "SELECT s.id, x.t\nFROM satis s\nOUTER APPLY (SELECT MAX(k.t) AS t FROM kalem k WHERE k.sid = s.id) x\nWHERE x.t > 5", [("leftToInner", "mid", 4)]),
  ("leftToInner", "-", "tsql postgres", J + "JOIN musteri m ON m.id = s.musteri_id\nWHERE m.bolge = 'A'", []),
  # bağsız birleşim
@@ -85,7 +85,7 @@ KURAL2 = [
  ("rowNumberTie", "-", "tsql postgres", "SELECT ROW_NUMBER() OVER (PARTITION BY s.id ORDER BY s.gun) AS r\nFROM satis s", [], {"sema": SEMA}),
  ("rowNumberTie", "-", "tsql postgres", "SELECT ROW_NUMBER() OVER (ORDER BY s.gun) AS r, RANK() OVER (ORDER BY s.gun) AS k\nFROM satis s", []),
  # yıldız
- ("selectStar", "+", "tsql postgres", "SELECT q.id\nFROM (SELECT * FROM satis) q", [("selectStar", "info", 2)]),
+ ("selectStar", "+", "tsql postgres", "SELECT *\nFROM (SELECT * FROM satis) q", [("selectStar", "info", 2)]),
  ("selectStar", "+", "tsql postgres", "CREATE VIEW v AS\nSELECT * FROM satis", [("selectStar", "info", 2)]),
  ("selectStar", "-", "tsql postgres", "SELECT m.id\nFROM musteri m\nWHERE EXISTS (SELECT * FROM satis s WHERE s.mid = m.id)", []),
  ("selectStar", "-", "tsql postgres", "WITH q AS (\n  SELECT COUNT(*) AS n FROM satis\n)\nSELECT q.n\nFROM q", []),
@@ -107,7 +107,7 @@ KURAL2 = [
  ("unionDistinct", "+", "tsql postgres", "SELECT a.x FROM a\nUNION\nSELECT b.x FROM b\nUNION\nSELECT c.x FROM c", [("unionDistinct", "info", 2), ("unionDistinct", "info", 4)]),
  ("dmlNoWhere", "-", "tsql", "UPDATE s\nSET s.ad = m.ad\nFROM satis s\nJOIN musteri m ON m.id = s.mid", []),
  ("dmlNoWhere", "+", "tsql postgres", "DELETE FROM stg.satis", [("dmlNoWhere", "info", 1)]),
- ("dmlNoWhere", "+", "tsql", "UPDATE @t\nSET a = 1", [("dmlNoWhere", "info", 1)]),
+ ("dmlNoWhere", "-", "tsql", "UPDATE @t\nSET a = 1", []),
  # çoğalma
  ("fanOut", "+", "tsql postgres mysql", "SELECT COUNT(s.id) AS n, SUM(k.adet) AS a\nFROM satis s\nJOIN kalem k ON k.satis_id = s.id", [("fanOut", "mid", 3)], {"sema": SEMA}),
  ("fanOut", "-", "tsql postgres mysql", "SELECT COUNT(DISTINCT s.id) AS n, SUM(k.adet) AS a\nFROM satis s\nJOIN kalem k ON k.satis_id = s.id", [], {"sema": SEMA}),

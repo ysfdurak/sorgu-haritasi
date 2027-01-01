@@ -1,9 +1,10 @@
 // Sorgu Haritası: sorgu belgesi (Markdown). Web'de indirilir, MCP'de dosyaya yazılır.
 // Metinlerin hepsi kullanıcının sorgusundan gelir; Markdown içinde HTML olarak çalışmasın diye
 // < ve | kaçışlanır, kod parçaları ters tırnak sayısı ayarlanarak yazılır.
+import { mermaidOf } from './mermaid.js';
 import { TR_FOLD, trFold } from './fold.js';
 import { t, findingText, checkSql } from './i18n.js';
-import { traceUp, outputsOf, MAPPABLE } from './core.js';
+import { traceUp, outputsOf, MAPPABLE, fixText } from './core.js';
 import { yerelGun } from './ortak-zaman.js';
 import { findDescription } from './describe.js';
 
@@ -27,7 +28,7 @@ export function summaryText(data, i, lang) {
   return out;
 }
 export function riskText(data, i, lang) {
-  const s = i == null ? data.findings.reduce((a, f) => (a[f.sev]++, a), { high: 0, mid: 0, info: 0 }) : data.stats[i];
+  const s = i == null ? data.findings.filter(f => !f.ek).reduce((a, f) => (a[f.sev]++, a), { high: 0, mid: 0, info: 0 }) : data.stats[i];
   const unk = i == null ? data.stats.some(x => x.fanUnknown) : s.fanUnknown;
   // Okunamayan parça varken "Risk bulunmadı" denmez: atlanan yerde DROP bile olabilir (SQH-04)
   const n = issueList(data, lang).length, clean = !s.high && !s.mid && !s.info;
@@ -63,6 +64,16 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
   L.push(`**${t(lang, 'in.dialect')}:** ${t(lang, 'd.' + data.dialect)}  `);
   if (data.statements.length > 1) L.push(text(t(lang, 'sum.script', { n: data.statements.length, read: mapped.length })) + '  ');
   L.push(text(riskText(data, null, lang)), '');
+  const bulgulariYaz = fs => {
+    for (const f of fs) {
+      const ft = findingText(f, lang);
+      L.push(`- **${t(lang, 'sev.' + f.sev)}** · ${t(lang, 'risk.line', { n: f.line })} · ${text(ft.title)}  `, `  ${text(ft.why)}  `, `  _${t(lang, 'risk.fix')}:_ ${text(ft.fix)}`);
+      // SQL kod bloğu: "<etiket" dizileri "< etiket" yapılır; SQL'de anlam aynıdır, Markdown görüntüleyicide etiket oluşmaz
+      const safeSql = x => String(x).replace(/<(?=[A-Za-z\/!?])/g, '< ').replace(/```/g, "'''");
+      if (f.params && f.params.fix) L.push('', '  ```sql', '  -- ' + t(lang, 'fix.title') + (f.params.fix.safe ? '' : ' (' + t(lang, 'fix.mayChange') + ')'), ...safeSql(fixText(f.params.fix, lang)).split('\n').map(x => '  ' + x), '  ```');
+      if (f.params && f.params.check) L.push('', '  ```sql', '  -- ' + t(lang, 'chk.title'), ...safeSql(checkSql(f.params.check, lang)).split('\n').map(x => '  ' + x), '  ```');
+    }
+  };
   const multi = mapped.length > 1;
   for (const s of mapped) {
     const h = multi ? '###' : '##';
@@ -71,6 +82,8 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
     const st = data.statements[s.index];
     const nodes = st.nodes.map(id => data.nodes.get(id));
     const tables = nodes.filter(n => n.kind === 'table');
+    const cizim = mermaidOf(data, s.index, lang);
+    if (cizim) L.push(`${h} ${t(lang, 'doc.h.map')}`, '', '```mermaid', cizim, '```', '');
     if (tables.length) {
       L.push(`${h} ${t(lang, 'doc.h.sources')}`, '', `| ${t(lang, 'lin.table')} | ${t(lang, 'det.cols')} |`, '|---|---|');
       for (const n of tables) {
@@ -102,20 +115,16 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
       }
       L.push('');
     }
-    const fs = data.findings.filter(f => f.stmt === s.index);
+    const fs = data.findings.filter(f => f.stmt === s.index && !f.ek);
     L.push(`${h} ${t(lang, 'doc.h.risks')}`, '');
     if (!fs.length) { const k = issueList(data, lang).length; L.push(text(k ? t(lang, 'sum.risk0Part', { n: k }) : t(lang, 'risk.none')), ''); }
     const av = assumedText(data, s.index, lang); if (av) L.push(text(av), '');
-    for (const f of fs) {
-      const ft = findingText(f, lang);
-      L.push(`- **${t(lang, 'sev.' + f.sev)}** · ${t(lang, 'risk.line', { n: f.line })} · ${text(ft.title)}  `, `  ${text(ft.why)}  `, `  _${t(lang, 'risk.fix')}:_ ${text(ft.fix)}`);
-      // SQL kod bloğu: "<etiket" dizileri "< etiket" yapılır; SQL'de anlam aynıdır, Markdown görüntüleyicide etiket oluşmaz
-      const safeSql = x => String(x).replace(/<(?=[A-Za-z\/!?])/g, '< ').replace(/```/g, "'''");
-      if (f.params && f.params.fix) L.push('', '  ```sql', '  -- ' + t(lang, 'fix.title') + (f.params.fix.safe ? '' : ' (' + t(lang, 'fix.mayChange') + ')'), ...safeSql(f.params.fix.to).split('\n').map(x => '  ' + x), '  ```');
-      if (f.params && f.params.check) L.push('', '  ```sql', '  -- ' + t(lang, 'chk.title'), ...safeSql(checkSql(f.params.check, lang)).split('\n').map(x => '  ' + x), '  ```');
-    }
+    bulgulariYaz(fs);
     L.push('');
   }
+  // Haritası çıkmayan ifadelerin (CREATE INDEX, ALTER TABLE…) bulguları: başta sayılıp aşağıda hiç yazılmıyordu
+  const haritali = new Set(mapped.map(s => s.index)), kalan = data.findings.filter(f => !haritali.has(f.stmt) && !f.ek);
+  if (kalan.length) { L.push(`## ${t(lang, 'doc.h.risks')}`, ''); bulgulariYaz(kalan); L.push(''); }
   const issues = issueList(data, lang);
   if (issues.length) {
     L.push(`## ${t(lang, 'doc.h.issues')}`, '');

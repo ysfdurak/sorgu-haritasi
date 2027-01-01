@@ -1,7 +1,7 @@
 // Sorgu Haritası VS Code eklentisi: SQL yazarken bulgular (tanılama), hızlı düzeltme ve yoksay,
 // sütun kökeni ve belge komutları, çalışma alanı taraması. Web ve MCP ile aynı çekirdek; ağa çıkmaz, sorgu çalıştırmaz.
 import * as vscode from 'vscode';
-import { SQL_LANGS, toDiagnostics, ignoreEdit, applyOne, analyze, lineageMarkdown } from './adapter.mjs';
+import { SQL_LANGS, toDiagnostics, ignoreEdit, applyOne, applyAnyway, analyze, lineageMarkdown } from './adapter.mjs';
 import { docMarkdown } from '../../web/js/docgen.js';
 import { serialize, hydrate } from '../../web/js/core.js';
 import { runProject, projectMarkdown } from '../../web/js/project.js';
@@ -27,6 +27,8 @@ async function configFor(doc) {
   const uri = vscode.Uri.joinPath(ws.uri, CONFIG_NAME); const k = uri.toString();
   try { const st = await vscode.workspace.fs.stat(uri); const c = configCache.get(k); if (c && c.mtime === st.mtime) return c.cfg; const txt = new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)); const cfg = parseConfig(txt); configCache.set(k, { mtime: st.mtime, cfg: cfg.error ? null : cfg }); return cfg.error ? null : cfg; } catch { return null; }
 }
+// Kullanıcı ayarı queryMap.teamRules: çalışma alanında ayar dosyası "ek" yazmadıysa bu gruplar açılır
+function ekle(cfg, doc) { const g = [].concat(settings(doc).get('teamRules', []) || []); if (!g.length || (cfg && (cfg.ek === true || (cfg.ek || []).length))) return cfg; const c = cfg || parseConfig({}); return { ...c, ek: parseConfig({ ek: g }).ek }; }
 // Ayar: sorguHaritasi.semaDosyasi (çalışma alanına göre yol): CREATE TABLE ya da şema sorgusu çıktısı
 async function schemaFor(doc) {
   const p = settings(doc).get('schemaFile'); if (!p) return '';
@@ -37,7 +39,7 @@ async function schemaFor(doc) {
 async function lint(doc) {
   if (!isSql(doc) || !settings(doc).get('enabled', true)) return;
   const text = doc.getText(); if (text.length > 2_000_000) { collection.delete(doc.uri); lastFindings.delete(doc.uri.toString()); if (vscode.window.activeTextEditor && vscode.window.activeTextEditor.document === doc) { status.text = '$(map) –'; status.tooltip = T('Sorgu Haritası: dosya 2 MB\'tan büyük, yazarken denetlenmiyor. Web sürümü 10 MB\'a kadar okur.', 'Query Map: the file is over 2 MB, so it is not checked while typing. The web version reads up to 10 MB.'); status.show(); } return; }
-  const { res, score } = analyze(text, { dialect: settings(doc).get('dialect', 'auto'), schema: await schemaFor(doc), config: await configFor(doc) });
+  const { res, score } = analyze(text, { dialect: settings(doc).get('dialect', 'auto'), schema: await schemaFor(doc), config: ekle(await configFor(doc), doc) });
   const ds = toDiagnostics(text, res, lang());
   const S = SEV();
   collection.set(doc.uri, ds.map(d => { const x = new vscode.Diagnostic(new vscode.Range(d.line, d.startCol, d.line, d.endCol), d.message, S[d.sev]); x.source = SOURCE; x.code = d.rule; return x; }));
@@ -61,10 +63,10 @@ class Actions {
     for (const diag of ctx.diagnostics.filter(d => d.source === SOURCE)) {
       const d = st.ds.find(x => x.line === diag.range.start.line && x.rule === diag.code); if (!d) continue;
       if (d.fix) {
-        const fixed = applyOne(doc.getText(), d.finding, { dialect: st.res.dialect });
-        if (fixed != null) { const a = new vscode.CodeAction(T(`Öneriyi uygula: ${d.fix.to}`, `Apply suggestion: ${d.fix.to}`).slice(0, 120), vscode.CodeActionKind.QuickFix); a.diagnostics = [diag]; a.isPreferred = true; a.edit = new vscode.WorkspaceEdit(); a.edit.replace(doc.uri, new vscode.Range(0, 0, doc.lineCount, 0), fixed); out.push(a); }
-        // Sonucu değiştirebilen öneri kendiliğinden yazılmaz; metni panoya kopyalanır, kararı yazan verir
-        else if (!d.fix.safe) { const a = new vscode.CodeAction(T(`Önerilen yazımı kopyala (sonucu değiştirebilir): ${d.fix.to}`, `Copy the suggested rewrite (may change the result): ${d.fix.to}`).slice(0, 140), vscode.CodeActionKind.QuickFix); a.diagnostics = [diag]; a.command = { command: 'queryMap.copyText', title: '', arguments: [d.fix.to, true] }; out.push(a); }
+        const adi = d.fix.del ? T(`sil: ${d.fix.from.trim()}`, `remove: ${d.fix.from.trim()}`).replace(/\s+/g, ' ') : d.fix.to, fixed = applyOne(doc.getText(), d.finding, { dialect: st.res.dialect });
+        if (fixed != null) { const a = new vscode.CodeAction(T(`Öneriyi uygula: ${adi}`, `Apply suggestion: ${adi}`).slice(0, 120), vscode.CodeActionKind.QuickFix); a.diagnostics = [diag]; a.isPreferred = true; a.edit = new vscode.WorkspaceEdit(); a.edit.replace(doc.uri, new vscode.Range(0, 0, doc.lineCount, 0), fixed); out.push(a); }
+        // Sonucu değiştirebilen öneri ayrı adla sunulur ve tercih edilen işaretini almaz; kararı yazan verir
+        else if (!d.fix.safe) { const y = applyAnyway(doc.getText(), d.finding, { dialect: st.res.dialect }); if (y != null) { const a = new vscode.CodeAction(T(`Yine de uygula (sonucu değiştirebilir): ${adi}`, `Apply anyway (may change the result): ${adi}`).slice(0, 140), vscode.CodeActionKind.QuickFix); a.diagnostics = [diag]; a.edit = new vscode.WorkspaceEdit(); a.edit.replace(doc.uri, new vscode.Range(0, 0, doc.lineCount, 0), y); out.push(a); } }
       }
       const ig = ignoreEdit(doc.getText(), d.line, d.rule, lang());
       const a2 = new vscode.CodeAction(T(`Bu satırda yoksay (${ruleLabel(d.rule, lang())})`, `Ignore on this line (${ruleLabel(d.rule, lang())})`), vscode.CodeActionKind.QuickFix);

@@ -192,7 +192,7 @@ for (const [d, q, oku, yaz] of OKU_YAZ2) test(`yazan ifade · ${d}: ${q.slice(0,
 test('güvence gürültü yapmaz, okunmayanı söyler: boru yazımı, T-SQL grafik tablosu, RESTORE … WITH REPLACE', () => {
   // BigQuery / Databricks boru yazımı: FROM'daki tablo haritada, devamının okunmadığı bildirilir
   assert.deepEqual(tablolar('bigquery', 'FROM urun |> WHERE adet > 0 |> AGGREGATE SUM(adet) AS toplam'), ['urun']);
-  assert.ok(sorun('bigquery', 'FROM urun |> WHERE adet > 0').includes('unsupported'));
+  assert.deepEqual(sorun('bigquery', 'FROM urun |> WHERE adet > 0'), []);
   assert.deepEqual(sorun('tsql', 'CREATE TABLE begeni AS EDGE;'), []);
   assert.deepEqual(sorun('tsql', "RESTORE DATABASE vt FROM DISK = 'x.bak' WITH\n REPLACE,\n RECOVERY;"), []);
 });
@@ -251,7 +251,7 @@ test('Spark LATERAL VIEW: sütun açılan diziden gelir, ardındaki WHERE okunur
 });
 test('bulgu sayısı ve puan satır düzenine bağlı değil (sorgu-haritasi-2-07)', () => {
   // elle sayım: iki UNION iki bulgudur; iki ayrı bölme (aynı metin) iki bulgudur
-  for (const [q, kural, n] of [['SELECT tutar FROM siparis\nUNION\nSELECT fiyat FROM kalem\nUNION\nSELECT tutar FROM iade', 'unionDistinct', 2], ['SELECT a / b AS x,\n a / b AS y\nFROM t', 'divZero', 2], ['SELECT id FROM t\nWHERE id IN (SELECT z FROM (SELECT * FROM a) q)\n AND id IN (SELECT z FROM (SELECT * FROM a) q)', 'selectStar', 2]]) {
+  for (const [q, kural, n] of [['SELECT tutar FROM siparis\nUNION\nSELECT fiyat FROM kalem\nUNION\nSELECT tutar FROM iade', 'unionDistinct', 2], ['SELECT a / b AS x,\n a / b AS y\nFROM t', 'divZero', 2], ['SELECT id FROM t\nWHERE id IN (SELECT * FROM (SELECT * FROM a) q)\n AND id IN (SELECT * FROM (SELECT * FROM a) q)', 'selectStar', 2]]) {
     const c = run(q, { dialect: 'postgres' }), t = run(tekSatir(q), { dialect: 'postgres' });
     assert.equal(c.findings.filter(f => f.rule === kural).length, n, kural + ' çok satır'); assert.equal(t.findings.filter(f => f.rule === kural).length, n, kural + ' tek satır');
     assert.deepEqual(t.stats.map(s => s.score), c.stats.map(s => s.score));

@@ -210,7 +210,7 @@ export function runProject(files, opts = {}) {
 
   // 2) dosyalar
   const out = [...notes];
-  const ruleCounts = {}; const sev = { high: 0, mid: 0, info: 0 };
+  const ekSay = {}, ruleCounts = {}; const sev = { high: 0, mid: 0, info: 0 };
   let stmtTotal = 0, mappableTotal = 0, issueTotal = 0, ms = 0;
   files.forEach((f, idx) => {
     if (opts.onProgress) opts.onProgress(idx, files.length, f.name);
@@ -249,7 +249,7 @@ export function runProject(files, opts = {}) {
     }
     const m = res.stats.filter(s => s.mappable);
     const fsev = { high: 0, mid: 0, info: 0 };
-    for (const x of res.findings) { fsev[x.sev]++; sev[x.sev]++; ruleCounts[x.rule] = (ruleCounts[x.rule] || 0) + 1; }
+    for (const x of res.findings) if (x.ek) { ekSay[x.rule] = (ekSay[x.rule] || 0) + x.params.n; } else { fsev[x.sev]++; sev[x.sev]++; ruleCounts[x.rule] = (ruleCounts[x.rule] || 0) + 1; }
     const issues = res.issues.filter(i => COUNTED_ISSUES.has(i.code));
     stmtTotal += res.statements.length; mappableTotal += m.length; issueTotal += issues.length; ms += res.ms;
     out.push({
@@ -261,7 +261,7 @@ export function runProject(files, opts = {}) {
       reads: [...reads.values()].map(e => ({ name: e.name, lines: [...e.lines].sort((a, b) => a - b) })),
       writes: [...writes.values()].map(e => ({ name: e.name, lines: [...e.lines].sort((a, b) => a - b), how: [...e.how] })),
       defines, calls,
-      findings: res.findings.map(x => ({ rule: x.rule, sev: x.sev, line: x.line, stmt: x.stmt, params: x.params, ...(x.rule === 'fanOut' ? { affects: summedCols(res, x) } : {}) })),
+      findings: res.findings.map(x => ({ rule: x.rule, sev: x.sev, line: x.line, stmt: x.stmt, params: x.params, ...(x.ek ? { ek: x.ek } : {}), ...(x.rule === 'fanOut' ? { affects: summedCols(res, x) } : {}) })),
       suppressed: (res.suppressed || []).length,
       dynamic: res.stats.some(s => s.dynamic),
       metrics, colReads, flows, rets, execs, ...((v => v && defines.length === 1 && defines[0].kind === 'FUNCTION' ? { retVar: { fn: defines[0].name, v: low(v[1]), line: defines[0].line } } : {})(/\bRETURNS\s+(@\w+)\s+TABLE\b/i.exec(f.sql))), ...(f.maps ? { maps: f.maps } : {}), ...(pbiCols ? { pbiCols } : {}), ...(f.m ? { m: f.m } : {})

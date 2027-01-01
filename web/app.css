@@ -331,3 +331,18 @@ main.acilis { min-height: 100vh }
 .chip.zch { color: var(--high); border-color: var(--high) } .chip.zcm { color: var(--mid); border-color: var(--mid) }
 .zcsum .pill { font-size: 13px }
 @media (max-width: 640px) { .zclist { max-height: 300px } }
+
+/* Kendi sorgusunda sorgu solda, sonuç sağda: bulguyu okurken satırını görmek için kaydırmak gerekmez */
+@media (min-width: 1180px) {
+  .yan .wrap { max-width: 1680px; grid-template-columns: minmax(380px, 1fr) minmax(0, 1.55fr); align-items: start; column-gap: 24px }
+  .yan .bar, .yan footer { grid-column: 1 / -1 }
+  .yan .top { display: block; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto }
+  .yan .brand h1 { font-size: 24px; margin-bottom: 10px } .yan .brand p { display: none }
+  .yan #sql { min-height: min(46vh, 460px) }
+  .yan .mapgrid.withdet { grid-template-columns: minmax(0, 1fr) } .yan .detail { position: static; max-height: none }
+}
+
+.eklist { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; margin: 4px 0 10px }
+.ekler { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 14px } .ekler h3 { font-size: 17px } .ekler p { margin: 6px 0 }
+.ek { border-bottom: 1px solid var(--line); padding: 7px 0; font-size: 14px } .ek summary { cursor: pointer; overflow-wrap: anywhere }
+.bilgiler { margin-top: 12px } .bilgiler > summary { cursor: pointer; font-weight: 600; font-size: 14.5px; padding: 6px 0 } .bilgiler > .risks { margin-top: 8px }

@@ -6,6 +6,7 @@ import { parseConfig, applyConfig } from './config.js';
 import { analyze, traceUp, traceDown, outputsOf } from './analyze.js';
 import { runRules } from './rules.js';
 import { stmtScore } from './score.js';
+import { ekKurallar, ekAcik } from './ek-kural.js';
 export { traceUp, traceDown, outputsOf };
 
 export const MAPPABLE = new Set(['select', 'select_into', 'insert', 'view', 'ctas', 'update', 'delete', 'merge']);
@@ -21,14 +22,17 @@ export function run(sql, opts = {}) {
   else if (opts.dbt) res.jinja = { refs: [], sources: [] }; // proje modunda önceden çözülmüş dbt modeli
   // 0.5.0: sütun/tablo açıklamaları (MS_Description, COMMENT) — iş sözlüğü
   res.descriptions = Object.fromEntries(descriptions((opts.schema || '') + '\n' + sql));
+  const ayar = opts.config ? (opts.config.rules instanceof Map ? opts.config : parseConfig(opts.config)) : null;
   const all = runRules(res);
+  // 0.14.0: ekip kuralları (hız, tasarım, ad, biçim) yalnız ayarda açıldıysa; listenin sonunda durur, puana girmez
+  for (const f of ekKurallar(res, ekAcik(ayar))) { f.id = 'e' + all.length; all.push(f); }
   if (jinja || opts.noFix) for (const f of all) delete f.params.fix;
   const sup = suppressions(sql);
   res.findings = all.filter(f => !isSuppressed(f, sup));
   // 0.6.0: ekip kural ayarı (.sorgu-haritasi.json ya da web'deki Kural ayarları): kapalı kural düşer, önem değişir
-  if (opts.config) { const cfg = opts.config.rules instanceof Map ? opts.config : parseConfig(opts.config); const ac = applyConfig(res.findings, cfg); res.findings = ac.kept; res.configOff = ac.dropped.length; }
+  if (ayar) { const ac = applyConfig(res.findings, ayar); res.findings = ac.kept; res.configOff = ac.dropped.length; }
   res.suppressed = all.filter(f => isSuppressed(f, sup)).map(f => ({ rule: f.rule, line: f.line, sev: f.sev }));
-  const bulgular = new Map(); for (const f of res.findings) { const l = bulgular.get(f.stmt); if (l) l.push(f); else bulgular.set(f.stmt, [f]); }
+  const bulgular = new Map(); for (const f of res.findings) if (!f.ek) { const l = bulgular.get(f.stmt); if (l) l.push(f); else bulgular.set(f.stmt, [f]); }
   res.stats = res.statements.map(st => stmtStats(res, st.index, bulgular.get(st.index) || []));
   res.ms = Date.now() - t0;
   return res;
@@ -40,7 +44,7 @@ export function stmtStats(res, i, bulgu) {
   const nodes = ids.map(id => res.nodes.get(id));
   const tables = nodes.filter(n => n.kind === 'table');
   const out = st.result ? res.nodes.get(st.result) : null;
-  const f = bulgu || res.findings.filter(x => x.stmt === i);
+  const f = bulgu || res.findings.filter(x => x.stmt === i && !x.ek);
   return {
     index: i, kind: st.kind, ...(st.islem ? { islem: st.islem } : {}), line: st.line, mappable: MAPPABLE.has(st.kind) && !!st.result, dynamic: !!st.dynamic, ...(st.assembled ? { assembled: st.assembled } : {}), cursor: !!st.cursor,
     tables: tables.length, ctes: nodes.filter(n => n.kind === 'cte').length, subs: nodes.filter(n => n.kind === 'derived').length,
@@ -87,6 +91,7 @@ export function applyFixes(sql, findings, opts = null) {
   for (const f of findings) {
     if (!safeFix(f)) continue;
     const fx = f.params.fix;
+    if (fx.cok) { for (const c of fx.cok) (sql.slice(c.at, c.at + c.from.length) === c.from ? cands : miss).push({ at: c.at, end: c.at + c.from.length, to: c.to, rule: f.rule, line: f.line }); continue; }
     for (const at of fx.at || []) (sql.slice(at, at + fx.from.length) === fx.from ? cands : miss).push({ at, end: at + fx.from.length, to: fx.to, rule: f.rule, line: f.line });
   }
   cands.sort((a, b) => b.at - a.at || a.end - b.end);
@@ -107,13 +112,22 @@ export function applyFixes(sql, findings, opts = null) {
   const manual = findings.filter(f => f.params && f.params.fix && !f.params.fix.safe).length;
   return { sql: r.out, applied: r.done.length, skipped: miss.length + cands.length - r.done.length, manual };
 }
+/** Sonucu değiştirebilen tek öneri, kullanıcı açıkça isterse yazılır: yeri tutmalı ve sorgu okunur kalmalıdır. Uygulanamazsa null. */
+export function applyRisky(sql, f, opts = {}) {
+  const fx = f && f.params && f.params.fix, at = fx && (fx.at || [])[0]; if (at == null || fx.dinamik /* tırnak içindeki SQL'de yeni metin dış tırnağı kapatabilir */ || sql.slice(at, at + fx.from.length) !== fx.from) return null;
+  const y = sql.slice(0, at) + fx.to + sql.slice(at + fx.from.length);
+  return run(y, opts).issues.length <= run(sql, opts).issues.length ? y : null;
+}
+/** Önerinin ekranda yazılan hâli; silinen parçada boş kutu yerine ne olacağı söylenir */
+export const fixText = (fx, lang) => (fx.del ? `-- ${lang === 'tr' ? 'bu parça silinir' : 'this part is removed'}` : fx.to);
 // Önerinin bozmaması gerekenler: ifade sayısı, çıktı adları, okunamayan parça; yeni bulgu çıkmamalı
 function shape(sql, opts) {
   const r = run(sql, opts), rules = new Map();
   for (const f of r.findings) { const k = f.stmt + '|' + f.rule; rules.set(k, (rules.get(k) || 0) + 1); }
   return { rules, issues: r.issues.length, outs: r.stats.map(s => s.kind + outputsOf(r, s.index).map(o => o.name).join()).join('|') };
 }
-const same = (a, b) => a.outs === b.outs && b.issues <= a.issues && [...b.rules].every(([k, n]) => n <= (a.rules.get(k) || 0));
+// SELECT * açılınca geriye daha hafif olan "sütun listesi yok" kalabilir: yeni bulgu sayılmaz
+const same = (a, b) => a.outs === b.outs && b.issues <= a.issues && [...b.rules].every(([k, n]) => { const y = k.replace('|insertNoColumns', '|selectStarInsert'); return n <= (a.rules.get(k) || 0) + (y !== k ? (a.rules.get(y) || 0) - (b.rules.get(y) || 0) : 0); });
 
 // 0.5.0: satır içi yoksayma. Ekip bilinçli bir kalıbı (ör. raporlama kopyasında NOLOCK) her taramada görmek istemez.
 //   -- sorgu-haritasi: yoksay nolock, countColumn      → o satırdaki ve bir alt satırdaki bulgular

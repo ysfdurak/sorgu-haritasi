@@ -613,6 +613,62 @@
 "another session"
 ]
 ],
+"raiserrorLog": [
+[
+"2754"
+],
+[],
+[
+"2754"
+],
+[],
+[
+"WITH LOG zorunludur",
+"WITH LOG is required"
+]
+],
+"grantInProc": [
+[
+"gövdenin parçası"
+],
+[],
+[
+"part of the body"
+],
+[],
+[
+"yetki kurulumda verilmez",
+"not given at install"
+]
+],
+"dbOption": [
+[
+"AUTO_SHRINK OFF"
+],
+[],
+[
+"AUTO_SHRINK OFF"
+],
+[],
+[
+"küçülüp yeniden büyür",
+"shrinking and growing"
+]
+],
+"dupIndex": [
+[
+"Birini sil"
+],
+[],
+[
+"Drop one"
+],
+[],
+[
+"her yazmayı yavaşlatır",
+"slows every write"
+]
+],
 "crossDbTran": [
 [
 "iki taraf uyumsuz kalabilir"
@@ -625,6 +681,118 @@
 [
 "uyumsuz kalabilir",
 "out of step"
+]
+],
+"alwaysTrue": [
+[
+"etkisi kalmaz|her zaman doğrudur"
+],
+[],
+[
+"cancels|always true"
+],
+[],
+[
+"etkisi kalmaz|her zaman doğrudur",
+"cancels|always true"
+]
+],
+"tableLock": [
+[
+"yapılamaz|yazılamaz|okunamaz|birikir"
+],
+[],
+[
+"wait|cannot|neither|queue"
+],
+[],
+[
+"yapılamaz|yazılamaz|okunamaz|birikir",
+"wait|cannot|neither|queue"
+]
+],
+"concurrentInTran": [
+[
+"reddeder"
+],
+[],
+[
+"rejects"
+],
+[],
+[
+"reddeder",
+"rejects"
+]
+],
+"renameBreaks": [
+[
+"hata vermeye başlar"
+],
+[],
+[
+"start failing"
+],
+[],
+[
+"hata vermeye",
+"start failing"
+]
+],
+"dropCascade": [
+[
+"Hangileri olduğu betikte yazmaz"
+],
+[],
+[
+"does not say which"
+],
+[],
+[
+"betikte yazmaz",
+"does not say"
+]
+],
+"nameTooLong": [
+[
+"ilk 63 bayt"
+],
+[],
+[
+"first 63 bytes"
+],
+[],
+[
+"63 bayt",
+"63 bytes"
+]
+],
+"dupAssign": [
+[
+"kabul etmez|son yazılan"
+],
+[],
+[
+"does not accept|last value"
+],
+[],
+[
+"kabul etmez|son yazılan",
+"does not accept|last value"
+]
+],
+"spPrefix": [
+[
+"sistem yordamları arasında"
+],
+[],
+[
+"system procedures first"
+],
+[],
+[
+"sistem yordamları",
+"system procedures"
 ]
 ],
 "noKey": [

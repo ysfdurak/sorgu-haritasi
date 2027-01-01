@@ -1,6 +1,6 @@
 // VS Code eklentisinin vscode API'sinden bağımsız kısmı: çekirdek sonucunu tanılamaya, hızlı düzeltmeye
 // ve yoksay yorumuna çevirir. vscode nesnesi parametre olarak gelir; testte sahte nesneyle sınanır.
-import { run, applyFixes, outputsOf, traceUp } from '../../web/js/core.js';
+import { run, applyFixes, applyRisky, outputsOf, traceUp } from '../../web/js/core.js';
 import { findingText, ruleLabel, checkSql } from '../../web/js/i18n.js';
 import { fileScore } from '../../web/js/score.js';
 
@@ -24,6 +24,7 @@ export function ignoreEdit(text, line0, rule, lang = 'tr') {
 }
 
 // Tek önerinin uygulanmış metni. Çekirdek yalnız sonucu değiştirmeyen öneriyi uygular; ötekinde null döner
+export const applyAnyway = (text, finding, opts) => applyRisky(text, finding, opts || {});
 export function applyOne(text, finding, opts = null) { const r = applyFixes(text, [finding], opts); return r.applied ? r.sql : null; }
 
 export function analyze(text, opts = {}) {

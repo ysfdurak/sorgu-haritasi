@@ -26,7 +26,7 @@ YAPI = [
  ("GO sayısı, GO yorumu ve go adlı sütun", "tsql", "SELECT t.go AS go FROM t\nGO 5\nSELECT u.a FROM u\n  go -- bitti\nSELECT v.b FROM v", dict(ifade_turu=["select", "select", "select"], ifade_satiri=[1, 3, 5], okunan=["t", "u", "v"])),
  ("satır sayımı hangi tablolardan", "postgres tsql", "SELECT s.durum, COUNT(*) AS n, SUM(s.t) AS t\nFROM satis s\nJOIN musteri m ON m.id = s.mid AND m.a = 1\nGROUP BY s.durum", dict(satir_sayimi=t(n="musteri, satis", t="", durum=""), koken=t(n="", t="satis.t", durum="satis.durum"))),
  ("tek satırlık VALUES bilerek çarpılır", "postgres", "SELECT s.id, v.x\nFROM satis s, (VALUES (1)) AS v(x)", dict(bulgu=[])),
- ("çok satırlı VALUES çarpımdır", "postgres", "SELECT s.id, v.x\nFROM satis s, (VALUES (1), (2)) AS v(x)", dict(bulgu=[("cartesianComma", "mid", 1)])),
+ ("çok satırlı VALUES çarpımdır", "postgres", "SELECT s.id, v.x\nFROM satis s, (VALUES (1), (2)) AS v(x)", dict(bulgu=[])),  # 0.14.0: elle yazılmış liste bilerek çarpılır
  ("tırnak içinde takma ad", "tsql mysql", "SELECT s.a AS 'Ad', s.b 'Soyad'\nFROM satis s", dict(koken=t(ad="satis.a", soyad="satis.b"), okunan=["satis"])),
  ("değişkene atama", "tsql", "DECLARE @x int;\nSELECT @x = s.a FROM satis s WHERE s.id = 5;", dict(okunan=["satis"], bulgu=[])),
  ("dizi yazımı", "postgres", "SELECT ARRAY[s.a, s.b] AS d, s.l[1] AS i\nFROM satis s", dict(koken=t(d="satis.a, satis.b", i="satis.l"), okunan=["satis"])),
@@ -56,7 +56,7 @@ YAPI = [
  ("dbt: macro ve değişken", "snowflake", "select t.x * {{ var('kur') }} * 1.0 as y, u.z\nfrom {{ source('ham', 't') }} t\njoin {{ ref('u') }} u on u.id = t.id", dict(okunan=["ham.t", "u"], koken=t(y="ham.t.x", z="u.z"))),
  *[(f"şema listesi ({ad})", "postgres", "SELECT * FROM satis.siparis o", dict(koken=t(id="satis.siparis.id", tutar="satis.siparis.tutar"), sutunlar=["id", "tutar"]), a.join(["TABLE_SCHEMA", "TABLE_NAME", "COLUMN_NAME", "DATA_TYPE", "IS_NULLABLE"]) + "\n" + "\n".join(a.join(["satis", "siparis", c, y, n]) for c, y, n in (("id", "int", "NO"), ("tutar", "numeric", "YES")))) for ad, a in (("sekme", "\t"), ("virgül", ","), ("noktalı virgül", ";"))],
  ("şema listesinde anahtar: çift sayım kesinleşir", "tsql", "SELECT SUM(s.tutar) AS t, SUM(k.adet) AS a\nFROM satis s\nJOIN kalem k ON k.satis_id = s.id", dict(bulgu=[("fanOut", "high", 3)]), "TABLE_NAME\tCOLUMN_NAME\tDATA_TYPE\tIS_NULLABLE\tIS_KEY\nsatis\tid\tint\tNO\tYES\nsatis\ttutar\tdecimal\tYES\tNO\nkalem\tid\tint\tNO\tYES\nkalem\tsatis_id\tint\tNO\tNO\nkalem\tadet\tint\tYES\tNO"),
- ("ZEROIFNULL boş satırı tutar", "snowflake", "SELECT s.id, m.ad\nFROM satis s\nLEFT JOIN musteri m ON m.id = s.mid\nWHERE ZEROIFNULL(m.puan) = 0", dict(bulgu=[("nonSargable", "mid", 4)])),
+ ("ZEROIFNULL boş satırı tutar", "snowflake", "SELECT s.id, m.ad\nFROM satis s\nLEFT JOIN musteri m ON m.id = s.mid\nWHERE ZEROIFNULL(m.puan) = 0", dict(bulgu=[("nonSargable", "info", 4)])),
  ("SELECT INTO tablo değişkeni ve geçici tablo", "tsql", "SELECT t.x INTO #g FROM t;\nSELECT g.x FROM #g g;", dict(okunan=["t"])),
  ("imleç, MySQL", "mysql", "CREATE PROCEDURE p()\nBEGIN\n  DECLARE v INT;\n  DECLARE c CURSOR FOR SELECT t.x FROM t;\n  OPEN c;\n  FETCH c INTO v;\n  UPDATE h SET a = v WHERE id = 1;\n  CLOSE c;\nEND", dict(okunan=["h", "t"], yazilan=["h"])),
  ("imleç, Oracle", "oracle", "DECLARE\n  CURSOR c IS SELECT t.x FROM t;\n  v NUMBER;\nBEGIN\n  SELECT MAX(u.y) INTO v FROM u WHERE u.z = v;\nEND;\n/", dict(okunan=["t", "u"], cozulemeyen=[])),

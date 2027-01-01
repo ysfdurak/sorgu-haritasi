@@ -84,6 +84,7 @@ export function tokenize(sql, dialect = 'tsql') {
     }
     // Hızlı yol: sıradan sözcük (özel öneki olmayan harfle başlar; N'…', q'[…]', GO, PROMPT gibi durumlar aşağıda okunur)
     const cc = sql.charCodeAt(i);
+    if (cc === 0xFFFD && (!WORD_CHAR.test(sql[i + 1] || ' ') || sql[i + 1] === '@')) { i++; continue; } // kodlaması bozuk dosyada bölünmez boşluk: "\uFFFD@Key int"
     if (cc < 128 && HARF[cc] === 1 && sql[i + 1] !== "'" && !(dialect === 'tsql' && (cc === 71 || cc === 103)) && !(dialect === 'oracle' && (cc === 80 || cc === 112 || cc === 82 || cc === 114))) {
       let j = i + 1;
       for (let k; j < n && ((k = sql.charCodeAt(j)) < 128 ? HARF[k] !== 0 : WORD_CHAR.test(sql[j])); ) j++;
@@ -202,6 +203,7 @@ export function tokenize(sql, dialect = 'tsql') {
     }
     // parametreler ve değişkenler
     // T-SQL para sabiti: $123.45; tek başına $ sıfırdır
+    if (c === '$' && dialect === 'sqlite' && /[A-Za-z_]/.test(sql[i + 1] || '')) { let j = i + 1; while (j < n && WORD_CHAR.test(sql[j])) j++; push('param', sql.slice(i, j), s, j); i = j; continue; }
     if (c === '$' && dialect === 'tsql') { const m = /^\$(\d+(?:\.\d+)?|\.\d+)?(?=\s*[),;+*\/-]|\s)/.exec(sql.slice(i, i + 40)); if (m) { push('num', m[1] || '0', s, i + m[0].length); i += m[0].length; continue; } }
     // T-SQL sözde adları: $PARTITION.islev(sutun), MERGE'te $action, $IDENTITY
     if (c === '$' && dialect === 'tsql') { const m = /^\$(PARTITION|ACTION|IDENTITY|ROWGUID|NODE_ID|EDGE_ID|FROM_ID|TO_ID)\b/i.exec(sql.slice(i, i + 12)); if (m) { push('word', m[0], s, i + m[0].length, { u: m[0].toUpperCase() }); i += m[0].length; continue; } }
@@ -283,7 +285,7 @@ export function tokenize(sql, dialect = 'tsql') {
     if (two === '<@' && dialect !== 'postgres' && (WORD_START.test(sql[i + 2] || '') || sql[i + 2] === '@' || (dialect === 'mysql' && /[`'"]/.test(sql[i + 2] || '')))) two = '<';
     if (two === '!~' && dialect === 'mysql') two = '!'; // MySQL'de düzenli ifade işleci değil: a=!~b
     if (two === '==' && (dialect === 'databricks' || dialect === 'sqlite')) { push('op', '=', s, i + 2); i += 2; continue; } // Spark, SQLite: == eşittir
-    if (['<=', '>=', '<>', '!=', '||', '::', '->', '=>', '!~', '~*', '*=', '=*', '+=', '-=', '&&', '<<', '>>', '@>', '<@', '#>', ':=', '@@'].includes(two) && !(two === '#>' && dialect === 'tsql') || (dialect === 'tsql' && (two === '!>' || two === '!<'))) { push('op', two, s, i + 2); i += 2; continue; }
+    if (['<=', '>=', '<>', '!=', '||', '::', '->', '=>', '!~', '~*', '*=', '=*', '+=', '-=', '&&', '<<', '>>', '@>', '<@', '#>', ':=', '@@'].includes(two) && !(two === '#>' && dialect === 'tsql') || (dialect === 'tsql' && (two === '!>' || two === '!<' || ((two === '/=' || two === '%=' || two === '&=' || two === '|=' || two === '^=') && /@[\w@$#]+\s*$/.test(sql.slice(Math.max(0, i - 130), i)))))) { push('op', two, s, i + 2); i += 2; continue; }
     // SQL*Plus: satırda tek başına "." da ifade girişini bitirir
     if (c === '.' && dialect === 'oracle' && !sql.slice(sql.lastIndexOf('\n', i) + 1, i).trim() && /^[^\S\n]*(\n|$)/.test(sql.slice(i + 1, i + 200))) { push('op', ';', s, i + 1); i++; continue; }
     const slash = c === '/' && dialect === 'oracle' && !sql.slice(sql.lastIndexOf('\n', i) + 1, i).trim() && /^[^\S\n]*(\n|$)/.test(sql.slice(i + 1, i + 200));
@@ -300,21 +302,24 @@ export function tokenize(sql, dialect = 'tsql') {
 
 // Diyalekt tahmini: metindeki ayırt edici izleri puanlar. Kesin değildir; kullanıcı değiştirebilir.
 const HINTS = {
-  tsql: [/\[[A-Za-z_][^\]\n]*\]/g, /\bTOP\s*\(?\s*\d/gi, /\bGETDATE\s*\(/gi, /\bNOLOCK\b/gi, /^\s*GO\s*$/gim, /\bISNULL\s*\(/gi, /\bDATEADD\s*\(/gi, /\bDATEDIFF\s*\(\s*(day|month|year|dd|mm|yy)/gi, /\bCROSS\s+APPLY\b/gi, /\bOUTER\s+APPLY\b/gi, /@\w+/g, /\bNVARCHAR\b/gi, /#\w+/g, /\bCONVERT\s*\(\s*(n?varchar|int|date)/gi],
-  postgres: [/::\s*[a-z]/gi, /\bILIKE\b/gi, /->>/g, /\bDISTINCT\s+ON\b/gi, /\$\$/g, /\bDATE_TRUNC\s*\(\s*'/gi, /\bGENERATE_SERIES\b/gi, /\bINTERVAL\s+'/gi, /\bSERIAL\b/gi, /\bLATERAL\b/gi],
-  mysql: [/`[^`.]+`/g, /\bIFNULL\s*\(/gi, /\bDATE_FORMAT\s*\(/gi, /\bNOW\s*\(\s*\)/gi, /\bGROUP_CONCAT\s*\(/gi, /\bSTRAIGHT_JOIN\b/gi, /\bLIMIT\s+\d+\s*,\s*\d+/gi, /\bDATE_SUB\s*\(/gi, /\bAUTO_INCREMENT\b/gi],
-  oracle: [/\bNVL2?\s*\(/gi, /\bSYSDATE\b/gi, /\bROWNUM\b/gi, /\bFROM\s+DUAL\b/gi, /\(\s*\+\s*\)/g, /\bCONNECT\s+BY\b/gi, /\bDECODE\s*\(/gi, /\bTO_CHAR\s*\(/gi, /\bVARCHAR2\b/gi, /\bMINUS\b/gi, /\bTRUNC\s*\(\s*\w+\s*\)/gi],
-  bigquery: [/`[\w-]+\.[\w-]+\.[\w-]+`/g, /\bSAFE_CAST\s*\(/gi, /\bUNNEST\s*\(/gi, /\bSAFE_DIVIDE\s*\(/gi, /\bQUALIFY\b/gi, /\bSTRUCT\s*\(/gi, /\bDATE_DIFF\s*\(/gi, /\bEXCEPT\s*\(\s*\w/gi, /\bARRAY_AGG\s*\(/gi],
+  tsql: [/\[[A-Za-z_][^\]\n]*\]/g, /\bTOP\s*\(?\s*\d/gi, /\bGETDATE\s*\(/gi, /\bNOLOCK\b/gi, /^\s*GO\s*$/gim, /\bISNULL\s*\(/gi, /\bDATEADD\s*\(/gi, /\bDATEDIFF\s*\(\s*(day|month|year|dd|mm|yy)/gi, /\bCROSS\s+APPLY\b/gi, /\bOUTER\s+APPLY\b/gi, /(?<![\w.+-])@\w+/g /* kim@ornek.com değişken değildir */, /\bNVARCHAR\b/gi, /#\w+/g, /\bCONVERT\s*\(\s*(n?varchar|int|date)/gi],
+  postgres: [/::\s*[a-z]/gi, /\bILIKE\b/gi, /->>/g, /\bDISTINCT\s+ON\b/gi, /\$\$/g, /\bDATE_TRUNC\s*\(\s*'/gi, /\bGENERATE_SERIES\b/gi, /\bINTERVAL\s+'/gi, /\bSERIAL\b/gi, /\bLATERAL\b/gi, /\b(?:timestamp|time)\s+with(?:out)?\s+time\s+zone\b/gi, /\bcharacter\s+varying\b/gi, /\bON\s+CONFLICT\b/gi, /\bOWNER\s+TO\b/gi, /\bjsonb?_\w+\s*\(/gi, /\b(?:bytea|jsonb|bigserial)\b/gi, /\bGRANT\s+ALL\b[^;]*\bON\s+DATABASE\b/gi, /\bLANGUAGE\s+'?plpgsql/gi],
+  mysql: [/`[^`.]+`/g, /\bIFNULL\s*\(/gi, /\bDATE_FORMAT\s*\(/gi, /\bNOW\s*\(\s*\)/gi, /\bGROUP_CONCAT\s*\(/gi, /\bSTRAIGHT_JOIN\b/gi, /\bLIMIT\s+\d+\s*,\s*\d+/gi, /\bDATE_SUB\s*\(/gi, /\bAUTO_INCREMENT\b/gi, /\bENGINE\s*=\s*\w+/gi, /\b_?utf8(?:mb4)?\b/gi],
+  oracle: [/\bNVL2?\s*\(/gi, /\bSYSDATE\b/gi, /\bROWNUM\b/gi, /\bFROM\s+DUAL\b/gi, /\(\s*\+\s*\)/g, /\bCONNECT\s+BY\b/gi, /\bDECODE\s*\(/gi, /\bTO_CHAR\s*\(/gi, /\bVARCHAR2\b/gi, /\bMINUS\b/gi, /\bTRUNC\s*\(\s*\w+\s*\)/gi, /&&?\d\b/g, /^\s*set\s+(?:feedback|verify|pagesize|linesize|echo|heading|lines|pages)\b/gim],
+  bigquery: [/`[\w-]+\.[\w-]+\.[\w-]+`/g, /\bSAFE_CAST\s*\(/gi, /\bUNNEST\s*\(/gi, /\bSAFE_DIVIDE\s*\(/gi, /\bQUALIFY\b/gi, /\bSTRUCT\s*\(/gi, /\bDATE_DIFF\s*\(/gi, /\bEXCEPT\s*\(\s*\w/gi, /\bARRAY_AGG\s*\(/gi, /\bCOUNTIF\s*\(/gi, /\bAS\s+(?:FLOAT64|INT64|BIGNUMERIC)\b/gi],
   snowflake: [/\bFLATTEN\s*\(/gi, /\bIFF\s*\(/gi, /\bTRANSIENT\b/gi, /\bVARIANT\b/gi, /\w:\w+(\.\w+)*::\w/g, /\bCOPY\s+INTO\b/gi, /\bWAREHOUSE\b/gi, /\bOBJECT_CONSTRUCT\s*\(/gi, /\bPARSE_JSON\s*\(/gi, /\bTRY_TO_\w+\s*\(/gi, /\bSNOWFLAKE\.CORTEX\b/gi, /\bQUALIFY\b/gi, /\bARRAY_CONSTRUCT\s*\(/gi, /\bTO_VARCHAR\s*\(/gi],
   databricks: [/^--\s*Databricks notebook source/gim, /^--\s*MAGIC\b/gim, /\bUSING\s+DELTA\b/gi, /\bTBLPROPERTIES\b/gi, /\bCREATE\s+(OR\s+REFRESH\s+)?(STREAMING|MATERIALIZED)\s+(LIVE\s+)?(TABLE|VIEW)\b/gi, /\bSTREAM\s*\(\s*live\./gi, /\blive\.\w/gi, /\bcloud_files\s*\(/gi, /\bread_files\s*\(/gi, /\bZORDER\s+BY\b/gi, /\bLATERAL\s+VIEW\b/gi, /\bexplode\s*\(/gi, /\bEXPECT\s*\(.+\)\s*ON\s+VIOLATION/gi, /\bOPTIMIZE\s+\w/gi, /\bsystem\.(billing|access|compute)\./gi, /\bINSERT\s+OVERWRITE\b/gi],
   sqlite: [/\bstrftime\s*\(/gi, /\bjulianday\s*\(/gi, /\bAUTOINCREMENT\b/gi, /\bdate\s*\(\s*'now'/gi, /\bPRAGMA\b/gi]
 };
 
+// Yalnız MySQL'de olan yazımlar: biri bile yeter
+const KESIN_MYSQL = /^\s*DELIMITER\s+\S+\s*$|\/\*!\d{5}|\bSET\s+NAMES\s+['"]?utf8|\bSET\s+@\w+\s*:=|\bEND\s+WHILE\s*;|\bWHILE\b[^;\n]*\bDO\s*$/im;
 export function detectDialect(sql) {
   const text = sql.slice(0, 200000);
   let best = null, bestScore = 0; const scores = {};
   for (const [d, list] of Object.entries(HINTS)) {
     let sc = 0; for (const re of list) { re.lastIndex = 0; const m = text.match(re); if (m) sc += Math.min(m.length, 5); }
+    if (d === 'mysql' && KESIN_MYSQL.test(text)) sc += 15;
     scores[d] = sc; if (sc > bestScore) { bestScore = sc; best = d; }
   }
   // BigQuery ile MySQL ikisi de ters tırnak kullanır; üç parçalı ters tırnaklı ad BigQuery'yi öne alır.

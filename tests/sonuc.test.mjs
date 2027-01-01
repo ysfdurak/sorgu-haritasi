@@ -28,7 +28,7 @@ const bul = (sql, rule, dialect = 'postgres', schema = '') => run(sql, { dialect
 
 // --- P2, P3: "Önerileri SQL'e uygula" ---
 const UYGULA = [
-  'SELECT COUNT(m.telefon) AS telefonu_dolu, COUNT(*) AS musteri FROM musteri m',
+  'SELECT COUNT(m.telefon) AS musteri FROM musteri m',
   "SELECT s.id FROM siparis s WHERE s.durum = 'A' OR s.durum = 'B' AND s.tutar = 0",
   "SELECT s.id FROM siparis s WHERE s.tarih BETWEEN '2026-01-01' AND '2026-01-31'",
   "SELECT m.id, m.ad || ' ' || m.soyad AS tam FROM musteri m",

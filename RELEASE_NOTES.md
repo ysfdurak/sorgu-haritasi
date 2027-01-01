@@ -1,9 +1,23 @@
 # Sürüm notları
 
-## Yayınlanmadı
+## 0.14.0 · 1 Ocak 2027
 
-- **Düzeltme: `YEAR(bitis) = 9999` önerisi sorguyu bozmuyor.** Açık uçlu geçerlilik koşuluna `< '10000-01-01'` yazılıyordu; böyle bir tarih olmadığı için SQL Server hata verir. Artık yalnız `>= '9999-01-01'` önerilir. `BETWEEN … AND '9999-12-31'` ve `smalldatetime` sütununda 2079 için de aynı.
-- **English.** The "safe" suggestion for `YEAR(end_date) = 9999` no longer writes the non-existent date 10000-01-01.
+**Sorgu solda, bulgular sağda; düzeltme önerisi iki katına çıktı, gereksiz uyarı azaldı. Altı aracın kendi dosyalarıyla sınandı, çıkan eksikler kapatıldı.**
+
+- **Yeni ekran düzeni.** Geniş ekranda sorgu ile sonuç yan yana durur, bulguyu okurken satırını görmek için kaydırmak gerekmez. Yapıştırılan sorgu düğmeye basmadan okunur; sorun varsa önce bulgular açılır. Biraz taşan harita ekrana sığdırılır.
+- **Daha çok düzeltme.** Bulguların yaklaşık %28'i hazır düzeltmeyle gelir (önceden %13). Her öneri yeniden okunur; sorguyu bozan ya da yeni bulgu doğuran öneri gösterilmez.
+- **Daha az gereksiz uyarı.** Hiç bakılmamış 83 depodaki 1.775 dosyada yüksek ve orta uyarı 563'ten 365'e indi; o uyarılar okunup yersiz çıkan kalıplar da kapatıldı. Yüksek ya da orta bulgu varken bilgi notları katlı durur. MySQL dosyası artık e-posta adresleri yüzünden T-SQL sanılmaz.
+- **Dört yeni T-SQL kuralı.** `WITH LOG` yazılmamış yüksek düzeyli `RAISERROR`, `GO` unutulduğu için yordamın içinde kalan `GRANT`, `AUTO_SHRINK` / `AUTO_CLOSE` / `PAGE_VERIFY NONE` ve aynı sütunlara iki kez kurulan dizin.
+- **Ekip kuralları (isteğe bağlı).** Hız, tasarım, ad ve biçim için 106 kural daha; çoğu başka araçlarda bulunan alışkanlık kurallarıdır. Hata sayılmaz, puana girmez, kapalı gelir. Kural ayarlarından, ayar dosyasında `"ek"`, komut satırında `--ek`, VS Code'da `queryMap.teamRules` ile açılır; uygun olanları tek tıkla düzeltilir.
+- **PostgreSQL geçiş betikleri.** Tabloyu kilitleyen `CREATE INDEX`, `ALTER … TYPE`, doğrulanarak eklenen kısıt ve benzerleri, işlem içinde `CONCURRENTLY`, yeniden adlandırma, `DROP … CASCADE` ve 63 baytı aşan ad. Aynı betikte kurulan tabloda söylenmez.
+- **İki genel kural daha.** `UPDATE`'te iki kez atanan sütun ve `sp_` ile başlayan yordam. Kendisiyle karşılaştırılan sütun ve hep doğru koşul (`OR 1 = 1`) artık bütün lehçelerde bulunur. Toplam 106 SQL kuralı.
+- **Boru yazımı** (`FROM t |> WHERE … |> AGGREGATE …`) BigQuery ve Databricks'te okunur; harita ve sütun kökeni çıkar.
+- `SEMI` ve `ANTI JOIN`, tek değer olarak kullanılan satır (`row_to_json(t)`), `USING (id) AS j`, çok tablolu `DELETE` ve elliye yakın yazım daha okunur.
+- **Belgede Mermaid haritası.** GitHub ve Notion'da çizim olarak açılır. Tablo kuran betiklerin bulguları da artık belgeye yazılır; önceden sayılıyor ama listelenmiyordu.
+- **Düzeltme: `YEAR(bitis) = 9999` önerisi sorguyu bozmuyor.** `< '10000-01-01'` yazılıyordu; böyle bir tarih olmadığı için SQL Server hata verir. Artık yalnız `>= '9999-01-01'` önerilir. `BETWEEN … AND '9999-12-31'` ve `smalldatetime` sütununda 2079 için de aynı.
+- Sınav sonuçları ve sınırları: `docs/DESTEK_MATRISI.md`.
+
+- **English.** Query on the left, findings on the right on wide screens. A pasted query is read without pressing a button, and findings open first when there are any. About 28% of findings now come with a ready fix (13% before); a fix that breaks the query or adds a finding is not shown. On 83 repositories we had not looked at (1,775 files), high and medium warnings fell from 563 to 365, and the needless patterns we then read in them were closed too. Info notes are folded while there is a high or medium finding. Four new T-SQL rules: `RAISERROR` at a high level without `WITH LOG`, `GRANT` left inside a procedure, `AUTO_SHRINK` and similar database options, and the same index built twice. Team rules are new and off by default: 106 optional rules for speed, design, naming and layout, turned on in the rule settings, with `"ek"` in the settings file, `--ek` on the command line or `queryMap.teamRules` in VS Code. New PostgreSQL migration rules cover locking changes, `CONCURRENTLY` inside a transaction, renames, `DROP … CASCADE` and names over 63 bytes. Two more rules: a column assigned twice in `UPDATE`, and procedures named `sp_`. 106 SQL rules in total. Pipe syntax is read for BigQuery and Databricks, as are `SEMI` and `ANTI JOIN`, whole-row values, multi-table `DELETE` and about fifty other forms. The exported document has a Mermaid map and lists findings of table-creating scripts. The "safe" suggestion for `YEAR(end_date) = 9999` no longer writes the non-existent date 10000-01-01.
 
 ## 0.13.2 · 1 Ocak 2027
 

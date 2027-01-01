@@ -10,7 +10,7 @@ from pathlib import Path
 from kur import *
 from kalip import ZOR, DEFTER, BOZUK, HEPSI
 from bi import bi_sorulari, defter_sorulari
-from kural import KURAL, SOZ, NEDEN, DIZINSIZ, H as HER
+from kural import KURAL, SOZ, NEDEN, DIZINSIZ, H as HER, SUSAR
 from kural2 import KURAL2
 from cikti import cikti_sorulari
 from birlesik import BIRLESIK
@@ -168,6 +168,8 @@ def kural_sorulari(st, r):
         kural, isaret, d_, sql, bulgu, *ek = k; o = ek[0] if ek else {}; l = d_.split()
         if d_ == HER: l = [l[(i + j * 3) % 8] for j in range(2)]
         for d in l:
+            if d in SUSAR.get(kural, ()): bulgu = []
+            else: bulgu = k[4]
             metin = sql if d != "bigquery" or kural != "colCount" else sql
             bek = {"bulgu": bulgu_yaz(bulgu), **({} if sql.startswith("SET ") else {"puan": puan([bulgu])}), "okunamayan": False, **{a: o[a] for a in ("oneri", "kontrol") if a in o}, **o.get("ek", {})}  # ek: çok ifadeli ya da yordam gövdeli örnekte puan ve okunamayan elle yazılır
             st.ekle("zor", f"Kural {isaret} {kural}", d, metin, bek, o.get("sema", ""), dar=True, **({"ad": {kural: AD[kural]}} if isaret == "+" and kural in AD and len(k) < 7 else {}))
@@ -181,6 +183,7 @@ def kural_sorulari(st, r):
     arti = [k for k in KURAL if k[1] == "+" and not k[3].startswith("SET ")]
     for i, k in enumerate(arti):
         kural, _, d_, sql, bulgu, *ek = k; o = ek[0] if ek else {}; ad, on, kay, ifade = ONEK[i % 4]; d = d_.split()[i % len(d_.split())]
+        if d in SUSAR.get(kural, ()): bulgu = []
         if ad == "CRLF": sql = sql.replace("\n", "\r\n")
         st.ekle("zor", f"Satır, {ad}: {kural}", d, on + sql, {"bulgu": bulgu_yaz([(a, b, s + kay) for a, b, s in bulgu]), "okunamayan": o.get("ek", {}).get("okunamayan", False)}, o.get("sema", ""), dar=i % 3 > 0)
 

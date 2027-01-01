@@ -1,16 +1,17 @@
 // SSMS paneli. Eklenti (C#) açık sorgunun metnini gönderir; çözümleme burada, web ile aynı çekirdekte yapılır.
 //   eklenti → panel: {tip:'sorgu', sql, ad, surum, koyu} · {tip:'bos', koyu} · {tip:'imlec', satir} · {tip:'hata'} · {tip:'sonuc', ok}
 //   panel → eklenti: {tip:'hazir'} · {tip:'git', satir} · {tip:'degistir', surum, sql} · {tip:'kopyala', metin}
-import { hydrate, mainStatement, outputsOf, safeFix, applyFixes } from '../../web/js/core.js';
+import { hydrate, mainStatement, outputsOf, safeFix, applyFixes, fixText } from '../../web/js/core.js';
 import { t, findingText, checkSql, ruleLabel } from '../../web/js/i18n.js';
 import { layoutStmt, mapSvg, MAP_MAX } from '../../web/js/map.js';
 import { ignoreEdit } from '../../vscode/src/adapter.mjs';
+import { EK_GRUP_AD } from '../../web/js/ek-kural.js';
 
 const $ = i => document.getElementById(i), kopru = window.chrome && window.chrome.webview;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const gonder = m => { if (kopru) kopru.postMessage(m); };
 const sakla = { al(k) { try { return localStorage.getItem(k); } catch { return null; } }, koy(k, v) { try { localStorage.setItem(k, v); } catch { /* yok */ } } };
-const S = { dil: sakla.al('dil') || ((navigator.language || '').startsWith('tr') ? 'tr' : 'en'), sekme: 'bulgu', sql: '', ad: '', surum: 0, d: null, ifade: 0, elle: false, acik: null, dugum: null, olcek: 0, no: 0, hata: '', kurallar: new Set(), sira: sakla.al('sira') || 'onem', gizli: new Set(), yer: null };
+const S = { ek: sakla.al('ek') === '1', dil: sakla.al('dil') || ((navigator.language || '').startsWith('tr') ? 'tr' : 'en'), sekme: 'bulgu', sql: '', ad: '', surum: 0, d: null, ifade: 0, elle: false, acik: null, dugum: null, olcek: 0, no: 0, hata: '', kurallar: new Set(), sira: sakla.al('sira') || 'onem', gizli: new Set(), yer: null };
 const L = (tr, en) => (S.dil === 'tr' ? tr : en), T = (k, p) => t(S.dil, k, p);
 
 const isci = new Worker('isci.js');
@@ -32,7 +33,7 @@ let calisan = false, sirada = false, bekleme;
 function cozumle() {
   S.no++; if (calisan) { sirada = true; return; }
   calisan = true; clearTimeout(bekleme); bekleme = setTimeout(() => { if (calisan && S.sql.trim()) $('ozet').textContent = L('Okunuyor…', 'Reading…'); }, 700);
-  isci.postMessage({ id: S.no, sql: S.sql, dialect: 'tsql', schema: '' });
+  isci.postMessage({ id: S.no, sql: S.sql, dialect: 'tsql', schema: '', config: S.ek ? { ek: true } : null });
 }
 function ifadeBul(satir) { if (!satir || !S.d) return null; let b = null; for (const st of S.d.statements) if (st.line <= satir && S.d.stats[st.index] && S.d.stats[st.index].mappable) b = st.index; return b; }
 
@@ -49,8 +50,8 @@ if (kopru) kopru.addEventListener('message', e => {
 let zaman; function bildir(m) { $('mesaj').textContent = m; $('mesaj').hidden = false; clearTimeout(zaman); zaman = setTimeout(() => { $('mesaj').hidden = true; }, 6000); }
 
 const okunmayan = () => (S.d.issues || []).filter(i => ['expected', 'unexpected', 'unsupported', 'tooDeep'].includes(i.code));
-const SIRA = { high: 0, mid: 1, info: 2 };
-const KARSILASTIR = { onem: (a, b) => SIRA[a.f.sev] - SIRA[b.f.sev] || a.f.line - b.f.line, satir: (a, b) => a.f.line - b.f.line || SIRA[a.f.sev] - SIRA[b.f.sev], ad: (a, b) => ruleLabel(a.f.rule, S.dil).localeCompare(ruleLabel(b.f.rule, S.dil), S.dil) || a.f.line - b.f.line };
+const SIRA = { high: 0, mid: 1, info: 2 }, duzey = f => SIRA[f.sev] + (f.ek ? 1 : 0);
+const KARSILASTIR = { onem: (a, b) => duzey(a.f) - duzey(b.f) || a.f.line - b.f.line, satir: (a, b) => a.f.line - b.f.line || SIRA[a.f.sev] - SIRA[b.f.sev], ad: (a, b) => ruleLabel(a.f.rule, S.dil).localeCompare(ruleLabel(b.f.rule, S.dil), S.dil) || a.f.line - b.f.line };
 const bulgular = () => S.d.findings.map((f, i) => ({ f, i })).sort(KARSILASTIR[S.sira] || KARSILASTIR.onem);
 const gorunen = () => bulgular().filter(x => !S.gizli.has(x.f.sev));
 const guvenli = () => S.d.findings.filter(f => f.params && f.params.fix && f.params.fix.safe);
@@ -58,6 +59,7 @@ const kimlik = f => f.rule + '|' + f.line + '|' + f.stmt;
 
 function ciz() {
   document.documentElement.lang = S.dil; document.title = L('Sorgu Haritası', 'Query Map');
+  $('ek').textContent = S.ek ? L('Ekip kurallarını kapat', 'Hide team rules') : L('Ekip kurallarını aç', 'Show team rules'); $('ek').setAttribute('aria-pressed', S.ek); $('ek').title = L('Hız, tasarım, ad ve biçim kuralları. Hata değildir, puana girmez.', 'Speed, design, naming and style rules. They are not errors and do not affect the score.');
   $('dil').textContent = S.dil === 'tr' ? 'English' : 'Türkçe'; $('dil').lang = S.dil === 'tr' ? 'en' : 'tr';
   $('ad').textContent = S.ad || L('Sorgu Haritası', 'Query Map'); $('ad').title = S.ad;
   const d = S.d, var_ = !!d && d.statements.length > 0;
@@ -82,7 +84,7 @@ function ciz() {
   $('govde').innerHTML = S.sekme === 'bulgu' ? bulguCiz() : !cizilir.some(s => s.index === S.ifade) ? `<p class="sol">${esc(L('Bu betikte haritası çizilecek bir sorgu yok.', 'There is no query to map in this script.'))}</p>` : S.sekme === 'harita' ? haritaCiz() : sutunCiz();
 }
 // Sonucu değiştiren öneri: eski metin sorguda tam o yerde duruyorsa yazılabilir; karar kullanıcının, Ctrl+Z geri alır
-const yeri = fx => (fx.at || []).find(a => S.sql.startsWith(fx.from, a)) ?? null;
+const yeri = fx => fx.dinamik ? null : (fx.at || []).find(a => S.sql.startsWith(fx.from, a)) ?? null;
 function bulguCiz() {
   let h = ''; const hepsi = gorunen(), grup = f => f.sev + '|' + f.rule, say = new Map(), basili = new Map();
   for (const { f } of hepsi) say.set(grup(f), (say.get(grup(f)) || 0) + 1);
@@ -93,7 +95,7 @@ function bulguCiz() {
     const g = grup(f), n = (basili.get(g) || 0) + 1; basili.set(g, n);
     if (topla && n > EN && !S.kurallar.has(g) && S.acik !== kimlik(f)) { if (n === EN + 1) h += `<button type="button" class="dg cok" data-kural="${esc(g)}">+${say.get(g) - EN} ${esc(ruleLabel(f.rule, S.dil))}</button>`; continue; }
     const ft = findingText(f, S.dil);
-    h += `<div class="bul ${f.sev}"><button type="button" class="bas" data-bulgu="${i}" aria-current="${S.acik === kimlik(f)}" title="${esc(ft.title)}"><span class="et ${f.sev}">${esc(T('sev.' + f.sev))}</span><span class="bs">${esc(ft.title)}</span><span class="st" aria-label="${esc(L('satır', 'line'))} ${f.line}">${f.line}</span></button></div>`;
+    h += `<div class="bul ${f.sev}"><button type="button" class="bas" data-bulgu="${i}" aria-current="${S.acik === kimlik(f)}" title="${esc(ft.title)}"><span class="et ${f.sev}">${esc(f.ek ? EK_GRUP_AD[S.dil][f.ek] : T('sev.' + f.sev))}</span><span class="bs">${esc(ft.title)}</span><span class="st" aria-label="${esc(L('satır', 'line'))} ${f.line}">${f.line}</span></button></div>`;
   }
   const o = okunmayan(), gv = guvenli().length; let alt = '';
   if (gv > 1) alt += `<div class="dug"><button type="button" class="dg" data-hepsi="1">${esc(L(`Sonucu değiştirmeyen ${gv} düzeltmeyi uygula`, `Apply ${gv} fixes that keep the result`))}</button></div>`;
@@ -107,7 +109,7 @@ function ayrintiCiz(hepsi) {
   const yer = hepsi.findIndex(x => kimlik(x.f) === S.acik), k = $('ayrinti'); k.hidden = yer < 0; if (yer < 0) { k.innerHTML = ''; return; }
   const { f, i } = hepsi[yer], ft = findingText(f, S.dil), fx = f.params && f.params.fix, ck = f.params && f.params.check;
   k.innerHTML = `<div class="gez"><b>${esc(ft.title)}</b><span class="sol">${yer + 1}/${hepsi.length}</span><button type="button" class="bag" data-adim="-1"${yer ? '' : ' disabled'} aria-label="${esc(L('Önceki bulgu', 'Previous finding'))}">▲</button><button type="button" class="bag" data-adim="1"${yer < hepsi.length - 1 ? '' : ' disabled'} aria-label="${esc(L('Sonraki bulgu', 'Next finding'))}">▼</button></div>
-<div class="ic"><p>${esc(ft.why)}</p><p><b>${esc(L('Öneri', 'Suggestion'))}:</b> ${esc(ft.fix)}</p>${fx ? `<pre>${esc(fx.to)}</pre>${yeri(fx) != null && !fx.safe ? `<p class="sol">${esc(L('Bu düzeltme sorgunun sonucunu değiştirir.', 'This fix changes the result of the query.'))}</p>` : ''}` : ''}<div class="dug">${fx && (fx.safe || yeri(fx) != null) ? `<button type="button" class="dg ana" data-uygula="${i}">${esc(L('Sorguda düzelt', 'Fix in query'))}</button>` : ''}${ck ? `<button type="button" class="dg" data-kontrol="${i}">${esc(L('Kontrol sorgusunu kopyala', 'Copy check query'))}</button>` : ''}<button type="button" class="dg" data-yoksay="${i}" title="${esc(ruleLabel(f.rule, S.dil))}">${esc(L('Bunu yoksay', 'Ignore this'))}</button></div></div>`;
+<div class="ic"><p>${esc(ft.why)}</p><p><b>${esc(L('Öneri', 'Suggestion'))}:</b> ${esc(ft.fix)}</p>${fx ? `<pre>${esc(fixText(fx, S.dil))}</pre>${yeri(fx) != null && !fx.safe ? `<p class="sol">${esc(L('Bu düzeltme sorgunun sonucunu değiştirir.', 'This fix changes the result of the query.'))}</p>` : ''}` : ''}<div class="dug">${fx && (fx.safe || yeri(fx) != null) ? `<button type="button" class="dg ana" data-uygula="${i}">${esc(L('Sorguda düzelt', 'Fix in query'))}</button>` : ''}${ck ? `<button type="button" class="dg" data-kontrol="${i}">${esc(L('Kontrol sorgusunu kopyala', 'Copy check query'))}</button>` : ''}<button type="button" class="dg" data-yoksay="${i}" title="${esc(ruleLabel(f.rule, S.dil))}">${esc(L('Bunu yoksay', 'Ignore this'))}</button></div></div>`;
 }
 /** Listede bir satıra geçer: ayrıntı değişir, sorguda o satıra gidilir; liste yerinde kalır. */
 function sec(x, odak) {
@@ -168,6 +170,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => { if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.target.closest && e.target.closest('.bas')) { const x = S.acik ? komsu(e.key === 'ArrowDown' ? 1 : -1) : gorunen()[0]; if (x) { e.preventDefault(); sec(x, true); } return; } const g = e.target.closest && e.target.closest('.node'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); g.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
 $('ifade').addEventListener('change', e => { S.ifade = +e.target.value; S.elle = true; S.dugum = null; const s = S.d.stats.find(x => x.index === S.ifade); if (s) gonder({ tip: 'git', satir: s.line }); ciz(); });
+$('ek').addEventListener('click', () => { S.ek = !S.ek; sakla.koy('ek', S.ek ? '1' : '0'); if (S.sql.trim()) cozumle(); ciz(); });
 $('dil').addEventListener('click', () => { S.dil = S.dil === 'tr' ? 'en' : 'tr'; $('mesaj').hidden = true; sakla.koy('dil', S.dil); ciz(); });
 let bw = 0; new ResizeObserver(() => { const w = $('govde').clientWidth; if (Math.abs(w - bw) > 8) { bw = w; if (S.sekme === 'harita' && !S.olcek && S.d) ciz(); } }).observe($('govde'));
 ciz(); gonder({ tip: 'hazir' });

@@ -65,7 +65,7 @@ const BULGU = [
   ['bigquery', 'cartesianComma', 'SELECT p.a FROM t p, UNNEST(p.x) AS k LEFT JOIN r ON p.d = r.d', null],
   ['bigquery', 'cartesianJoin', 'merge t dest using s source on false when not matched then insert (a) values (a)', null],
   ['bigquery', 'cartesianJoin', 'SELECT i.t FROM `p.d.ana` x JOIN `p.d.bilgi` AS cpu ON cpu.ad = ortam.sistem.cpu.ad', null],
-  ['tsql', 'cartesianComma', 'WITH E1(N) AS (SELECT 1 UNION ALL SELECT 1), E2(N) AS (SELECT 1 FROM E1 a, E1 b) SELECT N FROM E2', 'info'],
+  ['tsql', 'cartesianComma', 'WITH E1(N) AS (SELECT 1 UNION ALL SELECT 1), E2(N) AS (SELECT 1 FROM E1 a, E1 b) SELECT N FROM E2', null],
   ['tsql', 'cartesianJoin', 'SELECT f.a, s.b FROM Fatura f JOIN Satir s ON f.FaturaID = f.FaturaID', 'high'],
   ['mysql', 'cartesianComma', 'SELECT a.x, b.y FROM a, b', 'mid'],
   // Unutulmuş birleştirme: durum, yıl, tür süzgeci tabloyu tek satıra indirmez

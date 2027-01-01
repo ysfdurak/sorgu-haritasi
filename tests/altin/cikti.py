@@ -62,6 +62,7 @@ MCP = [
  ("riskleri_listele en_az mid", "riskleri_listele", {"sql": KARISIK, "en_az": "mid", **ts}, {"yüksek": (r"^- Yüksek ", V), "orta": (r"^- Orta ", V), "bilgi": (r"^- Bilgi ", Y)}),
  ("riskleri_listele en_az high", "riskleri_listele", {"sql": KARISIK, "en_az": "high", "dil": "en", **ts}, {"yüksek": (r"^- High ", V), "orta": (r"^- Medium ", Y), "bilgi": (r"^- (Info|Note) ", Y)}),
  ("riskleri_listele en_az info", "riskleri_listele", {"sql": KARISIK, "en_az": "info", "dil": "en", **ts}, {"yüksek": (r"^- High ", V), "bilgi": (r"^- (Info|Note) ", V)}),
+ ("riskleri_listele: ekip kuralları", "riskleri_listele", {"sql": "select o.id FROM dbo.siparis AS o WHERE o.x != 1", "ekip": ["bicim"], **ts}, {"biçim": (r"^- Biçim .*!= yazımı", V), "ad": (r"^- Adlandırma", Y)}),
  ("riskleri_listele: ifade seçilir", "riskleri_listele", {"sql": IKI, "ifade": 2, **ts}, {"TOP": (r"TOP", V), "satır 2": (r"satır 2\b", V)}),
  ("riskleri_listele: temiz ifade seçilir", "riskleri_listele", {"sql": IKI, "ifade": 1, **ts}, {"TOP": (r"TOP", Y), "risk yok": (r"risk (bulunmadı|yok)", V)}),
  ("riskleri_listele: olmayan ifade", "riskleri_listele", {"sql": IKI, "ifade": 9, **ts}, {}, {"hata": True}),
@@ -77,6 +78,7 @@ MCP = [
  ("duzeltilmis_sql: ifade seçilir", "duzeltilmis_sql", {"sql": "SELECT s.a / s.b AS x FROM t s;\nSELECT s.a / s.c AS y FROM t s;", "ifade": 2, **ts}, {"ikinci": (r"s\.a / NULLIF\(s\.c, 0\)", V), "birinci": (r"NULLIF\(s\.b", Y)}),
  ("duzeltilmis_sql: sonucu değiştiren öneri uygulanmaz", "duzeltilmis_sql", {"sql": "SELECT s.a FROM t s WHERE s.a = NULL", **ts}, {"uygulandı": (r"^kod: ", Y), "listelenir": (r"s\.a IS NULL", V)}),
  ("duzeltilmis_sql: şemayla tarih aralığı", "duzeltilmis_sql", {"sql": "SELECT s.id FROM satis s WHERE YEAR(s.gun) = 2025", "sema": SEMA, **ts}, {"aralık": (r"s\.gun >= '2025-01-01' AND s\.gun < '2026-01-01'", V), "YEAR kaldı": (r"^kod: [^\n]*YEAR", Y)}),
+ ("duzeltilmis_sql: ekip kuralları", "duzeltilmis_sql", {"sql": "select top 5 o.id from dbo.siparis o where o.x != 1 order by o.id", "ekip": ["bicim", "ad"], **ts}, {"yazım": (r"SELECT TOP \(5\) o\.id FROM dbo\.siparis AS o WHERE o\.x <> 1 ORDER BY o\.id", V)}),
  ("duzeltilmis_sql: ORDER BY 2", "duzeltilmis_sql", {"sql": "SELECT s.id, s.tutar AS t FROM satis s ORDER BY 2 DESC", **ts}, {"ad": (r"ORDER BY t DESC", V)}),
  # belge_kaydet
  ("belge_kaydet: .md dışına yazmaz", "belge_kaydet", {"sql": IKI, "hedef": "{k}/x.sql", **ts}, {"kaydedildi": (r"Kaydedildi", Y)}, {"dosyalar": {"b.txt": "x"}, "olmamali": "x.sql"}),
@@ -145,6 +147,7 @@ KOMUT = [
  ("--sema tür kuralını açar", {"x.sql": "SELECT s.id\nFROM satis s\nWHERE s.kod = 5", "alt/sema.txt": "CREATE TABLE satis (id int, kod varchar(9))"}, [*kapi("tsql", "orta"), "--sema", "{k}/alt/sema.txt"], 1, {"satır": (r"x\.sql:3", V)}),
  ("--degisen etkiyi yazar", AKIS, [*kapi("tsql", "yok"), "--degisen", "a.sql"], 0, {"okuyan": (r"b\.sql", V), "yazdığı": (r"dbo\.ara", V)}),
  ("--md ve --pr-yorum dosya yazar", AKIS, [*kapi("tsql", "yok"), "--degisen", "a.sql", "--md", "{k}/r.md", "--pr-yorum", "{k}/p.md"], 0, {}, {"r.md": r"dbo\.ham", "p.md": r"b\.sql"}),
+ *[(f"--ek {e or 'yazılmamış'}", {"x.sql": "SELECT s.id\nFROM satis s\nWHERE s.kod = 5"}, [*kapi("tsql", "bilgi"), *(["--ek", e] if e else [])], 0, {"biçim": (r"Noktalı virgül yok", e in ("hepsi", "bicim")), "ad": (r"Tek harfli takma ad", e in ("hepsi", "ad"))}) for e in ("", "hepsi", "bicim", "ad", "hiz")],
  ("--sarif dosya yazar", YUK, [*kapi("tsql", "yok"), "--sarif", "{k}/s.sarif"], 0, {}, {"s.sarif": r"\"startLine\": 3"}),
  ("--temel: eski bulgu kapıya takılmaz", {**YUK, "alt/t.json": '{"findings":[]}'}, [*kapi("tsql", "yuksek"), "--temel", "{k}/alt/t.json"], 1, {}),
  ("sayılar", {**YUK, "y.sql": BIL["x.sql"], "z.sql": TEM["x.sql"]}, kapi("tsql", "yok"), 0, {"3 dosya": (r"\b3 dosya", V), "1 yüksek": (r"\b1 yüksek", V), "1 bilgi": (r"\b1 bilgi", V), "0 orta": (r"\b0 orta", V)}),

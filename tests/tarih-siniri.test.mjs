@@ -42,3 +42,9 @@ test('kaydedilmiş bulgu listesi: nonSargable bulgusunun kimliği değişmez (bi
     assert.equal(b.params.year == null ? null : String(b.params.year), year);
   }
 });
+
+test('öteki aralık önerileri de türün sınırında kalır: YEAR <=, >, BETWEEN ve gün karşılaştırmaları', () => {
+  for (const tur of Object.keys(ARALIK)) for (const yil of [9999, 2079, 2026, 1752]) for (const k of [`YEAR(bitis) > ${yil}`, `YEAR(bitis) <= ${yil}`, `YEAR(bitis) < ${yil}`, `YEAR(bitis) >= ${yil}`, `YEAR(bitis) BETWEEN ${yil} AND ${yil}`]) for (const d of tarihler(uygula(k, tur).yeni)) assert.ok(gecerli(d, ...ARALIK[tur]), `${tur} ${k} → ${d}`);
+  for (const k of ["DATE(bitis) = '9999-12-31'", "DATE(bitis) > '9999-12-31'", "DATE(bitis) BETWEEN '2026-01-01' AND '9999-12-31'"]) for (const d of tarihler(uygula(k, 'date', 'mysql').yeni)) assert.ok(gecerli(d, ...ARALIK.date), k + ' → ' + d);
+  assert.match(uygula("DATE(bitis) BETWEEN '2026-01-01' AND '9999-12-31'", 'date', 'mysql').yeni, /bitis >= '2026-01-01'$/);
+});

@@ -9,5 +9,6 @@
   "set.language.auto": "Same as the VS Code display language",
   "set.dialect": "SQL dialect. \"auto\" detects it from the query.",
   "set.schemaFile": "Schema file, relative to the workspace folder: CREATE TABLE scripts, or the output of the schema query offered on the web app. Rules that depend on types and keys become exact.",
-  "set.delay": "Milliseconds to wait after you stop typing."
+  "set.delay": "Milliseconds to wait after you stop typing.",
+  "set.teamRules": "Also show team rules: performance, design, naming, style. They are not errors and do not affect the score. Off by default."
 }

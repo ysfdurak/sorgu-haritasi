@@ -29,41 +29,123 @@
  "eskiKayit": [
   {
    "kayit": "v0.8.0/bigquery",
-   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik. 0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez. BigQuery'de UNION DISTINCT açıkça yazılır: tekilleştirme istenmiştir, söylenmez."
   },
   {
    "kayit": "v0.8.0/snowflake",
-   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik. 0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez."
   },
   {
    "kayit": "v0.8.0/databricks",
-   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik. 0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez."
   },
   {
    "kayit": "v0.8.0/sqlite",
-   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik. 0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez."
   },
   {
    "kayit": "v0.8.3/bigquery",
-   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik. 0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez. BigQuery'de UNION DISTINCT açıkça yazılır: tekilleştirme istenmiştir, söylenmez."
   },
   {
    "kayit": "v0.8.3/snowflake",
-   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik. 0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez."
   },
   {
    "kayit": "v0.8.3/databricks",
-   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik. 0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez."
   },
   {
    "kayit": "v0.8.3/sqlite",
-   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik. 0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez."
+  },
+  {
+   "kayit": "v0.8.0/tsql",
+   "neden": "0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez."
+  },
+  {
+   "kayit": "v0.8.0/mysql",
+   "neden": "0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez."
+  },
+  {
+   "kayit": "v0.8.3/tsql",
+   "neden": "0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez."
+  },
+  {
+   "kayit": "v0.8.3/mysql",
+   "neden": "0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez."
+  },
+  {
+   "kayit": "v0.8.5/tsql",
+   "neden": "0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez."
+  },
+  {
+   "kayit": "v0.8.5/mysql",
+   "neden": "0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez."
+  },
+  {
+   "kayit": "v0.8.5/bigquery",
+   "neden": "0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez. BigQuery'de UNION DISTINCT açıkça yazılır: tekilleştirme istenmiştir, söylenmez."
+  },
+  {
+   "kayit": "v0.8.5/snowflake",
+   "neden": "0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez."
+  },
+  {
+   "kayit": "v0.8.5/databricks",
+   "neden": "0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez."
+  },
+  {
+   "kayit": "v0.8.6/tsql",
+   "neden": "0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez."
+  },
+  {
+   "kayit": "v0.8.6/mysql",
+   "neden": "0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez."
+  },
+  {
+   "kayit": "v0.8.6/bigquery",
+   "neden": "0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez. BigQuery'de UNION DISTINCT açıkça yazılır: tekilleştirme istenmiştir, söylenmez."
+  },
+  {
+   "kayit": "v0.8.6/snowflake",
+   "neden": "0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez."
+  },
+  {
+   "kayit": "v0.8.6/databricks",
+   "neden": "0.14.0, yersiz uyarı çalışması: adımı okuyan sorgu sütunları adıyla seçiyorsa SELECT * dışarı çıkmaz, söylenmez."
   }
  ],
  "alan": [
   {
    "ad": "nonSargable",
    "neden": "31 Aralık 2026: FORMAT ile süzmede aynı satır iki kez söyleniyordu (formatSlow ve nonSargable). İki formatSlow sorusunda yalnız formatSlow bekleniyor; nonSargable'ın kendi soruları duruyor."
+  },
+  {
+   "ad": "joinFunc",
+   "neden": "0.14.0: Snowflake, BigQuery ve Databricks'te dizin yoktur; birleşimde işlev yavaşlatmaz, o lehçelerde susar. Öteki lehçelerin soruları duruyor."
+  },
+  {
+   "ad": "unionDistinct",
+   "neden": "0.14.0: BigQuery'de DISTINCT açıkça yazılır; o sorularda bulgu beklenmiyor."
+  },
+  {
+   "ad": "dmlNoWhere",
+   "neden": "0.14.0: UPDATE @t (tablo değişkeni) WHERE'siz yazılır; bulgu beklenmiyor. Gerçek tablonun soruları duruyor."
+  },
+  {
+   "ad": "cartesianComma",
+   "neden": "0.14.0: elle yazılmış VALUES listesiyle çarpım bilerek yazılır; bulgu beklenmiyor."
+  },
+  {
+   "ad": "temiz",
+   "neden": "0.14.0: yukarıdaki beş değişiklikte beklenen bulgu kalktığı için."
+  }
+ ],
+ "hakem": [
+  {
+   "ad": "bulgu",
+   "neden": "0.14.0: kural adı eşlemesi artık goc.js ve logic.js'i de tarar; ana daldaki uyarlayıcı o dosyalardaki kuralın Excel adını koda çeviremiyordu. Bulgunun kendisi iki hakemde aynıdır."
   }
  ]
 }

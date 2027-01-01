@@ -20,7 +20,7 @@ def bagli(x):
 
 
 def eksikler():
-    f, rules = [], (KOK / "web/js/rules.js").read_text(encoding="utf-8")
+    f, rules = [], "\n".join((KOK / "web/js" / x).read_text(encoding="utf-8") for x in ("rules.js", "goc.js"))
     kod = sorted(set(re.findall(r"add\('(\w+)'", rules)))
     for k in kod:
         for i in "+-":

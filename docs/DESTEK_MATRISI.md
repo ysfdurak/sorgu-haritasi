@@ -27,7 +27,7 @@ Tabloda yalnız testlerde sınanan yapılar yazılıdır: `tests/corpus.mjs` (43
 
 Düzelen yazımlar: Snowflake / Databricks `INSERT [OVERWRITE] ALL | FIRST … INTO …`, `INSERT OVERWRITE INTO`; Spark `INSERT INTO h TABLE k`, `INSERT INTO h FROM k SELECT …`, `FROM k INSERT INTO h SELECT … [INSERT …]`, `FROM k SELECT …`, `INSERT WITH SCHEMA EVOLUTION`, `REPLACE ON koşul`, `REPLACE TABLE … AS`; PostgreSQL / MySQL `TABLE t` (ifade, alt sorgu, CTE, görünüm, CTAS, INSERT kaynağı), `INSERT INTO h AS takma_ad`, `OVERRIDING SYSTEM VALUE`; MySQL `REPLACE LOW_PRIORITY | DELAYED`, `VALUE (…)`; T-SQL `INSERT TOP (n) [PERCENT]`; `IDENTIFIER('vt.sema.tablo')`; `CREATE TABLE … [SHALLOW | DEEP] CLONE | COPY kaynak`.
 
-Genel güvence: INSERT tanınıp satırların kaynağı okunamazsa, `CREATE TABLE … AS` ardından okunamayan bir şey gelirse (`AS EXECUTE hazır_sorgu`), FROM ile başlayan ifadenin devamı okunamazsa (boru yazımı `|>`: FROM'daki tablo haritaya girer, devamı bildirilir) ya da tablo adı çalışırken belirleniyorsa (`IDENTIFIER(:ad)`) "okunamayan parça" bildirimi çıkar. 1.643 dosyanın 12'sinde bildirim arttı; hepsi bu dört durumdan biri.
+Genel güvence: INSERT tanınıp satırların kaynağı okunamazsa, `CREATE TABLE … AS` ardından okunamayan bir şey gelirse (`AS EXECUTE hazır_sorgu`), FROM ile başlayan ifadenin devamı okunamazsa (boru yazımı `|>` BigQuery ve Databricks'te 0.14.0'dan beri okunur; öteki lehçelerde devamı bildirilir) ya da tablo adı çalışırken belirleniyorsa (`IDENTIFIER(:ad)`) "okunamayan parça" bildirimi çıkar. 1.643 dosyanın 12'sinde bildirim arttı; hepsi bu dört durumdan biri.
 
 **İfade ortasında duran okuma (27 Aralık 2026, ikinci tur):** ifade okunduktan sonra ne `;` ne yeni bir ifade geliyorsa kalan parça `unexpected` diye bildirilir. Bu denetim 1.909 sqlfluff dosyasının 116'sında yeni bildirim çıkardı (oralarda önceden sessizdi); Microsoft örnekleri (WideWorldImporters, AdventureWorks), iki dbt projesi ve TPC-DS / TPC-H sorgularından oluşan 561 temiz dosya ve sorguda yeni bildirim 0. Bildirilen ama okunmayan gerçek yazım örnekleri: PostgreSQL `|/`, `<->`, `^@`, `JOIN … USING (…) AS ad`; Oracle `**`, `MULTISET`, `LOG ERRORS`; MySQL çok tablolu `DELETE t1, t2 FROM …`; Spark `GROUP BY … GROUPING SETS`; T-SQL iç içe `JOIN … ON … ON`.
 
@@ -156,3 +156,38 @@ Sınırlar: kalan uyarıların hepsi elle okunmadı, her lehçe ve kural için r
 - **Kalan 3:** Teradata'nın `(TITLE '…')` yazımı, lehçesi yazılmamış tek sorguda yanlış tahmin ve `LEFT JOIN … USING` ile birleşen sütunda yalnız soldaki tablonun gösterilmesi. ClickHouse ve Teradata desteklenen lehçeler arasında değildir.
 - **Gerçek dosyalar:** 14.000 açık kaynak SQL dosyasında 0.13.1 ile karşılaştırıldı; 66 dosyada sonuç değişti, değişen köken satırları okundu, çökme yok.
 
+
+## Başka araçların kendi dosyaları (0.14.0, 1 Ocak 2027)
+
+Dosyaları ve beklenen cevapları o araçların depolarından aldık; hangi depoya bakılacağını biz seçtik. Karşılaştırılabilir kuralları biz ayırdık: girinti, büyük harf ve takma ad gibi yazım kuralları dışarıda bırakıldı.
+
+| Sınav | Ne soruldu | İlk koşu | Düzeltmeden sonra |
+|---|---|---|---|
+| SQLFluff, lehçe dosyaları | Ortak lehçelerdeki yaklaşık 2.240 dosya okunuyor mu | 128 dosyada okunamayan parça | 71 |
+| SQLFluff, kural örnekleri | 3.168 örnek okunuyor mu | 97 | 53 |
+| Squawk, PostgreSQL geçişleri | 18 ortak kuralda hatalı örnek söyleniyor mu | bu kurallar yoktu | 68 / 91 |
+| Squawk, temiz örnekler | Boşuna uyarı var mı | – | 4 / 101 |
+| SQLGlot, TPC-H ve TPC-DS | 121 sorguda sütun kökeni aynı mı (şemayla) | – | 684 / 684 sütun |
+| SQLGlot, aynı sorgular şemasız | Aynı soru | – | 638 / 684 sütun |
+| FlowScope, 98 bağlı görünüm | Sütun kökeni SQLGlot ile aynı mı | – | 1.580 / 1.580 sütun |
+
+- **İlk koşu sütunu asıl ölçüdür.** Düzeltmeden sonraki sayı, örnekler görüldükten sonradır. "–" olan satırlarda ilk koşu ayrı kaydedilmedi.
+- **Squawk'ta söylemediğimiz 23 örneğin çoğu bilerek:** tablo aynı betikte kurulduysa kilit kimseyi bekletmez, söylenmez. Temiz örnekteki 4 uyarının ikisi PostgreSQL 19'a özgü seçenektir.
+- **SQLGlot hakem değildir:** aynı cevabı vermek iki aracın da doğru olduğunu kanıtlamaz, yalnız ayrılmadıklarını gösterir.
+- **TPC-DS'te bulunan:** SQLGlot deposundaki kopyada 78 numaralı sorguda `cs_item_sk = cs_item_sk`; sütun kendisiyle karşılaştırılıyor.
+- **Gerçek dosyalar:** 14.000 açık kaynak SQL dosyasında çökme yok.
+
+## Hiç bakılmamış depolarda gereksiz uyarı (0.14.0, 1 Ocak 2027)
+
+Üç turda 236 açık kaynak depo indirildi; her turun depoları önceki turda kullanılmadı. Son turda 83 depodan 1.775 dosya var (depo başına en çok 60).
+
+| Son tur, ilk koşu | 0.13.2 | 0.14.0 |
+|---|---|---|
+| Yüksek | 200 | 86 |
+| Orta | 363 | 279 |
+| Bilgi notu | 3.944 | 3.963 |
+
+- **Okuma:** 0.14.0'ın 365 yüksek ve orta uyarısından rastgele 60'ı kaynak kodda okundu. 26'sı işe yarar, 34'ü gereksizdi. Gereksizlerin 10 kadarı test ve örnek veri dosyalarındaydı.
+- **Sonra:** okunan kalıplar kapatıldı; aynı dosyalarda yüksek 53'e, orta 241'e indi. Bu sayı dosyalar görüldükten sonradır, yeni bir ölçüm değildir.
+- **Sınır:** okuyan biziz ve şema yoktu. Şema verildiğinde çift sayım ve `NOT IN` uyarıları kesinleşir ya da susar.
+- **Lehçe tahmini:** e-posta adresleri değişken sanıldığı için bazı MySQL dosyaları T-SQL diye okunuyordu; düzeldi.
