@@ -261,7 +261,8 @@ export function tokenize(sql, dialect = 'tsql') {
       push('param', '?', s, i + 1); i++; continue;
     }
     // sözcükler (T-SQL'de #gecici tablolar)
-    if (WORD_START.test(c) || (c === '#' && dialect === 'tsql')) {
+    // Redshift geçici tablosu (PostgreSQL diye okunur): CREATE TABLE #t, FROM #t. a # b işleci bu sözcüklerden sonra gelmez
+    if (WORD_START.test(c) || (c === '#' && (dialect === 'tsql' || (dialect === 'postgres' && WORD_START.test(sql[i + 1] || '') && /\b(table|exists|from|join|into|update)\s+$/i.test(sql.slice(Math.max(0, i - 24), i)))))) {
       let j = i + 1;
       while (j < n && (WORD_CHAR.test(sql[j]) || (dialect === 'oracle' && (sql[j] === '#' || (sql[j] === '&' && WORD_START.test(sql[j + 1] || '')) || (sql[j] === '.' && /[$\w]/.test(sql[j + 1] || '') && /&\w+$/.test(sql.slice(i, j))))) || (dialect === 'tsql' && (sql[j] === '#' || sql[j] === '@')))) j++; // Oracle adında # olur: serial#, file#
       const v = sql.slice(i, j); push('word', v, s, j, { u: v.toUpperCase() }); i = j; continue;

@@ -60,7 +60,7 @@ export function analyze(sql, opts = {}) {
   };
   const hasTypes = [...schema.full.values()].some(e => e.types && [...e.types.values()].some(t => t.type || t.notNull !== null));
   return {
-    dialect, detected: det, sql, colType: hasTypes ? colType : null, colNullable: hasTypes ? colNullable : null, colKeysOf,
+    dialect, tahmin: !(opts.dialect && opts.dialect !== 'auto'), detected: det, sql, colType: hasTypes ? colType : null, colNullable: hasTypes ? colNullable : null, colKeysOf,
     statements: A.stmts, nodes: A.nodes, cols: A.cols, edges: A.edges, blocks: A.blocks,
     condUses: A.condUses, unusedCtes: A.unusedCtes, unionDistinct: A.unionDistinct, setOrders: A.setOrders, setOps: A.setOps, ambiguous: A.ambiguous, issues: [...parsed.issues, ...A.issues], assumed: A.assumed, schema: schema.summary(), parsed
   };
@@ -166,7 +166,7 @@ class Analyzer {
     const ex = this.cur.tables.get(key);
     if (ex) { ex.uses++; return ex; }
     const sch = this.schema.lookup(parts);
-    const prod = this.produced.get(key) || (parts.length > 1 ? null : null);
+    const prod = (!(at && at.eskiHal) && this.produced.get(key)) || null;
     const n = this.node(stmt, 'table', name, at, { schema: sch ? sch.columns : null, producedBy: prod || null, uses: 1, schemaTypes: sch ? sch.types : null, schemaKeys: sch ? sch.keys : null, inUserSchema: !!(sch && sch.from === 'schema' && !prod && sameObject(low(sch.name), key)) });
     if (prod) {
       const pn = this.nodes.get(prod);
@@ -176,7 +176,7 @@ class Analyzer {
       if (pn.unknownStars.length) n.schema = null;
       // UPDATE/DELETE/MERGE/OUTPUT INTO yalnız değişen sütunları bilir; kalıcı tabloya INSERT de sütunların bir kısmını yazabilir.
       // Bunlar tablonun tam sütun listesi sayılmaz (sayılırsa sonraki ifadelerde WHERE sütunları "çözülemedi" görünüyordu).
-      const partial = ['UPDATE', 'DELETE', 'MERGE', 'OUTPUT INTO'].includes(pn.op) || (pn.op === 'INSERT' && !/^[#@]/.test(name));
+      const partial = ['UPDATE', 'DELETE', 'MERGE', 'OUTPUT INTO'].includes(pn.op) || (['INSERT', 'COPY', 'SWITCH'].includes(pn.op) && !/^[#@]/.test(name));
       if (partial || (n.schema && n.schema.some(c => c.startsWith('(')))) n.schema = sch ? sch.columns : null; // sütun listesiz INSERT … VALUES: adlar bilinmez
     }
     this.cur.tables.set(key, n);
@@ -200,7 +200,7 @@ class Analyzer {
         const pn = this.nodes.get(node.producedBy);
         if (pn && depthGuard < 30) { const pc = pn.cols.has(l) ? this.cols.get(pn.cols.get(l)) : (pn.unknownStars.length ? this.colOf(pn, name, depthGuard + 1) : null); 
           // Var olan kalıcı tabloya sabit yazıldıysa (INSERT … VALUES, UPDATE … SET x = NULL) öteki satırlar durur: köken tablonun kendi sütunudur (sorgu-haritasi-2-02)
-          const own = pc && !/^[#@]/.test(node.name) && !this.emptied.has(low(node.name)) && ['INSERT', 'UPDATE', 'MERGE', 'OUTPUT INTO'].includes(pn.op) && !this.rooted(pc.key);
+          const own = pc && !/^[#@]/.test(node.name) && !this.emptied.has(low(node.name)) && ['INSERT', 'COPY', 'SWITCH', 'UPDATE', 'MERGE', 'OUTPUT INTO'].includes(pn.op) && !this.rooted(pc.key);
           if (pc && !own) { col.kind = 'stage'; col.deps.push({ key: pc.key }); } }
       }
       return col;
@@ -226,7 +226,7 @@ class Analyzer {
 
   // --- ifade ---
   statement(st) {
-    const info = { index: st.index, kind: st.kind, line: st.line, s: st.s, end: st.end, keyword: st.keyword, target: st.target ? st.target.name : null, ...(st.actions ? { actions: st.actions } : {}), ...(st.deleteBySource ? { deleteBySource: true, sourceFiltered: st.sourceFiltered } : {}), ...(st.dynamic ? { dynamic: true } : {}), ...(st.assembled ? { assembled: st.assembled } : {}), ...(st.cursor ? { cursor: true } : {}), ...(st.objects ? { objects: st.objects } : {}), nodes: [], tables: new Map(), result: null };
+    const info = { index: st.index, kind: st.kind, line: st.line, s: st.s, end: st.end, keyword: st.keyword, target: st.target ? st.target.name : null, ...(st.islem ? { islem: st.islem } : {}), ...(st.actions ? { actions: st.actions } : {}), ...(st.deleteBySource ? { deleteBySource: true, sourceFiltered: st.sourceFiltered } : {}), ...(st.dynamic ? { dynamic: true } : {}), ...(st.assembled ? { assembled: st.assembled } : {}), ...(st.cursor ? { cursor: true } : {}), ...(st.objects ? { objects: st.objects } : {}), nodes: [], tables: new Map(), result: null };
     this.cur = info; this.stmts.push(info); this.agac = st;
     const env = { ctes: new Map(), parent: null };
     if (st.withCtes) this.ctes(st.withCtes, env, st.index);
@@ -243,7 +243,7 @@ class Analyzer {
       case 'insert': case 'view': case 'ctas': {
         if (!st.target) break;
         const kind = st.kind === 'view' ? 'view' : 'target';
-        const out = this.node(st.index, kind, st.target.name, st.target, { op: st.kind === 'insert' ? 'INSERT' : st.kind === 'ctas' ? 'CREATE TABLE AS' : 'VIEW' });
+        const out = this.node(st.index, kind, st.target.name, st.target, { op: st.islem ? st.islem : st.kind === 'insert' ? 'INSERT' : st.kind === 'ctas' ? 'CREATE TABLE AS' : 'VIEW' });
         // Sütun listesiz INSERT: hedefin şeması biliniyorsa (CREATE TABLE, DECLARE @t TABLE, yapıştırılan şema) sütunlar sırayla eşlenir
         const tsch = st.kind === 'insert' && !st.columns ? this.schema.lookup(st.target.parts || [st.target.name]) : null;
         const names = st.columns || (tsch ? tsch.columns : null);
@@ -279,7 +279,7 @@ class Analyzer {
   ctes(list, env, stmt) {
     for (const c of list) {
       const n = this.node(stmt, 'cte', c.name, c, { recursive: c.recursive });
-      const info = { name: c.name, node: n, refs: 0, def: c };
+      const info = { name: c.name, node: n, refs: 0, def: c, dis: env.ctes.get(low(c.name)) };
       env.ctes.set(low(c.name), info);
       (env.own = env.own || []).push(info);
       info.analyzing = true;
@@ -294,7 +294,7 @@ class Analyzer {
     if (q.ctes && q.ctes.length) {
       for (const c of q.ctes) {
         const n = this.node(this.cur.index, 'cte', c.name, c, { recursive: c.recursive });
-        const info = { name: c.name, node: n, refs: 0, def: c };
+        const info = { name: c.name, node: n, refs: 0, def: c, dis: env.ctes.get(low(c.name)) };
         inner.ctes.set(low(c.name), info);
         inner.own = inner.own || []; inner.own.push(info);
         info.analyzing = true;
@@ -309,7 +309,7 @@ class Analyzer {
   }
   get unusedCtes() { return this._unused || (this._unused = []); }
 
-  setKolu(body, env, consumer, outerScope, role, q) {
+  setKolu(body, env, consumer, outerScope, role, q, names) {
     const before = (this._tmp && this._tmp.real === consumer ? this._tmp : consumer).order.slice();
     const filterOp = body.op !== 'UNION' ? body.op : null;
     const prevOp = this.branchOp; this.branchOp = filterOp || prevOp;
@@ -317,8 +317,12 @@ class Analyzer {
     this.branchOp = prevOp;
     this.setOps.push({ stmt: this.cur.index, node: consumer.id, op: body.op, all: body.all, at: body.opAt, line: body.line, widths: this.widths(body, before.length, rightSpecs) });
     // sağ dalın sütunları konum olarak sol dalın sütunlarına eklenir
+    // BY NAME / CORRESPONDING: sıra değil ad eşleşir. Yalnız sağda olan sütun sona eklenir (BigQuery'de INNER ve LEFT eklemez)
+    const adi = c => low(c.asilAd || c.name), sol = body.byName ? new Map(before.map(k => [adi(this.cols.get(k)), k])) : null, tmp = this._tmp && this._tmp.real === consumer ? this._tmp : consumer;
     rightSpecs.forEach((sp, i) => {
-      const key = before[i]; if (!key) return; const col = this.cols.get(key);
+      let key = sol ? sol.get(adi(sp)) || sol.get('*') : before[i];
+      if (sol && !key && !filterOp && !/^(INNER|LEFT)$/.test(body.yan || '')) { const { key: _k, node: _n, ...yeni } = sp; yeni.asilAd = sp.asilAd || sp.name; yeni.name = names && names[tmp.order.length] || sp.name; this.writeSpec(consumer, yeni); return; }
+      if (!key) return; const col = this.cols.get(key);
       // Çıkan değer yalnız birinci koldan gelir; ikinci kol hangi satırların kalacağını belirler
       if (filterOp) { for (const d of sp.deps) this.condUses.push({ key: d.key, node: consumer.id, role: filterOp, line: body.line, stmt: this.cur.index }); col.union = body.op + (body.all ? ' ALL' : ''); return; }
       col.deps.push(...sp.deps); if (col.kind !== sp.kind) col.kind = 'calc'; (col.branchExprs = col.branchExprs || []).push(sp.expr || ''); col.union = body.op + (body.all ? ' ALL' : '');
@@ -332,7 +336,7 @@ class Analyzer {
       // Zincir soldan iç içe ağaçtır; kol kol dönülür, iç içe çağrılmaz (binlerce kollu UNION ALL yığını taşırıyordu)
       const kollar = []; let ilk = body; while (ilk.type === 'set') { kollar.push(ilk); ilk = ilk.left; }
       const left = this.setExpr(ilk, env, consumer, outerScope, role, names, null, 1);
-      while (kollar.length) this.setKolu(kollar.pop(), env, consumer, outerScope, role, kollar.length ? null : q);
+      while (kollar.length) this.setKolu(kollar.pop(), env, consumer, outerScope, role, kollar.length ? null : q, names);
       return left;
     }
     if (body.type === 'values') {
@@ -431,11 +435,13 @@ class Analyzer {
       const adli = it.expr.k === 'col' || (it.expr.k === 'param' && it.expr.degisken); // yordam değişkeni: çıktı sütunu onun adını taşır
       let name = it.alias || (adli ? it.expr.parts[it.expr.parts.length - 1] : (it.expr.pseudo || null));
       if (!name) { unnamed++; name = `(adsız ${unnamed})`; }
-      if (names && names[specs.length]) name = names[specs.length];
-      specs.push({ name, kind, deps, expr: this.snip(it.expr, 240), line: it.line, unnamed: !it.alias && !adli && !it.expr.pseudo });
+      const asilAd = name; if (names && names[specs.length]) name = names[specs.length];
+      specs.push({ name, asilAd, kind, deps, expr: this.snip(it.expr, 240), line: it.line, unnamed: !it.alias && !adli && !it.expr.pseudo });
       if (it.alias) scope.outAliases.set(low(it.alias), it.expr);
       else if (it.expr.k === 'col') { const ad = low(name), once = (scope.outNames = scope.outNames || new Map()).get(ad); scope.outNames.set(ad, scope.outNames.has(ad) && once !== it.expr ? null : it.expr); }
     });
+    // INSERT INTO t (a, b) SELECT * FROM kaynak: yıldızın açıldığı sütunlar biliniyorsa listedeki adları alır
+    if (names && names.length === specs.length && specs.some(x => x.viaStar) && !specs.some(x => x.star)) specs.forEach((x, i) => { x.asilAd = x.asilAd || x.name; x.name = names[i]; });
     for (const sp of specs) this.writeSpec(consumer, sp);
     if (sel.where) this.refs(sel.where, scope, 'WHERE', consumerReal);
     if (this.d === 'oracle' && sel.where) this.plusJoins(sel.where, block, consumerReal);
@@ -518,7 +524,7 @@ class Analyzer {
         const parts = it.parts;
         let cte = parts.length === 1 ? env.ctes.get(low(parts[0])) : null;
         // kendine başvuru yalnız özyinelemeli (UNION'lı) CTE'de anlamlıdır; değilse aynı adlı tablodur
-        if (cte && cte.analyzing && !(cte.def.query && cte.def.query.body && cte.def.query.body.type === 'set')) cte = null;
+        if (cte && cte.analyzing && !(cte.def.query && cte.def.query.body && cte.def.query.body.type === 'set')) cte = cte.dis && !cte.dis.analyzing ? cte.dis : null; // içteki WITH x AS (SELECT … FROM x): dıştaki x CTE'si
         if (cte) {
           cte.refs++;
           const n = cte.node;
@@ -733,6 +739,8 @@ class Analyzer {
       }
       // Oracle JSON nokta yazımı: b.metadata."KEY"."EMPNO" — sütun metadata'dır, kaynak b
       if (parts.length >= 3 && this.d === 'oracle') for (let sc = scope, dp = 0; sc; sc = sc.parent, dp++) { const src = sc.sources.find(s => s.aliasL === low(parts[0])); if (src) return Object.assign(this.refTo(src, parts[1], dp > 0, false), { field: parts.slice(2).join('.') }); }
+      // Snowflake: vt.sema.tablo.sütun.alan: tablonun tam adı yazılıysa sonrası sütun ve alanıdır
+      if (parts.length >= 5 && this.d === 'snowflake') for (let sc = scope, dp = 0; sc; sc = sc.parent, dp++) { const src = sc.sources.find(s => !s.alias && s.fullL === low(parts.slice(0, 3).join('.'))); if (src) return Object.assign(this.refTo(src, parts[3], dp > 0, false), { field: parts.slice(4).join('.') }); }
       if (parts.length >= 2 && (this.d === 'bigquery' || this.d === 'databricks')) { // Databricks/Spark: struct alanı da a.b.c
         // takma.yapi.alan (t.adres.il, proje.veri.tablo.adres.il): önce baştaki kaynak aranır; yoksa "t" tablonun bir sütunu sanılıyordu
         for (let k = parts.length - 2; k >= 1; k--) {

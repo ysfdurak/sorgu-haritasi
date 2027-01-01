@@ -101,7 +101,7 @@ server.registerTool('sorgu_haritasi', {
   const av = assumedText(res, i, lang); if (av) out.push('', av);
   if (res.statements.length > 1) {
     out.push('', `### ${t(lang, 'st.label')}`);
-    for (const s of res.stats) out.push(`- ${s.index + 1}. ${t(lang, 'st.kind.' + s.kind)}${s.target ? ' ' + s.target : ''} · ${t(lang, 'risk.line', { n: s.line })}${s.mappable ? ` · ${s.tables}T/${s.cols}C${s.high ? ' · ' + t(lang, 'sev.high') + ' ' + s.high : ''}` : ''}`);
+    for (const s of res.stats) out.push(`- ${s.index + 1}. ${t(lang, 'st.kind.' + (s.islem || s.kind))}${s.target ? ' ' + s.target : ''} · ${t(lang, 'risk.line', { n: s.line })}${s.mappable ? ` · ${s.tables}T/${s.cols}C${s.high ? ' · ' + t(lang, 'sev.high') + ' ' + s.high : ''}` : ''}`);
   }
   const st = res.statements[i];
   out.push('', `### ${t(lang, 'tab.map')}`);

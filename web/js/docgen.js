@@ -66,7 +66,7 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
   const multi = mapped.length > 1;
   for (const s of mapped) {
     const h = multi ? '###' : '##';
-    if (multi) L.push(`## ${s.index + 1}. ${t(lang, 'st.label').toLowerCase().replace(TR_FOLD, trFold)} · ${t(lang, 'st.kind.' + s.kind)}${s.target ? ' ' + text(s.target) : ''} · ${t(lang, 'risk.line', { n: s.line })}`, '');
+    if (multi) L.push(`## ${s.index + 1}. ${t(lang, 'st.label').toLowerCase().replace(TR_FOLD, trFold)} · ${t(lang, 'st.kind.' + (s.islem || s.kind))}${s.target ? ' ' + text(s.target) : ''} · ${t(lang, 'risk.line', { n: s.line })}`, '');
     L.push(`${h} ${t(lang, 'doc.h.summary')}`, '', text(summaryText(data, s.index, lang)) + ' ' + text(riskText(data, s.index, lang)), '');
     const st = data.statements[s.index];
     const nodes = st.nodes.map(id => data.nodes.get(id));

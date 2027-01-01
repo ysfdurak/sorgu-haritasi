@@ -13,7 +13,7 @@ Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod
 | Canlı | https://sorgu-haritasi.ysfdurak.com |
 | Depo | https://github.com/ysfdurak/sorgu-haritasi |
 | Durum | 0.13.1 (1 Ocak 2027); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
-| Kapsam | 94 SQL kuralı, 8 Power BI model kuralı, 8 diyalekt, 10 MCP aracı |
+| Kapsam | 95 SQL kuralı, 8 Power BI model kuralı, 8 diyalekt, 10 MCP aracı |
 
 ## 2. Sorun ve kararlar
 
@@ -40,7 +40,7 @@ flowchart LR
   S[SQL metni] --> L[lexer.js<br/>sözcüklere ayırır]
   L --> P[parser.js<br/>ağaç kurar]
   P --> A[analyze.js<br/>tabloları ve sütunları bağlar]
-  A --> R[rules.js<br/>94 kural]
+  A --> R[rules.js<br/>95 kural]
   R --> U[Web: harita, köken, riskler]
   R --> M[MCP, komut satırı, VS Code, SSMS menüsü]
   K[Klasör: SQL, dbt, Power BI, SSIS] --> PR[project.js<br/>dosyalar arası bağ]
