@@ -198,10 +198,29 @@ Dosyaları ve beklenen cevapları o araçların depolarından aldık; hangi depo
 
 | Yüksek + orta | 0.15.0 | 0.16.0, ilk koşu | 0.16.0, okunanlar düzeltildikten sonra |
 |---|---:|---:|---:|
-| Daha önce hiç bakılmamış 54 depo, 1.122 dosya | 279 | 215 | 115 |
+| Daha önce hiç bakılmamış 54 depo, 1.122 dosya | 279 | 215 | 110 |
 | Geliştirirken okunan 153 depo, 2.909 dosya | 593 | – | 282 |
 
 Dürüst sayı ilk koşudur: kurallar o depolara göre ayarlanmadan alındı. İlk koşuda "bilinmeyen sütun" uyarısı 22'den 35'e çıkmıştı (`l_comment` ile `comment` yazım hatası sanılıyordu); düzeltildi. Düzeltmeden sonra kalanlardan 40 uyarı okundu: yaklaşık 25'i gerçekten bakmaya değerdi. Okuyan kuralları yazan tarafla aynıdır; bağımsız bir okuma değildir.
+
+## Zor sorgu sınavı (0.16.0, 1 Ocak 2027)
+
+Gerçek depolarda sorguların çoğu kısadır; yukarıdaki ortalama zor sorgudaki başarıyı göstermez. Bu yüzden 72.948 gerçek dosyadan yalnız en karmaşık ifadeler seçildi: en az 100 satır, 8 join ve 4 iç blok; bir depodan en çok 8. Sonuç 51 depodan 140 ifade, 53.007 satır; ortanca 208 satır, 16 join, 18 blok; en büyüğü 3.238 satır.
+
+| | 0.15.0 | 0.16.0 |
+|---|---:|---:|
+| Yüksek + orta uyarı | 217 | 146 |
+| Okunamayan parçası olan ifade | 18 | 15 |
+| Yerleştirilen hata: join'in iki yanı aynı tablo (195) | 129 | 193 |
+| Yerleştirilen hata: `IS NULL` yerine `= NULL` (156) | 151 | 154 |
+| Yerleştirilen hata: `GROUP BY`'dan silinen sütun (97) | 88 | 91 |
+
+- Tablolar: sqlglot'un okuyabildiği 86 ifadenin 71'inde liste birebir aynı; kalan 15'i geçici tablo ve `@şema.tablo` yazımının iki araçta farklı adlandırılması.
+- Sütun kökeni: sqlglot'un kaynak çıkarabildiği 275 sütunun 206'sı birebir aynı. 57'sinde biz daha çok kaynak buluyoruz. Kalan 12 farkın hepsi açılıp okundu; yanlış kaynak bulunmadı. İkisinde eksik kaynak var: tablo döndüren işlevden (`sys.fn_builtin_permissions`) gelen sütunu kaynak olarak göstermiyoruz.
+- Süre: ortanca yaklaşık 20 ms, en uzun yaklaşık 250 ms (Linux, tek çekirdek).
+- Sınırlar: dbt makrosunun ürettiği ad, yordamından ayrılmış parametre ve paket işlevi okunamayan parça olarak bildirilir. Yerleştirilen hatalar üç türdür; öteki kuralların zor sorgudaki yakalama oranı ölçülmedi. Kaçanlar okunup düzeltildi ve aynı sorgularla yeniden ölçüldü; 0.16.0 sütunu bu yüzden ilk kez görülen sorgudaki oran değildir. Düzeltmeden önceki değer 0.15.0 sütunudur.
+
+Kendi klasörünüzde tekrarlamak için: `node tools/zor-sinav.mjs <klasör>`. Sentetik eşi (300+ satır, sekiz lehçe) her PR'da koşar: `tests/zor-sorgu.test.mjs`.
 
 ## Klasör taramasında gereksiz uyarı (0.15.0, 1 Ocak 2027)
 

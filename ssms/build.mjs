@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SCHEMA_QUERIES } from '../web/js/schemaquery.js';
+import { SITE } from '../web/js/i18n.js';
 const K = path.dirname(fileURLToPath(import.meta.url)), W = path.join(K, '../web'), D = path.join(K, 'dist');
 const oku = p => fs.readFileSync(p, 'utf8');
 fs.rmSync(D, { recursive: true, force: true }); fs.mkdirSync(D, { recursive: true });
@@ -17,6 +18,7 @@ const degis = (a, b) => { const y = h.replace(a, () => b); if (y === h) throw ne
 // connect-src yok: sayfa hiçbir adrese istek atamaz
 degis('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'">\n<meta name="robots" content="noindex">`);
 for (const r of [/<link rel="canonical"[^>]*>\n/, /<link rel="alternate"[^>]*>\n/, /<link rel="alternate"[^>]*>\n/, /<link rel="alternate"[^>]*>\n/, /<link rel="manifest"[^>]*>\n/, /<link rel="apple-touch-icon"[^>]*>\n/, /<script src="geri-bildirim\.js"[^>]*><\/script>\n/]) degis(r, '');
+degis('href="kurallar.html"', `href="${SITE}kurallar.html"`); // kural sayfası pakette yok; adresi app.js de dile göre aynı kökle yazar
 // Gömmeden önce sayfada yalnız bu üç yerel dosya kalmış olmalı; index.html'e yenisi eklenirse paketleme durur
 const dis = [...h.matchAll(/(?:src|href)="(?!https:|data:|#)([^"]+)"/g)].map(m => m[1]).join();
 if (dis !== 'fonts/fonts.css,app.css,js/app.js') throw new Error('tek dosyalık sayfada beklenmeyen dış dosya: ' + dis);

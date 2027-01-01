@@ -311,6 +311,7 @@ export function ekKurallar(res, acik) {
   // Sorgu ağacı kuralları
   const ifadeDin = st => st && (st.dynamic || st.assembled);
   for (const b of res.blocks) {
+    if (b.ikinci || (b.sel && b.sel.sentetik)) continue;
     const st = res.statements[b.stmt]; if (ifadeDin(st)) continue;
     const S = b.scope.sources, sel = b.sel, nerede = [], yazilan = e => e && e.s != null;
     if (sel) { sel.items.forEach(it => it.expr && nerede.push(it.expr)); [sel.where, sel.having].forEach(e => e && nerede.push(e)); sel.groupBy.forEach(e => nerede.push(e)); (b.orderBy || []).forEach(o => o.e && nerede.push(o.e)); }

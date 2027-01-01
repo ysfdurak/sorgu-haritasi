@@ -260,7 +260,7 @@ class Analyzer {
     const info = { index: st.index, kind: st.kind, line: st.line, s: st.s, end: st.end, keyword: st.keyword, target: st.target ? st.target.name : null, ...(st.islem ? { islem: st.islem } : {}), ...(st.actions ? { actions: st.actions } : {}), ...(st.deleteBySource ? { deleteBySource: true, sourceFiltered: st.sourceFiltered } : {}), ...(st.dynamic ? { dynamic: true } : {}), ...(st.assembled ? { assembled: st.assembled } : {}), ...(st.cursor ? { cursor: true } : {}), ...(st.objects ? { objects: st.objects } : {}), nodes: [], tables: new Map(), result: null };
     this.cur = info; this.stmts.push(info); this.agac = st;
     const env = { ctes: new Map(), parent: null };
-    if (st.withCtes) this.ctes(st.withCtes, env, st.index);
+    if (st.withCtes) { const b0 = this.blocks.length; this.ctes(st.withCtes, env, st.index); if (st.onCtes) for (const b of this.blocks.slice(b0)) b.ikinci = true; /* aynı adımlar asıl ifadede de çözülür; uyarı orada */ }
     switch (st.kind) {
       case 'select': case 'select_into': {
         if (!st.query) break;
@@ -302,7 +302,7 @@ class Analyzer {
       this.produced.set(low(st.outputInto.name), lg.id);
     }
     // Birden çok eklemenin paylaştığı CTE birinde kullanılmayabilir: hiçbirinde kullanılmıyorsa ilkinde söylenir
-    if (env.own) for (const c of env.own) { if (st.sharedCtes) { const o = this.sharedUse || (this.sharedUse = new Map()); const g = o.get(c.def) || { cte: c, stmt: st.index, refs: 0 }; g.refs += c.refs; o.set(c.def, g); } else if (!c.refs) this.unusedCtes.push({ cte: c, stmt: st.index }); }
+    if (env.own) for (const c of env.own) { if (st.onCtes) continue; /* asıl ifadede söylenir */ if (st.sharedCtes) { const o = this.sharedUse || (this.sharedUse = new Map()); const g = o.get(c.def) || { cte: c, stmt: st.index, refs: 0 }; g.refs += c.refs; o.set(c.def, g); } else if (!c.refs) this.unusedCtes.push({ cte: c, stmt: st.index }); }
     info.nodeCount = info.nodes.length;
     delete info.tables;
   }

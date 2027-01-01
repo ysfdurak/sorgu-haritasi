@@ -1,7 +1,7 @@
 // Sorgu Haritası arayüzü. Durum tek bir nesnede (S) tutulur; her değişiklikten sonra ilgili parça
 // yeniden çizilir. Çözümleme Web Worker'da yapılır; sonuç hydrate() ile Map'li yapıya döner.
 // Ekrana yazılan her metin esc() ile kaçışlanır: tablo ve sütun adları kullanıcının sorgusundan gelir.
-import { t, findingText, DICT, ruleLabel, RULE_LABELS, checkSql, diffText, diffSummary, diffHasText, DIFF_GROUPS, ruleUrl } from './i18n.js';
+import { t, findingText, DICT, ruleLabel, RULE_LABELS, checkSql, diffText, diffSummary, diffHasText, DIFF_GROUPS, ruleUrl, SITE } from './i18n.js';
 import { EK, EK_GRUP, EK_GRUP_AD, EK_ADLAR } from './ek-kural.js';
 import { hydrate, traceUp, traceDown, outputsOf, mainStatement, applyFixes, applyRisky, fixText, safeFix } from './core.js';
 import { LIMITS } from './parser.js';
@@ -44,7 +44,7 @@ function applyStatic() {
   document.documentElement.lang = S.lang;
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = L(el.dataset.i18n);
   for (const el of document.querySelectorAll('[data-i18n-attr]')) for (const pair of el.dataset.i18nAttr.split(',')) { const [a, k] = pair.split(':'); el.setAttribute(a, L(k)); }
-  $('langSwitch').setAttribute('lang', S.lang === 'tr' ? 'en' : 'tr'); $('kurallarLink').href = S.lang === 'tr' ? 'kurallar.html' : 'rules.html';
+  $('langSwitch').setAttribute('lang', S.lang === 'tr' ? 'en' : 'tr'); $('kurallarLink').href = (location.protocol === 'file:' ? SITE : '') + (S.lang === 'tr' ? 'kurallar.html' : 'rules.html');
   document.title = S.lang === 'tr' ? 'Sorgu Haritası · SQL sorgusunun haritası, sütun kökeni ve riskleri' : 'Query Map · Map, column lineage and risks of a SQL query';
   document.querySelector('.brand h1').textContent = $('altAd').textContent = S.lang === 'tr' ? 'Sorgu Haritası' : 'Query Map';
   if (ILK && ILK.dosya) document.title = ILK.dosya + ' · ' + $('altAd').textContent;
