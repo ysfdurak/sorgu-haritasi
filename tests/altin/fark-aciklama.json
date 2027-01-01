@@ -31,8 +31,8 @@
  },
  {
   "tur": "bulgu + crossDbTran",
-  "sayi": 4,
-  "ozet": "344058b65500",
+  "sayi": 11,
+  "ozet": "1ab8f061e9e7",
   "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): aynı işlemde iki veritabanına yazma kuralı (yeni)."
  },
  {
@@ -271,9 +271,9 @@
  },
  {
   "tur": "puan",
-  "sayi": 230,
-  "ozet": "0e87560723c4",
-  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar; BY NAME / CORRESPONDING sütunları ada göre eşler; ON/BY listesi ve INNER hangi sütunun döneceğini belirler; SET a = DEFAULT sütun okuması değildir; nesne yazımı, yapı alanı ve beş parçalı ad okunur."
+  "sayi": 235,
+  "ozet": "0b79ce170b5a",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar; BY NAME / CORRESPONDING sütunları ada göre eşler; ON/BY listesi ve INNER hangi sütunun döneceğini belirler; SET a = DEFAULT sütun okuması değildir; nesne yazımı, yapı alanı ve beş parçalı ad okunur. Yeni crossDbTran kuralının soruları da sayıma girer."
  },
  {
   "tur": "koşulda kullanım",
@@ -283,9 +283,9 @@
  },
  {
   "tur": "bulgu önem sırası",
-  "sayi": 43,
-  "ozet": "2fa745eee800",
-  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; SET a = DEFAULT sütun okuması değildir; INSERT ALL her hedefi kendi sorgusu ve WHEN koşuluyla okur; aynı adlı iç içe CTE dıştakini okur; CREATE TABLE sütununda uzunluksuz varchar kuralı genişledi."
+  "sayi": 50,
+  "ozet": "d7bf21d562a5",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; SET a = DEFAULT sütun okuması değildir; INSERT ALL her hedefi kendi sorgusu ve WHEN koşuluyla okur; aynı adlı iç içe CTE dıştakini okur; CREATE TABLE sütununda uzunluksuz varchar kuralı genişledi. Yeni crossDbTran kuralının soruları da sayıma girer."
  },
  {
   "tur": "klasör: files",
