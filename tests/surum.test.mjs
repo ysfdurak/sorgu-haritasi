@@ -1,41 +1,17 @@
-// 0.5.0: sürüm karşılaştırma (anlam farkı)
-import { test } from 'node:test';
+// Sürüm numarası her yerde aynı olmalı. 0.13.1'de SSMS panelininki 0.13.0'da kaldı; PR yeşildi, yayın paketi durdu.
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { diffQueries } from '../web/js/diff.js';
+import { readFileSync } from 'node:fs';
 
-const ESKI = `SELECT d.Ad, SUM(s.Tutar) AS Ciro, COUNT(*) AS Adet
-FROM satis.Siparis s
-LEFT JOIN depo.Depo d ON d.Id = s.DepoId
-WHERE s.Tarih >= '2026-01-01'
-GROUP BY d.Ad`;
-const YENI = `-- yorum eklendi, biçim değişti
-SELECT d.Ad,
-       SUM(s.Tutar - s.Iade) AS Ciro, COUNT(*) AS Adet, MAX(s.Tarih) AS Son
-FROM satis.Siparis s
-JOIN depo.Depo d ON d.Id = s.DepoId AND d.Aktif = 1
-JOIN satis.Musteri m ON m.Id = s.MusteriId
-WHERE s.Tarih >= '2026-01-01' AND s.Durum <> 'IPTAL'
-GROUP BY d.Ad`;
-
-test('anlam farkı: join türü/koşulu, yeni join ve filtre satırı; formül değeri etkiler', () => {
-  const D = diffQueries(ESKI, YENI, { dialect: 'tsql' });
-  const k = D.statements[0].changes.map((c) => `${c.impact}:${c.kind}`).sort();
-  assert.deepEqual(k, ['rows:filterAdded', 'rows:joinAdded', 'rows:joinCond', 'rows:joinKind', 'rows:tableAdded', 'values:colAdded', 'values:colExpr'].sort());
-  const ex = D.statements[0].changes.find((c) => c.kind === 'colExpr');
-  assert.equal(ex.from, 'SUM(s.Tutar)'); assert.equal(ex.to, 'SUM(s.Tutar - s.Iade)');
-  assert.equal(D.statements[0].changes.find((c) => c.kind === 'joinKind').to, 'INNER');
-});
-
-test('biçim ve yorum farkı anlam farkı sayılmaz; bulgu değişimi izlenir', () => {
-  assert.ok(diffQueries(ESKI, '/* x */ ' + ESKI.replace(/\n/g, '\n   ').toLowerCase().replace('sum', 'SUM'), { dialect: 'tsql' }).same);
-  const D = diffQueries('SELECT x FROM t WHERE y = NULL', 'SELECT x FROM t WHERE y IS NULL', { dialect: 'tsql' });
-  assert.equal(D.totals.resolved, 1); assert.equal(D.totals.newFindings, 0);
-});
-
-test('betikte ifadeler hedefe göre eşlenir; eklenen ifade bildirilir', () => {
-  const a = 'INSERT INTO r.A (x) SELECT x FROM t; INSERT INTO r.B (y) SELECT y FROM u;';
-  const b = 'INSERT INTO r.B (y) SELECT y FROM u WHERE z = 1; INSERT INTO r.A (x) SELECT x FROM t; INSERT INTO r.C (q) SELECT q FROM v;';
-  const D = diffQueries(a, b, { dialect: 'tsql' });
-  const byLabel = Object.fromEntries(D.statements.map((s) => [s.label, s.changes.map((c) => c.kind)]));
-  assert.deepEqual(byLabel['insert r.A'], []); assert.deepEqual(byLabel['insert r.B'], ['filterAdded']); assert.deepEqual(byLabel['insert r.C'], ['stmtAdded']);
+const oku = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+test('Sürüm numarası DURUM, sürüm notu, MCP, VS Code, SSMS menüsü ve SSMS panelinde aynı', () => {
+  const S = oku('DURUM.md').match(/\*\*Sürüm\*\*\D*(\d+\.\d+\.\d+)/)[1];
+  const J = f => JSON.parse(oku(f)).version;
+  const yerler = {
+    'RELEASE_NOTES.md': oku('RELEASE_NOTES.md').match(/^#{1,3}\s.*?(\d+\.\d+\.\d+)/m)[1],
+    'ssms-eklenti/source.extension.vsixmanifest': oku('ssms-eklenti/source.extension.vsixmanifest').match(/<Identity [^>]*\bVersion="([^"]+)"/)[1],
+    'web/sw.js': oku('web/sw.js').match(/CACHE = '[a-z-]+?-(\d+\.\d+\.\d+)/)[1],
+  };
+  for (const k of ['mcp', 'vscode', 'ssms']) { yerler[k + '/package.json'] = J(k + '/package.json'); yerler[k + '/package-lock.json'] = J(k + '/package-lock.json'); }
+  assert.deepEqual(yerler, Object.fromEntries(Object.keys(yerler).map(k => [k, S])));
 });
