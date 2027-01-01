@@ -11,6 +11,7 @@ export { traceUp, traceDown, outputsOf };
 
 export const MAPPABLE = new Set(['select', 'select_into', 'insert', 'view', 'ctas', 'update', 'delete', 'merge']);
 
+let sonAciklama = { schema: '', map: new Map() }; // proje taramasında şemanın açıklamaları dosya başına yeniden okunmaz
 export function run(sql, opts = {}) {
   const t0 = Date.now();
   // dbt / Jinja şablonu: aynı uzunlukta SQL'e çevrilir (satırlar korunur); düzeltme önerisi kaynakla örtüşmeyeceği için kapatılır
@@ -21,7 +22,8 @@ export function run(sql, opts = {}) {
   if (jinja) res.jinja = { refs: jinja.refs, sources: jinja.sources };
   else if (opts.dbt) res.jinja = { refs: [], sources: [] }; // proje modunda önceden çözülmüş dbt modeli
   // 0.5.0: sütun/tablo açıklamaları (MS_Description, COMMENT) — iş sözlüğü
-  res.descriptions = Object.fromEntries(descriptions((opts.schema || '') + '\n' + sql));
+  if (sonAciklama.schema !== (opts.schema || '')) sonAciklama = { schema: opts.schema || '', map: descriptions(opts.schema || '') };
+  res.descriptions = Object.fromEntries([...sonAciklama.map, ...descriptions(sql)]);
   const ayar = opts.config ? (opts.config.rules instanceof Map ? opts.config : parseConfig(opts.config)) : null;
   const all = runRules(res);
   // 0.14.0: ekip kuralları (hız, tasarım, ad, biçim) yalnız ayarda açıldıysa; listenin sonunda durur, puana girmez

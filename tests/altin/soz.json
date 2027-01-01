@@ -613,6 +613,48 @@
 "another session"
 ]
 ],
+"nestedTran": [
+[
+"SAVEPOINT"
+],
+[],
+[
+"SAVEPOINT"
+],
+[],
+[
+"İkinci BEGIN yok sayılır",
+"second BEGIN is ignored"
+]
+],
+"dropColumn": [
+[
+"sonraki sürümde sil"
+],
+[],
+[
+"next release"
+],
+[],
+[
+"çalıştığı anda hata verir",
+"fails as soon as"
+]
+],
+"triggerOff": [
+[
+"ENABLE TRIGGER ekle"
+],
+[],
+[
+"Add ENABLE TRIGGER"
+],
+[],
+[
+"sessizce durur",
+"silently stops"
+]
+],
 "raiserrorLog": [
 [
 "2754"

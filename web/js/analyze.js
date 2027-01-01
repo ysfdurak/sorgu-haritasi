@@ -75,6 +75,7 @@ const semaliKaynak = (srcs, full) => { const aday = srcs.filter(s => !s.alias &&
 const SATIR_ADI = new Set(['postgres', 'bigquery', 'databricks']); // tablo adı ifade içinde satır değeri olan lehçeler
 // LEFT SEMI / ANTI JOIN'in sağındaki tablo yalnız o birleşimin ON koşulunda görünür; SELECT ve WHERE onu görmez
 const gorunen = (sc, join) => sc && sc.sources.some(s => s.yari && !(join && join.right.includes(s))) ? Object.create(sc, { sources: { value: sc.sources.filter(s => !s.yari || (join && join.right.includes(s))) } }) : sc;
+export const semaOkuma = { n: 0 }; // şema metni kaç kez baştan okundu (klasör taramasının hız denetimi)
 class Schema {
   constructor() { this.full = new Map(); this.last = new Map(); this.adas = new Map(); this.count = 0; }
   add(parts, columns, from, meta, keys) {
@@ -94,7 +95,15 @@ class Schema {
     const l = this.last.get(low(clean[clean.length - 1]));
     return l && l !== 'ambiguous' ? l : null;
   }
+  // Proje taramasında aynı şema her dosyada yeniden okunmaz: son metnin add çağrıları saklanır, tablolar her seferinde yeniden kurulur
   addText(text, dialect) {
+    if (Schema.son && Schema.son.text === text && Schema.son.dialect === dialect) { for (const a of Schema.son.L) this.add(...a); return; }
+    const L = []; this.add = (...a) => { L.push(a); Schema.prototype.add.apply(this, a); };
+    try { this.metniOku(text, dialect); } finally { delete this.add; }
+    Schema.son = { text, dialect, L };
+  }
+  metniOku(text, dialect) {
+    semaOkuma.n++;
     if (/\bCREATE\s+(OR\s+REPLACE\s+)?(TEMP\w*\s+)?TABLE\b/i.test(text)) {
       for (const st of parse(text, dialect).statements) if (st.kind === 'create_table' && st.defs && !st.defs.benzer) this.add(st.target.parts, st.defs, 'schema', st.meta, st.keys);
       return;

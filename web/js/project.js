@@ -7,7 +7,7 @@
 //    "bu tabloyu değiştirirsem ne etkilenir?" sorusunun cevabı.
 // Web arayüzü, Web Worker ve MCP sunucusu bu modülü kullanır. Hiçbir şey çalıştırılmaz, ağa çıkılmaz.
 import { TR_FOLD, trFold } from './fold.js';
-import { run, outputsOf, traceUp } from './core.js';
+import { run, stmtStats, outputsOf, traceUp } from './core.js';
 import { parse } from './parser.js';
 import { tokenize, detectDialect } from './lexer.js';
 import { extractEmbedded, modelQueries, EMBED_EXT } from './embedded.js';
@@ -32,6 +32,8 @@ const WRITE_OPS = new Set(['INSERT', 'UPDATE', 'DELETE', 'MERGE', 'SELECT INTO',
 
 import { stmtScore, fileScore, COUNTED_ISSUES } from './score.js';
 import { assumedFiles } from './docgen.js';
+import { baglar } from './matris.js';
+import { tekrarsiz, yerEki } from './tekrar.js';
 import { t as metin } from './i18n.js';
 export { stmtScore, fileScore };
 
@@ -116,6 +118,14 @@ function summedCols(res, x) {
 }
 
 // Tek bir dosyanın sonucundan okunan / yazılan kalıcı tablolar
+// Tablo bağları ifade ifade: hedef ← o ifadenin okuduğu tablolar (bkz. matris.js)
+function tableLinks(res, model) {
+  const oku = new Map(), L = [];
+  for (const n of res.nodes.values()) if (n.kind === 'table') { const k = normName(n.name); if (!k) continue; if (!oku.has(n.stmt)) oku.set(n.stmt, new Set()); oku.get(n.stmt).add(k); }
+  for (const n of res.nodes.values()) if (((n.kind === 'target' && WRITE_OPS.has(n.op)) || n.kind === 'view') && oku.has(n.stmt)) L.push({ to: normName(n.name), from: [...oku.get(n.stmt)], line: n.line });
+  if (model && !L.length) for (const [, k] of oku) L.push({ to: normName(model), from: [...k], line: 1 });
+  return baglar(L.filter(x => x.to), isTemp);
+}
 function readsWrites(res) {
   const reads = new Map(), writes = new Map();
   const put = (m, name, line, how) => { const k = normName(name); if (!k || isTemp(k)) return; if (!m.has(k)) m.set(k, { name: k, lines: new Set(), how: new Set() }); const e = m.get(k); if (line) e.lines.add(line); if (how) e.how.add(how); };
@@ -132,6 +142,10 @@ function readsWrites(res) {
 }
 
 // files: [{ name, sql }]. opts: { dialect, schema, onProgress(i, n) }
+// Geçiş (migration) dosyaları tablonun eski hâline yazılmıştır: bugünkü şemada olmayan sütun o gün vardı; bir kez çalıştığı için yavaşlık uyarısı da bilgidir
+const GOC_YOLU = /(^|\/)(migrations?|migrate|flyway|liquibase|alembic|changelogs?|gecis|geçiş)\/|(^|\/)V\d+(_\d+)*__/i;
+const TEST_YOLU = /(^|\/)(tests?|specs?|fixtures?|seeds?|samples?|examples?|mocks?|testdata|ornek|örnek)\/|(^|[\/_.-])(tests?|seeds?|fixtures?|mock|sample_?data)([_.-][^\/]*)?\.sql$/i;
+const TEST_KURAL = new Set(['dmlNoWhere', 'cartesianComma', 'cartesianJoin', 'topNoOrder', 'floatMoney', 'tableLock', 'tranNoCommit', 'triggerOff', 'dropCascade']);
 export function runProject(files, opts = {}) {
   const t0 = Date.now();
   // 0.5.0: Power BI / SSIS / SSRS dosyaları içindeki SQL ve tablo başvuruları ayrı "tüketici" parçalar olur
@@ -198,14 +212,33 @@ export function runProject(files, opts = {}) {
   const votes = {}; for (const f of files) { const d = dialectOf(f); votes[d] = (votes[d] || 0) + f.sql.length; }
   const projDialect = opts.dialect && opts.dialect !== 'auto' ? opts.dialect : Object.entries(votes).sort((a, b) => b[1] - a[1])[0]?.[0] || 'tsql';
 
+  // Karışık klasör (mysql/ ve postgres/ yan yana): izi açık olan dosya kendi lehçesiyle okunur
+  const lehce = f => { if ((opts.dialect && opts.dialect !== 'auto') || f.origin || f.dbt) return projDialect; const d = detectDialect(f.sql), s = d.scores || {}; return d.dialect !== projDialect && s[d.dialect] >= 6 && s[d.dialect] >= 3 * (s[projDialect] || 0) ? d.dialect : projDialect; };
+
   // 1) şema: bütün CREATE TABLE / tablo değişkeni tanımları (türleriyle)
-  const schemaParts = [];
+  const schemaParts = [], tanimlar = [], testMi = f => TEST_YOLU.test(f.name.replace(/\\/g, '/')), gercekVar = files.some(f => !testMi(f) && /\bCREATE\s+(?:\w+\s+){0,3}TABLE\b/i.test(f.sql));
   let schemaTables = 0;
+  // ALTER TABLE t ADD sütun tür: başka dosyada sonradan eklenen sütun da şemadadır, "böyle bir sütun yok" denmez
+  const eklenen = new Map();
+  for (const f of files) if (/\bALTER\s+TABLE\b/i.test(f.sql)) for (const m of f.sql.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' ').matchAll(/\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?((?:\[[^\]]+\]|"[^"]+"|`[^`]+`|[\w$#]+)(?:\s*\.\s*(?:\[[^\]]+\]|"[^"]+"|`[^`]+`|[\w$#]+))*)\s+(?:WITH\s+(?:NO)?CHECK\s+)?(ADD\s[^;]{1,4000})/gi)) {
+    const ad = normName(m[1]); let d = 0, x = ''; const L = []; for (const c of m[2].split(/\n\s*GO\b|\b(?:END|BEGIN|ALTER\s+TABLE|UPDATE|IF|EXEC)\b/i)[0]) { if (c === '(') d++; if (c === ')') d--; if (c === ',' && d <= 0) { L.push(x); x = ''; } else x += c; } L.push(x);
+    for (const y of L) { const z = /^\s*(?:ADD\s+)?(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?\(?\s*(\[[^\]]+\]|"[^"]+"|`[^`]+`|[\p{L}_][\p{L}\p{N}_$#]*)\s+([A-Za-z]\w*(?:\s*\([^)]*\))?)/iu.exec(y); if (z && !/^(CONSTRAINT|PRIMARY|FOREIGN|UNIQUE|CHECK|INDEX|KEY|DEFAULT|PARTITION|PERIOD|DROP|ALTER|RENAME|ADD|SET|FULLTEXT)$/i.test(z[1])) { if (!eklenen.has(ad)) eklenen.set(ad, []); eklenen.get(ad).push([z[1], z[2]]); } }
+  }
+  const sonradanEklenen = (metin, ad) => {
+    const L = eklenen.get(ad) || (ad.includes('.') ? eklenen.get(ad.split('.').pop()) : [...eklenen].filter(([k]) => k.endsWith('.' + ad)).map(x => x[1])[0]); if (!L) return metin;
+    const a = metin.indexOf('('); let d = 0, z = -1; for (let i = a; i >= 0 && i < metin.length; i++) { if (metin[i] === '(') d++; else if (metin[i] === ')' && !--d) { z = i; break; } } if (z < 0) return metin;
+    const var_ = new Set([...metin.slice(a, z).matchAll(/[\p{L}_][\p{L}\p{N}_$#]*/gu)].map(x => low(x[0]))), yeni = L.filter(([c]) => { const k = low(c.replace(/[\[\]"`]/g, '')); return !var_.has(k) && var_.add(k); });
+    return yeni.length ? metin.slice(0, z).replace(/\s*(?:--[^\n]*)?$/, x => x + '\n') + ', ' + yeni.map(([c, t]) => `${c} ${t}`).join(', ') + metin.slice(z) : metin;
+  };
   for (const f of files) {
     if (!/\bCREATE\s+(OR\s+REPLACE\s+)?(GLOBAL\s+)?(TEMP\w*\s+)?TABLE\b/i.test(f.sql)) continue;
-    let p; try { p = parse(f.sql, projDialect); } catch { continue; }
-    for (const st of p.statements) if (st.kind === 'create_table' && st.defs && st.target && !st.target.tableVar && !isTemp(normName(st.target.name))) { schemaParts.push(f.sql.slice(st.s, st.end).replace(/;?\s*$/, ';')); schemaTables++; }
+    let p; if (gercekVar && testMi(f)) continue; /* testin kurduğu küçük tablo asıl şemayı ezmesin */ try { p = parse(f.sql, lehce(f)); } catch { continue; }
+    for (const st of p.statements) if (st.kind === 'create_table' && st.defs && st.target && !st.target.tableVar && !isTemp(normName(st.target.name))) { tanimlar.push({ ad: normName(st.target.name), metin: f.sql.slice(st.s, st.end).replace(/;?\s*$/, ';'), cols: st.defs, meta: st.meta || [] }); schemaTables++; }
   }
+  // Aynı adlı tablo iki yerde ayrı sütunlarla kurulmuşsa (alıştırma klasörleri, eski ve yeni kurulum) hangisi geçerli bilinmez: sütunlar birleştirilir
+  const ayniAd = new Map(); for (const x of tanimlar) { if (!ayniAd.has(x.ad)) ayniAd.set(x.ad, []); ayniAd.get(x.ad).push(x); }
+  for (const [ad, L] of ayniAd) if (L.length > 1) { if (!eklenen.has(ad)) eklenen.set(ad, []); for (const x of L) for (const c of x.cols) { const m = x.meta.find(y => y.name === c); eklenen.get(ad).push([/^[\p{L}_][\p{L}\p{N}_$#]*$/u.test(c) ? c : `"${c}"`, (m && m.type) || 'varchar']); } }
+  for (const x of tanimlar) schemaParts.push(sonradanEklenen(x.metin, x.ad));
   let schema = [opts.schema || '', schemaParts.join('\n')].filter(Boolean).join('\n');
 
   // 2) dosyalar
@@ -215,10 +248,14 @@ export function runProject(files, opts = {}) {
   files.forEach((f, idx) => {
     if (opts.onProgress) opts.onProgress(idx, files.length, f.name);
     let res;
-    try { res = run(f.sql, { dialect: projDialect, schema, noFix: !!f.dbt, dbt: !!f.dbt, config: cfg }); }
+    try { res = run(f.sql, { dialect: lehce(f), schema, noFix: !!f.dbt, dbt: !!f.dbt, config: cfg }); }
     catch (e) { out.push({ name: f.name, error: String(e && e.code || e && e.message || e), lines: f.sql.split('\n').length }); return; }
+    // Test, örnek veri ve tohum dosyası: bütün tabloyu boşaltmak ya da iki tek kaydı çarpmak bilerek yazılır. Ayarda önemi yazılmış kural değişmez
+    if (GOC_YOLU.test(f.name.replace(/\\/g, '/'))) { let n = 0; for (const x of res.findings) if (/^(unknownColumn|nonSargable|joinFunc|joinOr)$/.test(x.rule) && x.sev !== 'info' && !(cfg && cfg.rules && cfg.rules.has && cfg.rules.has(x.rule))) { x.sev = 'info'; n++; } if (n) res.stats = res.statements.map(st => stmtStats(res, st.index)); }
+    if (TEST_YOLU.test(f.name.replace(/\\/g, '/'))) { let n = 0; for (const x of res.findings) if (x.sev !== 'info' && TEST_KURAL.has(x.rule) && !(cfg && cfg.rules && cfg.rules.has && cfg.rules.has(x.rule))) { x.sev = 'info'; n++; }
+      if (n) res.stats = res.statements.map(st => stmtStats(res, st.index)); }
     const { reads, writes } = readsWrites(res);
-    const { defines, calls } = objectsAndCalls(f.sql, projDialect);
+    const { defines, calls } = objectsAndCalls(f.sql, res.dialect);
     const { metrics, colReads, flows, rets } = columnFacts(res, defines);
     const execs = []; for (const st of res.statements) if (st.kind === 'insert') {
       const x = /^\s*INSERT\s+(?:INTO\s+)?((?:\[[^\]]+\]|"[^"]+"|[\w#@$]+)(?:\s*\.\s*(?:\[[^\]]+\]|"[^"]+"|[\w#@$]+))*)\s*(?:\(([^()]*)\))?\s*EXEC(?:UTE)?\s+((?:\[[^\]]+\]|[\w$]+)(?:\s*\.\s*(?:\[[^\]]+\]|[\w$]+))*)/i.exec(f.sql.slice(st.s, st.end)); if (!x) continue;
@@ -233,7 +270,8 @@ export function runProject(files, opts = {}) {
       const tst = dbtMeta.tests.get(f.dbt.model) || dbtMeta.tests.get(f.dbt.model.toLowerCase().replace(TR_FOLD, trFold)) || new Map();
       const has = (c, t) => tst.has(c.toLowerCase().replace(TR_FOLD, trFold)) && tst.get(c.toLowerCase().replace(TR_FOLD, trFold)).has(t);
       const defs = cols.map(c => c + (has(c, 'not_null') ? ' NOT NULL' : '')).concat(cols.filter(c => has(c, 'unique')).map(c => `UNIQUE (${c})`));
-      if (cols.length) schema += `\nCREATE TABLE ${f.dbt.model} (${defs.join(', ')});`;
+      const tam = !res.issues.length && outputsOf(res, 0).every(o => o.name && o.name !== '*' && !/^\(/.test(o.name)); // okunamayan parça ya da açılmamış * varsa sütun listesi eksiktir
+      if (cols.length && tam) schema += `\nCREATE TABLE ${f.dbt.model} (${defs.join(', ')});`;
     }
     // Power BI tablosunun SQL'i: çıktı sütunu → kaynak "tablo.sütun" (Power BI sütunlarını veritabanına bağlamak için)
     let pbiCols = null;
@@ -249,7 +287,8 @@ export function runProject(files, opts = {}) {
     }
     const m = res.stats.filter(s => s.mappable);
     const fsev = { high: 0, mid: 0, info: 0 };
-    for (const x of res.findings) if (x.ek) { ekSay[x.rule] = (ekSay[x.rule] || 0) + x.params.n; } else { fsev[x.sev]++; sev[x.sev]++; ruleCounts[x.rule] = (ruleCounts[x.rule] || 0) + 1; }
+    const teklenmis = tekrarsiz(res.findings);
+    for (const x of teklenmis) if (x.ek) { ekSay[x.rule] = (ekSay[x.rule] || 0) + x.params.n; } else { fsev[x.sev]++; sev[x.sev]++; ruleCounts[x.rule] = (ruleCounts[x.rule] || 0) + 1; }
     const issues = res.issues.filter(i => COUNTED_ISSUES.has(i.code));
     stmtTotal += res.statements.length; mappableTotal += m.length; issueTotal += issues.length; ms += res.ms;
     out.push({
@@ -261,13 +300,16 @@ export function runProject(files, opts = {}) {
       reads: [...reads.values()].map(e => ({ name: e.name, lines: [...e.lines].sort((a, b) => a - b) })),
       writes: [...writes.values()].map(e => ({ name: e.name, lines: [...e.lines].sort((a, b) => a - b), how: [...e.how] })),
       defines, calls,
-      findings: res.findings.map(x => ({ rule: x.rule, sev: x.sev, line: x.line, stmt: x.stmt, params: x.params, ...(x.ek ? { ek: x.ek } : {}), ...(x.rule === 'fanOut' ? { affects: summedCols(res, x) } : {}) })),
+      findings: teklenmis.map(x => ({ rule: x.rule, sev: x.sev, line: x.line, stmt: x.stmt, params: x.params, ...(x.yer ? { yer: x.yer } : {}), ...(x.ek ? { ek: x.ek } : {}), ...(x.rule === 'fanOut' ? { affects: summedCols(res, x.asil || x) } : {}) })),
       suppressed: (res.suppressed || []).length,
       dynamic: res.stats.some(s => s.dynamic),
-      metrics, colReads, flows, rets, execs, ...((v => v && defines.length === 1 && defines[0].kind === 'FUNCTION' ? { retVar: { fn: defines[0].name, v: low(v[1]), line: defines[0].line } } : {})(/\bRETURNS\s+(@\w+)\s+TABLE\b/i.exec(f.sql))), ...(f.maps ? { maps: f.maps } : {}), ...(pbiCols ? { pbiCols } : {}), ...(f.m ? { m: f.m } : {})
+      metrics, colReads, flows, rets, execs, links: tableLinks(res, f.dbt && f.dbt.model), ...((v => v && defines.length === 1 && defines[0].kind === 'FUNCTION' ? { retVar: { fn: defines[0].name, v: low(v[1]), line: defines[0].line } } : {})(/\bRETURNS\s+(@\w+)\s+TABLE\b/i.exec(f.sql))), ...(f.maps ? { maps: f.maps } : {}), ...(pbiCols ? { pbiCols } : {}), ...(f.m ? { m: f.m } : {})
     });
   });
 
+  // Bir tabloda üç ayrı sütun birden "yok" görünüyorsa yazım hatası değildir: klasördeki tanım başka bir tablonun (ya da eski sürümün) tanımıdır
+  const yok = new Map(); for (const f of out) for (const x of f.findings || []) if (x.rule === 'unknownColumn' && x.sev === 'mid') { const p = String(x.params.col).split('.'), k = normName(p.length > 1 ? p.slice(0, -1).join('.') : x.params.table); if (!yok.has(k)) yok.set(k, { c: new Set(), L: [] }); yok.get(k).c.add(low(p[p.length - 1])); yok.get(k).L.push([f, x]); }
+  for (const { c, L } of yok.values()) if (c.size > 2) for (const [f, x] of L) { x.sev = 'info'; f.mid--; f.info++; sev.mid--; sev.info++; }
   // 3) nitelemesiz adları (Orders) tek eşleşen nitelemeli adla (sales.orders) birleştir
   const all = new Set(); for (const f of out) for (const k of ['reads', 'writes']) for (const e of f[k] || []) all.add(e.name);
   for (const f of out) for (const d of f.defines || []) all.add(d.name);
@@ -308,6 +350,7 @@ export function runProject(files, opts = {}) {
     delete f.rets; delete f.execs; delete f.maps; delete f.retVar;
   }
 
+  for (const f of out) if (f.links) f.links = f.links.map(b => ({ ...b, from: C(b.from), to: C(b.to) })).filter(b => b.from !== b.to);
   const CC = full => { const i = full.lastIndexOf('.'); return C(full.slice(0, i)) + full.slice(i); };
   // Geçici tablo ve tablo değişkeni dosyaya özeldir: anahtarına dosya sırası eklenir ki aynı adlı #a'lar karışmasın
   out.forEach((f, i) => { const own = k => (isTemp(k) || unknownTable(k.slice(0, k.lastIndexOf('.')))) && !/^__ssis_/.test(k) ? k.replace(/^(.*)(\.[^.]*)$/, `$1~${i}$2`) : k; for (const x of f.flows || []) { x.to = own(x.to); x.from = x.from.map(own); } });

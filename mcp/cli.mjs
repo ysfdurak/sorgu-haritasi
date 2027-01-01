@@ -21,6 +21,7 @@ import { ortakYukle } from '../web/js/pbiusage.js';
 await ortakYukle();
 import { runProject, projectMarkdown , changeImpact, changeImpactMarkdown } from '../web/js/project.js';
 import { parseConfig } from '../web/js/config.js';
+import { yerEki } from '../web/js/tekrar.js';
 import { readProjectFile, PROJECT_EXT, BINARY_EXT, cozMetin } from '../web/js/readers.js';
 import { projectXlsx } from '../web/js/xlsx.js';
 import { t, findingText, ruleLabel } from '../web/js/i18n.js';
@@ -57,7 +58,7 @@ const T = P.totals;
 
 // Bulgu anahtarı satır numarasından bağımsızdır: dosyaya satır eklemek eski bulguyu "yeni" yapmasın
 const key = (file, f) => f.ek ? `${file}|${f.rule}` : `${file}|${f.rule}|${JSON.stringify(Object.fromEntries(Object.entries(f.params || {}).filter(([k]) => !['fix', 'check'].includes(k))))}`;
-const all = []; P.files.forEach(f => (f.findings || []).forEach(x => all.push({ file: f.name, line: x.line, sev: x.sev, ...(x.ek ? { ek: x.ek } : {}), rule: x.rule, title: findingText(x, lang).title, key: key(f.name, x) })));
+const all = []; P.files.forEach(f => (f.findings || []).forEach(x => all.push({ file: f.name, line: x.line, sev: x.sev, ...(x.ek ? { ek: x.ek } : {}), rule: x.rule, title: findingText(x, lang).title + yerEki(x, lang), key: key(f.name, x) })));
 // Power BI modeli ve rapor bulguları (kırık başvuru, görselde olmayan alan, "/" ile bölme…)
 for (const g of P.powerbi || []) for (const x of g.findings) { const file = (x.where.file || g.name).replace(/ › .*$/, ''); all.push({ file, line: x.where.line || 1, sev: x.sev, rule: x.rule, title: findingText(x, lang).title, key: key(file, x) }); }
 const result = { tool: 'sorgu-haritasi', date: new Date().toISOString(), dialect: P.dialect, totals: T, score: P.score, metrics: (P.metrics || []).filter(m => m.type === 'formula').map(m => ({ name: m.name, variants: m.variants.map(v => v.expr) })), findings: all };
