@@ -147,12 +147,12 @@ Sınırlar: kalan uyarıların hepsi elle okunmadı, her lehçe ve kural için r
 
 | Sınav | Soru | İlk koşuda gerçek hata | Düzeltmeden sonra |
 |---|---|---|---|
-| sqllineage, sütun kökeni | 357 | 28 | 2 |
+| sqllineage, sütun kökeni | 357 | 28 | 3 |
 | DataHub, desteklediğimiz lehçeler | 121 | 5 | 0 |
 | OpenLineage, tablolar | 166 | 10 | 0 |
 
 - **İlk koşu sütunu asıl ölçüdür.** Düzeltmeden sonraki sayı, sorular görüldükten sonradır. DataHub ve OpenLineage, sqllineage düzeltmeleri bittikten sonra açıldı.
 - **Ayıklanan tanım farkları:** güncellenen hedefin okunan sayılması, ara tablonun gösterilmesi, yüklenen dosyanın kaynak sayılması (sqllineage sayar, DataHub saymaz), yapı sütununun alanı, `DROP` ve `TRUNCATE`'in yazma sayılması, kullanılmayan CTE'nin tabloları, `CREATE TABLE … LIKE` (yalnız yapıyı kopyalar).
-- **Kalan 2:** Teradata'nın `(TITLE '…')` yazımı ve lehçesi yazılmamış tek sorguda yanlış tahmin. ClickHouse ve Teradata desteklenen lehçeler arasında değildir.
+- **Kalan 3:** Teradata'nın `(TITLE '…')` yazımı, lehçesi yazılmamış tek sorguda yanlış tahmin ve `LEFT JOIN … USING` ile birleşen sütunda yalnız soldaki tablonun gösterilmesi. ClickHouse ve Teradata desteklenen lehçeler arasında değildir.
 - **Gerçek dosyalar:** 14.000 açık kaynak SQL dosyasında 0.13.1 ile karşılaştırıldı; 66 dosyada sonuç değişti, değişen köken satırları okundu, çökme yok.
 
