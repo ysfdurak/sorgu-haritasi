@@ -15,7 +15,7 @@ Your query is never executed. The extension does not connect to a database and m
 - `status <> 'a' OR status <> 'b'`, which filters nothing
 - Integer division, division by zero, end-of-day `BETWEEN`, missing `GROUP BY` columns
 
-109 SQL rules in total; [every rule has a page](https://sorgu-haritasi.ysfdurak.com/rules) with code that triggers it and code that does not. Errors and warnings mean a wrong or probably wrong result; speed and readability are info notes. The rules look only at the query, not at your data, so a finding means "check this", not "this is certainly wrong".
+116 SQL rules in total; [every rule has a page](https://sorgu-haritasi.ysfdurak.com/rules) with code that triggers it and code that does not. Errors and warnings mean a wrong or probably wrong result; speed and readability are info notes. The rules look only at the query, not at your data, so a finding means "check this", not "this is certainly wrong".
 
 ## Start
 

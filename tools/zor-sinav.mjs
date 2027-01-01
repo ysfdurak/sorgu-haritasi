@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { run } from '../web/js/core.js';
 import { tokenize } from '../web/js/lexer.js';
 
-const gez = (k, L = []) => { for (const a of readdirSync(k)) { if (/^(node_modules|\.git)$/.test(a)) continue; const p = path.join(k, a); let st; try { st = statSync(p); } catch { continue; } if (st.isDirectory()) gez(p, L); else if (/\.sql$/i.test(a) && st.size > 3000 && st.size < 600000) L.push(p); } return L; };
+export const gez = (k, L = []) => { for (const a of readdirSync(k)) { if (/^(node_modules|\.git)$/.test(a)) continue; const p = path.join(k, a); let st; try { st = statSync(p); } catch { continue; } if (st.isDirectory()) gez(p, L); else if (/\.sql$/i.test(a) && st.size > 3000 && st.size < 600000) L.push(p); } return L; };
 export function zorlar(dosyalar) {
   const S = [], var_ = new Set();
   for (const f of dosyalar) {

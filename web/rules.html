@@ -7,7 +7,7 @@
 <link rel="apple-touch-icon" href="ikon/192.png"><link rel="stylesheet" href="fonts/fonts.css"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="kurallar.css"></head>
 <body><div class="wrap">
 <nav class="bar"><a href="./?lang=en">Query Map</a><a href="kurallar.html" hreflang="tr" lang="tr">Türkçe</a></nav>
-<header class="kbas"><h1>Rules</h1><p>109 rules. Each one shows why it warns, code that triggers it and code that does not. A warning means "look here": the query is never run and your data is never read.</p><p class="muted">High: the result is wrong or the query fails. Medium: the result is probably not what was meant. Info: the result does not change; speed and readability. A speed warning becomes medium when the schema has an index that starts with that column.</p>
+<header class="kbas"><h1>Rules</h1><p>116 rules. Each one shows why it warns, code that triggers it and code that does not. A warning means "look here": the query is never run and your data is never read.</p><p class="muted">High: the result is wrong or the query fails. Medium: the result is probably not what was meant. Info: the result does not change; speed and readability. A speed warning becomes medium when the schema has an index that starts with that column.</p>
 <label class="kara"><span>Search rules</span><input type="search" id="ara" autocomplete="off"></label><p id="bos" role="status" hidden>No rule matches this word.</p></header>
 <main class="kliste">
 <article class="kural" id="fanOut"><header><span class="sev high">High</span><h3>Join multiplies rows (double counting)</h3><a class="kk" href="#fanOut"><code>fanOut</code></a></header>
@@ -56,6 +56,28 @@ FROM sales s</pre></div></div>
 FROM sales s</pre></div><div><h4>No warning</h4><pre>SELECT SUM(CASE WHEN s.status = 'A' THEN 1 ELSE 0 END) AS open_count
 FROM sales s</pre></div></div>
 <p class="fix"><b>Suggestion:</b> Remove the ELSE, or write SUM(CASE WHEN … THEN 1 ELSE 0 END) instead of COUNT.</p></article>
+<article class="kural" id="unionOrder"><header><span class="sev high">High</span><h3>Swapped columns in a UNION branch</h3><a class="kk" href="#unionOrder"><code>unionOrder</code></a></header>
+<p>UNION matches branches by position, not by name. Column 1 is city in the first branch and amount here, so values land under the wrong column. The database gives no error when the types fit.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>SELECT s.city, s.amount FROM sales s
+UNION ALL
+SELECT i.amount, i.city FROM iade i</pre></div><div><h4>No warning</h4><pre>SELECT s.city, s.amount FROM sales s
+UNION ALL
+SELECT i.city, i.amount FROM iade i</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Put the columns of this branch in the order of the first one.</p></article>
+<article class="kural" id="insertSwap"><header><span class="sev high">High</span><h3>Swapped columns in INSERT</h3><a class="kk" href="#insertSwap"><code>insertSwap</code></a></header>
+<p>The INSERT list is matched to the SELECT by position, not by name. At position 1 the target is city and the value is kanal. When the types fit there is no error and the wrong value is stored.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>INSERT INTO ozet (city, kanal)
+SELECT s.kanal, s.city
+FROM sales s</pre></div><div><h4>No warning</h4><pre>INSERT INTO ozet (city, kanal)
+SELECT s.city, s.kanal
+FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Put the INSERT list and the SELECT list in the same order.</p></article>
+<article class="kural" id="subOuterColumn"><header><span class="sev high">High</span><h3>Outer column selected in a subquery</h3><a class="kk" href="#subOuterColumn"><code>subOuterColumn</code></a></header>
+<p>m.id comes from the outer query, not from s (sales) inside the subquery. Each row is compared with its own value; a single row in s (sales) is enough to make the condition true, so nothing is filtered.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>SELECT m.name FROM customer m
+WHERE m.id IN (SELECT m.id FROM sales s WHERE s.amount &gt; 100)</pre></div><div><h4>No warning</h4><pre>SELECT m.name FROM customer m
+WHERE m.id IN (SELECT s.customer_id FROM sales s WHERE s.amount &gt; 100 AND s.customer_id IS NOT NULL)</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Select the column of s (sales) in the subquery.</p></article>
 <article class="kural" id="cartesianComma"><header><span class="sev high">High</span><h3>Unconnected comma FROM</h3><a class="kk" href="#cartesianComma"><code>cartesianComma</code></a></header>
 <p>No WHERE condition links these groups in FROM: s (sales) | m (customer). They are multiplied with each other (Cartesian product).</p>
 <div class="ikili"><div><h4>Triggers the warning · Snowflake</h4><pre>SELECT s.id, m.name
@@ -220,6 +242,38 @@ SELECT m.id, m.name FROM customer m</pre></div></div>
 <article class="kural" id="stepNameMismatch"><header><span class="sev mid">Medium</span><h3>SSIS step name and written table differ</h3><a class="kk" href="#stepNameMismatch"><code>stepNameMismatch</code></a></header>
 <p>The step name mentions sales but the step writes to customer. This may be a copy-paste error: the named table is never processed while the written one is processed twice.</p>
 <p class="fix"><b>Suggestion:</b> Compare the step SQL with its name; fix the table if wrong, or rename the step if right.</p></article>
+<article class="kural" id="copyPaste"><header><span class="sev mid">Medium</span><h3>Two columns with the same calculation</h3><a class="kk" href="#copyPaste"><code>copyPaste</code></a></header>
+<p>ocak (line 1) and subat are the same expression letter for letter: SUM(CASE WHEN s.month_no = 1 THEN s.amount END). Usually the column was copied and the condition inside was not changed, so two headings in the report show the same number.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>SELECT SUM(CASE WHEN s.month_no = 1 THEN s.amount END) AS ocak,
+       SUM(CASE WHEN s.month_no = 1 THEN s.amount END) AS subat
+FROM sales s</pre></div><div><h4>No warning</h4><pre>SELECT SUM(CASE WHEN s.month_no = 1 THEN s.amount END) AS ocak,
+       SUM(CASE WHEN s.month_no = 2 THEN s.amount END) AS subat
+FROM sales s</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Correct the condition of subat. If it is meant to be the same, remove one column.</p></article>
+<article class="kural" id="rowNumberUnused"><header><span class="sev mid">Medium</span><h3>Row number never used</h3><a class="kk" href="#rowNumberUnused"><code>rowNumberUnused</code></a></header>
+<p>ROW_NUMBER() OVER (PARTITION BY s.customer_id ORDER BY s.sale_date DESC, s.id) is calculated, but the outer query never looks at rn. Usually the &quot;rn = 1&quot; condition was forgotten or deleted, so every duplicate comes through.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>WITH last_value AS (
+  SELECT s.customer_id, s.amount, ROW_NUMBER() OVER (PARTITION BY s.customer_id ORDER BY s.sale_date DESC, s.id) AS rn
+  FROM sales s)
+SELECT last_value.customer_id, last_value.amount FROM last_value</pre></div><div><h4>No warning</h4><pre>WITH last_value AS (
+  SELECT s.customer_id, s.amount, ROW_NUMBER() OVER (PARTITION BY s.customer_id ORDER BY s.sale_date DESC, s.id) AS rn
+  FROM sales s)
+SELECT last_value.customer_id, last_value.amount FROM last_value WHERE last_value.rn = 1</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Add WHERE rn = 1 to the outer query, or remove the number if it is not needed.</p></article>
+<article class="kural" id="rowNumberAll"><header><span class="sev mid">Medium</span><h3>Row number without a group</h3><a class="kk" href="#rowNumberAll"><code>rowNumberAll</code></a></header>
+<p>ROW_NUMBER() OVER (ORDER BY s.sale_date DESC, s.id) has no PARTITION BY, so rows are numbered once for the whole result, not per group. rn = 1 keeps a single record, yet the result is joined to another table row by row.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>SELECT m.name, x.amount
+FROM customer m
+JOIN (SELECT s.customer_id, s.amount, ROW_NUMBER() OVER (ORDER BY s.sale_date DESC, s.id) AS rn FROM sales s) x
+  ON x.customer_id = m.id AND x.rn = 1</pre></div><div><h4>No warning</h4><pre>SELECT m.name, x.amount
+FROM customer m
+JOIN (SELECT s.customer_id, s.amount, ROW_NUMBER() OVER (PARTITION BY s.customer_id ORDER BY s.sale_date DESC, s.id) AS rn FROM sales s) x
+  ON x.customer_id = m.id AND x.rn = 1</pre></div></div>
+<p class="fix"><b>Suggestion:</b> If you want one row per customer or product, add PARTITION BY inside OVER.</p></article>
+<article class="kural" id="likeEquals"><header><span class="sev mid">Medium</span><h3>Equals instead of LIKE</h3><a class="kk" href="#likeEquals"><code>likeEquals</code></a></header>
+<p>With = the % sign is an ordinary character, not &quot;any text&quot;. Unless a value contains %, no row is returned.</p>
+<div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>SELECT m.id FROM customer m WHERE m.name = 'Ay%'</pre></div><div><h4>No warning</h4><pre>SELECT m.id FROM customer m WHERE m.name LIKE 'Ay%'</pre></div></div>
+<p class="fix"><b>Suggestion:</b> Write LIKE instead of =.</p></article>
 <article class="kural" id="sumDistinct"><header><span class="sev mid">Medium</span><h3>SUM(DISTINCT …)</h3><a class="kk" href="#sumDistinct"><code>sumDistinct</code></a></header>
 <p>SUM(DISTINCT …) removes duplicate values, not duplicate records: two separate records with s.amount = 100 are added once. It is often written to hide a join that multiplies rows.</p>
 <div class="ikili"><div><h4>Triggers the warning · PostgreSQL</h4><pre>SELECT SUM(DISTINCT s.amount) AS revenue

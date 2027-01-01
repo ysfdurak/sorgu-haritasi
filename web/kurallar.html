@@ -7,7 +7,7 @@
 <link rel="apple-touch-icon" href="ikon/192.png"><link rel="stylesheet" href="fonts/fonts.css"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="kurallar.css"></head>
 <body><div class="wrap">
 <nav class="bar"><a href="./">Sorgu Haritası</a><a href="rules.html" hreflang="en" lang="en">English</a></nav>
-<header class="kbas"><h1>Kurallar</h1><p>109 kural. Her birinde uyarının nedeni, uyarı çıkan ve çıkmayan birer yazım var. Uyarı "buraya bak" demektir; sorgu çalıştırılmaz, veriye bakılmaz.</p><p class="muted">Yüksek: sonuç yanlış gelir ya da sorgu hata verir. Orta: sonuç büyük olasılıkla istenen değildir. Bilgi: sonucu değiştirmez; yavaşlık ve okunurluk. Yavaşlık uyarısı, şemada o sütunla başlayan bir dizin varsa orta olur.</p>
+<header class="kbas"><h1>Kurallar</h1><p>116 kural. Her birinde uyarının nedeni, uyarı çıkan ve çıkmayan birer yazım var. Uyarı "buraya bak" demektir; sorgu çalıştırılmaz, veriye bakılmaz.</p><p class="muted">Yüksek: sonuç yanlış gelir ya da sorgu hata verir. Orta: sonuç büyük olasılıkla istenen değildir. Bilgi: sonucu değiştirmez; yavaşlık ve okunurluk. Yavaşlık uyarısı, şemada o sütunla başlayan bir dizin varsa orta olur.</p>
 <label class="kara"><span>Kural ara</span><input type="search" id="ara" autocomplete="off"></label><p id="bos" role="status" hidden>Bu sözcükle kural bulunamadı.</p></header>
 <main class="kliste">
 <article class="kural" id="fanOut"><header><span class="sev high">Yüksek</span><h3>Join satırları çoğaltıyor (çift sayım)</h3><a class="kk" href="#fanOut"><code>fanOut</code></a></header>
@@ -56,6 +56,28 @@ FROM satis s</pre></div></div>
 FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT SUM(CASE WHEN s.durum = 'A' THEN 1 ELSE 0 END) AS acik
 FROM satis s</pre></div></div>
 <p class="fix"><b>Öneri:</b> ELSE kısmını sil ya da COUNT yerine SUM(CASE WHEN … THEN 1 ELSE 0 END) yaz.</p></article>
+<article class="kural" id="unionOrder"><header><span class="sev high">Yüksek</span><h3>UNION kolunda karışan sütun sırası</h3><a class="kk" href="#unionOrder"><code>unionOrder</code></a></header>
+<p>UNION kolları adla değil sırayla eşler. İlk kolda 1. sütun sehir, bu kolda tutar; değerler yanlış sütunun altında toplanır. Türler uyuşuyorsa veritabanı hata vermez.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>SELECT s.sehir, s.tutar FROM satis s
+UNION ALL
+SELECT i.tutar, i.sehir FROM iade i</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT s.sehir, s.tutar FROM satis s
+UNION ALL
+SELECT i.sehir, i.tutar FROM iade i</pre></div></div>
+<p class="fix"><b>Öneri:</b> Bu kolun sütunlarını ilk koldaki sıraya getir.</p></article>
+<article class="kural" id="insertSwap"><header><span class="sev high">Yüksek</span><h3>INSERT'te karışan sütun sırası</h3><a class="kk" href="#insertSwap"><code>insertSwap</code></a></header>
+<p>INSERT listesi SELECT ile adla değil sırayla eşlenir. 1. sırada hedef sehir, gelen kanal. Türler uyuşuyorsa hata çıkmaz, yanlış değer kaydedilir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>INSERT INTO ozet (sehir, kanal)
+SELECT s.kanal, s.sehir
+FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>INSERT INTO ozet (sehir, kanal)
+SELECT s.sehir, s.kanal
+FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> INSERT listesiyle SELECT listesini aynı sıraya getir.</p></article>
+<article class="kural" id="subOuterColumn"><header><span class="sev high">Yüksek</span><h3>Alt sorguda dıştaki tablonun sütunu</h3><a class="kk" href="#subOuterColumn"><code>subOuterColumn</code></a></header>
+<p>m.id, alt sorgudaki s (satis) tablosundan değil dıştaki sorgudan geliyor. Her satır kendi değeriyle karşılaştırılır; s (satis) içinde tek kayıt bulunması bile koşulu doğru yapar ve süzme işe yaramaz.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>SELECT m.ad FROM musteri m
+WHERE m.id IN (SELECT m.id FROM satis s WHERE s.tutar &gt; 100)</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT m.ad FROM musteri m
+WHERE m.id IN (SELECT s.musteri_id FROM satis s WHERE s.tutar &gt; 100 AND s.musteri_id IS NOT NULL)</pre></div></div>
+<p class="fix"><b>Öneri:</b> Alt sorguda s (satis) tablosunun sütununu seç.</p></article>
 <article class="kural" id="cartesianComma"><header><span class="sev high">Yüksek</span><h3>Bağlanmamış virgüllü FROM</h3><a class="kk" href="#cartesianComma"><code>cartesianComma</code></a></header>
 <p>FROM'daki şu gruplar arasında WHERE'de bağlayan bir koşul yok: s (satis) | m (musteri). Gruplar birbiriyle çarpılır (kartezyen çarpım).</p>
 <div class="ikili"><div><h4>Uyarı çıkar · Snowflake</h4><pre>SELECT s.id, m.ad
@@ -220,6 +242,38 @@ SELECT m.id, m.ad FROM musteri m</pre></div></div>
 <article class="kural" id="stepNameMismatch"><header><span class="sev mid">Orta</span><h3>SSIS adım adı ile yazılan tablo uyuşmuyor</h3><a class="kk" href="#stepNameMismatch"><code>stepNameMismatch</code></a></header>
 <p>Adımın adı satis tablosunu anıyor ama adım musteri tablosuna yazıyor. Kopyala-yapıştır hatası olabilir: adı geçen tablo hiç işlenmiyor, yazılan tablo iki kez işleniyor olabilir.</p>
 <p class="fix"><b>Öneri:</b> Adımın SQL'ini adıyla karşılaştır; yanlışsa doğru tabloya çevir, doğruysa adımı yeniden adlandır.</p></article>
+<article class="kural" id="copyPaste"><header><span class="sev mid">Orta</span><h3>Aynı hesabı yapan iki sütun</h3><a class="kk" href="#copyPaste"><code>copyPaste</code></a></header>
+<p>ocak (satır 1) ile subat harfi harfine aynı ifade: SUM(CASE WHEN s.ay = 1 THEN s.tutar END). Çoğunlukla sütun kopyalanmış, içindeki koşul değiştirilmemiştir; raporda iki başlık aynı sayıyı gösterir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>SELECT SUM(CASE WHEN s.ay = 1 THEN s.tutar END) AS ocak,
+       SUM(CASE WHEN s.ay = 1 THEN s.tutar END) AS subat
+FROM satis s</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT SUM(CASE WHEN s.ay = 1 THEN s.tutar END) AS ocak,
+       SUM(CASE WHEN s.ay = 2 THEN s.tutar END) AS subat
+FROM satis s</pre></div></div>
+<p class="fix"><b>Öneri:</b> subat için koşulu düzelt. Bilerek aynıysa bir sütunu kaldır.</p></article>
+<article class="kural" id="rowNumberUnused"><header><span class="sev mid">Orta</span><h3>Kullanılmayan sıra numarası</h3><a class="kk" href="#rowNumberUnused"><code>rowNumberUnused</code></a></header>
+<p>ROW_NUMBER() OVER (PARTITION BY s.musteri_id ORDER BY s.tarih DESC, s.id) hesaplanıyor, dıştaki sorgu rn sütununa hiç bakmıyor. Çoğunlukla &quot;rn = 1&quot; koşulu unutulmuş ya da silinmiştir; tekrar eden kayıtların hepsi gelir.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>WITH son AS (
+  SELECT s.musteri_id, s.tutar, ROW_NUMBER() OVER (PARTITION BY s.musteri_id ORDER BY s.tarih DESC, s.id) AS rn
+  FROM satis s)
+SELECT son.musteri_id, son.tutar FROM son</pre></div><div><h4>Uyarı çıkmaz</h4><pre>WITH son AS (
+  SELECT s.musteri_id, s.tutar, ROW_NUMBER() OVER (PARTITION BY s.musteri_id ORDER BY s.tarih DESC, s.id) AS rn
+  FROM satis s)
+SELECT son.musteri_id, son.tutar FROM son WHERE son.rn = 1</pre></div></div>
+<p class="fix"><b>Öneri:</b> Dış sorguya WHERE rn = 1 ekle. Numara gerekmiyorsa hesabı sil.</p></article>
+<article class="kural" id="rowNumberAll"><header><span class="sev mid">Orta</span><h3>Grupsuz sıra numarası</h3><a class="kk" href="#rowNumberAll"><code>rowNumberAll</code></a></header>
+<p>ROW_NUMBER() OVER (ORDER BY s.tarih DESC, s.id) içinde PARTITION BY yok: numara grup başına değil, bütün satırlara bir kez verilir. rn = 1 yalnız bir kaydı bırakır, oysa sonuç başka tabloya satır satır bağlanıyor.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>SELECT m.ad, x.tutar
+FROM musteri m
+JOIN (SELECT s.musteri_id, s.tutar, ROW_NUMBER() OVER (ORDER BY s.tarih DESC, s.id) AS rn FROM satis s) x
+  ON x.musteri_id = m.id AND x.rn = 1</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT m.ad, x.tutar
+FROM musteri m
+JOIN (SELECT s.musteri_id, s.tutar, ROW_NUMBER() OVER (PARTITION BY s.musteri_id ORDER BY s.tarih DESC, s.id) AS rn FROM satis s) x
+  ON x.musteri_id = m.id AND x.rn = 1</pre></div></div>
+<p class="fix"><b>Öneri:</b> Her müşteri ya da ürün için bir satır istiyorsan OVER içine PARTITION BY ekle.</p></article>
+<article class="kural" id="likeEquals"><header><span class="sev mid">Orta</span><h3>LIKE yerine eşittir</h3><a class="kk" href="#likeEquals"><code>likeEquals</code></a></header>
+<p>= işaretinde % sıradan bir harftir, &quot;herhangi bir metin&quot; demek değildir. Sütunda % geçen değer yoksa hiçbir satır gelmez.</p>
+<div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>SELECT m.id FROM musteri m WHERE m.ad = 'Ay%'</pre></div><div><h4>Uyarı çıkmaz</h4><pre>SELECT m.id FROM musteri m WHERE m.ad LIKE 'Ay%'</pre></div></div>
+<p class="fix"><b>Öneri:</b> = yerine LIKE yaz.</p></article>
 <article class="kural" id="sumDistinct"><header><span class="sev mid">Orta</span><h3>SUM(DISTINCT …)</h3><a class="kk" href="#sumDistinct"><code>sumDistinct</code></a></header>
 <p>SUM(DISTINCT …) kaydı değil değeri tekilleştirir: s.tutar değeri 100 olan iki ayrı kayıt toplama bir kez girer. Çoğu zaman satırları çoğaltan bir join'in üstünü örtmek için yazılır.</p>
 <div class="ikili"><div><h4>Uyarı çıkar · PostgreSQL</h4><pre>SELECT SUM(DISTINCT s.tutar) AS ciro

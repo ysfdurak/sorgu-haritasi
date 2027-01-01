@@ -41,7 +41,7 @@ KURAL2 = [
  ("nonSargable", "-", "tsql postgres", S + "UPPER(s.a) = s.b", []),
  ("nonSargable", "-", "tsql mysql", "SELECT YEAR(s.gun) AS y, COUNT(*) AS n\nFROM satis s\nGROUP BY YEAR(s.gun)\nHAVING YEAR(s.gun) > 2020", []),
  ("leadingWildcard", "+", "tsql postgres", S + "s.ad LIKE '_n%'", [("leadingWildcard", "info", 3)]),
- ("leadingWildcard", "-", "tsql postgres", S + "s.ad = '%an'", []),
+ ("leadingWildcard", "-", "tsql postgres", S + "s.ad = '%an'", [("likeEquals", "mid", 3)]),
  ("betweenDate", "+", "tsql", S + "s.kayit_zamani BETWEEN '20260101' AND '20260131'", [("betweenDate", "mid", 3)]),
  ("betweenDate", "+", "postgres oracle bigquery", S + "s.kayit_zamani BETWEEN DATE '2024-02-01' AND DATE '2024-02-28'", [("betweenDate", "mid", 3)], {"oneri": {"betweenDate": "s.kayit_zamani >= date '2024-02-01' and s.kayit_zamani < date '2024-02-29'"}}),
  ("betweenDate", "-", "tsql postgres", S + "s.kayit_zamani BETWEEN '2026-01-01' AND '2026-01-31 23:59:59'", []),
