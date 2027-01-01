@@ -445,12 +445,6 @@
   "neden": "31 Aralık 2026 gürültü ölçümü: dbo.##tablo geçici sayılır: iletisi ve önemi geçici tablonunki, kontrol sorgusu önerilmez."
  },
  {
-  "tur": "klasör: powerbi",
-  "sayi": 4,
-  "ozet": "d4b54399bda7",
-  "neden": "Ortak Power BI motoru Measure Sieve 1.8.0'a eşitlendi: sütun kaydına dataCategory ve distinct alanları eklendi, kullanım kararı aynı kaldı."
- },
- {
   "tur": "klasör: glossary",
   "sayi": 2,
   "ozet": "0c5d6fa85f98",
@@ -473,5 +467,11 @@
   "sayi": 4,
   "ozet": "c8ccade5e995",
   "neden": "31 Aralık 2026 gürültü ölçümü: dbo.##tablo geçici sayılır: iletisi ve önemi geçici tablonunki, kontrol sorgusu önerilmez."
+ },
+ {
+  "tur": "klasör: powerbi",
+  "sayi": 2,
+  "ozet": "6f5513db432d",
+  "neden": "Yeni pinnedYear uyarısı: sayfa süzgeci geçen yıla sabitlenmiş iki test projesinde bulgu eklendi, başka alan değişmedi (tests/zincir.test.mjs)."
  }
 ]
