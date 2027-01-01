@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Id="QueryMap.Ssms.1b6f2f0e-6a53-4f0e-9d0b-6f3b1c9a7e21" Version="0.13.0" Language="en-US" Publisher="ysfdurak" />
+    <Identity Id="QueryMap.Ssms.1b6f2f0e-6a53-4f0e-9d0b-6f3b1c9a7e21" Version="0.13.1" Language="en-US" Publisher="ysfdurak" />
     <DisplayName>Query Map (Sorgu Haritası)</DisplayName>
     <Description xml:space="preserve">Shows where a T-SQL query goes wrong while you write it: duplicated totals, LEFT JOINs that drop rows, WHERE-less updates, plus a map of the tables. Works offline; your query stays on your computer.</Description>
     <MoreInfo>https://github.com/ysfdurak/sorgu-haritasi</MoreInfo>
