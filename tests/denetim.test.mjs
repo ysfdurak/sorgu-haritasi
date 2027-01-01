@@ -12,6 +12,7 @@ import { flowSvg } from '../web/js/flowmap.js';
 import { DIALECTS } from '../web/js/lexer.js';
 import { RULE_LABELS } from '../web/js/i18n.js';
 import { fold } from '../web/js/fold.js';
+import { metin } from '../tools/sayilar.mjs';
 
 const R = p => readFileSync(fileURLToPath(new URL('../' + p, import.meta.url)), 'utf8');
 
@@ -84,6 +85,7 @@ test('DEN-05 İddia = kanıt: README, site kartı ve DURUM\'daki sayılar koddan
   const sql = Object.keys(RULE_LABELS.tr).filter(k => !k.startsWith('pbi')), pbi = Object.keys(RULE_LABELS.tr).filter(k => k.startsWith('pbi'));
   assert.equal(sql.length, 109); assert.equal(pbi.length, 8); assert.equal(DIALECTS.length, 8);
   assert.deepEqual(Object.keys(RULE_LABELS.tr).sort(), Object.keys(RULE_LABELS.en).sort(), 'TR ve EN kural adları eşit');
+  assert.equal(R('sayilar.json'), metin(), 'sayilar.json geride: node tools/sayilar.mjs (site ve GitHub profili bu dosyayı okur)');
   const readme = R('README.md');
   assert.match(readme, /109 SQL kuralı \+ 8 Power BI model kuralı/); assert.match(readme, /Sekiz diyalekt/); assert.match(readme, /Eight dialects/);
   const server = R('mcp/server.mjs'); assert.equal((server.match(/server\.registerTool\('/g) || []).length, 11, 'MCP 11 araç');
