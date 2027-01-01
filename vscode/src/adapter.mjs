@@ -6,14 +6,21 @@ import { fileScore } from '../../web/js/score.js';
 
 export const SQL_LANGS = ['sql', 'tsql', 'mssql', 'postgres', 'pgsql', 'plsql', 'oraclesql', 'mysql', 'bigquery', 'snowflake-sql', 'databricks', 'sparksql', 'jinja-sql'];
 
+// Altı çizilecek yer: önerinin yerini aldığı metin, yoksa mesajdaki koşul ya da ifade; ikisi de bulunamazsa satır. Hep bulgunun satırından başlar
+export function aralik(text, lines, line, f) {
+  const raw = lines[line] || '', bas = raw.length - raw.trimStart().length, butun = { startCol: bas, endLine: line, endCol: Math.max(bas + 1, raw.trimEnd().length) };
+  const p = f.params || {}, fx = p.fix;
+  if (fx && fx.from && Array.isArray(fx.at)) for (const a of fx.at) { if (text.slice(a, a + fx.from.length) !== fx.from) continue; const on = text.slice(0, a), l0 = on.split('\n').length - 1; if (l0 !== line) continue; const c0 = a - (on.lastIndexOf('\n') + 1), P = fx.from.trimEnd().split('\n'); return { startCol: c0, endLine: l0 + P.length - 1, endCol: P.length === 1 ? c0 + P[0].length : P[P.length - 1].length }; }
+  const parca = String(p.cond || p.expr || '').split('…')[0].trim(); if (parca.length < 3) return butun;
+  const m = new RegExp(parca.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')).exec(raw); return m ? { startCol: m.index, endLine: line, endCol: m.index + m[0].length } : butun;
+}
 // Bulgu → { line (0 tabanlı), startCol, endCol, severity, message, code, fix? }
 export function toDiagnostics(text, res, lang = 'tr') {
   const lines = text.split('\n');
   return res.findings.map(f => {
     const ft = findingText(f, lang);
     const line = Math.max(0, Math.min(lines.length - 1, (f.line || 1) - 1));
-    const raw = lines[line] || ''; const startCol = raw.length - raw.trimStart().length;
-    return { line, startCol, endCol: Math.max(startCol + 1, raw.trimEnd().length), sev: f.sev, rule: f.rule, message: `${ft.title}\n${ft.why}\n${lang === 'tr' ? 'Öneri' : 'Suggestion'}: ${ft.fix}`, short: ft.title, fix: f.params && f.params.fix ? f.params.fix : null, check: f.params && f.params.check ? checkSql(f.params.check, lang) : null, finding: f };
+    return { line, ...aralik(text, lines, line, f), sev: f.sev, rule: f.rule, message: `${ft.title}\n${ft.why}\n${lang === 'tr' ? 'Öneri' : 'Suggestion'}: ${ft.fix}`, short: ft.title, fix: f.params && f.params.fix ? f.params.fix : null, check: f.params && f.params.check ? checkSql(f.params.check, lang) : null, finding: f };
   });
 }
 

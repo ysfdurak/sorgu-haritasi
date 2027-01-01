@@ -65,7 +65,7 @@ export function gocKurallari(res, add, h) {
     if (a === 'DROP' && /^(TABLE|SCHEMA|VIEW|MATERIALIZED|TYPE|DOMAIN|SEQUENCE|FUNCTION|EXTENSION)$/.test(b) && AD(x[x.length - 1]) === 'CASCADE') {
       const T = adOku(x, gec(x, 2, 'VIEW', 'IF', 'EXISTS')); // aynı dosya ardından yeniden kuruyorsa sıfırdan kurulum betiğidir
       const yenidenKurulur = T && ifadeler.some(y => AD(y[0]) === 'CREATE' && y.slice(1, 12).some((t, i) => { const q = adOku(y.slice(1), i); return q && q.kisa === T.kisa; }));
-      if (T && !kurulu(T) && !yenidenKurulur && ilk('cascade')) add('dropCascade', 'mid', at(t0), { cmd: `DROP ${b === 'MATERIALIZED' ? 'MATERIALIZED VIEW' : b}`, table: T.ad });
+      if (T && !kurulu(T) && !yenidenKurulur && ilk('cascade')) add('dropCascade', x.some((t, i) => AD(t) === 'IF' && AD(x[i + 1]) === 'EXISTS') ? 'info' : 'mid', at(t0), { cmd: `DROP ${b === 'MATERIALIZED' ? 'MATERIALIZED VIEW' : b}`, table: T.ad });
       continue;
     }
     if (a !== 'ALTER' || !/^(TABLE|VIEW|MATERIALIZED|FOREIGN)$/.test(b)) continue;

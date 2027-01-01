@@ -7,9 +7,9 @@ import { TR_FOLD, trFold } from './fold.js';
 import { parse, children, subqueries } from './parser.js';
 import { detectDialect } from './lexer.js';
 
-export const AGG = new Set('ST_UNION ST_COLLECT_AGG ST_EXTENT ST_MEMUNION PRODUCT QUANTILE MAX_BY MIN_BY ARG_MAX ARG_MIN ENVELOPEAGGREGATE UNIONAGGREGATE COLLECTIONAGGREGATE CONVEXHULLAGGREGATE ST_COLLECT ST_UNION_AGG SUM COUNT AVG MIN MAX COUNT_BIG STDEV STDEVP VAR VARP STRING_AGG GROUP_CONCAT LISTAGG ARRAY_AGG MEDIAN PERCENTILE_CONT PERCENTILE_DISC ANY_VALUE BOOL_AND BOOL_OR EVERY APPROX_COUNT_DISTINCT CHECKSUM_AGG GROUPING GROUPING_ID STDDEV STDDEV_POP STDDEV_SAMP VARIANCE VAR_POP VAR_SAMP JSON_AGG JSONB_AGG JSON_ARRAYAGG JSON_OBJECTAGG BIT_AND BIT_OR XMLAGG MODE COUNTIF LOGICAL_AND LOGICAL_OR APPROX_QUANTILES CORR COVAR_POP COVAR_SAMP REGR_SLOPE REGR_INTERCEPT REGR_R2 REGR_COUNT REGR_AVGX REGR_AVGY REGR_SXX REGR_SYY REGR_SXY COUNT_IF AVG_IF SUM_IF MIN_BY MAX_BY ARG_MIN ARG_MAX APPROX_TOP_COUNT APPROX_TOP_SUM APPROX_TOP_K APPROX_PERCENTILE APPROX_COUNT APPROX_SUM APPROX_RANK PERCENTILE PERCENTILE_APPROX ARRAY_CONCAT_AGG ARRAY_UNION_AGG ARRAY_UNIQUE_AGG OBJECT_AGG JSON_OBJECT_AGG JSONB_OBJECT_AGG JSON_GROUP_ARRAY JSON_GROUP_OBJECT MAP_AGG RANGE_AGG COLLECT COLLECT_LIST COLLECT_SET FIRST LAST ARBITRARY MEASURE BOOLOR_AGG BOOLAND_AGG BITOR_AGG BITAND_AGG BITXOR_AGG BIT_XOR SKEWNESS KURTOSIS SKEW STATS_MODE WM_CONCAT HLL HLL_ACCUMULATE'.split(' '));
+export const AGG = new Set('BIT_AND BIT_OR BIT_XOR STD VARIANCE ST_UNION ST_COLLECT_AGG ST_EXTENT ST_MEMUNION PRODUCT QUANTILE MAX_BY MIN_BY ARG_MAX ARG_MIN ENVELOPEAGGREGATE UNIONAGGREGATE COLLECTIONAGGREGATE CONVEXHULLAGGREGATE ST_COLLECT ST_UNION_AGG SUM COUNT AVG MIN MAX COUNT_BIG STDEV STDEVP VAR VARP STRING_AGG GROUP_CONCAT LISTAGG ARRAY_AGG MEDIAN PERCENTILE_CONT PERCENTILE_DISC ANY_VALUE BOOL_AND BOOL_OR EVERY APPROX_COUNT_DISTINCT CHECKSUM_AGG GROUPING GROUPING_ID STDDEV STDDEV_POP STDDEV_SAMP VARIANCE VAR_POP VAR_SAMP JSON_AGG JSONB_AGG JSON_ARRAYAGG JSON_OBJECTAGG BIT_AND BIT_OR XMLAGG MODE COUNTIF LOGICAL_AND LOGICAL_OR APPROX_QUANTILES CORR COVAR_POP COVAR_SAMP REGR_SLOPE REGR_INTERCEPT REGR_R2 REGR_COUNT REGR_AVGX REGR_AVGY REGR_SXX REGR_SYY REGR_SXY COUNT_IF AVG_IF SUM_IF MIN_BY MAX_BY ARG_MIN ARG_MAX APPROX_TOP_COUNT APPROX_TOP_SUM APPROX_TOP_K APPROX_PERCENTILE APPROX_COUNT APPROX_SUM APPROX_RANK PERCENTILE PERCENTILE_APPROX ARRAY_CONCAT_AGG ARRAY_UNION_AGG ARRAY_UNIQUE_AGG OBJECT_AGG JSON_OBJECT_AGG JSONB_OBJECT_AGG JSON_GROUP_ARRAY JSON_GROUP_OBJECT MAP_AGG RANGE_AGG COLLECT COLLECT_LIST COLLECT_SET FIRST LAST ARBITRARY MEASURE BOOLOR_AGG BOOLAND_AGG BITOR_AGG BITAND_AGG BITXOR_AGG BIT_XOR SKEWNESS KURTOSIS SKEW STATS_MODE WM_CONCAT HLL HLL_ACCUMULATE'.split(' '));
 // Adından toplama işlevi olduğu anlaşılan, listede olmayan işlevler (eklenti ve kullanıcı işlevleri): benim_agg, approx_…, tdigest_…
-export const aggLike = u => AGG.has(u) || /^STATS_|^REGR_/.test(u) || /_AGG(REGATE)?$|^(APPROX_|HLL_|TDIGEST|COLLECT_|REGR_)|^(?:SUM|COUNT|AVG|MIN|MAX|ANY|ANYLAST|ANYHEAVY|ARGMIN|ARGMAX|UNIQ\w*|GROUPARRAY\w*|QUANTILES?\w*|TOPK)(?:IF|SIMPLESTATE|STATE|MERGE|ORNULL|DISTINCT)+$|^(?:UNIQ|UNIQEXACT|UNIQCOMBINED|GROUPARRAY|GROUPUNIQARRAY|ARGMIN|ARGMAX|ANYLAST)$/.test(u); // son satır ClickHouse
+export const aggLike = u => AGG.has(u) || /^STATS_|^REGR_/.test(u) || /_(?:AGG(?:REGATE)?|UNION)$|^(APPROX_|HLL_|TDIGEST|COLLECT_|REGR_)|^(?:SUM|COUNT|AVG|MIN|MAX|ANY|ANYLAST|ANYHEAVY|ARGMIN|ARGMAX|UNIQ\w*|GROUPARRAY\w*|QUANTILES?\w*|TOPK)(?:IF|SIMPLESTATE|STATE|MERGE|ORNULL|DISTINCT)+$|^(?:UNIQ|UNIQEXACT|UNIQCOMBINED|GROUPARRAY|GROUPUNIQARRAY|ARGMIN|ARGMAX|ANYLAST)$/.test(u); // son satır ClickHouse
 
 const low = s => String(s || '').toLowerCase().replace(TR_FOLD, trFold);
 // Şema kaydı gerçekten bu nesnenin mi? satis.Urun ile web.Urun yalnız son adıyla eşleşir ama ayrı nesnelerdir
@@ -36,7 +36,8 @@ export function analyze(sql, opts = {}) {
   const parsed = parse(sql, dialect);
   const schema = new Schema();
   if (opts.schema && opts.schema.trim()) schema.addText(opts.schema, dialect);
-  for (const st of parsed.statements) if (st.kind === 'create_table' && st.defs && !st.defs.benzer && st.target) schema.add(st.target.parts, st.defs, 'script', st.meta, st.keys);
+  for (const st of parsed.statements) if (st.kind === 'create_table' && st.defs && !st.defs.benzer && st.target) { schema.add(st.target.parts, st.defs, 'script', st.meta, st.keys); for (const m of sql.slice(st.s, st.end).matchAll(IC_DIZIN)) schema.dizin(st.target.name, yalin(m[1])); }
+  for (const d of dizinOku(sql)) schema.dizin(...d);
   const A = new Analyzer(sql, parsed, schema, dialect);
   A.run();
   // 0.4.0: kurallar için sütun türü / NULL olabilirlik sorgusu. Doğrudan geçen sütunlarda (CTE, alt sorgu) kaynağa kadar izlenir.
@@ -58,10 +59,15 @@ export function analyze(sql, opts = {}) {
     if (!expr || expr.k !== 'col' || !expr.ref || !expr.ref.keys || expr.ref.keys.length !== 1) return null;
     const b = baseOf(expr.ref.keys[0]); return b && b.n.schemaKeys ? { node: b.n.id, col: low(b.c.name), keys: b.n.schemaKeys } : null;
   };
+  const dizinli = (expr, fn) => { // sütun bir dizinin ya da anahtarın ilk sütunu mu (bilinmiyorsa hayır)
+    if (!expr || expr.k !== 'col' || !expr.ref || !expr.ref.keys || expr.ref.keys.length !== 1) return false;
+    const b = baseOf(expr.ref.keys[0]); if (!b) return false; const c = low(b.c.name), d = schema.diz && schema.diz.get(low(b.n.name).split('.').pop());
+    if (fn) return !!(d && d.has(`${low(fn)}(${c})`)); return !!(d && d.has(c)) || !!(b.n.schemaKeys && b.n.schemaKeys.some(k => k.cols[0] === c));
+  };
   const tableOf = parts => schema.lookup(parts) || null;
   const hasTypes = [...schema.full.values()].some(e => e.types && [...e.types.values()].some(t => t.type || t.notNull !== null));
   return {
-    dialect, tahmin: !(opts.dialect && opts.dialect !== 'auto'), detected: det, sql, colType: hasTypes ? colType : null, colNullable: hasTypes ? colNullable : null, colKeysOf, tableOf,
+    dialect, tahmin: !(opts.dialect && opts.dialect !== 'auto') || !!opts.tahmin, projeTsql: !!opts.projeTsql, detected: det || (opts.tahmin ? detectDialect(sql) : det), sql, colType: hasTypes ? colType : null, colNullable: hasTypes ? colNullable : null, colKeysOf, dizinli, tableOf,
     statements: A.stmts, nodes: A.nodes, cols: A.cols, edges: A.edges, blocks: A.blocks,
     condUses: A.condUses, unusedCtes: A.unusedCtes, unionDistinct: A.unionDistinct, setOrders: A.setOrders, setOps: A.setOps, ambiguous: A.ambiguous, issues: [...parsed.issues, ...A.issues], assumed: A.assumed, schema: schema.summary(), parsed
   };
@@ -76,7 +82,17 @@ const SATIR_ADI = new Set(['postgres', 'bigquery', 'databricks']); // tablo adı
 // LEFT SEMI / ANTI JOIN'in sağındaki tablo yalnız o birleşimin ON koşulunda görünür; SELECT ve WHERE onu görmez
 const gorunen = (sc, join) => sc && sc.sources.some(s => s.yari && !(join && join.right.includes(s))) ? Object.create(sc, { sources: { value: sc.sources.filter(s => !s.yari || (join && join.right.includes(s))) } }) : sc;
 export const semaOkuma = { n: 0 }; // şema metni kaç kez baştan okundu (klasör taramasının hız denetimi)
+// Dizinlerin ilk sütunu: CREATE INDEX … ON t (a, b), ALTER TABLE t ADD PRIMARY KEY (a), tablo içinde INDEX ix (a). İfade dizini (LOWER(ad)) sayılmaz
+const ADP = '(?:\\[[^\\]]+\\]|"[^"]+"|`[^`]+`|[\\p{L}_#][\\p{L}\\p{N}_$#]*)', ADZ = `${ADP}(?:\\s*\\.\\s*${ADP})*`;
+const DIZIN = new RegExp(`\\bCREATE\\s+(?:UNIQUE\\s+)?(?:(?:NON)?CLUSTERED\\s+)?INDEX\\s+(?:CONCURRENTLY\\s+)?(?:IF\\s+NOT\\s+EXISTS\\s+)?(?:${ADZ}\\s+)?ON\\s+(?:ONLY\\s+)?(${ADZ})\\s*(?:USING\\s+\\w+\\s*)?\\(\\s*(${ADP})\\s*(?=[,)]|ASC\\b|DESC\\b|NULLS\\b|COLLATE\\b|\\w+_ops\\b|\\(\\s*\\d)`, 'giu');
+const IFADE_DIZIN = new RegExp(`\\bCREATE\\s+(?:UNIQUE\\s+)?INDEX\\s+(?:CONCURRENTLY\\s+)?(?:IF\\s+NOT\\s+EXISTS\\s+)?(?:${ADZ}\\s+)?ON\\s+(?:ONLY\\s+)?(${ADZ})\\s*(?:USING\\s+\\w+\\s*)?\\(\\s*\\(?\\s*(\\w+)\\s*\\(\\s*(${ADP})(?:::\\w+)?\\s*\\)`, 'giu');
+const ANAHTAR_EKLE = new RegExp(`\\bALTER\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?(?:ONLY\\s+)?(${ADZ})\\s+(?:WITH\\s+(?:NO)?CHECK\\s+)?ADD\\s+(?:CONSTRAINT\\s+${ADP}\\s+)?(?:PRIMARY\\s+KEY|UNIQUE|INDEX|KEY)\\s*(?:(?:NON)?CLUSTERED\\s*)?(?:${ADP}\\s*)?\\(\\s*(${ADP})`, 'giu');
+const IC_DIZIN = new RegExp(`[,(]\\s*(?:UNIQUE\\s+)?(?:INDEX|KEY)\\s+(?:${ADP}\\s+)?(?:UNIQUE\\s+)?(?:(?:NON)?CLUSTERED\\s*)?\\(\\s*(${ADP})`, 'giu');
+const yalin = x => x.replace(/[\[\]"`\s]/g, '');
+export const dizinOku = text => { if (!/\b(?:INDEX|KEY|UNIQUE)\b/i.test(text)) return []; const t = text.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' ');
+  return [...t.matchAll(DIZIN), ...t.matchAll(ANAHTAR_EKLE)].map(m => [yalin(m[1]), yalin(m[2])]).concat([...t.matchAll(IFADE_DIZIN)].map(m => [yalin(m[1]), `${m[2]}(${yalin(m[3])})`])); };
 class Schema {
+  dizin(ad, sutun) { const k = low(ad).split('.').pop(); if (!this.diz) this.diz = new Map(); if (!this.diz.has(k)) this.diz.set(k, new Set()); this.diz.get(k).add(low(sutun)); }
   constructor() { this.full = new Map(); this.last = new Map(); this.adas = new Map(); this.count = 0; }
   add(parts, columns, from, meta, keys) {
     const clean = parts.filter(Boolean);
@@ -97,15 +113,16 @@ class Schema {
   }
   // Proje taramasında aynı şema her dosyada yeniden okunmaz: son metnin add çağrıları saklanır, tablolar her seferinde yeniden kurulur
   addText(text, dialect) {
-    if (Schema.son && Schema.son.text === text && Schema.son.dialect === dialect) { for (const a of Schema.son.L) this.add(...a); return; }
-    const L = []; this.add = (...a) => { L.push(a); Schema.prototype.add.apply(this, a); };
-    try { this.metniOku(text, dialect); } finally { delete this.add; }
-    Schema.son = { text, dialect, L };
+    if (Schema.son && Schema.son.text === text && Schema.son.dialect === dialect) { for (const a of Schema.son.L) this.add(...a); for (const a of Schema.son.D) this.dizin(...a); return; }
+    const L = [], D = []; this.add = (...a) => { L.push(a); Schema.prototype.add.apply(this, a); }; this.dizin = (...a) => { D.push(a); Schema.prototype.dizin.apply(this, a); };
+    try { this.metniOku(text, dialect); } finally { delete this.add; delete this.dizin; }
+    Schema.son = { text, dialect, L, D };
   }
   metniOku(text, dialect) {
     semaOkuma.n++;
     if (/\bCREATE\s+(OR\s+REPLACE\s+)?(TEMP\w*\s+)?TABLE\b/i.test(text)) {
-      for (const st of parse(text, dialect).statements) if (st.kind === 'create_table' && st.defs && !st.defs.benzer) this.add(st.target.parts, st.defs, 'schema', st.meta, st.keys);
+      for (const st of parse(text, dialect).statements) if (st.kind === 'create_table' && st.defs && !st.defs.benzer) { this.add(st.target.parts, st.defs, 'schema', st.meta, st.keys); for (const m of text.slice(st.s, st.end).matchAll(IC_DIZIN)) this.dizin(st.target.name, yalin(m[1])); }
+      for (const d of dizinOku(text)) this.dizin(...d);
       return;
     }
     // INFORMATION_SCHEMA çıktısı ya da "tablo,sütun" satırları
@@ -120,7 +137,7 @@ class Schema {
     }
     // INFORMATION_SCHEMA.COLUMNS: data_type ve is_nullable sütunları varsa tür bilgisi de alınır
     const di = head.findIndex(h => h === 'data_type' || h === 'tur' || h === 'tür'), ni = head.findIndex(h => h === 'is_nullable' || h === 'bos_olabilir');
-    const ki = head.findIndex(h => h === 'is_key' || h === 'anahtar' || h === 'pk' || h === 'is_primary_key');
+    const ki = head.findIndex(h => h === 'is_key' || h === 'anahtar' || h === 'pk' || h === 'is_primary_key'), xi = head.findIndex(h => h === 'is_indexed' || h === 'dizinli');
     const by = new Map();
     for (const l of lines.slice(start)) {
       let f = split(l), parts, col;
@@ -130,6 +147,7 @@ class Schema {
       const k = parts.join('.'); if (!by.has(k)) by.set(k, { parts, cols: [], meta: [] }); by.get(k).cols.push(col);
       by.get(k).meta.push({ name: col, type: di >= 0 && f[di] ? f[di].toLowerCase().replace(TR_FOLD, trFold) : null, notNull: ni >= 0 && f[ni] ? /^(no|n|hayır|hayir|false|0)$/i.test(f[ni]) : undefined });
       if (ki >= 0 && /^(yes|y|evet|true|1|pk|pri)$/i.test(f[ki] || '')) (by.get(k).key = by.get(k).key || []).push(col);
+      if (xi >= 0 && /^(yes|y|evet|true|1)$/i.test(f[xi] || '')) this.dizin(k, col);
     }
     // is_key sütunları birlikte tablonun (birleşik olabilecek) birincil anahtarıdır
     for (const { parts, cols, meta, key } of by.values()) this.add(parts, cols, 'schema', meta, key ? [{ cols: key, pk: true }] : undefined);
@@ -242,7 +260,7 @@ class Analyzer {
     const info = { index: st.index, kind: st.kind, line: st.line, s: st.s, end: st.end, keyword: st.keyword, target: st.target ? st.target.name : null, ...(st.islem ? { islem: st.islem } : {}), ...(st.actions ? { actions: st.actions } : {}), ...(st.deleteBySource ? { deleteBySource: true, sourceFiltered: st.sourceFiltered } : {}), ...(st.dynamic ? { dynamic: true } : {}), ...(st.assembled ? { assembled: st.assembled } : {}), ...(st.cursor ? { cursor: true } : {}), ...(st.objects ? { objects: st.objects } : {}), nodes: [], tables: new Map(), result: null };
     this.cur = info; this.stmts.push(info); this.agac = st;
     const env = { ctes: new Map(), parent: null };
-    if (st.withCtes) this.ctes(st.withCtes, env, st.index);
+    if (st.withCtes) { const b0 = this.blocks.length; this.ctes(st.withCtes, env, st.index); if (st.onCtes) for (const b of this.blocks.slice(b0)) b.ikinci = true; /* aynı adımlar asıl ifadede de çözülür; uyarı orada */ }
     switch (st.kind) {
       case 'select': case 'select_into': {
         if (!st.query) break;
@@ -284,7 +302,7 @@ class Analyzer {
       this.produced.set(low(st.outputInto.name), lg.id);
     }
     // Birden çok eklemenin paylaştığı CTE birinde kullanılmayabilir: hiçbirinde kullanılmıyorsa ilkinde söylenir
-    if (env.own) for (const c of env.own) { if (st.sharedCtes) { const o = this.sharedUse || (this.sharedUse = new Map()); const g = o.get(c.def) || { cte: c, stmt: st.index, refs: 0 }; g.refs += c.refs; o.set(c.def, g); } else if (!c.refs) this.unusedCtes.push({ cte: c, stmt: st.index }); }
+    if (env.own) for (const c of env.own) { if (st.onCtes) continue; /* asıl ifadede söylenir */ if (st.sharedCtes) { const o = this.sharedUse || (this.sharedUse = new Map()); const g = o.get(c.def) || { cte: c, stmt: st.index, refs: 0 }; g.refs += c.refs; o.set(c.def, g); } else if (!c.refs) this.unusedCtes.push({ cte: c, stmt: st.index }); }
     info.nodeCount = info.nodes.length;
     delete info.tables;
   }

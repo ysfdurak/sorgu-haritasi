@@ -192,6 +192,76 @@ Dosyaları ve beklenen cevapları o araçların depolarından aldık; hangi depo
 - **Sınır:** okuyan biziz ve şema yoktu. Şema verildiğinde çift sayım ve `NOT IN` uyarıları kesinleşir ya da susar.
 - **Lehçe tahmini:** e-posta adresleri değişken sanıldığı için bazı MySQL dosyaları T-SQL diye okunuyordu; düzeldi.
 
+## Uyarının önemi sonuca etkisine göre (0.16.0, 1 Ocak 2027)
+
+Önceki sürümlerde yavaşlık uyarısı ile yanlış sonuç uyarısı aynı önemdeydi. Yeni ilke: yüksek, sonuç yanlış ya da sorgu hata verir; orta, sonuç büyük olasılıkla istenen değil; bilgi, sonuç değişmez. Azalmanın bir bölümü uyarının kalkması değil, bilgi notuna inmesidir.
+
+| Yüksek + orta | 0.15.0 | 0.16.0, ilk koşu | 0.16.0, okunanlar düzeltildikten sonra |
+|---|---:|---:|---:|
+| Daha önce hiç bakılmamış 54 depo, 1.122 dosya | 279 | 215 | 110 |
+| Geliştirirken okunan 153 depo, 2.909 dosya | 593 | – | 282 |
+
+Dürüst sayı ilk koşudur: kurallar o depolara göre ayarlanmadan alındı. İlk koşuda "bilinmeyen sütun" uyarısı 22'den 35'e çıkmıştı (`l_comment` ile `comment` yazım hatası sanılıyordu); düzeltildi. Düzeltmeden sonra kalanlardan 40 uyarı okundu: yaklaşık 25'i gerçekten bakmaya değerdi. Okuyan kuralları yazan tarafla aynıdır; bağımsız bir okuma değildir.
+
+## İş hatası sınavı ve rakipler (0.16.0, 1 Ocak 2027)
+
+İş hayatında yapılan hatalar gerçek ve karmaşık sorgulara bilerek yerleştirildi: kopyalanıp değiştirilmeyen koşul, WHERE'e kaçan LEFT JOIN süzgeci, parantezsiz OR, UNION kolunda karışan sütun sırası, silinen `rn = 1`, başka takma adla kurulan bağ gibi 30 kalıp. Her sorgu en az 150 satır, 12 join ve 8 iç blok. Bir kalıptan en çok 25 yerleştirme yapıldı; sayfadaki sayılar yerleştirme sayısıdır.
+
+| Sınav | Sorgu | Ortanca | 0.15.0 | 0.16.0 |
+|---|---|---|---:|---:|
+| 1. küme | 37 depodan 110 | 297 satır, 27 join, 21 blok | 236 / 572 | 395 / 572 |
+| 2. küme | 18 depodan 48 | 327 satır, 23 join, 23 blok | 191 / 454 | 314 / 454 |
+
+Sayım: hatayı anlatan kural, yüksek ya da orta düzeyde söylerse bulundu. Bilgi notu sayılmadı (1. kümede 43, 2. kümede 36).
+
+**İlk koşu:** kurallar başka bir kümede (26 depodan 77 sorgu) geliştirildi. Birinci küme ilk açıldığında sonuç 391 / 572 idi; kaçanları sonra okunup bir bölümü düzeltildi. İkinci küme bundan sonra kuruldu, ilk koşusu 317 / 454 idi. Ardından boşuna uyaran üç kalıp kaldırılınca 314'e indi; kaçanları okunmadı.
+
+**Aynı 572 yerleştirmede öteki araçlar.** Sayım onlardan yana: hatayı adıyla söylemesi aranmadı, biçim dışı herhangi bir yeni uyarı yeterli sayıldı.
+
+| Araç | Yeni uyarı veren |
+|---|---:|
+| Sorgu Haritası 0.16.0 (hatayı adıyla söyleyen) | 395 |
+| SQLFluff 4.6.1 | 81 |
+| FlowScope 0.10.3 | 76 |
+| sqruff 0.44.0 | 53 |
+| TSQLLint 1.15.3 (yalnız SQL Server, 191 yerleştirme) | 2 |
+
+- Bu araçların çoğu yazım ve biçim denetler; anlam hatası ana işleri değildir. Kalıpları biz seçtik.
+- Akademik bir sınıflayıcı (sql-error-categorizer 0.3.1) da denendi ama şema kataloğu olmadan 110 sorgunun 106'sında hata verdi; karşılaştırmaya alınmadı.
+- Ücretli araçlar ve şemayla derlenen SQL Server kural paketi bu sınavda koşmadı.
+
+**Bizim seçmediğimiz liste:** Goldberg ve Brass'ın "Semantic Errors in SQL Queries" makalesindeki 31 sınıftan SQL metninde görülebilen 30'u, her biri bir örnekle (örnekler bizim, şema verildi). Sorgu Haritası 12'sini, sql-error-categorizer 9'unu, SQLFluff 5'ini, FlowScope 5'ini, sqruff 4'ünü söylüyor. Söylemediklerimizin çoğu sonucu değiştirmeyen fazlalıktır (gereksiz DISTINCT, tek satırlık grup, EXISTS içindeki sütun listesi); gereksiz uyarı olmasın diye bilerek söylenmez.
+
+**Yersiz uyarı:** sınav depolarından 6.532 dosyada yeni ve genişleyen kurallar 30 depoda 84 orta ve yüksek uyarı verdi. Dağılımı okunarak:
+
+- 13 parantezsiz OR: hepsinde OR'un öteki yanı süzgeci atlıyor. Bir bordro programında `sirket = X AND … OR …` yüzünden başka şirketin kaydı da geliyor; bir sağlık aktarımında silinmiş kayıtlar geri geliyor.
+- 5 karışan sütun sırası ve 7 sıra gelmeyen CASE dalı: INSERT'te ad ile soyad, UNION'da tür ile taksit yer değiştirmiş.
+- 29 aynı hesap: 27'si tek bir depoda, iki ölçünün paydası bilerek aynı. Burada uyarı yersiz.
+- 19 tek değer beklenen alt sorgu: çoğu `= (SELECT DISTINCT …)`; bugün çalışıyor, ikinci değer gelince durur.
+
+**Hâlâ kaçanlar:** birleşik anahtarın bir sütununun unutulması (0 / 25), `COUNT(DISTINCT …)` içinden DISTINCT'in silinmesi (1 / 20), silinen `PARTITION BY` (4 / 25), IN yerine `=` (0 / 25, 10'u bilgi notu). Bunlar şema bilinmeden sorgudan anlaşılmaz. Eksik anahtar sütununu aynı dosyadaki öteki join'lerden tahmin eden kural denendi; 50 yerleştirmede hiçbirini bulamayıp yersiz uyardığı için kaldırıldı.
+
+Kendi klasörünüzde: `node tools/hata-kaliplari.mjs <klasör>`. `--yaz <klasör>` hatalı sorguları dosya olarak bırakır, başka araca da verilebilir. Kalıcı test: `tests/is-hatasi.test.mjs` (120+ satırlık sorgu, sekiz lehçe).
+
+## Zor sorgu sınavı (0.16.0, 1 Ocak 2027)
+
+Gerçek depolarda sorguların çoğu kısadır; yukarıdaki ortalama zor sorgudaki başarıyı göstermez. Bu yüzden 72.948 gerçek dosyadan yalnız en karmaşık ifadeler seçildi: en az 100 satır, 8 join ve 4 iç blok; bir depodan en çok 8. Sonuç 51 depodan 140 ifade, 53.007 satır; ortanca 208 satır, 16 join, 18 blok; en büyüğü 3.238 satır.
+
+| | 0.15.0 | 0.16.0 |
+|---|---:|---:|
+| Yüksek + orta uyarı | 217 | 144 |
+| Okunamayan parçası olan ifade | 18 | 15 |
+| Yerleştirilen hata: join'in iki yanı aynı tablo (195) | 129 | 193 |
+| Yerleştirilen hata: `IS NULL` yerine `= NULL` (156) | 151 | 154 |
+| Yerleştirilen hata: `GROUP BY`'dan silinen sütun (97) | 88 | 91 |
+
+- Tablolar: sqlglot'un okuyabildiği 86 ifadenin 71'inde liste birebir aynı; kalan 15'i geçici tablo ve `@şema.tablo` yazımının iki araçta farklı adlandırılması.
+- Sütun kökeni: sqlglot'un kaynak çıkarabildiği 275 sütunun 206'sı birebir aynı. 57'sinde biz daha çok kaynak buluyoruz. Kalan 12 farkın hepsi açılıp okundu; yanlış kaynak bulunmadı. İkisinde eksik kaynak var: tablo döndüren işlevden (`sys.fn_builtin_permissions`) gelen sütunu kaynak olarak göstermiyoruz.
+- Süre: ortanca yaklaşık 20 ms, en uzun yaklaşık 250 ms (Linux, tek çekirdek).
+- Sınırlar: dbt makrosunun ürettiği ad, yordamından ayrılmış parametre ve paket işlevi okunamayan parça olarak bildirilir. Yerleştirilen hatalar üç türdür; öteki kuralların zor sorgudaki yakalama oranı ölçülmedi. Kaçanlar okunup düzeltildi ve aynı sorgularla yeniden ölçüldü; 0.16.0 sütunu bu yüzden ilk kez görülen sorgudaki oran değildir. Düzeltmeden önceki değer 0.15.0 sütunudur.
+
+Kendi klasörünüzde tekrarlamak için: `node tools/zor-sinav.mjs <klasör>`. Sentetik eşi (300+ satır, sekiz lehçe) her PR'da koşar: `tests/zor-sorgu.test.mjs`.
+
 ## Klasör taramasında gereksiz uyarı (0.15.0, 1 Ocak 2027)
 
 Daha önce bakılmamış 96 depodan 1.918 dosya (depo başına en çok 60), her depo bir klasör olarak tarandı.

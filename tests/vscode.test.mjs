@@ -26,6 +26,7 @@ test('Uyarlayıcı: bulgu → satır/sütun aralığı, önem, mesaj; öneri ve 
   assert.equal(analyze(SQL, { dialect: 'tsql', config: { kurallar: { eqNull: 'kapali' } } }).res.findings.some(f => f.rule === 'eqNull'), false, 'ekip ayarı uygulanır');
 });
 
+const kod = d => (d.code && typeof d.code === 'object' ? d.code.value : d.code);
 test('Paketlenmiş eklenti: etkinleşir, açık SQL belgesine tanılama yazar, hızlı düzeltme önerir', { skip: !existsSync(DIST) && 'önce: cd vscode && npm install && node build.mjs' }, async () => {
   const set = new Map(); const cmds = new Map(); let provider = null; const ayar = { language: 'auto' }; let ayarDegisti = null;
   class Range { constructor(a, b, c, d) { this.start = { line: a, character: b }; this.end = { line: c, character: d }; } }
@@ -36,7 +37,7 @@ test('Paketlenmiş eklenti: etkinleşir, açık SQL belgesine tanılama yazar, h
   const vscode = {
     env: { language: 'tr', clipboard: { writeText: async () => {} } },
     DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2 }, StatusBarAlignment: { Right: 2 }, CodeActionKind: { QuickFix: 'quickfix' }, ProgressLocation: { Notification: 15 },
-    Range, Diagnostic, CodeAction, WorkspaceEdit, Position: class { constructor(l, c) { this.line = l; this.character = c; } }, Uri: { joinPath: (...a) => a.join('/'), file: p => p },
+    Range, Diagnostic, CodeAction, WorkspaceEdit, Position: class { constructor(l, c) { this.line = l; this.character = c; } }, Uri: { joinPath: (...a) => a.join('/'), file: p => p, parse: p => p },
     languages: { createDiagnosticCollection: () => ({ set: (u, d) => set.set(u.toString(), d), delete: () => {}, dispose() {} }), registerCodeActionsProvider: (s, p) => { provider = p; return { dispose() {} }; } },
     window: { createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }), activeTextEditor: { document: doc }, onDidChangeActiveTextEditor: () => ({ dispose() {} }), showInformationMessage() {} },
     workspace: { textDocuments: [doc], getConfiguration: () => ({ get: (k, d) => (k in ayar ? ayar[k] : d) }), onDidChangeConfiguration: f => { ayarDegisti = f; return { dispose() {} }; }, getWorkspaceFolder: () => null, onDidOpenTextDocument: () => ({ dispose() {} }), onDidChangeTextDocument: () => ({ dispose() {} }), onDidSaveTextDocument: () => ({ dispose() {} }), onDidCloseTextDocument: () => ({ dispose() {} }), fs: {} },
@@ -49,17 +50,17 @@ test('Paketlenmiş eklenti: etkinleşir, açık SQL belgesine tanılama yazar, h
     await new Promise(r => setTimeout(r, 50));
     const ds = set.get('file:///a.sql');
     assert.ok(ds && ds.length >= 3, 'tanılama yazıldı');
-    const eq = ds.find(d => d.code === 'eqNull'); assert.equal(eq.severity, 0); assert.equal(eq.range.start.line, 2);
+    const eq = ds.find(d => kod(d) === 'eqNull'); assert.equal(eq.severity, 0); assert.equal(eq.range.start.line, 2);
     const acts = provider.provideCodeActions(doc, eq.range, { diagnostics: [eq] });
     assert.ok(!acts.some(a => /Öneriyi uygula/.test(a.title))); assert.ok(acts.some(a => /Yine de uygula/.test(a.title) && a.edit?.ops[0][1].includes('tel IS NULL') && !a.isPreferred), 'sonucu değiştirebilecek öneri ayrı adla ve tercih edilmeden sunulur');
-    const dz = ds.find(d => d.code === 'divZero'); assert.ok(provider.provideCodeActions(doc, dz.range, { diagnostics: [dz] }).some(a => /Öneriyi uygula/.test(a.title) && a.edit.ops[0][1].includes('NULLIF(SUM(a), 0)')));
+    const dz = ds.find(d => kod(d) === 'divZero'); assert.ok(provider.provideCodeActions(doc, dz.range, { diagnostics: [dz] }).some(a => /Öneriyi uygula/.test(a.title) && a.edit.ops[0][1].includes('NULLIF(SUM(a), 0)')));
     assert.ok(acts.some(a => /yoksay/.test(a.title) && a.edit.ops[0][2].includes('-- sorgu-haritasi: yoksay eqNull')));
-    assert.deepEqual([...cmds.keys()].sort(), ['queryMap.copyText', 'queryMap.document', 'queryMap.lineage', 'queryMap.scanWorkspace']);
+    assert.deepEqual([...cmds.keys()].sort(), ['queryMap.copyText', 'queryMap.disableRule', 'queryMap.document', 'queryMap.lineage', 'queryMap.reportFalse', 'queryMap.rules', 'queryMap.sample', 'queryMap.scanWorkspace']);
     assert.match(eq.message, /Öneri:/, 'arayüz Türkçe: bulgu Türkçe');
     // Dil ayarı: arayüz Türkçe olsa bile 'en' seçilince bulgu İngilizceye döner, ayar değişince yeniden denetlenir
     ayar.language = 'en'; ayarDegisti({ affectsConfiguration: s => s === 'queryMap' });
     await new Promise(r => setTimeout(r, 50));
-    assert.match(set.get('file:///a.sql').find(d => d.code === 'eqNull').message, /Suggestion:/, 'dil ayarı uygulanır');
+    assert.match(set.get('file:///a.sql').find(d => kod(d) === 'eqNull').message, /Suggestion:/, 'dil ayarı uygulanır');
     ext.deactivate();
   } finally { Module._load = orig; }
 });

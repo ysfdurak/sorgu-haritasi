@@ -15,12 +15,17 @@ Your query is never executed. The extension does not connect to a database and m
 - `status <> 'a' OR status <> 'b'`, which filters nothing
 - Integer division, division by zero, end-of-day `BETWEEN`, missing `GROUP BY` columns
 
-109 SQL rules in total. They look only at the query, not at your data, so a finding means "check this", not "this is certainly wrong".
+116 SQL rules in total; [every rule has a page](https://sorgu-haritasi.ysfdurak.com/rules) with code that triggers it and code that does not. Errors and warnings mean a wrong or probably wrong result; speed and readability are info notes. The rules look only at the query, not at your data, so a finding means "check this", not "this is certainly wrong".
+
+## Start
+
+Run **Query Map: Open a sample query** from the command palette (F1), then press Ctrl+. on a warning.
 
 ## Features
 
 - **Quick fixes (Ctrl+.):** applies a fix only when it cannot change the result. Other suggestions are copied so you can decide.
 - **Ignore on this line:** adds `-- query-map: ignore ruleName`. SQLFluff's `-- noqa` works too.
+- **Turn a rule off** for the workspace, or **report a false warning**, from the same menu. The report form does not include your query.
 - **Column lineage:** *Query Map: Show column lineage* lists the source columns of every output column.
 - **Query document:** *Query Map: Create a document for this query* writes the tables, joins, lineage and risks as Markdown.
 - **Workspace scan:** *Query Map: Scan the workspace* reads SQL, dbt and Power BI files together.
@@ -37,8 +42,9 @@ SQL Server, PostgreSQL, MySQL, Oracle, BigQuery, Snowflake, Databricks / Spark S
 | Setting | What it does |
 |---|---|
 | `queryMap.dialect` | SQL dialect, or `auto` |
-| `queryMap.schemaFile` | `CREATE TABLE` scripts or a schema export. Rules that depend on types and keys become exact |
+| `queryMap.schemaFile` | `CREATE TABLE` and `CREATE INDEX` scripts or a schema export. Rules that depend on types, keys and indexes become exact |
 | `queryMap.language` | `en`, `tr`, or the VS Code display language |
+| `queryMap.minSeverity` | `info` (all), `mid` (hide notes) or `high` (only wrong results and errors) |
 | `queryMap.enabled`, `queryMap.delay` | Turn findings off, or change the typing delay |
 
 Teams can turn rules off or change their severity in a `.sorgu-haritasi.json` file at the workspace root: `{"rules": {"nolock": "off"}, "ignore": ["old/**"]}`.

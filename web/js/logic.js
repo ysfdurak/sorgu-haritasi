@@ -3,6 +3,7 @@
 import { walk } from './analyze.js';
 import { children } from './parser.js';
 
+const kosulYeri = r => r !== 'SET';
 const MONTH_ARG = /^(month|mm|m|mon)$/i, YEAR_ARG = /^(year|yyyy|yy|yıl|yil|isoyear)$/i;
 const FLIP = { '<': '>', '>': '<', '<=': '>=', '>=': '<=', '=': '=', '<>': '<>', '!=': '!=' };
 const ISO = /^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/;
@@ -74,6 +75,9 @@ const partOf = x => {
   return null;
 };
 
+// Koşul iki kez yazılınca iki kez de aynı sonucu verir (rastgele sayı, sıra numarası, alt sorgu yok)
+const sabitSonuc = e => { let ok = true; walk(e, y => { if (/^(exists|query|sub)$/.test(y.k) || (y.k === 'in' && y.query) || (y.k === 'fn' && /RAND|NEWID|UUID|NEXTVAL|NEXT_VALUE|SEQ|SLEEP/i.test(y.u))) ok = false; }); return ok; };
+export const duz = (t, harf) => { const u = t.split(/('(?:[^']|'')*')/).map((p, i) => (i % 2 ? (harf ? p : p.toLowerCase()) : p.toLowerCase().replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' ').replace(/\s+/g, ''))).join(''); let v = u; while (v[0] === '(' && v.endsWith(')')) { let d = 0, son = true; for (let i = 0; i < v.length; i++) { if (v[i] === '(') d++; else if (v[i] === ')' && --d === 0 && i < v.length - 1) { son = false; break; } } if (!son) break; v = v.slice(1, -1); } return v; };
 const sabitDogru = e => !!e && ((e.k === 'lit' && e.lt === 'bool' && e.v === 'TRUE') || (e.k === 'bin' && e.op === '=' && e.l.k === 'lit' && e.r.k === 'lit' && /^(num|str)$/.test(e.l.lt) && e.l.lt === e.r.lt && String(e.l.v) === String(e.r.v)));
 // İki kez yazılınca iki kez de aynı değeri veren, içinde sütun olan ifade (RANDOM(), NEXTVAL, kullanıcı işlevi değil)
 const KARARLI = /^(UPPER|LOWER|TRIM|LTRIM|RTRIM|CAST|TRY_CAST|CONVERT|COALESCE|ISNULL|IFNULL|NVL|ABS|ROUND|YEAR|MONTH|DAY|DATE|LEFT|RIGHT|SUBSTRING|SUBSTR|LENGTH|LEN|REPLACE)$/;
@@ -89,11 +93,11 @@ export function logicFindings(ctx) {
   const groupByCol = list => { const m = new Map(); for (const e of list) { const a = atom(e); if (!a || sablon(e)) continue; const k = key(a.col); if (!m.has(k)) m.set(k, []); m.get(k).push({ ...a, e }); } return m; };
 
   for (const [role, root] of exprs) {
-    if (role === 'WHERE' || role === 'JOIN' || role === 'HAVING' || role === 'QUALIFY') {
+    { // CASE WHEN durum = 'A' AND durum = 'B' de hiç sağlanmaz: her yerde bakılır
       // 42. Hiçbir satırın sağlayamayacağı koşul: durum = 'A' AND durum = 'B'
       for (const c of chains(root, 'AND')) for (const as of groupByCol(c).values()) {
         const hit = as.flatMap((a, i) => as.slice(i + 1).map(b => [a, b])).find(([a, b]) => contradiction(a, b));
-        if (hit) push('alwaysFalse', 'high', hit[1].e, { a: snip(hit[0].e, 60), b: snip(hit[1].e, 60), col: src(hit[0].col), eq: hit[0].op === '=' && hit[1].op === '=' });
+        if (hit && !sablon(hit[0].e)) push('alwaysFalse', 'high', hit[1].e, { a: snip(hit[0].e, 60), b: snip(hit[1].e, 60), col: src(hit[0].col), eq: hit[0].op === '=' && hit[1].op === '=' });
       }
       // 43. Her satırın sağladığı koşul: durum <> 'A' OR durum <> 'B'
       for (const c of chains(root, 'OR')) for (const as of groupByCol(c).values()) {
@@ -110,15 +114,32 @@ export function logicFindings(ctx) {
       if (x.k !== 'bin' || !/^(=|<>|!=|<|>)$/.test(x.op) || sablon(x) || x.l.k === 'lit' || !kararli(x.l) || !kararli(x.r)) return;
       if (key(x.l) === key(x.r) && src(x.l).toLowerCase().replace(/\s/g, '') === src(x.r).toLowerCase().replace(/\s/g, '')) push('selfCompare', 'high', x, { expr: snip(x), ne: x.op !== '=' });
     });
+    // t.id = id: alt sorgunun içinde çıplak ad önce içteki tabloya bağlanır, koşul sütunu kendisiyle karşılaştırır ve hep doğru çıkar
+    if (ctx.ic && /^(WHERE|JOIN)$/.test(role)) walk(root, x => {
+      if (x.k !== 'bin' || x.op !== '=' || x.l.k !== 'col' || x.r.k !== 'col' || sablon(x)) return;
+      const [q, y] = x.l.parts.length > 1 && x.r.parts.length === 1 ? [x.l, x.r] : x.r.parts.length > 1 && x.l.parts.length === 1 ? [x.r, x.l] : []; if (!q) return;
+      if (String(q.parts[q.parts.length - 1]).toLowerCase() !== String(y.parts[0]).toLowerCase() || !ctx.ic(q, y)) return;
+      push('selfCompare', 'high', x, { expr: snip(x), ne: false, ic: src(y), dis: src(q) });
+    });
     walk(root, x => {
+      // 50. LIKE yerine eşittir: '%' sıradan harf sayılır, hiçbir satır gelmez
+      if (x.k === 'bin' && /^(=|<>|!=)$/.test(x.op) && !sablon(x)) for (const [c, v] of [[x.l, x.r], [x.r, x.l]]) if (c.k !== 'lit' && v.k === 'lit' && v.lt === 'str' && kosulYeri(role) && (/^%[^%\s]*[a-zğüşıöç][^%]*%?$/i.test(v.v) || /^[^%\s]*[a-zğüşıöç_][^%]*%$/i.test(v.v))) { const t = src(x), y = t.replace(/(<>|!=|=)(\s*N?'[^']*')\s*$/i, (_, o, m) => (o === '=' ? 'LIKE' : 'NOT LIKE') + m); push('likeEquals', 'mid', x, { expr: snip(x), ne: x.op !== '=' }, y !== t ? [t, y, x] : null); }
       // 44. Uçları ters BETWEEN: BETWEEN 100 AND 10 hiç satır döndürmez
       if (x.k === 'between' && !sablon(x)) {
         const lo = constOf(x.lo), hi = constOf(x.hi);
-        if (lo && hi && lo.t === hi.t && lo.t !== 'str' && cmp(lo.v, hi.v) > 0 && !/\bSYMMETRIC\b/i.test(src(x))) push('emptyRange', 'high', x, { expr: snip(x), not: !!x.not }, [`${src(x.lo)}\u0001${src(x.hi)}`, null, x]);
+        if (lo && hi && lo.t === hi.t && (lo.t !== 'str' || (lo.v.length === hi.v.length && /\d/.test(lo.v) && lo.v.replace(/\d+$/, '') === hi.v.replace(/\d+$/, ''))) /* 'A10' ile 'A08': aynı önek, aynı boy, sıra harmanlamaya bağlı değil */ && cmp(lo.v, hi.v) > 0 && !/\bSYMMETRIC\b/i.test(src(x))) push('emptyRange', 'high', x, { expr: snip(x), not: !!x.not }, [`${src(x.lo)}\u0001${src(x.hi)}`, null, x]);
       }
       if (x.k === 'case') {
         // 45. Sıra gelmeyen WHEN: önceki dal daha geniş
-        const seen = [];
+        const seen = [], onceki = [];
+        // Önceki dalın bütün koşulları bu dalda da var: WHEN a THEN … WHEN a AND b THEN …, çoğunlukla kopyalanıp değiştirilmemiş koşul
+        if (!x.operand) for (const w of x.whens || []) {
+          if (sablon(w.when) || !sabitSonuc(w.when)) continue;
+          const K = chain(w.when, 'AND').map(e => duz(src(e), ctx.caseSensitive)), p = onceki.find(o => o.K.every(k => K.includes(k)));
+          if (p) { push('caseUnreachable', p.w.then && w.then && src(p.w.then) === src(w.then) ? 'info' : 'high', w.when, { a: snip(p.w.when, 60), b: snip(w.when, 60), then: w.then ? snip(w.then, 40) : '' }); seen.push(null); break; }
+          onceki.push({ K, w });
+        }
+        if (seen.length) return;
         for (const w of x.whens || []) {
           const a = x.operand ? (constOf(w.when) ? { op: '=', c: constOf(w.when), k: 'operand' } : null) : (t => (t ? { ...t, k: key(t.col) } : null))(atom(w.when));
           if (!a || sablon(w.when)) continue;

@@ -1533,5 +1533,401 @@
   "sayi": 1,
   "ozet": "13449d7121e6",
   "neden": "0.15.0, tekrar ve klasör çalışması (tests/proje-tekrar.test.mjs): tekrarlanan uyarı bir kez sayılır, geçiş ve test dosyalarında önem iner."
+ },
+ {
+  "tur": "bulgu + andOrPrecedence",
+  "sayi": 55,
+  "ozet": "c3fcd2957a84",
+  "neden": "0.16.0 (tests/is-hatasi.test.mjs, tests/zor-sorgu.test.mjs): uzun koşulda parantezsiz OR da söylenir (öteki koşulları atlıyorsa)."
+ },
+ {
+  "tur": "bulgu − dmlNoWhere",
+  "sayi": 39,
+  "ozet": "0e44409b5ba7",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): SET yazılmamış UPDATE SQL değil metin ya da bozuk ifadedir; ClickHouse TTL … DELETE SETTINGS tablo silmez."
+ },
+ {
+  "tur": "bulgu + unionOrder",
+  "sayi": 38,
+  "ozet": "04dfecea3d76",
+  "neden": "0.16.0 (tests/is-hatasi.test.mjs, tests/zor-sorgu.test.mjs): yeni kural: UNION kolunda sütunların yeri karışmış."
+ },
+ {
+  "tur": "bulgu + likeEquals",
+  "sayi": 36,
+  "ozet": "303429b444a7",
+  "neden": "0.16.0 (tests/is-hatasi.test.mjs, tests/zor-sorgu.test.mjs): yeni kural: LIKE yerine eşittir, % sıradan harf sayılır."
+ },
+ {
+  "tur": "bulgu + copyPaste",
+  "sayi": 35,
+  "ozet": "8c4f7c1869e5",
+  "neden": "0.16.0 (tests/is-hatasi.test.mjs, tests/zor-sorgu.test.mjs): yeni kural: iki sütun aynı hesabı yapıyor."
+ },
+ {
+  "tur": "bulgu + rowNumberUnused",
+  "sayi": 27,
+  "ozet": "9b051196c3f6",
+  "neden": "0.16.0 (tests/is-hatasi.test.mjs, tests/zor-sorgu.test.mjs): yeni kural: sıra numarası verilmiş, rn = 1 unutulmuş."
+ },
+ {
+  "tur": "bulgu + caseUnreachable",
+  "sayi": 26,
+  "ozet": "e9ab8fafda8d",
+  "neden": "0.16.0 (tests/is-hatasi.test.mjs, tests/zor-sorgu.test.mjs): önceki dalın koşullarını içeren dal da sıra gelmeyen daldır."
+ },
+ {
+  "tur": "bulgu + scalarManyRows",
+  "sayi": 21,
+  "ozet": "ce57ec28f41a",
+  "neden": "0.16.0 (tests/is-hatasi.test.mjs, tests/zor-sorgu.test.mjs): DISTINCT ya da başka yerde IN ile okunan alt sorgu; şemada tekil olmayan sütunla arama bütün lehçelerde."
+ },
+ {
+  "tur": "bulgu + rowNumberAll",
+  "sayi": 21,
+  "ozet": "c8936036c969",
+  "neden": "0.16.0 (tests/is-hatasi.test.mjs, tests/zor-sorgu.test.mjs): yeni kural: PARTITION BY yok, bütün sonuçtan tek satır kalıyor."
+ },
+ {
+  "tur": "bulgu + selfCompare",
+  "sayi": 21,
+  "ozet": "5a06495adeb1",
+  "neden": "0.16.0 (tests/is-hatasi.test.mjs, tests/zor-sorgu.test.mjs): alt sorguda çıplak ad içteki tabloya bağlanır: i.id = id hep doğrudur."
+ },
+ {
+  "tur": "bulgu − cartesianComma",
+  "sayi": 18,
+  "ozet": "0b91f8c0b07d",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): MERGE koşulundaki alt sorgu iki tabloyu bağlıyor; bu betikte tek satırla kurulan geçici tablo çoğaltmaz."
+ },
+ {
+  "tur": "bulgu + cartesianJoin",
+  "sayi": 18,
+  "ozet": "d908a4e0dcd3",
+  "neden": "0.16.0 (tests/is-hatasi.test.mjs, tests/zor-sorgu.test.mjs): join'in iki yanı aynı tabloysa ya da koşul eklenen tabloyu hiç anmıyorsa söylenir."
+ },
+ {
+  "tur": "bulgu − selectStar",
+  "sayi": 16,
+  "ozet": "4555f8fa9dc4",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): RETURNING listesi artık okunuyor; adım SELECT * sayılmıyor."
+ },
+ {
+  "tur": "bulgu + subOuterColumn",
+  "sayi": 15,
+  "ozet": "bf29dd0d4941",
+  "neden": "0.16.0 (tests/is-hatasi.test.mjs, tests/zor-sorgu.test.mjs): yeni kural: alt sorgu dıştaki tablonun sütununu seçiyor."
+ },
+ {
+  "tur": "bulgu − nonSargable",
+  "sayi": 13,
+  "ozet": "bcabfb28f956",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): sütunda aynı işlevle kurulmuş ifade dizini var ya da işlev aralık türünün alt ucunu okuyor."
+ },
+ {
+  "tur": "bulgu + insertSwap",
+  "sayi": 12,
+  "ozet": "62cd209dcb79",
+  "neden": "0.16.0 (tests/is-hatasi.test.mjs, tests/zor-sorgu.test.mjs): yeni kural: INSERT ile SELECT sütunlarının yeri karışmış."
+ },
+ {
+  "tur": "bulgu − existsUncorrelated",
+  "sayi": 10,
+  "ozet": "a7b197d214ca",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): geçici tabloda ve OR yanında süzgeçsiz EXISTS \"liste dolu mu\" diye bilerek yazılır."
+ },
+ {
+  "tur": "bulgu − countColumn",
+  "sayi": 6,
+  "ozet": "cd537e7f0bd5",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): aynı sorguda COUNT(*) da var, fark bilerek kullanılıyor."
+ },
+ {
+  "tur": "bulgu − fanOut",
+  "sayi": 5,
+  "ozet": "fd7e2ece318f",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): tablonun kendi kimliğiyle bağlanan join satır çoğaltmaz; şemada yalnız başka bir UNIQUE yazılıydı."
+ },
+ {
+  "tur": "bulgu + emptyRange",
+  "sayi": 5,
+  "ozet": "950f2ed9e081",
+  "neden": "0.16.0 (tests/is-hatasi.test.mjs, tests/zor-sorgu.test.mjs): aynı önekli, aynı boydaki kodlarda da ters aralık söylenir."
+ },
+ {
+  "tur": "bulgu − andOrPrecedence",
+  "sayi": 5,
+  "ozet": "5ca715634398",
+  "neden": "0.16.0 (tests/is-hatasi.test.mjs, tests/zor-sorgu.test.mjs): her kolu kendi koşullarıyla yazılmış OR zinciri bilerek yazılmıştır."
+ },
+ {
+  "tur": "bulgu + alwaysFalse",
+  "sayi": 5,
+  "ozet": "59a133eafa3c",
+  "neden": "0.16.0 (tests/is-hatasi.test.mjs, tests/zor-sorgu.test.mjs): CASE içindeki çelişki de söylenir."
+ },
+ {
+  "tur": "bulgu − groupByMissing",
+  "sayi": 5,
+  "ozet": "67cb8528917b",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): ClickHouse any() toplama işlevidir."
+ },
+ {
+  "tur": "bulgu − unknownColumn",
+  "sayi": 5,
+  "ozet": "f0410bfa9398",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): PostgreSQL'de SELECT u FROM users u satırın tamamıdır."
+ },
+ {
+  "tur": "bulgu − topNoOrder",
+  "sayi": 4,
+  "ozet": "30e8abe3b2d6",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): ROWNUM >= 1 hiçbir satırı elemez."
+ },
+ {
+  "tur": "bulgu − ambiguousCol",
+  "sayi": 1,
+  "ozet": "aa6e65d9be82",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): adım artık CTE olarak çözülüyor."
+ },
+ {
+  "tur": "bulgu + cartesianComma",
+  "sayi": 1,
+  "ozet": "fe7b8db75e9a",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): UPDATE … FROM adımı artık CTE olarak çözülüyor; bağ koşulu yok."
+ },
+ {
+  "tur": "bulgu düzeyi unusedJoin",
+  "sayi": 2349,
+  "ozet": "3ef06a959eb6",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): okunmayan LEFT JOIN sonucu değiştirmez, bilgi notudur."
+ },
+ {
+  "tur": "bulgu düzeyi nonSargable",
+  "sayi": 1537,
+  "ozet": "372e302b5733",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): yavaşlık sonucu değiştirmez; şemada dizin varsa orta, yoksa bilgi notudur."
+ },
+ {
+  "tur": "bulgu düzeyi unusedCte",
+  "sayi": 329,
+  "ozet": "c4b9d652de80",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): okunmayan CTE sonucu değiştirmez, bilgi notudur."
+ },
+ {
+  "tur": "bulgu düzeyi joinOr",
+  "sayi": 84,
+  "ozet": "e2ff3770bf26",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): yavaşlık; şemada dizin yoksa bilgi notudur."
+ },
+ {
+  "tur": "bulgu düzeyi leftToInner",
+  "sayi": 43,
+  "ozet": "cafc49ace208",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): NOT x IS NULL, HAVING SUM(x) > 0 ve COALESCE(x, 0) > 1 eşleşmeyeni bilerek eler."
+ },
+ {
+  "tur": "birleşim",
+  "sayi": 33,
+  "ozet": "deb00f70f83d",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): WITH … UPDATE/DELETE/INSERT … RETURNING adımları birbirine bağlandı; Oracle'da & değişkeninden sonra virgülsüz gelen sütun okunuyor."
+ },
+ {
+  "tur": "tablolar",
+  "sayi": 32,
+  "ozet": "add582c66052",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): WITH … UPDATE/DELETE/INSERT … RETURNING adımları birbirine bağlandı; Oracle'da & değişkeninden sonra virgülsüz gelen sütun okunuyor."
+ },
+ {
+  "tur": "bulgu düzeyi joinFunc",
+  "sayi": 26,
+  "ozet": "a95c5fbac147",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): yavaşlık; şemada dizin yoksa bilgi notudur."
+ },
+ {
+  "tur": "köken",
+  "sayi": 25,
+  "ozet": "81074d7a48d2",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): WITH … UPDATE/DELETE/INSERT … RETURNING adımları birbirine bağlandı; Oracle'da & değişkeninden sonra virgülsüz gelen sütun okunuyor."
+ },
+ {
+  "tur": "bulgu düzeyi cartesianComma",
+  "sayi": 13,
+  "ozet": "09a759183823",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): UPDATE … FROM hedef satırı çoğaltmaz; işlev parametresiyle süzülüyorsa adım yalnız koşuldur."
+ },
+ {
+  "tur": "bulgu düzeyi cartesianJoin",
+  "sayi": 13,
+  "ozet": "f311f02d5673",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): sözlükten kimliğiyle tek kayıt seçilmiş; bağ başka yerde kurulmuşsa orta."
+ },
+ {
+  "tur": "bulgu düzeyi groupByMissing",
+  "sayi": 11,
+  "ozet": "e78fa2339b7a",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): tablonun kendi kimliğiyle gruplanmış, öteki sütunlar ona bağlı."
+ },
+ {
+  "tur": "bulgu düzeyi topNoOrder",
+  "sayi": 8,
+  "ozet": "4095b169a37d",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): FOR UPDATE SKIP LOCKED sıradaki işi alır; büyük ROWNUM satır üretir."
+ },
+ {
+  "tur": "ifadeler",
+  "sayi": 3,
+  "ozet": "3e3299404264",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): WITH … UPDATE/DELETE/INSERT … RETURNING adımları birbirine bağlandı; Oracle'da & değişkeninden sonra virgülsüz gelen sütun okunuyor."
+ },
+ {
+  "tur": "bildirim − unexpected",
+  "sayi": 3,
+  "ozet": "7fda0d2011ee",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): WITH … UPDATE/DELETE/INSERT … RETURNING adımları birbirine bağlandı; Oracle'da & değişkeninden sonra virgülsüz gelen sütun okunuyor."
+ },
+ {
+  "tur": "bildirim − unresolved",
+  "sayi": 3,
+  "ozet": "f317e3dea8fb",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): WITH … UPDATE/DELETE/INSERT … RETURNING adımları birbirine bağlandı; Oracle'da & değişkeninden sonra virgülsüz gelen sütun okunuyor."
+ },
+ {
+  "tur": "bulgu önem sırası",
+  "sayi": 4771,
+  "ozet": "5936c18714e8",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): yukarıdaki bulguların önemi ve sayısı değiştiği için."
+ },
+ {
+  "tur": "puan",
+  "sayi": 2767,
+  "ozet": "91bbcfa08a6b",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): yukarıdaki bulguların önemi ve sayısı değiştiği için."
+ },
+ {
+  "tur": "haritadaki satır",
+  "sayi": 33,
+  "ozet": "f843fbf0183b",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): WITH … UPDATE/DELETE/INSERT … RETURNING adımları birbirine bağlandı; Oracle'da & değişkeninden sonra virgülsüz gelen sütun okunuyor."
+ },
+ {
+  "tur": "sayaçlar",
+  "sayi": 33,
+  "ozet": "10bf8c132eba",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): WITH … UPDATE/DELETE/INSERT … RETURNING adımları birbirine bağlandı; Oracle'da & değişkeninden sonra virgülsüz gelen sütun okunuyor."
+ },
+ {
+  "tur": "klasör: files",
+  "sayi": 26,
+  "ozet": "bd1a61164156",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): yukarıdaki bulguların önemi ve sayısı değiştiği için."
+ },
+ {
+  "tur": "koşulda kullanım",
+  "sayi": 16,
+  "ozet": "18a1ba3e357d",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): WITH … UPDATE/DELETE/INSERT … RETURNING adımları birbirine bağlandı; Oracle'da & değişkeninden sonra virgülsüz gelen sütun okunuyor."
+ },
+ {
+  "tur": "klasör: totals",
+  "sayi": 15,
+  "ozet": "976641280936",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): yukarıdaki bulguların önemi ve sayısı değiştiği için."
+ },
+ {
+  "tur": "klasör: ruleCounts",
+  "sayi": 10,
+  "ozet": "c66427dd9197",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): yukarıdaki bulguların önemi ve sayısı değiştiği için."
+ },
+ {
+  "tur": "klasör: score",
+  "sayi": 8,
+  "ozet": "ccd320990262",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): yukarıdaki bulguların önemi ve sayısı değiştiği için."
+ },
+ {
+  "tur": "lehçe tahmini",
+  "sayi": 4,
+  "ozet": "ea550ac2e691",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): dbo. SQL Server izidir."
+ },
+ {
+  "tur": "sütun sırası",
+  "sayi": 3,
+  "ozet": "6a271e287e9a",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): WITH … UPDATE/DELETE/INSERT … RETURNING adımları birbirine bağlandı; Oracle'da & değişkeninden sonra virgülsüz gelen sütun okunuyor."
+ },
+ {
+  "tur": "ifade sırası",
+  "sayi": 3,
+  "ozet": "4268d1558914",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): WITH … UPDATE/DELETE/INSERT … RETURNING adımları birbirine bağlandı; Oracle'da & değişkeninden sonra virgülsüz gelen sütun okunuyor."
+ },
+ {
+  "tur": "sütun türü",
+  "sayi": 3,
+  "ozet": "475fae1a92a1",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): WITH … UPDATE/DELETE/INSERT … RETURNING adımları birbirine bağlandı; Oracle'da & değişkeninden sonra virgülsüz gelen sütun okunuyor."
+ },
+ {
+  "tur": "sütun ifadesi",
+  "sayi": 3,
+  "ozet": "e6ea01d3f6c5",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): WITH … UPDATE/DELETE/INSERT … RETURNING adımları birbirine bağlandı; Oracle'da & değişkeninden sonra virgülsüz gelen sütun okunuyor."
+ },
+ {
+  "tur": "MCP proje_tara",
+  "sayi": 3,
+  "ozet": "5be3018ce6a7",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): yukarıdaki bulguların önemi ve sayısı değiştiği için."
+ },
+ {
+  "tur": "sürüm farkı",
+  "sayi": 2,
+  "ozet": "22fd8c897314",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): yukarıdaki bulguların önemi ve sayısı değiştiği için."
+ },
+ {
+  "tur": "komut satırı: JSON findings",
+  "sayi": 2,
+  "ozet": "2cf9da6a2523",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): yukarıdaki bulguların önemi ve sayısı değiştiği için."
+ },
+ {
+  "tur": "klasör: schema",
+  "sayi": 1,
+  "ozet": "4379e92d5a37",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): dosyalardaki CREATE INDEX şemaya ekleniyor."
+ },
+ {
+  "tur": "MCP sema_sorgusu",
+  "sayi": 1,
+  "ozet": "8da41e7a3800",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): şema sorgusu dizin bilgisini de getiriyor."
+ },
+ {
+  "tur": "bulgu metni TR unknownColumn",
+  "sayi": 51,
+  "ozet": "6df2da525b80",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): yakın adlı sütun metinde öneriliyor."
+ },
+ {
+  "tur": "bulgu metni EN unknownColumn",
+  "sayi": 51,
+  "ozet": "60fafb29dabe",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): yakın adlı sütun metinde öneriliyor."
+ },
+ {
+  "tur": "Markdown raporu TR",
+  "sayi": 1,
+  "ozet": "687945c9c785",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): yukarıdaki bulguların önemi ve sayısı değiştiği için."
+ },
+ {
+  "tur": "Markdown raporu EN",
+  "sayi": 1,
+  "ozet": "687945c9c785",
+  "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): yukarıdaki bulguların önemi ve sayısı değiştiği için."
  }
 ]

@@ -53,6 +53,8 @@ with sync_playwright() as p:
         s.locator('#panel svg').first.wait_for(timeout=40000)  # sayfa eval'e kapalı: wait_for_function kullanılamaz
         kontrol(f'SSM-01 {ad}: dosyanın sorgusu açıldı', s.title().startswith('rapor 1.sql') and s.input_value('#sql').startswith('SELECT s.id') and s.locator('#sampleBadge').is_hidden(), s.title())
         kontrol(f'SSM-01 {ad}: harita ve risk var', s.locator('#panel svg').count() > 0 and s.locator('#riskSum').inner_text() != '')
+        kural = s.get_attribute('#kurallarLink', 'href')
+        kontrol(f'SSM-02 {ad}: kural sayfası bağlantısı siteye gider', kural.startswith('https://sorgu-haritasi.ysfdurak.com/'), kural)
         kontrol(f'SSM-02 {ad}: ağ isteği ve hata yok', not istek and not hata, f'{istek[:3]} {hata[:3]}')
         kontrol(f'SSM-02 {ad}: işçi çalışıyor', len(s.workers) == 1, len(s.workers))
         if dil == 'en':

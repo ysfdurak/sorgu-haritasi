@@ -69,7 +69,7 @@ const SORU = [
   ['postgres', 'eqNull', 'UPDATE t SET b[2] = NULL WHERE a = 1', null],
   ['redshift', 'cartesianComma', "SELECT 1, g.a FROM dil c, yetkili g WHERE EXISTS (SELECT 1 WHERE aclcontains(c.yetki, g.a))", null],
   ['postgres', 'cartesianJoin', "SELECT u.a FROM k u JOIN k l ON l.v = 'A' WHERE u.v = 'A' AND ((u.n = 1 AND l.c = u.c) OR (u.n = 2 AND l.c = u.d))", null],
-  ['postgres', 'cartesianJoin', "SELECT a.x, v.g FROM stok a JOIN sozluk v ON v.sozluk_id = 'L'", 'mid'],
+  ['postgres', 'cartesianJoin', "SELECT a.x, v.g FROM stok a JOIN sozluk v ON v.sozluk_id = 'L'", 'info'],
   ['postgres', 'cartesianComma', "SELECT a.x, v.g FROM stok a, sozluk v WHERE v.sozluk_id = 'L' AND a.z > 3", 'mid'],
   ['oracle', 'cartesianJoin', 'SELECT e.a, d.b FROM calisan e JOIN TO ONE (birim d, yer l) WHERE e.maas > 15000', null],
   ['postgres', 'cartesianJoin', 'CREATE TABLE d1 (LIKE d0 INCLUDING ALL);\nUPDATE d1 SET a = 1 WHERE k IN (SELECT k FROM d1 JOIN f ON kod = k WHERE b IN (1))', null],

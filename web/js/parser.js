@@ -836,8 +836,8 @@ class Parser {
     if (this.d === 'tsql' && this.atW('OPTION') && this.atOp('(', 1)) { this.next(); this.skipBalanced(); }
     if (this.d === 'mysql' && this.atW('AS')) { this.next(); this.ident(); if (this.atOp('(')) this.nameList(); } // VALUES (…) AS yeni(a, b) ON DUPLICATE KEY UPDATE …
     if (this.atW('ON')) this.skipStatement(null, true); // ON CONFLICT … DO UPDATE SET · ON DUPLICATE KEY UPDATE: ayrı bir UPDATE değil
-    if (this.atW('RETURNING')) this.skipStatement();
-    return this.span({ kind: 'insert', target, columns, query, execProc, outputInto, ...(over && over.u === 'OVERWRITE' ? { overwrite: true } : {}), ...(dynamicSource ? { dynamic: true } : {}), ...(kurulu ? { assembled: kurulu } : {}) }, st);
+    const donen = this.donenSutunlar(); if (this.atW('RETURNING')) this.skipStatement();
+    return this.span({ kind: 'insert', target, columns, query, execProc, outputInto, ...(donen ? { donen } : {}), ...(over && over.u === 'OVERWRITE' ? { overwrite: true } : {}), ...(dynamicSource ? { dynamic: true } : {}), ...(kurulu ? { assembled: kurulu } : {}) }, st);
   }
   // Oracle: UPDATE (SELECT s.adet, h.fark FROM stok s JOIN …) SET … · DELETE FROM (SELECT * FROM log_t WHERE …): yazılan, alt sorgunun tablosudur.
   // Okunamayacak kadar karmaşıksa konum geri alınır ve null döner.
@@ -862,6 +862,11 @@ class Parser {
       const t = it && inl.tables.find(y => (y.alias || y.parts[y.parts.length - 1]).toLowerCase() === it.expr.parts[it.expr.parts.length - 2].toLowerCase());
       if (t) { Object.assign(target, inl.ref(t)); return; }
     }
+  }
+  // WITH x AS (UPDATE … RETURNING a, b AS c): dönen sütunlar. Yalnız CTE içinde okunur; ötekilerde RETURNING istemciye döner
+  donenSutunlar() {
+    if (!this.cteDml || !this.atW('RETURNING')) return null;
+    this.next(); const L = []; do L.push(this.selectItem()); while (this.eatOp(',')); return L;
   }
   update(st) {
     this.next();
@@ -892,8 +897,8 @@ class Parser {
     const outputInto = this.outputClause();
     const from = inl ? inl.from : this.atW('FROM') ? (this.next(), this.fromList()) : (joined || []);
     const where = this.eatW('WHERE') ? this.expr() : inl ? inl.where : null;
-    if (this.atW('RETURNING', 'OPTION', 'ORDER', 'LIMIT')) this.skipStatement();
-    return this.span({ kind: 'update', target, sets, from, where, outputInto }, st);
+    const donen = this.donenSutunlar(); if (this.atW('RETURNING', 'OPTION', 'ORDER', 'LIMIT')) this.skipStatement();
+    return this.span({ kind: 'update', target, sets, from, where, outputInto, ...(donen ? { donen } : {}) }, st);
   }
   del(st) {
     this.next();
@@ -907,9 +912,9 @@ class Parser {
     if (this.atW('FROM', 'USING')) { this.next(); from = this.fromList(); }
     if (this.d === 'mysql' && this.atW('BEFORE') && this.isW(this.peek(1), 'SYSTEM_TIME')) { this.next(); this.next(); this.eatW('TIMESTAMP'); this.expr(); }
     const where = this.eatW('WHERE') ? this.expr() : inl ? inl.where : null;
-    if (this.atW('RETURNING', 'OPTION', 'LIMIT', 'ORDER')) this.skipStatement();
+    const donen = this.donenSutunlar(); if (this.atW('RETURNING', 'OPTION', 'LIMIT', 'ORDER')) this.skipStatement();
     for (const t of baska) this.post.push(this.span({ kind: 'delete', target: t, from: structuredClone(from), where: null, outputInto: null, ortak: true }, st));
-    return this.span({ kind: 'delete', target, from, where, outputInto, ...(baska.length ? { ortak: true } : {}) }, st);
+    return this.span({ kind: 'delete', target, from, where, outputInto, ...(donen ? { donen } : {}), ...(baska.length ? { ortak: true } : {}) }, st);
   }
   // MERGE hedef USING kaynak ON koşul WHEN [NOT] MATCHED [BY TARGET|SOURCE] [AND k] THEN UPDATE SET … | INSERT (…) VALUES (…) | DELETE
   // T-SQL, Oracle, PostgreSQL 15+, BigQuery, Snowflake. Haritada UPDATE gibi gösterilir: hedef, kaynak, SET/INSERT sütunları.
@@ -1388,12 +1393,15 @@ class Parser {
         if (this.eatOp('(')) {
           if (this.atW('INSERT', 'UPDATE', 'DELETE', 'MERGE')) {
             // PostgreSQL: WITH x AS (DELETE … RETURNING *) — DML ayrı ifade, CTE onun hedef tablosundan okur
-            const dml = this.statement();
+            const d0 = this.cteDml; this.cteDml = true; const dml = this.statement(); this.cteDml = d0;
             this.expectOp(')');
             if (dml && dml.target) {
+              if (q.ctes.length) { dml.withCtes = q.ctes.slice(); dml.onCtes = true; } // UPDATE … FROM aday: önceki adımları okur
               this.pre.push(dml);
               const tg = dml.target;
               const body = { type: 'select', id: ++this.ids, items: [{ star: { q: null }, expr: { k: 'star', q: null } }], from: [{ type: 'table', name: tg.name, parts: tg.parts || [tg.name], alias: null, s: dml.s, end: dml.end, line: dml.line }], where: null, groupBy: [], having: null, s: dml.s, end: dml.end, line: dml.line };
+              // RETURNING listesi: adımın sütunları bunlardır (RETURNING t.id, aday.sira AS s); öteki adımın sütunu da dönebilir
+              if (dml.donen && dml.donen.length) { body.items = dml.donen; body.from[0].alias = tg.alias || null; const ek = dml.kind === 'insert' ? [] : (dml.from || []).filter(f => f.type !== 'table' || f.name !== tg.name || (f.alias || null) !== (tg.alias || null)); if (ek.length) { body.from.push(...ek); body.sentetik = true; } }
               cq = { type: 'query', ctes: [], body, orderBy: [], limit: null, s: dml.s, end: dml.end, line: dml.line, returning: dml.kind };
             }
           } else { cq = this.query(); this.expectOp(')'); }
@@ -1523,9 +1531,11 @@ class Parser {
         // BigQuery ve Snowflake seçim listesinin sonundaki virgüle izin verir: SELECT a, b, FROM t
         if ((this.d === 'bigquery' || this.d === 'snowflake') && sel.items.length && (this.atW('FROM', 'WHERE', 'GROUP', 'ORDER', 'LIMIT', 'WINDOW', 'QUALIFY', 'HAVING', 'UNION', 'EXCEPT', 'INTERSECT') || this.atOp(')') || this.atOp(';') || this.eof())) break;
         const it = this.selectItem(); sel.items.push(it);
+        // SQL*Plus: &ek_sutunlar satırı sonundaki virgülü kendi getirir; ardından j.miktar ya da nvl(… gelirse yeni sütundur, takma ad değil
+        if (this.d === 'oracle' && it.expr && it.expr.k === 'param' && this.sql[it.s] === '&' && !this.atOp(',') && !this.atW('FROM')) { if (it.alias && (this.atOp('.') || this.atOp('('))) { this.i--; it.alias = null; this.ekSutun = true; } else if (!it.alias && this.peek() && (this.peek().t !== 'op' || this.atOp('(')) && !this.atW('INTO', 'BULK', 'WHERE', 'UNION')) this.ekSutun = true; }
         // Spark: posexplode(x) AS (sira, deger): aynı ifadeden birden çok sütun
         if (this.d === 'databricks' && !it.star && !it.alias && this.k[this.i - 1] && this.isW(this.k[this.i - 1], 'AS') && this.atOp('(')) { const ns = this.nameList(); it.alias = ns[0] || null; for (const n of ns.slice(1)) sel.items.push({ ...it, alias: n }); }
-      } while (this.eatOp(','));
+      } while (this.eatOp(',') || (this.ekSutun && !(this.ekSutun = false)));
     }
     if (this.atW('BULK') && this.isW(this.peek(1), 'COLLECT')) { this.next(); this.next(); sel.plInto = true; } // PL/SQL
     if (this.atW('INTO') && !this.isW(this.peek(1), 'OUTFILE', 'DUMPFILE')) {
@@ -2124,6 +2134,7 @@ class Parser {
     return name || this.sql.slice(st ? st.s : 0, this.lastEnd);
   }
   primary() {
+    if (this.d === 'tsql' && this.atW('DEFAULT') && (this.atOp(')', 1) || this.atOp(',', 1))) return this.varsayilan(); // f(DEFAULT, 1): sütun değil
     const st = this.peek();
     if (!st) return { k: 'other', s: this.lastEnd, end: this.lastEnd, line: this.lineEnd() };
     // T-SQL grafik deseni MATCH(SHORTEST_PATH(a(-(b)->c)+)): ifade değildir; bütünüyle atlanır, WHERE'in kalanı okunur

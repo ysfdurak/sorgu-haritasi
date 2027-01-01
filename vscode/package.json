@@ -2,7 +2,7 @@
   "name": "query-map",
   "displayName": "Query Map: SQL logic checks and lineage",
   "description": "%desc%",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "publisher": "ysfdurak",
   "license": "Apache-2.0",
   "repository": {
@@ -49,6 +49,18 @@
   },
   "activationEvents": [
     "onLanguage:sql",
+    "onLanguage:tsql",
+    "onLanguage:mssql",
+    "onLanguage:postgres",
+    "onLanguage:pgsql",
+    "onLanguage:plsql",
+    "onLanguage:oraclesql",
+    "onLanguage:mysql",
+    "onLanguage:bigquery",
+    "onLanguage:snowflake-sql",
+    "onLanguage:databricks",
+    "onLanguage:sparksql",
+    "onLanguage:jinja-sql",
     "workspaceContains:**/*.sql"
   ],
   "contributes": {
@@ -66,6 +78,16 @@
       {
         "command": "queryMap.scanWorkspace",
         "title": "%cmd.scan%",
+        "category": "Query Map"
+      },
+      {
+        "command": "queryMap.sample",
+        "title": "%cmd.sample%",
+        "category": "Query Map"
+      },
+      {
+        "command": "queryMap.rules",
+        "title": "%cmd.rules%",
         "category": "Query Map"
       }
     ],
@@ -145,9 +167,66 @@
           "default": 500,
           "minimum": 0,
           "description": "%set.delay%"
+        },
+        "queryMap.minSeverity": {
+          "type": "string",
+          "default": "info",
+          "enum": [
+            "info",
+            "mid",
+            "high"
+          ],
+          "enumDescriptions": [
+            "%set.min.info%",
+            "%set.min.mid%",
+            "%set.min.high%"
+          ],
+          "description": "%set.min%"
         }
       }
-    }
+    },
+    "walkthroughs": [
+      {
+        "id": "start",
+        "title": "%wt.title%",
+        "description": "%wt.desc%",
+        "steps": [
+          {
+            "id": "sample",
+            "title": "%wt.1%",
+            "description": "%wt.1d%",
+            "media": {
+              "markdown": "walkthrough/1.md"
+            },
+            "completionEvents": [
+              "onCommand:queryMap.sample"
+            ]
+          },
+          {
+            "id": "schema",
+            "title": "%wt.2%",
+            "description": "%wt.2d%",
+            "media": {
+              "markdown": "walkthrough/2.md"
+            },
+            "completionEvents": [
+              "onSettingChanged:queryMap.schemaFile"
+            ]
+          },
+          {
+            "id": "scan",
+            "title": "%wt.3%",
+            "description": "%wt.3d%",
+            "media": {
+              "markdown": "walkthrough/3.md"
+            },
+            "completionEvents": [
+              "onCommand:queryMap.scanWorkspace"
+            ]
+          }
+        ]
+      }
+    ]
   },
   "scripts": {
     "vscode:prepublish": "node build.mjs",

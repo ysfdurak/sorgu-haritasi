@@ -188,7 +188,7 @@ def risk_fonksiyon(k):
     q = k.duz(); m = k.sut(q.kaynak, "m")
     if not m: return risk_fonksiyon(k)
     q.kosul.append(_isaretle(esit(("fn", "UPPER", [m]), ("metin", "A")), "r"))
-    return q, [("nonSargable", "mid", "r")]
+    return q, [("nonSargable", "info", "r")]
 
 
 def risk_yuzde(k):
@@ -217,12 +217,12 @@ def risk_bos_join(k):
     q = k.duz(2); s_ = q.bag[0][1]; q.sec = [(e, a) for e, a in q.sec if s_.ad and s_.takma not in _takmalar(e)]
     if not q.sec: return risk_bos_join(k)
     q.sira = []; q.sinir = None; q.kosul = [x for x in q.kosul if s_.takma not in _takmalar(x)]; q.isaret["bag0"] = "r"
-    return q, [("unusedJoin", "info" if q.bag[0][0] == "INNER" else "mid", "r")]  # INNER JOIN süzgeç olarak da yazılır
+    return q, [("unusedJoin", "info", "r")]  # INNER JOIN süzgeç olarak da yazılır
 
 
 def risk_bos_cte(k):
     q = k.duz(); a = Tablo("iade", "i"); q.ctes = [("bos_adim", Sorgu(a, [(kol(a, "id"), "id")]))]; q.isaret["bos_adim"] = "r"
-    return q, [("unusedCte", "mid", "r")]
+    return q, [("unusedCte", "info", "r")]
 
 
 def risk_union(k):
@@ -287,7 +287,7 @@ def risk_tam_bolme(k):
 
 def risk_join_veya(k):
     q = k.duz(2); t, s_, on = q.bag[0]; on = on[1][0] if on[0] == "ve" else on; q.bag = [("INNER", s_, ("veya", [on, esit(on[3], ("sayi", 7))]))]; q.isaret["bag0"] = "r"
-    return q, [("joinOr", "mid", "r")]
+    return q, [("joinOr", "info", "r")]
 
 
 def _takmalar(e):

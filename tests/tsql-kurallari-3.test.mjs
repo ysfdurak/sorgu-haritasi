@@ -2,6 +2,7 @@
 // listeyle, susma örnekleri 110 gerçek SQL Server dosyasında boşuna çıkan uyarılarla karşılaştırılarak seçildi.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { YAVAS, dizinler } from './dizinli.mjs';
 import { run } from '../web/js/core.js';
 import { findingText, RULE_LABELS } from '../web/js/i18n.js';
 const YENI = 'procCall cursorState addNotNull isNumeric removedSyntax deprecatedSyntax unusedDecl noCheck rollbackNoBegin xpCmdshell triggerResult noKey insertOrder constFunc cursorOptions settingOff scalarManyRows'.split(' ');
@@ -75,10 +76,10 @@ const GURULTU = [
   ['topNoOrder', 'WHILE EXISTS (SELECT 1 FROM #is WHERE bitti = 0)\nBEGIN\n  SELECT TOP 1 @ad = [name] FROM #is WHERE bitti = 0;\nEND', '', 'SELECT TOP 1 @ad = m.ad FROM dbo.musteri m WHERE m.bolge = 3', 'mid'],
   ['nonSargable', 'CREATE TRIGGER t ON dbo.a AFTER INSERT AS\nBEGIN\n  INSERT INTO dbo.k (id) SELECT i.id FROM inserted i WHERE ISJSON(i.veri) = 1;\nEND', '', "SELECT a.id FROM dbo.a a WHERE RTRIM(a.veri) = 'A'", 'mid'],
   ['andOrPrecedence', 'SELECT s.id FROM dbo.a s JOIN dbo.b t ON t.id = s.id WHERE s.v <> t.v OR s.v IS NULL AND t.v IS NOT NULL OR s.v IS NOT NULL AND t.v IS NULL', '', "SELECT s.id FROM dbo.a s WHERE s.v = 1 OR s.v = 2 AND s.k = 3", 'mid'],
-  ['unusedJoin', 'SELECT s.id FROM dbo.siparis s INNER JOIN #secilen f ON f.id = s.id', 'info', 'SELECT s.id FROM dbo.siparis s LEFT JOIN dbo.kampanya k ON k.sid = s.id', 'mid'],
-  ['unusedJoin', 'SELECT s.id FROM dbo.siparis s INNER JOIN #secilen f ON f.id = s.id', 'info', 'SELECT s.id FROM dbo.siparis s LEFT JOIN #secilen f ON f.id = s.id', 'mid'],
+  ['unusedJoin', 'SELECT s.id FROM dbo.siparis s INNER JOIN #secilen f ON f.id = s.id', 'info', 'SELECT s.id FROM dbo.siparis s LEFT JOIN dbo.kampanya k ON k.sid = s.id', 'info'],
+  ['unusedJoin', 'SELECT s.id FROM dbo.siparis s INNER JOIN #secilen f ON f.id = s.id', 'info', 'SELECT s.id FROM dbo.siparis s LEFT JOIN #secilen f ON f.id = s.id', 'info'],
   // 31 Aralık 2026: 328 + 245 gerçek dosyada tek tek okunan uyarılardan
-  ['unusedJoin', 'SELECT s.id FROM dbo.siparis s INNER JOIN dbo.kampanya k ON k.sid = s.id', 'info', 'SELECT s.id FROM dbo.siparis s LEFT JOIN dbo.kampanya k ON k.sid = s.id', 'mid'],
+  ['unusedJoin', 'SELECT s.id FROM dbo.siparis s INNER JOIN dbo.kampanya k ON k.sid = s.id', 'info', 'SELECT s.id FROM dbo.siparis s LEFT JOIN dbo.kampanya k ON k.sid = s.id', 'info'],
   ['topNoOrder', 'SELECT TOP (0) * INTO #beklenen FROM #gercek', '', "SELECT TOP (5) s.id FROM dbo.siparis s WHERE s.durum = 'A'", 'mid'],
   ['joinFunc', 'SELECT m.a, t.b FROM dbo.m m JOIN dbo.takvim t ON CAST(m.ts AS DATE) = t.gun', '', 'SELECT m.a, t.b FROM dbo.m m JOIN dbo.t t ON m.kod = UPPER(t.kod)', 'mid'],
   ['joinFunc', 'SELECT o.name, i.b FROM sys.objects o JOIN #liste i ON OBJECT_NAME(o.object_id) = i.ad', 'info', 'SELECT m.a, t.b FROM dbo.m m JOIN dbo.t t ON m.kod = RTRIM(t.kod)', 'mid'],
@@ -93,7 +94,7 @@ const GURULTU = [
   ['selectStarInsert', 'INSERT INTO #son SELECT * FROM #ara', 'info', 'INSERT INTO dbo.son SELECT * FROM dbo.ara', 'mid'],
   ['notInNull', 'SELECT d.ad FROM dbo.d d WHERE d.ad NOT IN (SELECT o.name FROM sys.objects o)', '', 'SELECT d.ad FROM dbo.d d WHERE d.ad NOT IN (SELECT o.ad FROM dbo.o o)', 'mid'],
   ['fanOut', 'SELECT o.name, SUM(c.max_length) AS s FROM sys.objects o JOIN sys.indexes i ON o.object_id = i.object_id JOIN sys.index_columns ic ON i.object_id = ic.object_id AND i.index_id = ic.index_id JOIN sys.columns c ON ic.object_id = c.object_id AND ic.column_id = c.column_id GROUP BY o.name', 'info', 'SELECT SUM(e.adet) AS m FROM uretim_emri e JOIN uretim_tamam t ON t.uretim_emri_id = e.uretim_emri_id GROUP BY e.gun', 'mid'],
-  ['unusedCte', 'WITH h AS (SELECT 1 AS a), f AS (SELECT TOP (SELECT n FROM #ayar) d.a FROM dbo.d d ORDER BY d.a) SELECT * FROM h UNION ALL SELECT * FROM f', '', 'WITH h AS (SELECT 1 AS a), f AS (SELECT TOP (SELECT n FROM #ayar) d.a FROM dbo.d d ORDER BY d.a) SELECT * FROM f', 'mid'],
+  ['unusedCte', 'WITH h AS (SELECT 1 AS a), f AS (SELECT TOP (SELECT n FROM #ayar) d.a FROM dbo.d d ORDER BY d.a) SELECT * FROM h UNION ALL SELECT * FROM f', '', 'WITH h AS (SELECT 1 AS a), f AS (SELECT TOP (SELECT n FROM #ayar) d.a FROM dbo.d d ORDER BY d.a) SELECT * FROM f', 'info'],
   ['dmlNoWhere', "UPDATE dbo.film SET ad = LTRIM(RTRIM(ad)), tur = CASE WHEN tur = 'Y' THEN 'Evet' ELSE tur END", 'info', 'UPDATE dbo.film SET fiyat = fiyat * 1.1', 'high'],
   ['dmlNoWhere', 'UPDATE dbo.liste SET secili = 0;\nUPDATE dbo.liste SET secili = 1 WHERE puan > 5;', 'info', 'UPDATE dbo.liste SET secili = 0;\nUPDATE dbo.baska SET secili = 1 WHERE puan > 5;', 'high'],
   ['ansiNullsOff', 'ALTER DATABASE [Depo] SET ANSI_NULLS OFF\nGO', '', 'SET ANSI_NULLS OFF\nGO\nCREATE PROC dbo.a AS SELECT 1 AS x', 'mid'],
@@ -110,8 +111,8 @@ const GURULTU = [
   ['assignManyRows', 'DECLARE @c sysname;\nSELECT @c = cluster_name FROM master.sys.dm_hadr_cluster;', '', 'DECLARE @c sysname;\nSELECT @c = ad FROM dbo.musteri;', 'mid'],
   ['fanOut', 'SELECT ta.ad, SUM(f.gun) AS g FROM fact.Fact_Izinler f JOIN dim.Dim_IzinTuru ta ON f.IzinTuruSK = ta.IzinTuruSK GROUP BY ta.ad', '', 'SELECT SUM(e.adet) AS m FROM uretim_emri e JOIN uretim_tamam t ON t.uretim_emri_id = e.uretim_emri_id GROUP BY e.gun', 'mid'],
   ['ageByYear', 'SELECT CASE WHEN DATEADD(YEAR, DATEDIFF(YEAR, k.birthdate, GETDATE()), k.birthdate) > GETDATE() THEN 1 ELSE 0 END AS e FROM dbo.k k', '', 'SELECT DATEDIFF(YEAR, k.birthdate, GETDATE()) AS yas FROM dbo.k k', 'mid'],
-  ['unusedJoin', 'SELECT s.id FROM dbo.siparis s LEFT JOIN #t AS t ON 1 = 1', '', 'SELECT s.id FROM dbo.siparis s LEFT JOIN #t AS t ON t.id = s.id', 'mid'],
-  ['unusedCte', 'WITH yeni AS (SELECT x.a FROM dbo.x x) SELECT p.s FROM PREDICT(MODEL = @m, DATA = yeni) WITH (s float) AS p', '', 'WITH yeni AS (SELECT x.a FROM dbo.x x) SELECT p.s FROM dbo.p p', 'mid'],
+  ['unusedJoin', 'SELECT s.id FROM dbo.siparis s LEFT JOIN #t AS t ON 1 = 1', '', 'SELECT s.id FROM dbo.siparis s LEFT JOIN #t AS t ON t.id = s.id', 'info'],
+  ['unusedCte', 'WITH yeni AS (SELECT x.a FROM dbo.x x) SELECT p.s FROM PREDICT(MODEL = @m, DATA = yeni) WITH (s float) AS p', '', 'WITH yeni AS (SELECT x.a FROM dbo.x x) SELECT p.s FROM dbo.p p', 'info'],
   ['dmlNoWhere', 'UPDATE dbo.##ozet SET t = t / 1024', 'info', 'UPDATE dbo.ozet SET t = t / 1024', 'high'],
   ['assignManyRows', 'DECLARE @c nvarchar(max);\nWITH parca(x) AS (SELECT 1)\nSELECT @c = x FROM parca;', '', 'DECLARE @c nvarchar(max);\nSELECT @c = x FROM dbo.parca;', 'mid'],
   ['scalarManyRows', 'DECLARE @j json = (SELECT JSON_ARRAYAGG(u.ad) FROM dbo.urun u);', '', 'DECLARE @j nvarchar(50) = (SELECT u.ad FROM dbo.urun u);', 'mid'],
@@ -119,7 +120,7 @@ const GURULTU = [
   ['fanOut', 'SELECT SUM(t.adet * u.maliyet) AS m FROM uretim_tamam t JOIN uretim_emri e ON t.uretim_emri_id = e.uretim_emri_id JOIN urun u ON e.urun_id = u.urun_id GROUP BY t.gun', '', 'SELECT SUM(e.adet) AS m FROM uretim_emri e JOIN uretim_tamam t ON t.uretim_emri_id = e.uretim_emri_id GROUP BY e.gun', 'mid'],
 ];
 for (const [kural, a, sa, b, sb] of GURULTU) test(`gereksiz uyarı · ${kural} · ${a.slice(0, 60)}`, () => {
-  const bul = q => [...new Set(hepsi(q).filter(f => f.rule === kural).map(f => f.sev))].join();
+  const bul = q => [...new Set((YAVAS.test(kural) ? run(q, { dialect: 'tsql', schema: 'CREATE TABLE dbo.zz (a int);\n' + dizinler(q) }).findings : hepsi(q)).filter(f => f.rule === kural).map(f => f.sev))].join();
   assert.equal(bul(a), sa, 'boşuna söylüyor'); assert.equal(bul(b), sb, 'gerçek durumda susuyor');
 });
 // 31 Aralık 2026: virgüllü SET listesinde tanımsız bir ad yüzünden bütün analiz duruyordu (yayından önce, hiç bakılmamış dosyalarda yakalandı)

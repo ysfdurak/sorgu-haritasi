@@ -10,5 +10,19 @@
   "set.dialect": "SQL diyalekti. \"auto\" sorgudan tahmin eder.",
   "set.schemaFile": "Çalışma alanına göre şema dosyası: CREATE TABLE betikleri ya da web uygulamasındaki şema sorgusunun çıktısı. Türe ve anahtara dayanan kurallar kesinleşir.",
   "set.delay": "Yazmayı bıraktıktan sonra beklenecek süre (ms).",
-  "set.teamRules": "Ekip kurallarını da göster: hız (performance), tasarım (design), ad (naming), biçim (style). Hata değildir, puana girmez. Kendiliğinden kapalıdır."
+  "set.teamRules": "Ekip kurallarını da göster: hız (performance), tasarım (design), ad (naming), biçim (style). Hata değildir, puana girmez. Kendiliğinden kapalıdır.",
+  "cmd.sample": "Örnek sorguyu aç",
+  "cmd.rules": "Kural listesini aç (tarayıcı)",
+  "set.min": "Düzenleyicide gösterilecek en düşük önem.",
+  "set.min.info": "Hepsini göster",
+  "set.min.mid": "Bilgi notlarını gizle (yavaşlık, okunurluk)",
+  "set.min.high": "Yalnız yanlış sonuç ve hata",
+  "wt.title": "Query Map'e başlangıç",
+  "wt.desc": "Hata vermeden yanlış sonuç veren SQL'i bulur.",
+  "wt.1": "Uyarıları örnekte gör",
+  "wt.1d": "Gerçek hatalar içeren küçük bir sorgu açar.\n[Örneği aç](command:queryMap.sample)",
+  "wt.2": "Şemanı ver (isteğe bağlı)",
+  "wt.2d": "Tür, anahtar ve dizin bilgisi birçok kuralı kesinleştirir. Veritabanına bağlanılmaz.\n[Ayarı aç](command:workbench.action.openSettings?%22queryMap.schemaFile%22)",
+  "wt.3": "Bütün klasörü tara",
+  "wt.3d": "SQL, dbt ve Power BI dosyaları birlikte okunur, tek sayfada raporlanır.\n[Çalışma alanını tara](command:queryMap.scanWorkspace)"
 }

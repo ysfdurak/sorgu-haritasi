@@ -12,8 +12,8 @@ Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod
 | Kimin için | Devraldığı raporun SQL'ini anlamaya çalışan analist ve BI geliştiricisi, sorgu inceleyen ekip lideri, Kesit SQL'de öğrenen kişi |
 | Canlı | https://sorgu-haritasi.ysfdurak.com |
 | Depo | https://github.com/ysfdurak/sorgu-haritasi |
-| Durum | 0.15.0 (1 Ocak 2027); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
-| Kapsam | 109 SQL kuralı, 8 Power BI model kuralı, 8 diyalekt, 10 MCP aracı |
+| Durum | 0.16.0 (1 Ocak 2027); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
+| Kapsam | 116 SQL kuralı, 8 Power BI model kuralı, 8 diyalekt, 11 MCP aracı |
 
 ## 2. Sorun ve kararlar
 
@@ -40,7 +40,7 @@ flowchart LR
   S[SQL metni] --> L[lexer.js<br/>sözcüklere ayırır]
   L --> P[parser.js<br/>ağaç kurar]
   P --> A[analyze.js<br/>tabloları ve sütunları bağlar]
-  A --> R[rules.js<br/>109 kural]
+  A --> R[rules.js<br/>116 kural]
   R --> U[Web: harita, köken, riskler]
   R --> M[MCP, komut satırı, VS Code, SSMS menüsü]
   K[Klasör: SQL, dbt, Power BI, SSIS] --> PR[project.js<br/>dosyalar arası bağ]
@@ -124,6 +124,7 @@ Son satır kuralın asıl zor yeri. `FROM siparis LEFT JOIN musteri` sorgusunda 
 
 ### Dosya dosya
 
+- **Önem ilkesi (0.16.0):** yüksek, sonuç yanlış ya da sorgu hata verir; orta, sonuç büyük olasılıkla istenen değil; bilgi, sonuç değişmez. Yeni kural yazarken ilk soru budur. Yavaşlık kuralları `res.dizinli(sütun)` ile şemada dizin arar: dizin yoksa kaybedilecek bir hız da yoktur.
 - **`lexer.js`:** Diyalekt farkları burada: `"..."` MySQL ve BigQuery'de metin, diğerlerinde ad; `[ad]` yalnız T-SQL ve SQLite'ta ad; `$$...$$` PostgreSQL'de metin; `#gecici` ve `@degisken` T-SQL'de; `GO` satırda tek başınaysa ifade ayırıcı. `detectDialect` ayırt edici izleri (TOP, NOLOCK, `::`, ILIKE, NVL, SAFE_CAST, strftime…) puanlar.
 - **`parser.js`:** Özyinelemeli iniş. İfadeler öncelik tablosuyla okunur (OR < AND < NOT < karşılaştırma < `||` < `+ -` < `* /`). Dayanıklılığın üç parçası: (1) tanınmayan belirteç `other` düğümü olur ve bir adım atlanır, (2) `skipStatement` bilinmeyen bir ifadeyi `;`, `GO` ya da satır başındaki yeni ifade sözcüğüne kadar atlar, (3) iç içe geçme 400'ü geçerse ifade atlanır (kötü niyetli ya da bozuk metin yığını taşırmasın). `DATEADD(day, …)` gibi fonksiyonlardaki `day` bir sütun değil, birimdir; bu dönüşüm `call()` sonunda yapılır, yoksa kökende sahte `day` sütunları çıkardı.
 - **`analyze.js`:** Her SELECT bloğu bir "kapsam" (scope) açar: kaynaklar, üst kapsam (korelasyonlu alt sorgu için) ve çıktı takma adları. `resolve()` sırası: önce nitelikli ad (`hd.x` → takma ad `hd`), sonra şemada bu sütunu tutan tek kaynak, sonra sütunları bilinmeyen tek kaynak; birden fazla aday varsa "belirsiz". `UNION`'da sağ dalın sütunları sola konumla eklenir; özyinelemeli CTE'de sol dal önce yazıldığı için sağ dal CTE'nin kendi sütunlarını görebilir. `SELECT INTO #t` ve `INSERT INTO t` hedefleri "üretilenler" listesine girer; sonraki ifade `#t`'yi okursa kökeni önceki ifadeye bağlanır. Var olan kalıcı tabloya yalnız sabit yazıldıysa (`INSERT … VALUES`, `UPDATE … SET x = NULL`) köken tablonun kendi sütunu kalır, çünkü öteki satırlar durur; tablo bu betikte kurulduysa ya da boşaltıldıysa (`CREATE TABLE`, `TRUNCATE`, WHERE'siz `DELETE`) kalmaz. `COUNT(*)` bir sütundan değil satırlardan gelir; kökende "satır sayımı" olarak görünür.
@@ -447,6 +448,8 @@ Biçim: **Durum → Ne yaptım → Sonuç → Ne öğrendim.** Kodu Claude yazd�
 | CI | Her değişiklikte testleri GitHub'da çalıştıran düzen |
 
 ## 11. Değişiklik günlüğü
+
+- **1 Ocak 2027 · 0.16.0:** Uyarının önemi sonuca etkisine göre yeniden kuruldu. Ders 1: aynı önemde duran yavaşlık ve yanlış sonuç uyarıları birbirini gizliyordu; 153 depoda 593 uyarının yarısı sonucu hiç değiştirmiyordu. Ders 2: kuralı okuduğun dosyalara göre ayarlayıp aynı dosyalarda ölçmek iyimser sayı verir (593 → 282); hiç bakılmamış dosyalarda ilk koşu %23 azalmaydı ve bir kural kötüleşmişti. Ders 3: `(?:--[^\n]*\s*)*` gibi iç içe tekrar, tire dolu açıklama satırında kilitlenir; yeni desenler kötü girdiyle süre testinden geçer (`tests/onem-016.test.mjs`). Ders 4: kısa örnekte kusursuz görünen kural uzun sorguda bozulabilir; join kuralı 100+ satırlık gerçek sorgularda yerleştirilen hataların yalnız %66'sını buluyordu. Her kural uzun sorguya hata yerleştirilerek de sınanır. Ders 5: iş hataları uzun sorguya yerleştirilince 0.15.0 yalnız %41'ini buluyordu; parantezsiz OR kısa örnekte bulunup uzun sorguda 25'te 1'e iniyordu. Yeni kural önce yerleştirilen hatayı bulmalı, sonra binlerce gerçek dosyada boşuna uyarmamalı: eksik join anahtarı kuralı ikisini de geçemediği için silindi. Kural sayfaları `tools/kural-sayfasi.mjs` ile yarış sorularından üretilir, elle yazılmaz.
 
 - **28 Aralık 2026 · 0.9.0:** Yordam parametresi ve değişken sütun sanılmaz; aynı adda veritabanının kendi kuralı uygulanır (bölüm: "Yordam değişkeni mi, sütun mu"). Sürekli kontrol kuruldu: her PR ana dalla altın sorularda yarışır. Ders: veritabanının kuralı yalnız o adda sütun gerçekten varsa işler; şema yoksa karar söylenir.
 - **27 Aralık 2026 · 0.8.6:** Lehçe bazında yeniden ölçüm (sqlfluff 1.643 dosya, sqlglot karşılaştırması): tablo düşüren dokuz yazım düzeldi, dinamik PIVOT'un okuduğu tablo haritaya girdi. Ders: bildirim çıkması yetmez; "şu ad çözülemedi" bildirimi tablonun düştüğünü söylemiyor.

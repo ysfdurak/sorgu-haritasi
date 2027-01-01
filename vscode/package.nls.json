@@ -10,5 +10,19 @@
   "set.dialect": "SQL dialect. \"auto\" detects it from the query.",
   "set.schemaFile": "Schema file, relative to the workspace folder: CREATE TABLE scripts, or the output of the schema query offered on the web app. Rules that depend on types and keys become exact.",
   "set.delay": "Milliseconds to wait after you stop typing.",
-  "set.teamRules": "Also show team rules: performance, design, naming, style. They are not errors and do not affect the score. Off by default."
+  "set.teamRules": "Also show team rules: performance, design, naming, style. They are not errors and do not affect the score. Off by default.",
+  "cmd.sample": "Open a sample query",
+  "cmd.rules": "Open the rule list (browser)",
+  "set.min": "Lowest severity shown in the editor.",
+  "set.min.info": "Show everything",
+  "set.min.mid": "Hide info notes (speed, readability)",
+  "set.min.high": "Only wrong results and errors",
+  "wt.title": "Start with Query Map",
+  "wt.desc": "Find SQL that runs without an error but returns the wrong result.",
+  "wt.1": "See the warnings on a sample",
+  "wt.1d": "Opens a small query with real mistakes.\n[Open the sample](command:queryMap.sample)",
+  "wt.2": "Give your schema (optional)",
+  "wt.2d": "Types, keys and indexes make several rules exact. No connection is made.\n[Open the setting](command:workbench.action.openSettings?%22queryMap.schemaFile%22)",
+  "wt.3": "Scan the whole folder",
+  "wt.3d": "SQL, dbt and Power BI files are read together and reported in one page.\n[Scan the workspace](command:queryMap.scanWorkspace)"
 }

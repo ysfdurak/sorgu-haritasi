@@ -12,13 +12,13 @@ const B = (P, i = 0) => P.files[i].findings.map(f => `${f.rule}:${f.sev}`);
 
 test('aynı sütundaki aynı uyarı bir kez sayılır, yerleri yazar; yüksek bulgu birleşmez', () => {
   const sql = ['AD', 'KOD', 'AD', 'AD'].map((c, i) => `SELECT t.id FROM dbo.t${i} t WHERE UPPER(t.${c}) = 'X';`).join('\n');
-  const P = runProject([{ name: 'a.sql', sql }], { dialect: 'tsql' }), F = P.files[0].findings.filter(f => f.rule === 'nonSargable');
+  const P = runProject([{ name: 'a.sql', sql: sql + [0, 1, 2, 3].map(i => `\nCREATE INDEX x${i} ON dbo.t${i} (ad);\nCREATE INDEX y${i} ON dbo.t${i} (kod);`).join('') }], { dialect: 'tsql' }), F = P.files[0].findings.filter(f => f.rule === 'nonSargable');
   assert.equal(F.length, 2); assert.deepEqual(F[0].yer.map(y => y.line), [3, 4]); assert.equal(P.files[0].mid, 2);
   assert.match(yerEki(F[0], 'tr'), /\+2 yer: satır 3, 4/); assert.match(yerEki(F[0], 'en'), /\+2 places: line 3, 4/);
   const y = run("DELETE FROM dbo.a;\nDELETE FROM dbo.a;", { dialect: 'tsql' }).findings; assert.equal(tekrarsiz(y).length, y.length);
 });
 test('geçiş dosyasında eski sütun ve yavaşlık bilgi notudur; başka klasörde uyarıdır', () => {
-  const sema = { name: 'tablo.sql', sql: 'CREATE TABLE dbo.t (id int, ad varchar(20));' }, sql = "SELECT t.eski FROM dbo.t t WHERE UPPER(t.ad) = 'X'";
+  const sema = { name: 'tablo.sql', sql: 'CREATE TABLE dbo.t (id int, eskiler int, ad varchar(20) UNIQUE);' }, sql = "SELECT t.eskilr FROM dbo.t t WHERE UPPER(t.ad) = 'X'";
   assert.deepEqual(B(runProject([sema, { name: 'db/migrations/012.sql', sql }], { dialect: 'tsql' }), 1).sort(), ['nonSargable:info', 'unknownColumn:info']);
   assert.deepEqual(B(runProject([sema, { name: 'rapor/012.sql', sql }], { dialect: 'tsql' }), 1).sort(), ['nonSargable:mid', 'unknownColumn:mid']);
 });
@@ -26,7 +26,7 @@ test('başka dosyada ALTER TABLE ile eklenen sütun şemadadır', () => {
   const P = ek => runProject([{ name: 'a.sql', sql: 'CREATE TABLE dbo.t (id int, ad varchar(20));' }, { name: 'b.sql', sql: ek }, { name: 'c.sql', sql: 'SELECT t.tarih, t.adet FROM dbo.t t' }], { dialect: 'tsql' });
   assert.deepEqual(B(P('ALTER TABLE dbo.t ADD tarih date NULL, adet decimal(9, 2);'), 2), []);
   assert.deepEqual(B(P('ALTER TABLE [dbo].[t] ADD [tarih] date;\nGO\nALTER TABLE dbo.t ADD adet int'), 2), []);
-  assert.deepEqual(B(P('ALTER TABLE dbo.t ADD CONSTRAINT ck CHECK (id > 0);'), 2), ['unknownColumn:mid', 'unknownColumn:mid']);
+  assert.deepEqual(B(P('ALTER TABLE dbo.t ADD CONSTRAINT ck CHECK (id > 0);'), 2), ['unknownColumn:info', 'unknownColumn:info'], 'dosyalardan toplanan şema eksik olabilir');
 });
 test("test klasöründe WHERE'siz silme bilgi notudur; ayarda önemi yazılmışsa değişmez", () => {
   const f = n => [{ name: n, sql: 'DELETE FROM dbo.siparis;' }];

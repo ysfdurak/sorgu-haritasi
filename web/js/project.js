@@ -6,6 +6,7 @@
 // 3) Tablo → yazan dosyalar / okuyan dosyalar dizini ve dosyalar arası "besleme" ilişkisi kurulur:
 //    "bu tabloyu değiştirirsem ne etkilenir?" sorusunun cevabı.
 // Web arayüzü, Web Worker ve MCP sunucusu bu modülü kullanır. Hiçbir şey çalıştırılmaz, ağa çıkılmaz.
+import { dizinOku } from './analyze.js';
 import { TR_FOLD, trFold } from './fold.js';
 import { run, stmtStats, outputsOf, traceUp } from './core.js';
 import { parse } from './parser.js';
@@ -144,7 +145,8 @@ function readsWrites(res) {
 // files: [{ name, sql }]. opts: { dialect, schema, onProgress(i, n) }
 // Geçiş (migration) dosyaları tablonun eski hâline yazılmıştır: bugünkü şemada olmayan sütun o gün vardı; bir kez çalıştığı için yavaşlık uyarısı da bilgidir
 const GOC_YOLU = /(^|\/)(migrations?|migrate|flyway|liquibase|alembic|changelogs?|gecis|geçiş)\/|(^|\/)V\d+(_\d+)*__/i;
-const TEST_YOLU = /(^|\/)(tests?|specs?|fixtures?|seeds?|samples?|examples?|mocks?|testdata|ornek|örnek)\/|(^|[\/_.-])(tests?|seeds?|fixtures?|mock|sample_?data)([_.-][^\/]*)?\.sql$/i;
+const ORNEK_YOLU = /(^|\/)(samples?|examples?|demos?|ornek|örnek)\//i; // bütün proje örnek klasöründeyse (sitedeki örnek proje) önem değişmez
+const TEST_YOLU = /(^|\/)(tests?|specs?|fixtures?|seeds?|samples?|examples?|mocks?|testdata|demos?|benchmarks?|ornek|örnek)\/|(^|[\/_.-])(tests?|seeds?|fixtures?|mock|sample_?data)([_.-][^\/]*)?\.sql$/i;
 const TEST_KURAL = new Set(['dmlNoWhere', 'cartesianComma', 'cartesianJoin', 'topNoOrder', 'floatMoney', 'tableLock', 'tranNoCommit', 'triggerOff', 'dropCascade']);
 export function runProject(files, opts = {}) {
   const t0 = Date.now();
@@ -196,7 +198,7 @@ export function runProject(files, opts = {}) {
     const mat = /materialized\s*=\s*['"](table|incremental|snapshot)['"]/i.test(f.sql) ? 'TABLE' : 'VIEW';
     const isModel = model && isSelectBody(j.sql) && !/(^|[\\/])(macros|tests|data-tests|analyses)[\\/]/i.test(f.name);
     if (isModel) dbtModels++;
-    return { ...f, sql: isModel ? `CREATE ${mat} ${model} AS ` + j.sql : j.sql, dbt: { model: isModel ? model : null, refs: j.refs, sources: j.sources }, original: f.sql };
+    return { ...f, sql: isModel ? `CREATE ${mat} ${model} AS ` + j.sql : j.sql, ham: (isModel ? `CREATE ${mat} ${model} AS ` : '') + f.sql, dbt: { model: isModel ? model : null, refs: j.refs, sources: j.sources }, original: f.sql };
   });
   if (dbtModels) {
     const byModel = new Map(files.filter(f => f.dbt && f.dbt.model).map(f => [f.dbt.model.toLowerCase().replace(TR_FOLD, trFold), f]));
@@ -216,6 +218,7 @@ export function runProject(files, opts = {}) {
   const lehce = f => { if ((opts.dialect && opts.dialect !== 'auto') || f.origin || f.dbt) return projDialect; const d = detectDialect(f.sql), s = d.scores || {}; return d.dialect !== projDialect && s[d.dialect] >= 6 && s[d.dialect] >= 3 * (s[projDialect] || 0) ? d.dialect : projDialect; };
 
   // 1) şema: bütün CREATE TABLE / tablo değişkeni tanımları (türleriyle)
+  const otoLehce = !(opts.dialect && opts.dialect !== 'auto'), projeTsql = projDialect === 'tsql' && (!otoLehce || files.some(f => (detectDialect(f.sql).scores || {}).tsql > 0)), testDisi = files.some(f => /\.sql$/i.test(f.name) && !ORNEK_YOLU.test(f.name.replace(/\\/g, '/')));
   const schemaParts = [], tanimlar = [], testMi = f => TEST_YOLU.test(f.name.replace(/\\/g, '/')), gercekVar = files.some(f => !testMi(f) && /\bCREATE\s+(?:\w+\s+){0,3}TABLE\b/i.test(f.sql));
   let schemaTables = 0;
   // ALTER TABLE t ADD sütun tür: başka dosyada sonradan eklenen sütun da şemadadır, "böyle bir sütun yok" denmez
@@ -239,7 +242,11 @@ export function runProject(files, opts = {}) {
   const ayniAd = new Map(); for (const x of tanimlar) { if (!ayniAd.has(x.ad)) ayniAd.set(x.ad, []); ayniAd.get(x.ad).push(x); }
   for (const [ad, L] of ayniAd) if (L.length > 1) { if (!eklenen.has(ad)) eklenen.set(ad, []); for (const x of L) for (const c of x.cols) { const m = x.meta.find(y => y.name === c); eklenen.get(ad).push([/^[\p{L}_][\p{L}\p{N}_$#]*$/u.test(c) ? c : `"${c}"`, (m && m.type) || 'varchar']); } }
   for (const x of tanimlar) schemaParts.push(sonradanEklenen(x.metin, x.ad));
+  // Ayrı dosyadaki CREATE INDEX de şemadadır: yavaşlık uyarısının önemi dizine bağlı
+  if (schemaParts.length) for (const f of files) if (!(gercekVar && testMi(f))) for (const [t, c] of dizinOku(f.sql)) schemaParts.push(`CREATE INDEX x ON ${t} (${/^[\p{L}_][\p{L}\p{N}_$#]*(?:\([^()]*\))?$/u.test(c) ? c : `"${c}"`});`);
   let schema = [opts.schema || '', schemaParts.join('\n')].filter(Boolean).join('\n');
+
+  const kurulan = new Set(tanimlar.map(x => x.ad.split('.').pop())); // tablonun kurulduğu projede, geçiş klasörü dışındaki CREATE INDEX kurulum betiğidir
 
   // 2) dosyalar
   const out = [...notes];
@@ -248,11 +255,13 @@ export function runProject(files, opts = {}) {
   files.forEach((f, idx) => {
     if (opts.onProgress) opts.onProgress(idx, files.length, f.name);
     let res;
-    try { res = run(f.sql, { dialect: lehce(f), schema, noFix: !!f.dbt, dbt: !!f.dbt, config: cfg }); }
+    try { res = run(f.sql, { dialect: lehce(f), tahmin: otoLehce, projeTsql, schema, noFix: !!f.dbt, dbt: !!f.dbt, ham: f.ham, config: cfg }); }
     catch (e) { out.push({ name: f.name, error: String(e && e.code || e && e.message || e), lines: f.sql.split('\n').length }); return; }
     // Test, örnek veri ve tohum dosyası: bütün tabloyu boşaltmak ya da iki tek kaydı çarpmak bilerek yazılır. Ayarda önemi yazılmış kural değişmez
     if (GOC_YOLU.test(f.name.replace(/\\/g, '/'))) { let n = 0; for (const x of res.findings) if (/^(unknownColumn|nonSargable|joinFunc|joinOr)$/.test(x.rule) && x.sev !== 'info' && !(cfg && cfg.rules && cfg.rules.has && cfg.rules.has(x.rule))) { x.sev = 'info'; n++; } if (n) res.stats = res.statements.map(st => stmtStats(res, st.index)); }
-    if (TEST_YOLU.test(f.name.replace(/\\/g, '/'))) { let n = 0; for (const x of res.findings) if (x.sev !== 'info' && TEST_KURAL.has(x.rule) && !(cfg && cfg.rules && cfg.rules.has && cfg.rules.has(x.rule))) { x.sev = 'info'; n++; }
+    // Dosyalardan toplanan şema eksik olabilir: kullanıcının verdiği şema yoksa "böyle bir sütun yok" bilgi notudur. Dizin kurma ancak geçiş betiğinde canlı tabloyu bekletir
+    { let n = 0; const gocte = GOC_YOLU.test(f.name.replace(/\\/g, '/')); for (const x of res.findings) if (x.sev === 'mid' && ((x.rule === 'unknownColumn' && !opts.schema && !x.params.yakin) || (x.rule === 'tableLock' && !gocte && kurulan.has(normName(x.params.table).split('.').pop()) && /^(index|dropIndex|reindex)$/.test(x.params.tur))) && !(cfg && cfg.rules && cfg.rules.has && cfg.rules.has(x.rule))) { x.sev = 'info'; n++; } if (n) res.stats = res.statements.map(st => stmtStats(res, st.index)); }
+    if (TEST_YOLU.test(f.name.replace(/\\/g, '/'))) { let n = 0; for (const x of res.findings) if (x.sev !== 'info' && ((x.sev === 'mid' && testDisi) || TEST_KURAL.has(x.rule)) && !(cfg && cfg.rules && cfg.rules.has && cfg.rules.has(x.rule))) { x.sev = 'info'; n++; }
       if (n) res.stats = res.statements.map(st => stmtStats(res, st.index)); }
     const { reads, writes } = readsWrites(res);
     const { defines, calls } = objectsAndCalls(f.sql, res.dialect);
@@ -308,8 +317,8 @@ export function runProject(files, opts = {}) {
   });
 
   // Bir tabloda üç ayrı sütun birden "yok" görünüyorsa yazım hatası değildir: klasördeki tanım başka bir tablonun (ya da eski sürümün) tanımıdır
-  const yok = new Map(); for (const f of out) for (const x of f.findings || []) if (x.rule === 'unknownColumn' && x.sev === 'mid') { const p = String(x.params.col).split('.'), k = normName(p.length > 1 ? p.slice(0, -1).join('.') : x.params.table); if (!yok.has(k)) yok.set(k, { c: new Set(), L: [] }); yok.get(k).c.add(low(p[p.length - 1])); yok.get(k).L.push([f, x]); }
-  for (const { c, L } of yok.values()) if (c.size > 2) for (const [f, x] of L) { x.sev = 'info'; f.mid--; f.info++; sev.mid--; sev.info++; }
+  const yok = new Map(); for (const f of out) for (const x of f.findings || []) if (x.rule === 'unknownColumn' && !x.params.outer) { const p = String(x.params.col).split('.'), k = normName(p.length > 1 ? p.slice(0, -1).join('.') : x.params.table); if (!yok.has(k)) yok.set(k, { c: new Set(), L: [] }); yok.get(k).c.add(low(p[p.length - 1])); yok.get(k).L.push([f, x]); }
+  for (const { c, L } of yok.values()) if (c.size > 2) for (const [f, x] of L) if (x.sev === 'mid') { x.sev = 'info'; f.mid--; f.info++; sev.mid--; sev.info++; }
   // 3) nitelemesiz adları (Orders) tek eşleşen nitelemeli adla (sales.orders) birleştir
   const all = new Set(); for (const f of out) for (const k of ['reads', 'writes']) for (const e of f[k] || []) all.add(e.name);
   for (const f of out) for (const d of f.defines || []) all.add(d.name);
@@ -566,7 +575,7 @@ export function projectMarkdown(proj, lang = 'tr', label = (k, p) => k) {
   L.push(tr ? '## Dosyalar (puana göre, en düşük önce)' : '## Files (by score, lowest first)', '');
   L.push(tr ? '| Dosya | Puan | Yüksek | Orta | Bilgi | Okunamayan | Yazdığı tablolar |' : '| File | Score | High | Medium | Info | Unreadable | Writes |', '|---|---:|---:|---:|---:|---:|---|');
   for (const f of [...proj.files].sort((a, b) => (a.score ?? 101) - (b.score ?? 101))) {
-    L.push(`| ${md(f.name)} | ${f.error ? '!' : f.score ?? '—'} | ${f.high || 0} | ${f.mid || 0} | ${f.info || 0} | ${f.issues || 0} | ${(f.writes || []).map(w => '`' + md(w.name) + '`').join(', ')} |`);
+    L.push(`| ${md(f.name)} | ${f.error ? '!' : f.score ?? '—'} | ${f.high || 0} | ${f.mid || 0} | ${f.info || 0} | ${f.issues || 0} | ${(f.writes || []).slice(0, 6).map(w => '`' + md(w.name) + '`').join(', ')}${(f.writes || []).length > 6 ? ` +${f.writes.length - 6}` : ''} |`);
   }
   const av = assumedFiles(proj, lang, 200, md);
   if (av.length) L.push('', `## ${metin(lang, 'assumed.title')}`, '', av[0], '', ...av.slice(1));

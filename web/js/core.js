@@ -18,7 +18,7 @@ export function run(sql, opts = {}) {
   let jinja = null; const raw = sql;
   if (opts.jinja !== false && JINJA_RE.test(sql)) { jinja = dbtJinja(sql, opts.model); sql = jinja.sql; }
   const res = analyze(sql, opts);
-  res.raw = raw;
+  res.raw = opts.ham || raw;
   if (jinja) res.jinja = { refs: jinja.refs, sources: jinja.sources };
   else if (opts.dbt) res.jinja = { refs: [], sources: [] }; // proje modunda önceden çözülmüş dbt modeli
   // 0.5.0: sütun/tablo açıklamaları (MS_Description, COMMENT) — iş sözlüğü
