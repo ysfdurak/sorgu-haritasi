@@ -71,7 +71,7 @@ test('ilk koşuda okunmayan yazımlar', () => {
     mysql: ['SELECT CONVERT(a.x, SIGNED INTEGER) AS x FROM a', "SELECT DATE_SUB(a.t, INTERVAL '1.5' SECOND_MICROSECOND) AS x FROM a", "SELECT _utf8mb4'x' AS a", 'SELECT GROUP_CONCAT(a.v ORDER BY a.v LIMIT 2 OFFSET 1) AS l FROM a', 'SELECT a.x FROM a GROUP BY a.x ASC'],
     oracle: ['SELECT a.x ** 2 AS k FROM a', 'SELECT CAST(a.x AS INTERVAL YEAR TO MONTH) AS y FROM a', 'SELECT a.p FROM a WHERE a.p IS JSON STRICT', "SELECT JSON_OBJECT('ad' : a.ad) AS j FROM a", 'SELECT a.x MULTISET EXCEPT a.y AS m FROM a'],
     bigquery: ['SELECT WITH(k AS a.x + 1, k * 2) AS y FROM a', "SELECT ('abc').REPLACE('a', 'b') AS x"], snowflake: ['SELECT SEQ_1.NEXTVAL AS n, a.x FROM a'],
-    databricks: ['SELECT a.x, k FROM a LATERAL VIEW OUTER EXPLODE(a.d) t k', 'SELECT :`benim param` AS p FROM a', 'SELECT a.x FROM values 1, values 2'], sqlite: ['SELECT a.x FROM a WHERE a.y NOT NULL', 'SELECT $ad AS x'] };
+    databricks: ['SELECT a.x, k FROM a LATERAL VIEW OUTER EXPLODE(a.d) t k', 'SELECT :`benim param` AS p FROM a', 'SELECT * FROM values 1, values 2'], sqlite: ['SELECT a.x FROM a WHERE a.y NOT NULL', 'SELECT $ad AS x'] };
   for (const [d, l] of Object.entries(T)) for (const q of l) assert.deepEqual(sorun(q, d), [], d + ': ' + q);
   assert.equal(koken('SELECT WITH(k AS a.x + 1, k * 2) AS y FROM a', 'bigquery').y, 'a.x');
   const r = R('DELETE t1, t2 FROM t1 JOIN t2 ON t1.id = t2.id WHERE t1.x = 1', 'mysql'); assert.deepEqual(r.statements.filter(s => s.kind === 'delete').map(s => s.target), ['t1', 't2'], 'iki tablodan da silinir'); assert.ok(!r.findings.some(f => f.rule === 'dmlNoWhere'));

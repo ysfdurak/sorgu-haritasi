@@ -96,6 +96,8 @@ function onResult(ev) {
   const oldSql = $('oldSql').value;
   if (oldSql.trim()) { try { S.diff = diffQueries(oldSql, S.sqlText, { dialect: $('dialect').value, schema: [$('schema').value, S.extraSchema].filter(Boolean).join('\n') }); if (S.userRun) S.tab = 'diff'; } catch { S.diff = null; } }
   else if (S.tab === 'diff') S.tab = 'map';
+  // Kendi sorgusunu çalıştıran önce hatayı görsün; sekmeyi kendisi seçtiyse yerinde kalır
+  else if (S.userRun && !S.sekmeSecildi && data.stats[S.stmt]) S.tab = data.stats[S.stmt].high + data.stats[S.stmt].mid ? 'risks' : 'map';
   if (S.keepTab) { S.tab = S.keepTab; S.keepTab = null; } else if (!S.pendingLine) S.fixMsg = '';
   if (S.pendingLine) { const ln = S.pendingLine; S.pendingLine = null; const st = data.statements.find(x => x.line <= ln && (x.index === data.statements.length - 1 || data.statements[x.index + 1].line > ln)); if (st && data.stats[st.index] && data.stats[st.index].mappable) S.stmt = st.index; S.hi = { from: ln, to: ln }; S.tab = 'risks'; }
   $('schemaCount').textContent = data.schema.tables ? `(${data.schema.tables})` : '';
@@ -112,7 +114,7 @@ function hideErr() { $('err').hidden = true; $('sql').removeAttribute('aria-inva
 // --- çizim ---
 function render() {
   const d = S.data; if (!d) return;
-  $('result').hidden = false; $('project').hidden = true; setProjMode(false);
+  $('result').hidden = false; $('project').hidden = true; setProjMode(false); document.body.classList.toggle('yan', !S.sample && !S.fromProject && !(ILK && S.sqlText === ILK.sql)); // geniş ekranda sorgu solda, sonuç sağda
   $('backBar').hidden = !S.fromProject || !S.project;
   const multi = d.stats.filter(s => s.mappable).length > 1;
   $('stmtbar').hidden = !multi;
@@ -150,6 +152,8 @@ function renderPanel() {
   if (S.tab === 'diff' && S.diff) { p.innerHTML = diffPanel(); markStale(); return; }
   p.innerHTML = S.tab === 'map' ? mapPanel() : S.tab === 'lineage' ? linPanel() : S.tab === 'risks' ? riskPanel() : S.tab === 'sql' ? sqlPanel() : docPanel();
   if (S.tab === 'sql') scrollHi();
+  // Az taşan harita sığdırılır, çok geniş olan okunur kalsın diye kaydırılır
+  if (S.tab === 'map') for (const v of document.querySelectorAll('#panel svg.qmap')) { const k = v.parentElement, w = +v.getAttribute('width') || 0; if (w > k.clientWidth && w < k.clientWidth * 1.35 && v.getAttribute('viewBox')) { v.style.width = '100%'; v.style.height = 'auto'; } }
   markStale();
 }
 // SQL (ya da önceki sürüm kutusu) değişti ama yeniden çözümlenmedi: ekrandaki harita, puan ve belge eski sorguya aittir
@@ -357,7 +361,7 @@ function setProjMode(on) {
 function scoreCls(n) { return n >= 85 ? 'ok' : n >= 60 ? 'mid' : 'high'; }
 
 // --- Proje taraması ---
-function renderProject() {
+function renderProject() { document.body.classList.remove('yan');
   const P = S.project; if (!P) return;
   $('result').hidden = true; $('project').hidden = false; hideErr();
   const T = P.totals;
@@ -652,7 +656,7 @@ document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-tab],[data-node],[data-goline],[data-col],[data-lmode],[data-view],[data-rscope],[data-dl],[data-shownode]');
   if (!el || !S.data) return;
   if (el.dataset.gostmt != null && +el.dataset.gostmt !== S.stmt) { S.stmt = +el.dataset.gostmt; S.node = null; }
-  if (el.dataset.tab) { S.tab = el.dataset.tab; renderTabs(); renderPanel(); if (el.closest('#riskSum') || el.closest('.detail')) $('tab-risks').focus(); return; }
+  if (el.dataset.tab) { S.tab = el.dataset.tab; S.sekmeSecildi = true; renderTabs(); renderPanel(); if (el.closest('#riskSum') || el.closest('.detail')) $('tab-risks').focus(); return; }
   if (el.dataset.shownode) { S.node = el.dataset.shownode; S.tab = 'map'; render(); return; }
   if (el.dataset.node !== undefined && !el.dataset.goline) { S.node = el.dataset.node || null; renderPanel(); const f = S.node && document.querySelector(`.detail h3`); if (f && narrow()) f.scrollIntoView({ block: 'nearest' }); return; }
   if (el.dataset.goline) { goLine(+el.dataset.goline, el.dataset.goend); return; }
@@ -673,7 +677,7 @@ document.addEventListener('keydown', (ev) => {
   if (g && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); S.node = g.dataset.node; renderPanel(); const again = document.querySelector(`g[data-node="${CSS.escape(S.node)}"]`); if (again) again.focus(); }
   if (ev.target.getAttribute && ev.target.getAttribute('role') === 'tab' && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft')) {
     const tabs = [...document.querySelectorAll('#tabs [role=tab]')]; const i = tabs.indexOf(ev.target);
-    const nx = tabs[(i + (ev.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; S.tab = nx.dataset.tab; renderTabs(); renderPanel(); $('tab-' + S.tab).focus();
+    const nx = tabs[(i + (ev.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; S.tab = nx.dataset.tab; S.sekmeSecildi = true; renderTabs(); renderPanel(); $('tab-' + S.tab).focus();
   }
   if (ev.key === 'Escape' && S.node) { S.node = null; renderPanel(); }
 });
@@ -685,6 +689,8 @@ document.addEventListener('change', (ev) => {
 });
 $('runBtn').addEventListener('click', () => { S.userRun = true; analyzeNow(); });
 $('sql').addEventListener('keydown', ev => { if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') { ev.preventDefault(); S.userRun = true; analyzeNow(); } });
+// Yapıştırılan sorgu düğmeye basmadan okunur
+$('sql').addEventListener('paste', () => setTimeout(() => { if (!$('sql').value.trim()) return; S.userRun = true; analyzeNow(); }, 0));
 $('sql').addEventListener('input', () => { markStale(); if (S.sample) { S.sample = false; $('sampleBadge').hidden = true; } });
 $('oldSql').addEventListener('input', markStale);
 // Yazılan sorgu hiçbir yere kaydedilmez (gizlilik notu); sayfa yenilenirken ya da kapanırken tarayıcı sorar

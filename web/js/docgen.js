@@ -1,6 +1,7 @@
 // Sorgu Haritası: sorgu belgesi (Markdown). Web'de indirilir, MCP'de dosyaya yazılır.
 // Metinlerin hepsi kullanıcının sorgusundan gelir; Markdown içinde HTML olarak çalışmasın diye
 // < ve | kaçışlanır, kod parçaları ters tırnak sayısı ayarlanarak yazılır.
+import { mermaidOf } from './mermaid.js';
 import { TR_FOLD, trFold } from './fold.js';
 import { t, findingText, checkSql } from './i18n.js';
 import { traceUp, outputsOf, MAPPABLE, fixText } from './core.js';
@@ -81,6 +82,8 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
     const st = data.statements[s.index];
     const nodes = st.nodes.map(id => data.nodes.get(id));
     const tables = nodes.filter(n => n.kind === 'table');
+    const cizim = mermaidOf(data, s.index, lang);
+    if (cizim) L.push(`${h} ${t(lang, 'doc.h.map')}`, '', '```mermaid', cizim, '```', '');
     if (tables.length) {
       L.push(`${h} ${t(lang, 'doc.h.sources')}`, '', `| ${t(lang, 'lin.table')} | ${t(lang, 'det.cols')} |`, '|---|---|');
       for (const n of tables) {

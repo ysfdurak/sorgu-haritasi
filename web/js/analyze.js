@@ -507,6 +507,7 @@ class Analyzer {
           if (c.name === '*') out.push({ name: '*', kind: 'star', deps: [{ key: c.key, inferred: true }], star: true, sources: s.node.unknownStars.slice(), expr: `${s.alias || s.name}.*`, line: it.line });
           else if (!except.has(low(c.name))) out.push({ name: outName(c.name), kind: 'direct', deps: [{ key: c.key }], expr: `${s.alias || s.name}.${c.name}`, line: it.line, viaStar: true });
         }
+        if (srcs.length === 1) { const var_ = new Set(s.node.order.map(k => low(this.cols.get(k).name))); for (const [a, b] of it.star.rename || []) if (!var_.has(low(a))) out.push({ name: b, kind: 'direct', deps: [{ key: this.srcCol(s, a).key }], expr: `${s.alias || s.name}.${a}`, line: it.line, viaStar: true }); }
         continue;
       }
       if (s.known) {

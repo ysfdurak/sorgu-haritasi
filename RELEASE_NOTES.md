@@ -1,9 +1,21 @@
 # Sürüm notları
 
-## Yayınlanmadı
+## 0.14.0 · 1 Ocak 2027
 
-- **Düzeltme: `YEAR(bitis) = 9999` önerisi sorguyu bozmuyor.** Açık uçlu geçerlilik koşuluna `< '10000-01-01'` yazılıyordu; böyle bir tarih olmadığı için SQL Server hata verir. Artık yalnız `>= '9999-01-01'` önerilir. `BETWEEN … AND '9999-12-31'` ve `smalldatetime` sütununda 2079 için de aynı.
-- **English.** The "safe" suggestion for `YEAR(end_date) = 9999` no longer writes the non-existent date 10000-01-01.
+**Sorgu solda, bulgular sağda; düzeltme önerisi iki katına çıktı, gereksiz uyarı azaldı. Altı aracın kendi dosyalarıyla sınandı, çıkan eksikler kapatıldı.**
+
+- **Yeni ekran düzeni.** Geniş ekranda sorgu ile sonuç yan yana durur, bulguyu okurken satırını görmek için kaydırmak gerekmez. Yapıştırılan sorgu düğmeye basmadan okunur; sorun varsa önce bulgular açılır. Biraz taşan harita ekrana sığdırılır.
+- **Daha çok düzeltme.** Bulguların yaklaşık %28'i hazır düzeltmeyle gelir (önceden %13). Her öneri yeniden okunur; sorguyu bozan ya da yeni bulgu doğuran öneri gösterilmez.
+- **Daha az gereksiz uyarı.** Hiç bakılmamış depolardan okunan örnekte gereksiz uyarı payı %27'den %17'ye indi.
+- **PostgreSQL geçiş betikleri.** Tabloyu kilitleyen `CREATE INDEX`, `ALTER … TYPE`, doğrulanarak eklenen kısıt ve benzerleri, işlem içinde `CONCURRENTLY`, yeniden adlandırma, `DROP … CASCADE` ve 63 baytı aşan ad. Aynı betikte kurulan tabloda söylenmez.
+- **İki genel kural daha.** `UPDATE`'te iki kez atanan sütun ve `sp_` ile başlayan yordam. Kendisiyle karşılaştırılan sütun ve hep doğru koşul (`OR 1 = 1`) artık bütün lehçelerde bulunur. Toplam 102 SQL kuralı.
+- **Boru yazımı** (`FROM t |> WHERE … |> AGGREGATE …`) BigQuery ve Databricks'te okunur; harita ve sütun kökeni çıkar.
+- `SEMI` ve `ANTI JOIN`, tek değer olarak kullanılan satır (`row_to_json(t)`), `USING (id) AS j`, çok tablolu `DELETE` ve elliye yakın yazım daha okunur.
+- **Belgede Mermaid haritası.** GitHub ve Notion'da çizim olarak açılır. Tablo kuran betiklerin bulguları da artık belgeye yazılır; önceden sayılıyor ama listelenmiyordu.
+- **Düzeltme: `YEAR(bitis) = 9999` önerisi sorguyu bozmuyor.** `< '10000-01-01'` yazılıyordu; böyle bir tarih olmadığı için SQL Server hata verir. Artık yalnız `>= '9999-01-01'` önerilir. `BETWEEN … AND '9999-12-31'` ve `smalldatetime` sütununda 2079 için de aynı.
+- Sınav sonuçları ve sınırları: `docs/DESTEK_MATRISI.md`.
+
+- **English.** Query on the left, findings on the right on wide screens. A pasted query is read without pressing a button, and findings open first when there are any. About 28% of findings now come with a ready fix (13% before); a fix that breaks the query or adds a finding is not shown. On repositories we had not looked at, the share of needless warnings fell from 27% to 17%. New PostgreSQL migration rules cover locking changes, `CONCURRENTLY` inside a transaction, renames, `DROP … CASCADE` and names over 63 bytes. Two more rules: a column assigned twice in `UPDATE`, and procedures named `sp_`. 102 SQL rules in total. Pipe syntax is read for BigQuery and Databricks, as are `SEMI` and `ANTI JOIN`, whole-row values, multi-table `DELETE` and about fifty other forms. The exported document has a Mermaid map and lists findings of table-creating scripts. The "safe" suggestion for `YEAR(end_date) = 9999` no longer writes the non-existent date 10000-01-01.
 
 ## 0.13.2 · 1 Ocak 2027
 

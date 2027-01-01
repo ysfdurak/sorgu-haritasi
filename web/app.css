@@ -331,3 +331,13 @@ main.acilis { min-height: 100vh }
 .chip.zch { color: var(--high); border-color: var(--high) } .chip.zcm { color: var(--mid); border-color: var(--mid) }
 .zcsum .pill { font-size: 13px }
 @media (max-width: 640px) { .zclist { max-height: 300px } }
+
+/* Kendi sorgusunda sorgu solda, sonuç sağda: bulguyu okurken satırını görmek için kaydırmak gerekmez */
+@media (min-width: 1180px) {
+  .yan .wrap { max-width: 1680px; grid-template-columns: minmax(380px, 1fr) minmax(0, 1.55fr); align-items: start; column-gap: 24px }
+  .yan .bar, .yan footer { grid-column: 1 / -1 }
+  .yan .top { display: block; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto }
+  .yan .brand h1 { font-size: 24px; margin-bottom: 10px } .yan .brand p { display: none }
+  .yan #sql { min-height: min(46vh, 460px) }
+  .yan .mapgrid.withdet { grid-template-columns: minmax(0, 1fr) } .yan .detail { position: static; max-height: none }
+}

@@ -2176,7 +2176,7 @@ class Parser {
         this.next(); this.next(); const type = this.type(); this.expectOp(','); const e = this.expr(); if (this.eatOp(',')) this.expr(); this.expectOp(')');
         return this.span({ k: 'cast', fn: u, e, type }, st);
       }
-      if (u === 'CONVERT' && callNext && this.d === 'mysql') { // CONVERT(x, UNSIGNED INTEGER) · CONVERT(x USING utf8mb4)
+      if (u === 'CONVERT' && callNext && this.d === 'mysql' && !/^(DATE|DATETIME|DATETIME2|INT|BIGINT|N?VARCHAR|N?CHAR|DECIMAL|NUMERIC|FLOAT|MONEY|BIT|TIME)$/.test((this.peek(2) || {}).u || '')) { // CONVERT(date, x, 104) T-SQL yazımıdır, işlev çağrısı gibi okunur // CONVERT(x, UNSIGNED INTEGER) · CONVERT(x USING utf8mb4)
         this.next(); this.next(); const e = this.expr(); let type = ''; if (this.eatOp(',')) { type = this.type(); if (this.atW('CHARACTER', 'CHARSET')) { if (this.next().u === 'CHARACTER') this.eatW('SET'); this.next(); } } else if (this.eatW('USING')) this.next(); this.expectOp(')');
         return this.span({ k: 'cast', fn: u, e, type }, st);
       }
