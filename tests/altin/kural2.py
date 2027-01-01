@@ -20,8 +20,8 @@ KURAL2 = [
  ("groupByMissing", "-", "postgres tsql", "SELECT s.a, COUNT(*) AS n\nFROM satis s\nGROUP BY s.a\nORDER BY COUNT(*) DESC, s.a", []),
  ("distinctGroupBy", "-", "tsql postgres", "SELECT DISTINCT s.a, SUM(s.t) AS t\nFROM satis s\nGROUP BY ROLLUP(s.a)", []),
  # LEFT JOIN sonrası süzgeçler
- *[("leftToInner", "+", "tsql postgres mysql", L + k, [("leftToInner", "mid", 4)] + ek) for k, ek in [("m.puan BETWEEN 1 AND 5", []), ("m.bolge IN ('A', 'B')", []), ("m.bolge LIKE 'A%'", []), ("m.puan > s.tutar", []), ("NOT (m.bolge = 'A')", []), ("s.tur = 1 AND m.bolge = 'A'", []), ("(m.bolge = 'A' OR m.bolge = 'B')", []), ("COALESCE(m.bolge, 'YOK') = 'A'", [("nonSargable", "mid", 4)])]],
- *[("leftToInner", "-", "tsql postgres mysql", L + k, ek) for k, ek in [("(m.bolge = 'A' OR s.tur = 1)", []), ("NOT (m.id IS NOT NULL)", []), ("m.bolge IS NULL", []), ("COALESCE(m.puan, 0) = 0", [("nonSargable", "mid", 4)])]],
+ *[("leftToInner", "+", "tsql postgres mysql", L + k, [("leftToInner", "mid", 4)] + ek) for k, ek in [("m.puan BETWEEN 1 AND 5", []), ("m.bolge IN ('A', 'B')", []), ("m.bolge LIKE 'A%'", []), ("m.puan > s.tutar", []), ("NOT (m.bolge = 'A')", []), ("s.tur = 1 AND m.bolge = 'A'", []), ("(m.bolge = 'A' OR m.bolge = 'B')", []), ("COALESCE(m.bolge, 'YOK') = 'A'", [("nonSargable", "info", 4)])]],
+ *[("leftToInner", "-", "tsql postgres mysql", L + k, ek) for k, ek in [("(m.bolge = 'A' OR s.tur = 1)", []), ("NOT (m.id IS NOT NULL)", []), ("m.bolge IS NULL", []), ("COALESCE(m.puan, 0) = 0", [("nonSargable", "info", 4)])]],
  ("leftToInner", "+", "tsql", "SELECT s.id, x.t\nFROM satis s\nOUTER APPLY (SELECT MAX(k.t) AS t FROM kalem k WHERE k.sid = s.id) x\nWHERE x.t > 5", [("leftToInner", "mid", 4)]),
  ("leftToInner", "-", "tsql postgres", J + "JOIN musteri m ON m.id = s.musteri_id\nWHERE m.bolge = 'A'", []),
  # bağsız birleşim

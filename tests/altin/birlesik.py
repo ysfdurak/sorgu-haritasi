@@ -43,7 +43,7 @@ BIRLESIK = [
  ("DATE_PART(YEAR, …) sütun değildir", "snowflake", "SELECT DATE_PART(YEAR, s.gun) AS y\nFROM t s", dict(koken=k(y="t.gun"), cozulemeyen=[])),
  ("lambda parametresi sütun değildir", "databricks", "SELECT TRANSFORM(s.l, x -> x + 1) AS l2\nFROM t s", dict(koken=k(l2="t.l"), cozulemeyen=[])),
  ("isteğe bağlı parametre LEFT JOIN'i bozmaz", "tsql", "SELECT s.id, k.ad\nFROM satis s\nLEFT JOIN kanal k ON k.id = s.kid\nWHERE @d IS NULL OR k.durum = @d", dict(bulgu=[])),
- ("yalnız eşitlikteki değer yutan işlev", "postgres", "SELECT s.id, k.ad\nFROM satis s\nLEFT JOIN kanal k ON k.id = s.kid\nWHERE CONCAT(k.ad, 'x') = 'x'", dict(bulgu=[("nonSargable", "mid", 4)])),
+ ("yalnız eşitlikteki değer yutan işlev", "postgres", "SELECT s.id, k.ad\nFROM satis s\nLEFT JOIN kanal k ON k.id = s.kid\nWHERE CONCAT(k.ad, 'x') = 'x'", dict(bulgu=[("nonSargable", "info", 4)])),
  ("AVG ve birleşim çift sayar", "sqlite snowflake", "SELECT AVG(s.tutar) AS o, SUM(k.adet) AS a\nFROM satis s\nJOIN kalem k ON k.satis_id = s.id", dict(bulgu=[("fanOut", "high", 3)]), "CREATE TABLE satis (id int NOT NULL PRIMARY KEY, tutar decimal(9,2));\nCREATE TABLE kalem (id int NOT NULL PRIMARY KEY, satis_id int NOT NULL, adet int);"),
  ("iki detay aynı başlığa bağlı", "postgres tsql", "SELECT m.ad, SUM(s.tutar) AS t, SUM(o.tutar) AS y\nFROM musteri m\nLEFT JOIN satis s ON s.mid = m.id\nLEFT JOIN odeme o ON o.mid = m.id\nGROUP BY m.ad", dict(bulgu_icerir=["fanOut"]), "CREATE TABLE musteri (id int NOT NULL PRIMARY KEY, ad varchar(9));\nCREATE TABLE satis (id int NOT NULL PRIMARY KEY, mid int, tutar decimal(9,2));\nCREATE TABLE odeme (id int NOT NULL PRIMARY KEY, mid int, tutar decimal(9,2));"),
 ]

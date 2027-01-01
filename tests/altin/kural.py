@@ -48,7 +48,7 @@ KURAL = [
  ("leftToInner", "-", H, J + "LEFT JOIN musteri m ON m.id = s.musteri_id AND m.bolge = 'EGE'", []),
  ("leftToInner", "-", H, J + "LEFT JOIN musteri m ON m.id = s.musteri_id\nWHERE m.id IS NULL", []),
  ("leftToInner", "-", "tsql postgres mysql", J + "LEFT JOIN musteri m ON m.id = s.musteri_id\nWHERE m.bolge = 'EGE' OR m.id IS NULL", []),
- ("leftToInner", "-", H, J + "LEFT JOIN musteri m ON m.id = s.musteri_id\nWHERE COALESCE(m.bolge, 'YOK') = 'YOK'", [("nonSargable", "mid", 4)]),
+ ("leftToInner", "-", H, J + "LEFT JOIN musteri m ON m.id = s.musteri_id\nWHERE COALESCE(m.bolge, 'YOK') = 'YOK'", [("nonSargable", "info", 4)]),
  ("leftToInner", "-", "tsql postgres", J + "LEFT JOIN musteri m ON m.id = s.musteri_id\nWHERE s.tutar > 5", []),
  ("oldOuterJoin", "+", "oracle", "SELECT s.id, m.ad\nFROM satis s, musteri m\nWHERE s.musteri_id = m.id(+)", [("oldOuterJoin", "info", 3)]),
  ("oldOuterJoin", "-", "oracle", J + "LEFT JOIN musteri m ON m.id = s.musteri_id", []),

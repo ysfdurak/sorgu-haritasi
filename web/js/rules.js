@@ -972,7 +972,10 @@ function outerScopes(res, b, N, visit) {
 }
 
 // INSERT INTO x SELECT * FROM x_new / stg_x / x_old: aynı yapıda kurulan ikiz tablo
-const kopyaTablo = (hedef, s) => { const k = x => String(x || '').toLowerCase().replace(/[\[\]"`]/g, '').split('.').pop(), h = k(hedef), a = k(s.name); return !!h && !!a && h !== a && s.kind === 'table' && !/_(old|eski)$|^(old|eski)_/.test(a) /* eski tablo çoğu kez başka yapıdadır */ && Math.min(h.length, a.length) > 3 && (a.startsWith(h + '_') || h.startsWith(a + '_') || a.endsWith('_' + h) || h.endsWith('_' + a) || (h.replace(/_[a-z]+$/, '') === a.replace(/_[a-z]+$/, '') && /_(new|old|tmp|temp|bak|backup|yedek|yeni|delta|full|stg|stage|copy|kopya)$/.test(h) && /_(new|old|tmp|temp|bak|backup|yedek|yeni|delta|full|stg|stage|copy|kopya)$/.test(a))); };
+const IKIZ = /^(new|old|tmp|temp|bak|backup|yedek|yeni|delta|full|stg|stage|staging|copy|kopya)$/;
+const kopyaTablo = (hedef, s) => { const k = x => String(x || '').toLowerCase().replace(/[\[\]"`]/g, '').split('.').pop(), h = k(hedef), a = k(s.name); if (s.kind !== 'table' || h === a || Math.min(h.length, a.length) < 4 || /_(old|eski)$|^(old|eski)_/.test(a) /* eski tablo çoğu kez başka yapıdadır */) return false;
+  const [u, z] = h.length > a.length ? [h, a] : [a, h]; if ((u.startsWith(z + '_') && IKIZ.test(u.slice(z.length + 1))) || (u.endsWith('_' + z) && IKIZ.test(u.slice(0, -z.length - 1)))) return true;
+  const kok = x => { const q = x.lastIndexOf('_'); return q > 2 && IKIZ.test(x.slice(q + 1)) ? x.slice(0, q) : null; }; return !!kok(h) && kok(h) === kok(a); };
 const plainCol = c => c.k === 'col' && !!c.ref && !!c.ref.src && !c.ref.srcs && !c.ref.outer;
 // sys.objects, tempdb.sys.tables, INFORMATION_SCHEMA.COLUMNS, msdb'nin kendi tabloları
 const sistemTablosu = s => !!s && s.kind === 'table' && /(^|\.)(sys|information_schema|pg_catalog)\.|^pg_(?:class|attribute|type|proc|namespace|constraint|index|roles|policies|policy|depend|operator|settings|stat_\w+|tables|views|indexes|extension|enum|trigger|description|database|locks|am|opclass|inherits|sequence|authid|user|cast|aggregate|language|attrdef|collation|event_trigger|publication\w*|matviews)$|^msdb\.|^(?:sys\.)?g?v_?\$|^(dbo\.)?sys(objects|columns|indexes|processes|databases|types|users|comments|depends)$/i.test(String(s.name || '').replace(/[\[\]"]/g, ''));

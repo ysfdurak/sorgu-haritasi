@@ -176,3 +176,18 @@ Dosyaları ve beklenen cevapları o araçların depolarından aldık; hangi depo
 - **SQLGlot hakem değildir:** aynı cevabı vermek iki aracın da doğru olduğunu kanıtlamaz, yalnız ayrılmadıklarını gösterir.
 - **TPC-DS'te bulunan:** SQLGlot deposundaki kopyada 78 numaralı sorguda `cs_item_sk = cs_item_sk`; sütun kendisiyle karşılaştırılıyor.
 - **Gerçek dosyalar:** 14.000 açık kaynak SQL dosyasında çökme yok.
+
+## Hiç bakılmamış depolarda gereksiz uyarı (0.14.0, 1 Ocak 2027)
+
+Üç turda 236 açık kaynak depo indirildi; her turun depoları önceki turda kullanılmadı. Son turda 83 depodan 1.775 dosya var (depo başına en çok 60).
+
+| Son tur, ilk koşu | 0.13.2 | 0.14.0 |
+|---|---|---|
+| Yüksek | 200 | 86 |
+| Orta | 363 | 279 |
+| Bilgi notu | 3.944 | 3.963 |
+
+- **Okuma:** 0.14.0'ın 365 yüksek ve orta uyarısından rastgele 60'ı kaynak kodda okundu. 26'sı işe yarar, 34'ü gereksizdi. Gereksizlerin 10 kadarı test ve örnek veri dosyalarındaydı.
+- **Sonra:** okunan kalıplar kapatıldı; aynı dosyalarda yüksek 53'e, orta 241'e indi. Bu sayı dosyalar görüldükten sonradır, yeni bir ölçüm değildir.
+- **Sınır:** okuyan biziz ve şema yoktu. Şema verildiğinde çift sayım ve `NOT IN` uyarıları kesinleşir ya da susar.
+- **Lehçe tahmini:** e-posta adresleri değişken sanıldığı için bazı MySQL dosyaları T-SQL diye okunuyordu; düzeldi.

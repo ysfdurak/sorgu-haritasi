@@ -85,9 +85,10 @@ if (base && base.totals) {
 const RANK = { high: 0, mid: 1, info: 2 };
 const yolu = f => yollar.get(f) || yollar.get(String(f).replace(/ › .*$/, '')) || f, kacis = s => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A'), kacisO = s => kacis(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
 const lim = { yuksek: 0, high: 0, orta: 1, mid: 1, medium: 1, bilgi: 2, info: 2, yok: -1, none: -1 }[String(opt.esik || 'yuksek').toLowerCase()] ?? 0;
-const blocking = lim < 0 ? [] : fresh.filter(f => RANK[f.sev] <= lim);
+const durdurur = f => RANK[f.sev] <= lim && !(f.ek && f.sev === 'info'); // ekip kuralı hata değildir: önemi ayarda yükseltilmedikçe kapıya takılmaz
+const blocking = lim < 0 ? [] : fresh.filter(f => durdurur(f));
 for (const f of fresh.sort((a, b) => RANK[a.sev] - RANK[b.sev]).slice(0, 60)) {
-  const tag = RANK[f.sev] <= lim ? (lang === 'tr' ? '✗' : '✗') : '·';
+  const tag = durdurur(f) ? (lang === 'tr' ? '✗' : '✗') : '·';
   console.log(`${tag} ${f.file}:${f.line} [${sevName[f.sev]}] ${f.title}`);
   // GitHub Actions açıklaması: PR'da ilgili satırın yanında görünür
   if (process.env.GITHUB_ACTIONS && RANK[f.sev] <= 1) console.log(`::${f.sev === 'high' ? 'error' : 'warning'} file=${kacisO(yolu(f.file))},line=${f.line},title=${kacisO(ruleLabel(f.rule, lang))}::${kacis(f.title.replace(/[\r\n]+/g, ' '))}`);

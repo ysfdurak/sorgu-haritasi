@@ -2,11 +2,13 @@
 
 31 Aralık 2026. Aracın herkese açık listesindeki 128 kuralın her biri için kendi yazdığımız bir hatalı, bir doğru örnek denendi. Aracın kendisi çalıştırılmadı; liste onundur, açıklamalar bizimdir.
 
-| | 0.12.0 | Şimdi |
-|---|---|---|
-| Hatalı örneği söyleyen | 19 | 72 |
-| Yalnız tehlikeli biçimde söyleyen | 5 | 6 |
-| Söylemeyen | 104 | 50 |
+| | 0.12.0 | 0.13.2 | 0.14.0, ekip kuralları kapalı | 0.14.0, ekip kuralları açık |
+|---|---|---|---|---|
+| Hatalı örneği söyleyen | 19 | 72 | 74 | 127 |
+| Yalnız tehlikeli biçimde söyleyen | 5 | 6 | 6 | 0 |
+| Söylemeyen | 104 | 50 | 48 | 1 |
+
+**Ekip kuralları (0.14.0).** Aşağıda "söylemediklerimiz" diye ayrılan alışkanlık kuralları artık isteğe bağlı: hız, tasarım, ad ve biçim olmak üzere dört grupta 106 kural. Hata sayılmaz, puana ve kalite kapısına girmez, kapalı gelir. Söylemediğimiz tek kural "geçici tablo mu tablo değişkeni mi" tercihidir. Aşağıdaki iki bölüm ekip kuralları kapalıyken geçerlidir.
 
 ## Yalnız tehlikeli biçimde söylediklerimiz (6)
 

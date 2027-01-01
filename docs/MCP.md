@@ -81,6 +81,7 @@ node cli.mjs ../sql --esik yuksek --json sonuc.json --md rapor.md --xlsx rapor.x
 - `--temel onceki.json`: eski bulgular kapıyı düşürmez, yalnız **yeni** bulgular düşürür. Eski projeye kapıyı bugün koyup borcu zamanla eritmek için kullanılır. Eğilim ("yüksek 9 → 7") yazdırılır. Bulgu anahtarında satır numarası yoktur, böylece üstüne satır eklemek bulguyu "yeni" yapmaz.
 - GitHub Actions'ta yüksek bulgular `::error`, orta bulgular `::warning` satır notu olarak yazılır ve PR'da ilgili satırda görünür.
 - `--sarif sonuc.sarif`: GitHub "Code scanning" biçimi.
+- `--ek hepsi` ya da `--ek hiz,tasarim,ad,bicim`: ekip kurallarını da yazar (ayar dosyasında `"ek"`). Önemi ayarda yükseltilmedikçe kapıya takılmaz. MCP araçlarında aynı iş `ekip` ile yapılır (`riskleri_listele`, `duzeltilmis_sql`).
 - `--ayar dosya.json` (yoksa klasör kökündeki `.sorgu-haritasi.json`): ekip kural ayarı. Örnek: `{"kurallar": {"selectStar": "kapali", "nolock": "yuksek"}, "yoksay": ["eski/**"], "esik": "orta"}`. Web'deki "Kural ayarları" kutusundan indirilebilir.
 - `--degisen a.sql,b.sql` (ya da `@liste.txt`): değişen dosyaların yazdığı tablolar, onları okuyan dosyalar (halka halka) ve etkilenen Power BI sayfaları. `--pr-yorum etki.md` yalnız bu bölümü yazar.
 - Kasıtlı bir istisna için satıra `-- sorgu-haritasi: yoksay kural_adi` yazılır (SQLFluff'ın `-- noqa` ve `-- noqa: kural` yorumları da geçerlidir). Aynı satırda ya da bir alt satırda geçerlidir. Dosyanın tamamı için `-- sorgu-haritasi: dosyada yoksay kural_adi` yazılır.
