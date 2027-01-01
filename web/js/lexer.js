@@ -314,12 +314,14 @@ const HINTS = {
 
 // Yalnız MySQL'de olan yazımlar: biri bile yeter
 const KESIN_MYSQL = /^\s*DELIMITER\s+\S+\s*$|\/\*!\d{5}|\bSET\s+NAMES\s+['"]?utf8|\bSET\s+@\w+\s*:=|\bEND\s+WHILE\s*;|\bWHILE\b[^;\n]*\bDO\s*$/im;
+const KESIN_SNOW = /\bSNOWFLAKE\.(?:ACCOUNT_USAGE|CORTEX|INFORMATION_SCHEMA|ML)\b|\bWAREHOUSE_SIZE\s*=|\b(?:USE|CREATE|ALTER)\s+(?:OR\s+REPLACE\s+)?WAREHOUSE\b|\bLATERAL\s+FLATTEN\s*\(|\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:DYNAMIC\s+TABLE|FILE\s+FORMAT|STREAMLIT|SNOWPIPE)\b|\bTRY_TO_(?:DATE|NUMBER|TIMESTAMP\w*)\s*\(|\bINFORMATION_SCHEMA\.(?:QUERY_HISTORY|TASK_HISTORY|COPY_HISTORY)\b|\bDATEADD\s*\(\s*'/i;
 export function detectDialect(sql) {
   const text = sql.slice(0, 200000);
   let best = null, bestScore = 0; const scores = {};
   for (const [d, list] of Object.entries(HINTS)) {
     let sc = 0; for (const re of list) { re.lastIndex = 0; const m = text.match(re); if (m) sc += Math.min(m.length, 5); }
     if (d === 'mysql' && KESIN_MYSQL.test(text)) sc += 15;
+    if (d === 'snowflake' && KESIN_SNOW.test(text)) sc += 15;
     scores[d] = sc; if (sc > bestScore) { bestScore = sc; best = d; }
   }
   // BigQuery ile MySQL ikisi de ters tırnak kullanır; üç parçalı ters tırnaklı ad BigQuery'yi öne alır.

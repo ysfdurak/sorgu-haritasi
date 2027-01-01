@@ -37,7 +37,7 @@ const SORU = [
   ['tsql', 'leftToInner', "SELECT n.w, n.ms - COALESCE(b.ms, 0) AS fark FROM ws n LEFT JOIN ws b ON n.w = b.w WHERE n.ms > b.ms + 5", 'high'],
   ['tsql', 'leftToInner', "SELECT m.ad, COUNT(s.id) AS n FROM musteri m LEFT JOIN satis s ON s.mid = m.id WHERE s.tarih >= '2026-01-01' GROUP BY m.ad", 'high'],
   ['postgres', 'leftToInner', "WITH f AS (SELECT p.id, p.c AS pc, d.c AS dc FROM p FULL JOIN d ON d.id = p.id) SELECT * FROM f WHERE abs(pc - dc) >= .01", 'high'],
-  ['tsql', 'notInNull', "SELECT s.id FROM satis s WHERE s.mid NOT IN (SELECT m.id FROM musteri m)", 'mid'],
+  ['tsql', 'notInNull', "SELECT s.id FROM satis s WHERE s.mid NOT IN (SELECT m.id FROM musteri m)", 'info'],
   ['tsql', 'notInNull', "SELECT s.id FROM satis s WHERE s.mid NOT IN (SELECT o.mid FROM m LEFT JOIN o ON o.mid = m.id)", 'high'],
   ['postgres', 'eqNull', "SELECT NULL = NULL", 'info'],
   ['bigquery', 'groupByMissing', "select e.q, {{ g.m('a') }} {% if x %} {{ g.stage(var('x')) }} {% endif %} from t", null],

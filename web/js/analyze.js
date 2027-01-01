@@ -94,7 +94,14 @@ class Schema {
     const l = this.last.get(low(clean[clean.length - 1]));
     return l && l !== 'ambiguous' ? l : null;
   }
+  // Proje taramasında aynı şema her dosyada yeniden okunmaz: son metnin add çağrıları saklanır, tablolar her seferinde yeniden kurulur
   addText(text, dialect) {
+    if (Schema.son && Schema.son.text === text && Schema.son.dialect === dialect) { for (const a of Schema.son.L) this.add(...a); return; }
+    const L = []; this.add = (...a) => { L.push(a); Schema.prototype.add.apply(this, a); };
+    try { this.metniOku(text, dialect); } finally { delete this.add; }
+    Schema.son = { text, dialect, L };
+  }
+  metniOku(text, dialect) {
     if (/\bCREATE\s+(OR\s+REPLACE\s+)?(TEMP\w*\s+)?TABLE\b/i.test(text)) {
       for (const st of parse(text, dialect).statements) if (st.kind === 'create_table' && st.defs && !st.defs.benzer) this.add(st.target.parts, st.defs, 'schema', st.meta, st.keys);
       return;

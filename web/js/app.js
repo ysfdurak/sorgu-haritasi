@@ -8,6 +8,8 @@ import { LIMITS } from './parser.js';
 import { impactOf, projectMarkdown, powerbiItemImpact } from './project.js';
 import { chainPanel } from './zincir-ekran.js';
 import { flowSvg } from './flowmap.js';
+import { matris } from './matris.js';
+import { tekrarsiz, yerEki } from './tekrar.js';
 import { schemaQuery } from './schemaquery.js';
 import { diffQueries } from './diff.js';
 import { xlsx, projectXlsx } from './xlsx.js';
@@ -32,7 +34,7 @@ const S = {
   data: null, sqlText: '', stmt: 0, tab: 'map', node: null, view: null,
   linMode: 'up', linKey: null, srcKey: null, riskAll: false, hi: null, sample: false, req: 0, lineStarts: null,
   // 0.4.0: proje taraması ve düzeltme önerileri
-  project: null, prFiles: null, prTab: 'files', prFilter: '', prFolder: '', prShow: 50, userRun: false, prTable: null, prTblFilter: '', fromProject: null, extraSchema: '', undo: null, fixMsg: ''
+  project: null, prFiles: null, prTab: 'files', prFilter: '', prFolder: '', prShow: 50, userRun: false, prTable: null, prTblFilter: '', prMx: false, prMxDir: '', prMxCell: null, fromProject: null, extraSchema: '', undo: null, fixMsg: ''
 };
 const L = (k, p) => t(S.lang, k, p);
 const narrow = () => matchMedia('(max-width: 640px)').matches;
@@ -304,20 +306,21 @@ function riskPanel() {
   const sup = (d.suppressed || []).filter(x => S.riskAll || d.statements.some(st => st.index === S.stmt && x.line >= st.line && x.line <= lineOf(st.end || 0)));
   if (sup.length) h += `<p class="muted fs13 m0">${esc(L('risk.suppressed', { n: sup.length }))}</p>`;
   if (!list.length) { const k = issueList(S.data, S.lang).length; return h + `<p class="muted">${esc(k ? L('sum.risk0Part', { n: k }) : L('risk.none'))}</p>` + ekPanel(ekler); }
+  const gorunen = tekrarsiz(list);
   const nfix = list.filter(safeFix).length, nman = list.filter(f => f.params && f.params.fix).length - nfix;
   if (nfix) h += `<div class="btns"><button type="button" class="btn" data-applyfix="1">${esc(L('fix.applyAll', { n: nfix }))}</button><span class="muted fs13">${esc(L('fix.note'))}</span></div>`;
   if (nman) h += `<p class="muted fs13 m0" id="fixManual">${esc(L('fix.manual', { n: nman }))}</p>`;
   // Yüksek ya da orta bulgu varken bilgi düzeyi kapalı durur: önemli olan önce görünür
-  const nInfo = list.filter(f => f.sev === 'info').length, kapat = nInfo > 0 && nInfo < list.length; let acildi = false;
+  const nInfo = gorunen.filter(f => f.sev === 'info').length, kapat = nInfo > 0 && nInfo < gorunen.length; let acildi = false;
   h += '<div class="risks">';
-  for (const f of list) {
+  for (const f0 of gorunen) { const f = f0.asil || f0;
     if (kapat && f.sev === 'info' && !acildi) { acildi = true; h += `</div><details class="bilgiler"${S.bilgiAcik ? ' open' : ''}><summary>${esc(L('risk.infos', { n: nInfo }))}</summary><div class="risks">`; }
     const ft = findingText(f, S.lang);
     const fx = f.params && f.params.fix;
     const fi = d.findings.indexOf(f);
     h += `<article class="risk ${f.sev}"><header><span class="sev ${f.sev}">${esc(L('sev.' + f.sev))}</span>${sevNote(f)}<h3>${esc(ft.title)}</h3></header>
       <p class="meta muted fs13">${S.riskAll ? esc(L('risk.stmt', { n: f.stmt + 1 })) + ' · ' : ''}<button type="button" class="link" data-goline="${f.line}" data-gostmt="${f.stmt}">${esc(L('risk.line', { n: f.line }))}</button>${f.node && d.nodes.get(f.node) ? ` · <button type="button" class="link" data-shownode="${esc(f.node)}" data-gostmt="${f.stmt}">${esc(L('tab.map'))}: ${esc(nodeName(d.nodes.get(f.node)))}</button>` : ''}</p>
-      <p>${esc(ft.why)}</p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p>${fx ? `<div class="fixsql"><div class="fixhead"><b>${esc(L('fix.title'))}</b>${fx.del ? '' : `<button type="button" class="btn ghost sm" data-copyfix="${esc(fx.to)}">${esc(L('fix.copy'))}</button>`}</div><pre class="was" aria-label="${esc(L('fix.was'))}">${esc(fx.from)}</pre><pre class="now" aria-label="${esc(L('fix.now'))}">${esc(fixText(fx, S.lang))}</pre>${fx.safe ? '' : `<p class="muted fs13 m0">${esc(L('fix.changes'))}</p>`}</div>` : ''}
+      ${f0.yer ? `<details class="yerler"><summary>${esc(L('risk.more', { n: f0.yer.length }))}</summary><p class="fs13">${f0.yer.slice(0, 200).map(y => `<button type="button" class="link" data-goline="${y.line}" data-gostmt="${y.stmt}">${esc(L('risk.line', { n: y.line }))}</button>`).join(' · ')}</p></details>` : ''}<p>${esc(ft.why)}</p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p>${fx ? `<div class="fixsql"><div class="fixhead"><b>${esc(L('fix.title'))}</b>${fx.del ? '' : `<button type="button" class="btn ghost sm" data-copyfix="${esc(fx.to)}">${esc(L('fix.copy'))}</button>`}</div><pre class="was" aria-label="${esc(L('fix.was'))}">${esc(fx.from)}</pre><pre class="now" aria-label="${esc(L('fix.now'))}">${esc(fixText(fx, S.lang))}</pre>${fx.safe ? '' : `<p class="muted fs13 m0">${esc(L('fix.changes'))}</p>`}</div>` : ''}
       ${f.params && f.params.check ? `<details class="chk"><summary>${esc(L('chk.title'))}</summary><p class="muted fs13">${esc(L('chk.hint'))}</p><pre>${esc(checkSql(f.params.check, S.lang))}</pre><button type="button" class="btn ghost sm" data-copyfix="${esc(checkSql(f.params.check, S.lang))}">${esc(L('fix.copy'))}</button></details>` : ''}
       <div class="ract">${fx && fx.safe ? `<button type="button" class="btn sm" data-applyone="${fi}">${esc(L('fix.one'))}</button>` : fx && !fx.dinamik ? `<button type="button" class="btn ghost sm" data-applyone="${fi}">${esc(L('fix.risky'))}</button>` : ''}<button type="button" class="btn ghost sm" data-ignore="${fi}" title="${esc(L('risk.ignoreTitle', { r: f.rule }))}">${esc(L('risk.ignore'))}</button></div></article>`;
   }
@@ -422,9 +425,26 @@ function prFilesPanel() {
   if (rowsAll.length > rows.length) h += `<p><button type="button" class="btn" data-prmore="1">${esc(L('pr.more', { n: Math.min(100, rowsAll.length - rows.length) }))}</button> <span class="muted fs13">${rows.length} / ${rowsAll.length}</span></p>`;
   return h;
 }
+const mxSwitch = () => `<div class="seg" role="group" aria-label="${esc(L('mx.view'))}">${[[0, 'mx.list'], [1, 'mx.matrix']].map(([k, l]) => `<button type="button" class="segb" data-prmx="${k}" aria-pressed="${!!k === S.prMx}">${esc(L(l))}</button>`).join('')}</div>`;
+// Matris: satır besleyen, sütun beslenen tablo. Kutuya basınca bağı kuran dosyalar altta açılır
+function prMatrixPanel() {
+  const P = S.project, M = matris(P, { ara: S.prTblFilter, klasor: S.prMxDir }), dirs = [...new Set(P.files.filter(f => (f.links || []).length).map(f => dirOf(f.name)))].sort();
+  let h = mxSwitch() + `<p class="muted fs13">${esc(L('mx.lead'))}</p><div class="filters"><label class="filter"><span class="vh">${esc(L('pr.tbl.search'))}</span><input type="search" id="prTblFilter" placeholder="${esc(L('mx.search'))}" value="${esc(S.prTblFilter)}"></label>`;
+  if (dirs.length > 1) h += `<label class="filter"><span class="vh">${esc(L('pr.folder'))}</span><select id="prMxDir"><option value="">${esc(L('mx.allDirs'))}</option>${dirs.map(d => `<option value="${esc(d)}"${S.prMxDir === d ? ' selected' : ''}>${esc(d || '/')}</option>`).join('')}</select></label>`;
+  h += '</div>';
+  if (!M.links) return h + `<p class="muted">${esc(L(S.prTblFilter || S.prMxDir ? 'mx.noMatch' : 'mx.none'))}</p>`;
+  h += `<p class="muted fs13" role="status">${esc(L('mx.count', { n: M.links, s: M.rowTotal, t: M.colTotal }))}${M.hidden ? ' ' + esc(L('mx.hidden', { n: M.hidden })) : ''}</p>`;
+  const c = S.prMxCell && M.cells.get(S.prMxCell);
+  h += `<div class="tblwrap mxwrap" tabindex="0" role="region" aria-label="${esc(L('mx.matrix'))}"><table class="mx"><thead><tr><th scope="col" class="mxc">${esc(L('mx.corner'))}</th>${M.cols.map(t => `<th scope="col"><button type="button" class="link" data-prtable="${esc(t)}" title="${esc(t)}"><span>${esc(t)}</span></button></th>`).join('')}</tr></thead><tbody>`;
+  for (const r of M.rows) h += `<tr><th scope="row"><button type="button" class="link" data-prtable="${esc(r)}">${esc(r)}</button></th>${M.cols.map(t => { const k = r + '\n' + t, b = M.cells.get(k); return b ? `<td><button type="button" class="mxb${S.prMxCell === k ? ' on' : ''}" data-prmxc="${esc(r)}" data-prmxt="${esc(t)}" aria-label="${esc(L('mx.cell', { a: r, b: t, n: b.files.length }))}">${b.files.length}</button></td>` : '<td></td>'; }).join('')}</tr>`;
+  h += '</tbody></table></div>';
+  if (c) h += `<div class="imp mt12" id="mxDetay"><h3>${esc(c.from)} → ${esc(c.to)}</h3><ul>${c.files.slice(0, 100).map(x => `<li><button type="button" class="link" data-propen="${x.file}"${x.line && lineable(P.files[x.file]) ? ` data-prline="${x.line}"` : ''}>${esc(P.files[x.file].name)}</button>${originChip(P.files[x.file])}${x.line && lineable(P.files[x.file]) ? ` <span class="muted fs13">${esc(L('risk.line', { n: x.line }))}</span>` : ''}</li>`).join('')}</ul></div>`;
+  return h;
+}
 function prTablesPanel() {
+  if (S.prMx) return prMatrixPanel();
   const P = S.project; const q = S.prTblFilter.toLowerCase();
-  let h = `<div class="prgrid"><div><label class="filter"><span class="vh">${esc(L('pr.tbl.search'))}</span><input type="search" id="prTblFilter" placeholder="${esc(L('pr.tbl.search'))}" value="${esc(S.prTblFilter)}"></label>`;
+  let h = mxSwitch() + `<div class="prgrid"><div><label class="filter"><span class="vh">${esc(L('pr.tbl.search'))}</span><input type="search" id="prTblFilter" placeholder="${esc(L('pr.tbl.search'))}" value="${esc(S.prTblFilter)}"></label>`;
   h += `<ul class="tlist">` + P.tables.filter(t => !q || t.name.includes(q)).slice(0, 400).map(t => `<li><button type="button" class="link${S.prTable === t.name ? ' on' : ''}" data-prtable="${esc(t.name)}"${t.description ? ` title="${esc(t.description)}"` : ''}>${esc(t.name)}</button> <span class="muted fs13">${esc(L('pr.tbl.writers'))} ${new Set(t.writers.map(x => x.file)).size} · ${esc(L('pr.tbl.readers'))} ${new Set(t.readers.map(x => x.file)).size}</span></li>`).join('') + '</ul></div><div class="imp">';
   if (!S.prTable) h += `<p class="muted">${esc(L('pr.tbl.pick'))}</p><p class="muted fs13">${esc(L('pr.feeds', { n: P.feeds.length }))}</p>`;
   else {
@@ -523,7 +543,7 @@ function prFindingsPanel() {
     h += `<h3 class="fs135">${esc(L('pr.top'))}</h3><div class="risks">`;
     for (const x of top.slice(0, 200)) {
       const ft = findingText(x, S.lang);
-      h += `<article class="risk ${x.sev}"><header><span class="sev ${x.sev}">${esc(L('sev.' + x.sev))}</span>${sevNote(x)}<h3>${esc(ft.title)}</h3></header><p class="meta muted fs13"><button type="button" class="link" data-propen="${x.file}" data-prline="${x.line}">${esc(P.files[x.file].name)} · ${esc(L('risk.line', { n: x.line }))}</button></p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p></article>`;
+      h += `<article class="risk ${x.sev}"><header><span class="sev ${x.sev}">${esc(L('sev.' + x.sev))}</span>${sevNote(x)}<h3>${esc(ft.title)}</h3></header><p class="meta muted fs13"><button type="button" class="link" data-propen="${x.file}" data-prline="${x.line}">${esc(P.files[x.file].name)} · ${esc(L('risk.line', { n: x.line }))}</button>${esc(yerEki(x, S.lang))}</p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p></article>`;
     }
     h += '</div>';
   }
@@ -555,7 +575,7 @@ async function readFiles(list) {
 async function openProject(out, zc = null) {
   ++okuma;
   hideErr();
-  S.prFiles = out; S.prTab = 'files'; S.prTabChosen = false; S.pbiItem = null; S.pbiFilter = ''; S.zc = zc; S.zcFilter = ''; S.zcWarn = false; S.prFilter = ''; S.prFolder = ''; S.prShow = 50; S.prTable = null; S.fromProject = null; S.extraSchema = '';
+  S.prFiles = out; S.prTab = 'files'; S.prTabChosen = false; S.pbiItem = null; S.pbiFilter = ''; S.zc = zc; S.zcFilter = ''; S.zcWarn = false; S.prFilter = ''; S.prFolder = ''; S.prShow = 50; S.prTable = null; S.prMxDir = ''; S.prMxCell = null; S.fromProject = null; S.extraSchema = '';
   $('sql').value = ''; S.sample = false; $('sampleBadge').hidden = true; S.data = null;
   const id = ++S.req;
   $('status').textContent = L('pr.busy', { i: 0, n: out.length }); $('runBtn').disabled = true;
@@ -624,7 +644,7 @@ function renderIssues() {
 
 // --- olaylar ---
 document.addEventListener('click', (ev) => {
-  const pe = ev.target.closest('[data-zc],[data-zcref],[data-zccol],[data-pbi],[data-prtab],[data-propen],[data-prtable],[data-prdl],[data-copyfix],[data-applyfix],[data-applyek],[data-ekkapat],[data-undo],[data-applyone],[data-ignore],[data-prmore]');
+  const pe = ev.target.closest('[data-zc],[data-zcref],[data-zccol],[data-pbi],[data-prtab],[data-propen],[data-prtable],[data-prmx],[data-prmxc],[data-prdl],[data-copyfix],[data-applyfix],[data-applyek],[data-ekkapat],[data-undo],[data-applyone],[data-ignore],[data-prmore]');
   if (pe) {
     if (pe.dataset.zc != null || pe.dataset.zcref || pe.dataset.zccol) {
       S.zc = pe.dataset.zc != null ? { group: pe.dataset.zcg, visual: +pe.dataset.zc } : pe.dataset.zcref ? { group: pe.dataset.zcg, ref: pe.dataset.zcref } : { col: pe.dataset.zccol };
@@ -635,7 +655,9 @@ document.addEventListener('click', (ev) => {
     if (pe.dataset.prtab) { S.prTab = pe.dataset.prtab; S.prTabChosen = true; renderProject(); $('prtab-' + S.prTab).focus(); return; }
     if (pe.dataset.propen) { openProjectFile(+pe.dataset.propen, pe.dataset.prline ? +pe.dataset.prline : null); return; }
     if (pe.dataset.prmore) { S.prShow += 100; renderPrPanel(); return; }
-    if (pe.dataset.prtable) { S.prTable = pe.dataset.prtable; S.prTab = 'tables'; renderProject(); return; }
+    if (pe.dataset.prmx) { S.prMx = pe.dataset.prmx === '1'; renderPrPanel(); const b = document.querySelector('[data-prmx][aria-pressed=true]'); if (b) b.focus(); return; }
+    if (pe.dataset.prmxc) { const k = pe.dataset.prmxc + '\n' + pe.dataset.prmxt, w = document.querySelector('.mxwrap'), x = w.scrollLeft, y = w.scrollTop; S.prMxCell = S.prMxCell === k ? null : k; renderPrPanel(); const v = document.querySelector('.mxwrap'); v.scrollLeft = x; v.scrollTop = y; const b = document.querySelector('.mxb.on') || [...document.querySelectorAll('.mxb')].find(z => z.dataset.prmxc === pe.dataset.prmxc && z.dataset.prmxt === pe.dataset.prmxt); if (b) b.focus({ preventScroll: true }); return; }
+    if (pe.dataset.prtable) { S.prMx = false; S.prTable = pe.dataset.prtable; S.prTab = 'tables'; renderProject(); return; }
     if (pe.dataset.prdl) {
       const md = projectMarkdown(S.project, S.lang, r => ruleLabel(r, S.lang));
       if (pe.dataset.prdl === 'xlsx') { download((S.lang === 'tr' ? 'proje-taramasi' : 'project-scan') + '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', projectXlsx(S.project, S.lang, r => ruleLabel(r, S.lang), f => findingText(f, S.lang).title)); return; }
@@ -703,6 +725,7 @@ document.addEventListener('keydown', (ev) => {
 document.addEventListener('toggle', ev => { if (ev.target.classList && ev.target.classList.contains('bilgiler')) S.bilgiAcik = ev.target.open; }, true);
 document.addEventListener('change', (ev) => {
   if (ev.target.id === 'zcWarn') { S.zcWarn = ev.target.checked; renderPrPanel(); $('zcWarn').focus(); return; }
+  if (ev.target.id === 'prMxDir') { S.prMxDir = ev.target.value; S.prMxCell = null; renderPrPanel(); $('prMxDir').focus(); return; }
   if (ev.target.id === 'prFolder') { S.prFolder = ev.target.value; S.prShow = 50; renderPrPanel(); $('prFolder').focus(); return; }
   if (ev.target.id === 'srcSel') { S.srcKey = ev.target.value; renderPanel(); $('srcSel').focus(); }
   if (ev.target.id === 'stmt') { S.stmt = +ev.target.value; S.node = null; S.hi = null; const o = outputsOf(S.data, S.stmt); S.linKey = o[0] ? o[0].key : null; S.srcKey = null; render(); }

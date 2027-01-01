@@ -1335,5 +1335,203 @@
   "sayi": 1,
   "ozet": "5fdb236f7c01",
   "neden": "0.14.0, başka araçların sınav dosyaları (tests/rakip-yazim.test.mjs): boru sözdizimi, SEMI/ANTI JOIN, çok tablolu DELETE ve okunmayan 50 yazımın okunması."
+ },
+ {
+  "tur": "bulgu + dropColumn",
+  "sayi": 18,
+  "ozet": "007e52a11f87",
+  "neden": "0.15.0, yeni kural: silinen sütun."
+ },
+ {
+  "tur": "bulgu + triggerOff",
+  "sayi": 17,
+  "ozet": "db8495b55c5e",
+  "neden": "0.15.0, yeni kural: kapatılıp geri açılmayan tetikleyici."
+ },
+ {
+  "tur": "bulgu + nestedTran",
+  "sayi": 11,
+  "ozet": "eeb0ccc3dd8e",
+  "neden": "0.15.0, yeni kural: PostgreSQL iç içe BEGIN."
+ },
+ {
+  "tur": "bulgu − fanOut",
+  "sayi": 10,
+  "ozet": "5259745117c0",
+  "neden": "0.15.0, yersiz uyarı çalışması (tests/yersiz-uyari-014.test.mjs): LEFT JOIN … IS NULL dışlaması ve grup anahtarını saymak çoğalma değildir."
+ },
+ {
+  "tur": "bulgu + tranNoCommit",
+  "sayi": 10,
+  "ozet": "922e20cf2514",
+  "neden": "0.15.0: kapanmayan işlem PostgreSQL'de de söylenir; COMMIT yoksa bütün değişiklik geri alınır."
+ },
+ {
+  "tur": "bulgu + tableLock",
+  "sayi": 5,
+  "ozet": "b8cb4ce9bd4b",
+  "neden": "0.15.0: türe (DOMAIN) eklenen kısıt ve başka sütunu doğrulanmış SET NOT NULL söylenir."
+ },
+ {
+  "tur": "bulgu − unusedCte",
+  "sayi": 5,
+  "ozet": "127ef313846c",
+  "neden": "0.15.0, yersiz uyarı çalışması (tests/yersiz-uyari-014.test.mjs): adımı okuyan UPDATE … RETURNING sayılıyor."
+ },
+ {
+  "tur": "bulgu − groupByMissing",
+  "sayi": 4,
+  "ozet": "e20cd0a81d94",
+  "neden": "0.15.0, yersiz uyarı çalışması (tests/yersiz-uyari-014.test.mjs): Snowflake yordamının parametresi sütun değildir."
+ },
+ {
+  "tur": "bulgu − tableLock",
+  "sayi": 1,
+  "ozet": "b1a665a28aa3",
+  "neden": "0.15.0: CHECK (x IS NOT NULL) NOT VALID artık \"doğrulanarak eklenen kısıt\" sayılmıyor; ikinci NOT aranmıyordu."
+ },
+ {
+  "tur": "bulgu düzeyi notInNull",
+  "sayi": 35,
+  "ozet": "55247a7dcb8a",
+  "neden": "0.15.0, yersiz uyarı çalışması (tests/yersiz-uyari-014.test.mjs): alt sorgu tablonun kendi kimliğini seçiyorsa boş gelmesi beklenmez."
+ },
+ {
+  "tur": "bulgu düzeyi cartesianComma",
+  "sayi": 3,
+  "ozet": "1f048c87e2ac",
+  "neden": "0.15.0, yersiz uyarı çalışması (tests/yersiz-uyari-014.test.mjs): aynı tablonun iki kaydı aynı sütundaki iki sabitle seçilmiş."
+ },
+ {
+  "tur": "bulgu satırı tableLock",
+  "sayi": 3,
+  "ozet": "5402eaeed685",
+  "neden": "0.15.0: NOT VALID kısıtı sayılmadığı için ilk kilit başka satırda."
+ },
+ {
+  "tur": "öneri tableLock",
+  "sayi": 3,
+  "ozet": "ed12f22b53b0",
+  "neden": "0.15.0: NOT VALID yazılmış kısıta ikinci kez NOT VALID önerilmiyor."
+ },
+ {
+  "tur": "bulgu önem sırası",
+  "sayi": 119,
+  "ozet": "125b9da9c782",
+  "neden": "0.15.0: yukarıdaki bulguların önemi değiştiği için."
+ },
+ {
+  "tur": "puan",
+  "sayi": 93,
+  "ozet": "40d35b2a5671",
+  "neden": "0.15.0: yukarıdaki bulguların önemi değiştiği için."
+ },
+ {
+  "tur": "klasör: files",
+  "sayi": 10,
+  "ozet": "445d10d74363",
+  "neden": "0.15.0, tekrar ve klasör çalışması (tests/proje-tekrar.test.mjs): tekrarlanan uyarı bir kez sayılır, geçiş ve test dosyalarında önem iner."
+ },
+ {
+  "tur": "klasör: totals",
+  "sayi": 10,
+  "ozet": "a62f1fbf01f2",
+  "neden": "0.15.0, tekrar ve klasör çalışması (tests/proje-tekrar.test.mjs): tekrarlanan uyarı bir kez sayılır, geçiş ve test dosyalarında önem iner."
+ },
+ {
+  "tur": "klasör: ruleCounts",
+  "sayi": 7,
+  "ozet": "231753a0ca6e",
+  "neden": "0.15.0, tekrar ve klasör çalışması (tests/proje-tekrar.test.mjs): tekrarlanan uyarı bir kez sayılır, geçiş ve test dosyalarında önem iner."
+ },
+ {
+  "tur": "klasör: schema",
+  "sayi": 5,
+  "ozet": "38eab3157915",
+  "neden": "0.15.0, tekrar ve klasör çalışması (tests/proje-tekrar.test.mjs): ALTER TABLE ile eklenen sütun şemada."
+ },
+ {
+  "tur": "lehçe tahmini",
+  "sayi": 4,
+  "ozet": "aa65d0bf7b00",
+  "neden": "0.15.0: Snowflake'e özgü yazım PostgreSQL izlerinden önce gelir."
+ },
+ {
+  "tur": "klasör: score",
+  "sayi": 4,
+  "ozet": "be9d492fc129",
+  "neden": "0.15.0, tekrar ve klasör çalışması (tests/proje-tekrar.test.mjs): tekrarlanan uyarı bir kez sayılır, geçiş ve test dosyalarında önem iner."
+ },
+ {
+  "tur": "MCP proje_tara",
+  "sayi": 2,
+  "ozet": "f81217030264",
+  "neden": "0.15.0, tekrar ve klasör çalışması (tests/proje-tekrar.test.mjs): tekrar tek sayılır."
+ },
+ {
+  "tur": "klasör: tables",
+  "sayi": 1,
+  "ozet": "1075d670e600",
+  "neden": "0.15.0, tekrar ve klasör çalışması (tests/proje-tekrar.test.mjs): tekrarlanan uyarı bir kez sayılır, geçiş ve test dosyalarında önem iner."
+ },
+ {
+  "tur": "klasör: tablo etkisi",
+  "sayi": 1,
+  "ozet": "8d582422b911",
+  "neden": "0.15.0, tekrar ve klasör çalışması (tests/proje-tekrar.test.mjs): tekrarlanan uyarı bir kez sayılır, geçiş ve test dosyalarında önem iner."
+ },
+ {
+  "tur": "komut satırı: ekran",
+  "sayi": 1,
+  "ozet": "f987a3edea77",
+  "neden": "0.15.0, tekrar ve klasör çalışması (tests/proje-tekrar.test.mjs): tekrarlanan uyarı bir kez sayılır, geçiş ve test dosyalarında önem iner."
+ },
+ {
+  "tur": "komut satırı: JSON totals",
+  "sayi": 1,
+  "ozet": "7ccf9eb978a3",
+  "neden": "0.15.0, tekrar ve klasör çalışması (tests/proje-tekrar.test.mjs): tekrarlanan uyarı bir kez sayılır, geçiş ve test dosyalarında önem iner."
+ },
+ {
+  "tur": "komut satırı: JSON findings",
+  "sayi": 1,
+  "ozet": "0466a4492c15",
+  "neden": "0.15.0, tekrar ve klasör çalışması (tests/proje-tekrar.test.mjs): tekrarlanan uyarı bir kez sayılır, geçiş ve test dosyalarında önem iner."
+ },
+ {
+  "tur": "komut satırı: Markdown",
+  "sayi": 1,
+  "ozet": "17fe874375af",
+  "neden": "0.15.0, tekrar ve klasör çalışması (tests/proje-tekrar.test.mjs): tekrarlanan uyarı bir kez sayılır, geçiş ve test dosyalarında önem iner."
+ },
+ {
+  "tur": "bulgu metni TR tableLock",
+  "sayi": 3,
+  "ozet": "3bdc6d5d3058",
+  "neden": "0.15.0: NOT VALID kısıtı ve SET NOT NULL düzeltmesi."
+ },
+ {
+  "tur": "bulgu metni EN tableLock",
+  "sayi": 3,
+  "ozet": "367c52e08ecb",
+  "neden": "0.15.0: NOT VALID kısıtı ve SET NOT NULL düzeltmesi."
+ },
+ {
+  "tur": "komut satırı: Excel TR: Özet",
+  "sayi": 1,
+  "ozet": "4bf469656d75",
+  "neden": "0.15.0, tekrar ve klasör çalışması (tests/proje-tekrar.test.mjs): tekrarlanan uyarı bir kez sayılır, geçiş ve test dosyalarında önem iner."
+ },
+ {
+  "tur": "komut satırı: Excel TR: Dosyalar",
+  "sayi": 1,
+  "ozet": "ad7fd3b4825c",
+  "neden": "0.15.0, tekrar ve klasör çalışması (tests/proje-tekrar.test.mjs): tekrarlanan uyarı bir kez sayılır, geçiş ve test dosyalarında önem iner."
+ },
+ {
+  "tur": "komut satırı: Excel TR: Bulgular",
+  "sayi": 1,
+  "ozet": "13449d7121e6",
+  "neden": "0.15.0, tekrar ve klasör çalışması (tests/proje-tekrar.test.mjs): tekrarlanan uyarı bir kez sayılır, geçiş ve test dosyalarında önem iner."
  }
 ]

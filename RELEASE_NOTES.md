@@ -1,5 +1,18 @@
 # Sürüm notları
 
+## 0.15.0 · 1 Ocak 2027
+
+**Klasör taramasında gereksiz uyarı yarıya indi, tarama hızlandı, hangi tablonun neyi beslediği tek tabloda görünüyor.**
+
+- **Tekrarlanan uyarı bir kez sayılır.** Aynı sütundaki aynı uyarı dosyada kırk yerde çıkıyorsa tek satırdır; öteki satırlar altında yazar. Yüksek önemdeki bulgular birleştirilmez. Kalite kapısı, Excel ve komut satırı da böyle sayar.
+- **Dosyanın işine bakılır.** Geçiş (migration) klasöründe yavaşlık ve "böyle bir sütun yok" uyarısı, test ve örnek veri klasöründe WHERE'siz silme ve kilit uyarıları bilgi notuna iner. Ayar dosyasında önemi yazılmış kural değişmez.
+- **Şema daha doğru.** `ALTER TABLE … ADD` ile başka dosyada eklenen sütunlar tanınır. Aynı tablo iki yerde ayrı kurulmuşsa sütunları birleştirilir. Karışık klasörde MySQL ve PostgreSQL dosyaları kendi lehçesiyle okunur. Snowflake dosyaları artık PostgreSQL sanılmaz.
+- **Tablo matrisi.** "Tablolar ve etki" sekmesinde Matris: satırdaki tablo sütundakini besler. Ada ya da klasöre göre süzülür; kutuya basınca bağı kuran dosyalar açılır.
+- **Hız.** Aynı şema her dosyada yeniden okunmuyor: 522 dosyalık gerçek bir klasör 31 saniye yerine 10 saniyede bitiyor.
+- **Üç yeni kural.** PostgreSQL'de iç içe `BEGIN`, silinen sütun, kapatılıp geri açılmayan tetikleyici (SQL Server'da da). Kapanmayan işlem ve türe eklenen kısıt artık PostgreSQL'de de söylenir; `SET NOT NULL` yalnız o sütun doğrulandıysa susar. Toplam 109 SQL kuralı.
+
+- **English.** Folder scans give about half as many needless warnings. The same warning on the same column is counted once per file, with the other lines listed under it; high findings are never merged. In migration folders slow-query and missing-column warnings, and in test or seed folders full-table deletes and lock warnings, become notes unless your settings file sets their level. Columns added by `ALTER TABLE … ADD` in another file are known, two different definitions of one table are merged, and mixed folders are read file by file in their own dialect. New matrix view in "Tables and impact" shows which table feeds which, with search and folder filters. A real folder of 522 files now takes 10 seconds instead of 31. Three new rules: nested `BEGIN` in PostgreSQL, dropped columns, and triggers switched off and not back on. 109 SQL rules in total.
+
 ## 0.14.0 · 1 Ocak 2027
 
 **Sorgu solda, bulgular sağda; düzeltme önerisi iki katına çıktı, gereksiz uyarı azaldı. Altı aracın kendi dosyalarıyla sınandı, çıkan eksikler kapatıldı.**

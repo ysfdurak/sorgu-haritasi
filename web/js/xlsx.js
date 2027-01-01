@@ -3,6 +3,7 @@
 // kütüphane gerektirmez ve her Excel/LibreOffice/Google E-Tablolar sürümü açar.
 // Hücre metni XML kaçışlıdır; "=" ile başlayan metin formül olarak yorumlanmasın diye satır içi metin (inlineStr) yazılır.
 
+import { yerEki } from './tekrar.js';
 import { fixText } from './core.js';
 import { checkSql } from './i18n.js';
 const enc = new TextEncoder();
@@ -65,7 +66,7 @@ export function projectXlsx(proj, lang = 'tr', ruleLabel = r => r, findingTitle 
   for (const f of [...F].sort((a, b) => (a.score ?? 101) - (b.score ?? 101))) dosyalar.push([f.name, f.score ?? (f.error ? (tr ? 'okunamadı' : 'not read') : ''), f.high || 0, f.mid || 0, f.info || 0, f.issues || 0, f.statements || 0, f.lines || 0, (f.writes || []).map(w => w.name).join(', '), (f.reads || []).map(w => w.name).join(', ')]);
   const sevTr = { high: tr ? 'yüksek' : 'high', mid: tr ? 'orta' : 'medium', info: tr ? 'bilgi' : 'info' };
   const bulgular = [[tr ? 'Dosya' : 'File', tr ? 'Satır' : 'Line', tr ? 'Önem' : 'Severity', tr ? 'Kural' : 'Rule', tr ? 'Başlık' : 'Title', tr ? 'Önerilen yazım' : 'Suggested rewrite', tr ? 'Kontrol sorgusu' : 'Check query']];
-  F.forEach(f => (f.findings || []).forEach(x => bulgular.push([f.name, x.line, sevTr[x.sev], ruleLabel(x.rule), findingTitle(x), x.params && x.params.fix ? fixText(x.params.fix, lang) : '', x.params && x.params.check ? checkSql(x.params.check, lang) : ''])));
+  F.forEach(f => (f.findings || []).forEach(x => bulgular.push([f.name, x.line, sevTr[x.sev], ruleLabel(x.rule), findingTitle(x) + yerEki(x, lang), x.params && x.params.fix ? fixText(x.params.fix, lang) : '', x.params && x.params.check ? checkSql(x.params.check, lang) : ''])));
   const tablolar = [[tr ? 'Tablo' : 'Table', tr ? 'Yazan dosya sayısı' : 'Writer files', tr ? 'Okuyan dosya sayısı' : 'Reader files', tr ? 'Yazan dosyalar' : 'Written by', tr ? 'Okuyan dosyalar' : 'Read by']];
   const fl = list => [...new Set(list.map(x => x.file))];
   for (const t of proj.tables) tablolar.push([t.name, fl(t.writers).length, fl(t.readers).length, fl(t.writers).map(i => F[i].name).join(', '), fl(t.readers).map(i => F[i].name).join(', ')]);

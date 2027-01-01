@@ -191,3 +191,17 @@ Dosyaları ve beklenen cevapları o araçların depolarından aldık; hangi depo
 - **Sonra:** okunan kalıplar kapatıldı; aynı dosyalarda yüksek 53'e, orta 241'e indi. Bu sayı dosyalar görüldükten sonradır, yeni bir ölçüm değildir.
 - **Sınır:** okuyan biziz ve şema yoktu. Şema verildiğinde çift sayım ve `NOT IN` uyarıları kesinleşir ya da susar.
 - **Lehçe tahmini:** e-posta adresleri değişken sanıldığı için bazı MySQL dosyaları T-SQL diye okunuyordu; düzeldi.
+
+## Klasör taramasında gereksiz uyarı (0.15.0, 1 Ocak 2027)
+
+Daha önce bakılmamış 96 depodan 1.918 dosya (depo başına en çok 60), her depo bir klasör olarak tarandı.
+
+| Yüksek + orta | 0.14.0 | 0.15.0, ilk koşu | 0.15.0, düzeltmeden sonra |
+|---|---|---|---|
+| Bir veritabanı eklentisinin kendi sınav dosyaları çıkarılınca (95 depo) | 743 | 469 | 339 |
+| 96 deponun tamamı | 1.588 | 915 | 785 |
+
+- **Okuma:** düzeltmelerin çoğundan sonra kalan uyarılardan 45'i kaynak kodda okundu; yaklaşık yarısı işe yarardı. Bu dosyalar daha önce görüldüğü için bağımsız bir oran değildir.
+- **Çıkarılan depo** PostgreSQL'in regresyon sorgularını içerir: bağsız birleşim ve WHERE'siz silme orada bilerek yazılmıştır.
+- **Büyük klasör:** 522 dosya, 22.525 ifade. Orta uyarı 3.932'den 291'e indi; çoğu aynı sütundaki tekrar ve geçiş dosyalarıydı.
+- **Squawk'ın dosyaları:** hatalı örnekte 70 / 91, temiz örnekte 4 / 101. Kalanların çoğu aynı dosyada kurulup işlemi kapanmış boş tablodur; kilit kimseyi bekletmediği için söylenmez.
