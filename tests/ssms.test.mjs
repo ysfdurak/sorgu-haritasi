@@ -70,7 +70,7 @@ test('kurulum sayfasının CSP özeti sayfadaki betikle aynı (betik değişince
   const h = fs.readFileSync(new URL('../ssms/paket/KURULUM.html', import.meta.url), 'utf8');
   const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(h)[1];
   assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
-  const betikler = [...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${crypto.createHash('sha256').update(m[1], 'utf8').digest('base64')}'`);
+  const betikler = [...h.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)].map(m => `'sha256-${crypto.createHash('sha256').update(m[1], 'utf8').digest('base64')}'`);
   assert.equal(betikler.length, 1, 'satır içi betik sayısı değişti; her biri için CSP özeti gerekir');
   const izin = (/script-src ([^;]+)/.exec(csp) || [, ''])[1].trim().split(/\s+/).filter(s => s.startsWith("'sha256-"));
   assert.deepEqual(izin, betikler, `CSP script-src şu olmalı: ${betikler.join(' ')}`);
