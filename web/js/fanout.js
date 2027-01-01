@@ -5,6 +5,7 @@
 import { TR_FOLD, trFold } from './fold.js';
 
 const low = s => String(s || '').toLowerCase().replace(TR_FOLD, trFold);
+const last1 = c => c.parts[c.parts.length - 1];
 const last = n => low(n).split('.').pop().replace(/[\[\]"`]/g, '').replace(/^(tbl_?|t_)/, '');
 
 // Ara adımın (CTE, alt sorgu) tek SELECT'i; UNION, TOP, LATERAL ya da satır numarası süzgeci varsa bilinmez (null)
@@ -22,6 +23,7 @@ export function uniqueBy(res, s, cols, exprOf) {
   }
   const b = bodyOf(res, s); if (!b) return null;
   const sel = b.sel;
+  if ((b.limit && res.sql && /\b(?:LIMIT\s+1|FETCH\s+FIRST\s+(?:1\s+)?ROWS?)\b(?!\s*,)/i.test(res.sql.slice(b.limit.s, b.limit.s + 40))) || (sel.top && res.sql && /^TOP\s*\(?\s*1\s*\)?$/i.test(res.sql.slice(sel.top.s, sel.top.end).trim()))) return { one: true, sure: true };
   if (b.limit || sel.top || sel.groupByAll || sel.rollup || sel.qualify || sel.items.some(it => it.star)) return null;
   // WITH c (ad, toplam) AS (…) ya da (…) x (ad, toplam): sütunun dışarıdaki adı listeden gelir
   const sira = s.node.order.length === sel.items.length ? new Map(sel.items.map((it, i) => [it, (res.cols.get(s.node.order[i]) || {}).name])) : new Map();
@@ -31,10 +33,10 @@ export function uniqueBy(res, s, cols, exprOf) {
     // Gruplanmış ara adım: her grup tek satırdır; bütün grup sütunları bağlanmışsa tek satır gelir
     const keyOf = e => exprOf(b, e);
     // GROUP BY h, h seçim listesindeki bir ifadenin takma adıysa o ifadedir (strftime(…) AS h … GROUP BY h)
-    const real = g => (g.k === 'col' && g.parts.length === 1 && g.ref && g.ref.alias && (sel.items.find(it => it.expr && it.alias && low(it.alias) === low(g.parts[0])) || {}).expr) || g;
+    const real = g => (g.k === 'lit' && g.lt === 'num' && (sel.items[+g.v - 1] || {}).expr) || (g.k === 'col' && g.parts.length === 1 && g.ref && g.ref.alias && (sel.items.find(it => it.expr && it.alias && low(it.alias) === low(g.parts[0])) || {}).expr) || g;
     const gs = sel.groupBy.map(real).filter(g => !(g && g.k === 'lit' && g.lt !== 'num')).map(g => keyOf(g)); // TRUE AS acik … GROUP BY acik: sabit, satırı ayırmaz
     const bound = new Set(sel.items.filter(it => names.has(outName(it)) && it.expr).map(it => keyOf(it.expr)));
-    return { one: gs.every(g => bound.has(g)), sure: sel.groupBy.every(g => g.k === 'col') };
+    return { one: gs.every(g => bound.has(g)), sure: sel.groupBy.every(g => real(g).k === 'col') };
   }
   if (sel.distinct) return { one: sel.items.every(it => names.has(outName(it))), sure: true };
   if (b.scope.sources.length !== 1 || b.scope.sources[0].kind !== 'table') return null;
@@ -52,7 +54,7 @@ function detailByName(res, xs, xcol, ys) {
 }
 // Tablo adının tekil biçimleri: orders → order, categories → category, siparisler → siparis; dim_/stg_ öneki atılır
 const stems = n => { const b = n.replace(/^(dim|fact|fct|stg|src|int|raw)_/, ''); return [...new Set([b, b.replace(/ies$/, 'y'), b.replace(/es$/, ''), b.replace(/s$/, ''), b.replace(/l[ae]r[iı]?$/, '')])].filter(x => x.length >= 3 || x === n); };
-const ownId = (table, col) => stems(table).some(x => ['id', '_id', 'key', '_key', 'sk', '_sk', 'no', '_no', 'kodu', '_kodu', '_kod'].some(e => col === x + e));
+const ownId = (table, col) => stems(table).some(x => ['id', '_id', 'key', '_key', 'sk', '_sk', 'no', '_no', 'kodu', '_kodu', '_kod'].some(e => col === x + e) || (/^dim_/.test(table) && (col === x || col === x + '_code' || col === x + 'code'))); // dim_eyalet.eyalet_code: boyut tablosunun kendi anahtarı
 // Şema yokken X'in bu sütunla tek satır verdiği adından anlaşılıyor mu? (musteri.id, customers.customer_id)
 export const keyByName = (res, xs, xcol) => { const b = tableName(res, xs); const rn = low(xcol.parts[xcol.parts.length - 1]); return !!b && (rn === 'id' || ownId(b, rn)); };
 
@@ -60,7 +62,13 @@ export const keyByName = (res, xs, xcol) => { const b = tableName(res, xs); cons
 // Döner: satırları çoğaltan kaynaklar [{ src, rcol, from, sure }]; out.unknown: şemasız ve addan anlaşılmayan adım var
 export function multipliers(res, start, eqs, consts, exprOf) {
   const seen = new Set(start), out = [];
+  // ogrenci.id'ye göre gruplanmış ve kayit.ogrenci_id = ogrenci.id ise kayit.ogrenci_id de grupta sabittir
+  const sabit = [...consts], ayni = (x, y) => x.ref.src === y.ref.src && low(last1(x)) === low(last1(y));
+  for (let n = -1; n !== sabit.length;) { n = sabit.length; for (const [a, b] of eqs) for (const [x, y] of [[a, b], [b, a]]) if (sabit.some(c => ayni(c, x)) && !sabit.some(c => ayni(c, y))) sabit.push(y); }
   const fixed = s => consts.filter(c => c.ref.src === s);
+  // Bağ tablosu (kayit: ogrenci_id + ders_id): iki kimliği de bağlıysa grupta tek satır gelir. Adı toplanan tablodan türeyen (siparis_detay) bağ tablosu sayılmaz
+  const bag = (s, ls) => { const ad = tableName(res, s); if (!ad || [...start].some(k => { const t = tableName(res, k); return !t || stems(t).some(x => ad.includes(x)); })) return false;
+    return new Set([...ls.map(l => l[0]), ...sabit.filter(c => c.ref.src === s)].map(c => low(last1(c))).filter(x => /^id|(id|no|key|kod|kodu|code)$/.test(x))).size > 1; };
   const links = s => eqs.flatMap(([a, b]) => a.ref.src === s && seen.has(b.ref.src) ? [[a, b]] : b.ref.src === s && seen.has(a.ref.src) ? [[b, a]] : []);
   const state = (s) => {
     const ls = links(s); if (!ls.length) return null;
@@ -70,6 +78,7 @@ export function multipliers(res, start, eqs, consts, exprOf) {
     if (u) return { many: !u.one, sure: u.sure, rcol: ls[0][0], from: ls[0][1].ref.src };
     const hit = ls.find(([x, y]) => detailByName(res, s, x, y.ref.src));
     if (hit && ls.some(([x]) => keyByName(res, s, x))) return { many: false, sure: false, rcol: hit[0], from: hit[1].ref.src }; // başka bir kaynaktan kendi kimliğiyle bağlanmış: tek satır gelir
+    if (hit && bag(s, ls)) return { many: false, unknown: true, sure: false, rcol: hit[0], from: hit[1].ref.src };
     return { many: !!hit, unknown: !hit && !ls.some(([x]) => keyByName(res, s, x)), sure: false, rcol: (hit || ls[0])[0], from: (hit || ls[0])[1].ref.src };
   };
   const nodes = new Set(eqs.flatMap(([a, b]) => [a.ref.src, b.ref.src]));

@@ -140,7 +140,7 @@ export function logicFindings(ctx) {
       // 47b. EXISTS (SELECT COUNT(*) …): GROUP BY'sız toplama hep bir satır verir (T-SQL'de belirteçlerden, IF koşulunu da görerek)
       if (x.k === 'exists' && !ctx.tsql && x.query && x.query.body && x.query.body.type === 'select') { const q = x.query.body, a = q.items.length === 1 && q.items[0].expr; if (a && a.k === 'fn' && !a.over && /^(COUNT|SUM|MAX|MIN|AVG)$/.test(a.u) && !(q.groupBy || []).length && !q.having && !(x.query.limit || q.limit)) push('existsAggregate', 'high', x, { fn: a.u, not: false }); }
       // 48. Dıştaki sorguya bağlanmayan EXISTS: ya bütün satırlar gelir ya hiçbiri
-      if (x.k === 'exists' && role === 'WHERE' && ctx.hasSources && ctx.uncorrelated(x)) push('existsUncorrelated', 'mid', x, { expr: snip(x, 100) });
+      if (x.k === 'exists' && role === 'WHERE' && !(ctx.adim && ctx.adim(x)) && ctx.hasSources && ctx.uncorrelated(x)) push('existsUncorrelated', 'mid', x, { expr: snip(x, 100) });
     });
   }
   // 49. Ay var, yıl yok: 2025 Ocak ile 2026 Ocak aynı satırda toplanır. Tarihi ya da yılı süzen sorguda söylenmez.

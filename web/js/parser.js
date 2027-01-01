@@ -908,8 +908,8 @@ class Parser {
     if (this.d === 'mysql' && this.atW('BEFORE') && this.isW(this.peek(1), 'SYSTEM_TIME')) { this.next(); this.next(); this.eatW('TIMESTAMP'); this.expr(); }
     const where = this.eatW('WHERE') ? this.expr() : inl ? inl.where : null;
     if (this.atW('RETURNING', 'OPTION', 'LIMIT', 'ORDER')) this.skipStatement();
-    for (const t of baska) this.post.push(this.span({ kind: 'delete', target: t, from: from.map(f => ({ ...f })), where: null, outputInto: null, ortak: true }, st));
-    return this.span({ kind: 'delete', target, from, where, outputInto }, st);
+    for (const t of baska) this.post.push(this.span({ kind: 'delete', target: t, from: structuredClone(from), where: null, outputInto: null, ortak: true }, st));
+    return this.span({ kind: 'delete', target, from, where, outputInto, ...(baska.length ? { ortak: true } : {}) }, st);
   }
   // MERGE hedef USING kaynak ON koşul WHEN [NOT] MATCHED [BY TARGET|SOURCE] [AND k] THEN UPDATE SET … | INSERT (…) VALUES (…) | DELETE
   // T-SQL, Oracle, PostgreSQL 15+, BigQuery, Snowflake. Haritada UPDATE gibi gösterilir: hedef, kaynak, SET/INSERT sütunları.

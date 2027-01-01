@@ -302,9 +302,9 @@ export function tokenize(sql, dialect = 'tsql') {
 
 // Diyalekt tahmini: metindeki ayırt edici izleri puanlar. Kesin değildir; kullanıcı değiştirebilir.
 const HINTS = {
-  tsql: [/\[[A-Za-z_][^\]\n]*\]/g, /\bTOP\s*\(?\s*\d/gi, /\bGETDATE\s*\(/gi, /\bNOLOCK\b/gi, /^\s*GO\s*$/gim, /\bISNULL\s*\(/gi, /\bDATEADD\s*\(/gi, /\bDATEDIFF\s*\(\s*(day|month|year|dd|mm|yy)/gi, /\bCROSS\s+APPLY\b/gi, /\bOUTER\s+APPLY\b/gi, /@\w+/g, /\bNVARCHAR\b/gi, /#\w+/g, /\bCONVERT\s*\(\s*(n?varchar|int|date)/gi],
+  tsql: [/\[[A-Za-z_][^\]\n]*\]/g, /\bTOP\s*\(?\s*\d/gi, /\bGETDATE\s*\(/gi, /\bNOLOCK\b/gi, /^\s*GO\s*$/gim, /\bISNULL\s*\(/gi, /\bDATEADD\s*\(/gi, /\bDATEDIFF\s*\(\s*(day|month|year|dd|mm|yy)/gi, /\bCROSS\s+APPLY\b/gi, /\bOUTER\s+APPLY\b/gi, /(?<![\w.+-])@\w+/g /* kim@ornek.com değişken değildir */, /\bNVARCHAR\b/gi, /#\w+/g, /\bCONVERT\s*\(\s*(n?varchar|int|date)/gi],
   postgres: [/::\s*[a-z]/gi, /\bILIKE\b/gi, /->>/g, /\bDISTINCT\s+ON\b/gi, /\$\$/g, /\bDATE_TRUNC\s*\(\s*'/gi, /\bGENERATE_SERIES\b/gi, /\bINTERVAL\s+'/gi, /\bSERIAL\b/gi, /\bLATERAL\b/gi, /\b(?:timestamp|time)\s+with(?:out)?\s+time\s+zone\b/gi, /\bcharacter\s+varying\b/gi, /\bON\s+CONFLICT\b/gi, /\bOWNER\s+TO\b/gi, /\bjsonb?_\w+\s*\(/gi, /\b(?:bytea|jsonb|bigserial)\b/gi, /\bGRANT\s+ALL\b[^;]*\bON\s+DATABASE\b/gi, /\bLANGUAGE\s+'?plpgsql/gi],
-  mysql: [/`[^`.]+`/g, /\bIFNULL\s*\(/gi, /\bDATE_FORMAT\s*\(/gi, /\bNOW\s*\(\s*\)/gi, /\bGROUP_CONCAT\s*\(/gi, /\bSTRAIGHT_JOIN\b/gi, /\bLIMIT\s+\d+\s*,\s*\d+/gi, /\bDATE_SUB\s*\(/gi, /\bAUTO_INCREMENT\b/gi, /\bENGINE\s*=\s*\w+/gi, /\butf8(?:mb4)?\b/gi],
+  mysql: [/`[^`.]+`/g, /\bIFNULL\s*\(/gi, /\bDATE_FORMAT\s*\(/gi, /\bNOW\s*\(\s*\)/gi, /\bGROUP_CONCAT\s*\(/gi, /\bSTRAIGHT_JOIN\b/gi, /\bLIMIT\s+\d+\s*,\s*\d+/gi, /\bDATE_SUB\s*\(/gi, /\bAUTO_INCREMENT\b/gi, /\bENGINE\s*=\s*\w+/gi, /\b_?utf8(?:mb4)?\b/gi],
   oracle: [/\bNVL2?\s*\(/gi, /\bSYSDATE\b/gi, /\bROWNUM\b/gi, /\bFROM\s+DUAL\b/gi, /\(\s*\+\s*\)/g, /\bCONNECT\s+BY\b/gi, /\bDECODE\s*\(/gi, /\bTO_CHAR\s*\(/gi, /\bVARCHAR2\b/gi, /\bMINUS\b/gi, /\bTRUNC\s*\(\s*\w+\s*\)/gi, /&&?\d\b/g, /^\s*set\s+(?:feedback|verify|pagesize|linesize|echo|heading|lines|pages)\b/gim],
   bigquery: [/`[\w-]+\.[\w-]+\.[\w-]+`/g, /\bSAFE_CAST\s*\(/gi, /\bUNNEST\s*\(/gi, /\bSAFE_DIVIDE\s*\(/gi, /\bQUALIFY\b/gi, /\bSTRUCT\s*\(/gi, /\bDATE_DIFF\s*\(/gi, /\bEXCEPT\s*\(\s*\w/gi, /\bARRAY_AGG\s*\(/gi, /\bCOUNTIF\s*\(/gi, /\bAS\s+(?:FLOAT64|INT64|BIGNUMERIC)\b/gi],
   snowflake: [/\bFLATTEN\s*\(/gi, /\bIFF\s*\(/gi, /\bTRANSIENT\b/gi, /\bVARIANT\b/gi, /\w:\w+(\.\w+)*::\w/g, /\bCOPY\s+INTO\b/gi, /\bWAREHOUSE\b/gi, /\bOBJECT_CONSTRUCT\s*\(/gi, /\bPARSE_JSON\s*\(/gi, /\bTRY_TO_\w+\s*\(/gi, /\bSNOWFLAKE\.CORTEX\b/gi, /\bQUALIFY\b/gi, /\bARRAY_CONSTRUCT\s*\(/gi, /\bTO_VARCHAR\s*\(/gi],
@@ -312,11 +312,14 @@ const HINTS = {
   sqlite: [/\bstrftime\s*\(/gi, /\bjulianday\s*\(/gi, /\bAUTOINCREMENT\b/gi, /\bdate\s*\(\s*'now'/gi, /\bPRAGMA\b/gi]
 };
 
+// Yalnız MySQL'de olan yazımlar: biri bile yeter
+const KESIN_MYSQL = /^\s*DELIMITER\s+\S+\s*$|\/\*!\d{5}|\bSET\s+NAMES\s+['"]?utf8|\bSET\s+@\w+\s*:=|\bEND\s+WHILE\s*;|\bWHILE\b[^;\n]*\bDO\s*$/im;
 export function detectDialect(sql) {
   const text = sql.slice(0, 200000);
   let best = null, bestScore = 0; const scores = {};
   for (const [d, list] of Object.entries(HINTS)) {
     let sc = 0; for (const re of list) { re.lastIndex = 0; const m = text.match(re); if (m) sc += Math.min(m.length, 5); }
+    if (d === 'mysql' && KESIN_MYSQL.test(text)) sc += 15;
     scores[d] = sc; if (sc > bestScore) { bestScore = sc; best = d; }
   }
   // BigQuery ile MySQL ikisi de ters tırnak kullanır; üç parçalı ters tırnaklı ad BigQuery'yi öne alır.
