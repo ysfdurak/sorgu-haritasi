@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <Extern href="stdidcmd.h" />
+  <Extern href="vsshlids.h" />
+  <Commands package="guidPaket">
+    <Groups>
+      <Group guid="guidKomut" id="AracGrubu" priority="0x0100"><Parent guid="guidSHLMainMenu" id="IDM_VS_MENU_TOOLS" /></Group>
+      <Group guid="guidKomut" id="SagTikGrubu" priority="0x0700"><Parent guid="guidSqlMenu" id="SorguSagTik" /></Group>
+    </Groups>
+    <Buttons>
+      <Button guid="guidKomut" id="cmdAc" priority="0x0100" type="Button">
+        <Parent guid="guidKomut" id="AracGrubu" />
+        <Strings><ButtonText>Query Map (Sorgu Haritası)</ButtonText></Strings>
+      </Button>
+    </Buttons>
+  </Commands>
+  <CommandPlacements>
+    <CommandPlacement guid="guidKomut" id="cmdAc" priority="0x0100"><Parent guid="guidKomut" id="SagTikGrubu" /></CommandPlacement>
+  </CommandPlacements>
+  <Symbols>
+    <GuidSymbol name="guidPaket" value="{7c1f0d52-3b0e-4a57-9f0b-2f7a5c0e6d11}" />
+    <GuidSymbol name="guidKomut" value="{a2d8c1f4-58b7-4c1e-8f36-0b9e6d4c7a32}">
+      <IDSymbol name="cmdAc" value="0x0100" />
+      <IDSymbol name="AracGrubu" value="0x1000" />
+      <IDSymbol name="SagTikGrubu" value="0x1010" />
+    </GuidSymbol>
+    <!-- Sorgu penceresinin sağ tık menüsü (SSMS'in kendi kimliği; bulunamazsa komut yalnız Araçlar'da görünür) -->
+    <GuidSymbol name="guidSqlMenu" value="{33F13AC3-80BB-4ECB-85BC-225435603A5E}"><IDSymbol name="SorguSagTik" value="0x0050" /></GuidSymbol>
+  </Symbols>
+</CommandTable>

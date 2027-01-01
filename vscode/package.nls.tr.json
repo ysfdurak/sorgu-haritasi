@@ -1,0 +1,13 @@
+{
+  "desc": "Hata vermeden yanlış sonuç veren SQL'i bulur: kaybolan satır, iki kez sayılan toplam, NULL tuzakları. Sütun kökeni, 8 diyalekt. Sorguyu çalıştırmaz, ağa çıkmaz.",
+  "untrusted": "Query Map sorgu çalıştırmaz ve ağa çıkmaz; güvenilmeyen klasörde de çalışır. Yalnız şema dosyası ayarı klasör ayarlarından okunmaz.",
+  "cmd.document": "Bu sorgunun belgesini oluştur",
+  "cmd.lineage": "Sütun kökenini göster",
+  "cmd.scan": "Çalışma alanını tara (SQL, dbt, Power BI)",
+  "set.enabled": "SQL dosyalarında bulguları göster.",
+  "set.language": "Bulguların ve raporların dili.",
+  "set.language.auto": "VS Code arayüz diliyle aynı",
+  "set.dialect": "SQL diyalekti. \"auto\" sorgudan tahmin eder.",
+  "set.schemaFile": "Çalışma alanına göre şema dosyası: CREATE TABLE betikleri ya da web uygulamasındaki şema sorgusunun çıktısı. Türe ve anahtara dayanan kurallar kesinleşir.",
+  "set.delay": "Yazmayı bıraktıktan sonra beklenecek süre (ms)."
+}

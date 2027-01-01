@@ -1,11 +1,14 @@
 {
   "kaynak": "github.com/ysfdurak/measure-sieve",
   "yol": "web/js",
-  "commit": "07526357f1447b22ded9e0ea17278061ffc47aa6",
+  "commit": "5fbe3fc11f6ba8db9f6ccfc8c092c0f616ae5107",
   "not": "Bu klasör elle değiştirilmez; değişiklik Measure Sieve deposunda yapılır, sonra tools/ortak-esitle.mjs çalıştırılır.",
   "dosyalar": {
-    "core.js": "8e085d8250f10d8b68f42595b57049e3db7805840866cbf2513c5f47b7b45a7f",
-    "pbix.js": "6c583feb9b11c9571a70266d8120d0ebf792c05449598f1327a360c87e3ac0e2",
-    "xpress9.js": "a4be690565f182d34c1a8687783166331db0ce5c03c5f371fd48999a393307f3"
+    "core.js": "424b88441c4e08130c9873b4375ff64f03b22b558a94e88b43835a6fdb82b0ed",
+    "health.js": "8f859a85c65c20403b8804960f71dc84e6755db8aea978b2db7bd7a06e22777b",
+    "redact.js": "002da8322f4ea21c8d1e4f7bc1a20ea2ef4453e3f6031f26c0a0ad420d0ee61d",
+    "pbix.js": "2a349b62234e79a27ac5441d67053bb4c2b0e9eec7e5e07f02f375eab7ca6107",
+    "xpress9.js": "a4be690565f182d34c1a8687783166331db0ce5c03c5f371fd48999a393307f3",
+    "health-metin.js": "efc13f090b8503b495916c804d80f57c669c1b8a938ea0706704e489f18c9457"
   }
 }

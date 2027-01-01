@@ -21,7 +21,7 @@ test('P22: SELECT * sütun sayısı bilinmiyorsa uydurulmaz', () => {
 test('P30: İngilizce belgede Türkçe kontrol sorgusu ve "1 columns" yok', () => {
   const r = run('SELECT m.ad, COUNT(m.tel) tel FROM musteri m LEFT JOIN siparis s ON s.mid=m.id WHERE s.tutar > 5 GROUP BY m.ad', { dialect: 'tsql' });
   const md = docMarkdown(r, 'en'); assert.match(md, /AS lost_rows/); assert.match(md, /AS total_rows, COUNT\(m\.tel\) AS filled/); assert.doesNotMatch(md, /kaybolan_satir|AS satir|AS dolu/);
-  assert.match(md, /1 high risk finding\./); assert.match(docMarkdown(r, 'tr'), /kaybolan_satir/);
+  assert.match(md, /1 medium risk finding\./); assert.match(docMarkdown(r, 'tr'), /kaybolan_satir/);
   const b = run('SELECT a.x FROM a WHERE a.x = NULL', { dialect: 'tsql' }); assert.match(summaryText(b, 0, 'en'), /produces 1 column from 1 table\./);
   assert.equal(riskText(run("SELECT a.x FROM a WHERE a.x LIKE '%b'", { dialect: 'tsql' }), 0, 'en'), 'Only 1 note.');
   assert.equal(checkSql('SELECT COUNT(*) AS satir\nFROM satir', 'en'), 'SELECT COUNT(*) AS total_rows\nFROM satir', 'kullanıcının tablo adı çevrilmez');

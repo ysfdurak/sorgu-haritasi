@@ -1,34 +1,58 @@
-# Sorgu Haritası · VS Code eklentisi
+# Query Map
 
-SQL yazarken anlam hatalarını yerinde gösterir: satır kaybettiren LEFT JOIN, NULL dönen `NOT IN`, `= NULL`, toplamı katlayan bire-çok join (çift sayım), sıfıra bölme, eksik GROUP BY ve 30'dan fazla kural daha. Web sürümü ve MCP sunucusuyla aynı çekirdek; sorgu çalıştırılmaz, veritabanına bağlanılmaz, ağa çıkılmaz.
+**Finds SQL that runs without an error but returns the wrong result.** Findings appear while you type, each with the reason and a suggested fix.
 
-- **Yazarken bulgu:** kırmızı (yüksek), sarı (orta), mavi (bilgi) altı çizili satırlar; üzerine gelince neden ve öneri.
-- **Hızlı düzeltme (Ctrl+.):** güvenli durumlarda önerilen SQL'i uygula; bilerek kabul edilen bulgu için "bu satırda yoksay" (`-- sorgu-haritasi: yoksay kural`); kontrol sorgusunu panoya kopyala.
-- **Komutlar (Ctrl+Shift+P):** "Sorgu belgesi oluştur", "Sütun kökeni", "Çalışma alanını tara (SQL, dbt, Power BI)".
-- **Ekip ayarı:** çalışma alanı kökündeki `.sorgu-haritasi.json` (kural kapatma, önem değiştirme) web, CI ve MCP ile ortak.
-- **Şema:** `sorguHaritasi.semaDosyasi` ayarına CREATE TABLE betikleri ya da sitedeki "Şema sorgusunu kopyala" sorgusunun çıktısı verilirse türe ve anahtara dayanan kurallar kesinleşir.
-- Durum çubuğunda dosyanın kalite puanı (0–100).
+![Findings in the editor](https://raw.githubusercontent.com/ysfdurak/sorgu-haritasi/main/docs/media/vscode-findings.png)
 
-Diyalektler: SQL Server, PostgreSQL, MySQL, Oracle, BigQuery, Snowflake, Databricks/Spark, SQLite (kendiliğinden tahmin).
+Your query is never executed. The extension does not connect to a database and makes no network calls.
 
-## Kurulum (pazar yerinden önce)
+## What it catches
 
-```bash
-git clone https://github.com/ysfdurak/sorgu-haritasi
-cd sorgu-haritasi/vscode
-npm install
-npx @vscode/vsce package --no-dependencies
-code --install-extension sorgu-haritasi-0.6.0.vsix
-```
+- `COUNT(CASE WHEN … THEN 1 ELSE 0 END)` that counts every row
+- A `LEFT JOIN` that a later `WHERE` turns into an `INNER JOIN`
+- A one-to-many join that double-counts a `SUM`
+- `NOT IN` with a NULL in the list, `= NULL`
+- `status <> 'a' OR status <> 'b'`, which filters nothing
+- Integer division, division by zero, end-of-day `BETWEEN`, missing `GROUP BY` columns
 
-## English
+94 SQL rules in total. They look only at the query, not at your data, so a finding means "check this", not "this is certainly wrong".
 
-Shows semantic SQL problems while you type (rows lost by a LEFT JOIN, `NOT IN` with NULLs, `= NULL`, one-to-many joins that double-count totals, division by zero, missing GROUP BY and 30+ more rules), with quick fixes, an ignore comment, lineage and document commands and a workspace scan for SQL, dbt and Power BI. Same core as the web app and the MCP server; nothing is executed and nothing leaves your computer.
+## Features
 
-Licence: Apache-2.0 (see LICENSE and NOTICE). Open source.
+- **Quick fixes (Ctrl+.):** applies a fix only when it cannot change the result. Other suggestions are copied so you can decide.
+- **Ignore on this line:** adds `-- query-map: ignore ruleName`. SQLFluff's `-- noqa` works too.
+- **Column lineage:** *Query Map: Show column lineage* lists the source columns of every output column.
+- **Query document:** *Query Map: Create a document for this query* writes the tables, joins, lineage and risks as Markdown.
+- **Workspace scan:** *Query Map: Scan the workspace* reads SQL, dbt and Power BI files together.
+- **Score:** the status bar shows a 0–100 score for the open file.
 
-## Dil / Language
+![Column lineage](https://raw.githubusercontent.com/ysfdurak/sorgu-haritasi/main/docs/media/vscode-lineage.png)
 
-Bulgular ve raporlar varsayılan olarak VS Code arayüz diliyle gelir. Arayüz İngilizce olsa bile Türkçe istersen: **Ayarlar (Ctrl+,) → "Sorgu Haritası: Dil" → tr**. Ayar değişince açık dosyalar hemen yeniden denetlenir.
+## Dialects
 
-Findings follow the VS Code display language by default. Set **Settings → "Sorgu Haritası: Dil"** to `en` or `tr` to override it.
+SQL Server, PostgreSQL, MySQL, Oracle, BigQuery, Snowflake, Databricks / Spark SQL and SQLite. The dialect is detected from the query; set `queryMap.dialect` to fix it.
+
+## Settings
+
+| Setting | What it does |
+|---|---|
+| `queryMap.dialect` | SQL dialect, or `auto` |
+| `queryMap.schemaFile` | `CREATE TABLE` scripts or a schema export. Rules that depend on types and keys become exact |
+| `queryMap.language` | `en`, `tr`, or the VS Code display language |
+| `queryMap.enabled`, `queryMap.delay` | Turn findings off, or change the typing delay |
+
+Teams can turn rules off or change their severity in a `.sorgu-haritasi.json` file at the workspace root: `{"rules": {"nolock": "off"}, "ignore": ["old/**"]}`.
+
+## Limits
+
+SQL Server dynamic SQL built in pieces is read; the part set at run time is reported and that query is not checked for risks. Parts the parser cannot read are skipped, so a file without findings is not proof that it is correct.
+
+## Links
+
+[Web app with the join map](https://sorgu-haritasi.ysfdurak.com/?lang=en) · [Source code](https://github.com/ysfdurak/sorgu-haritasi) · [Report a false finding](https://github.com/ysfdurak/sorgu-haritasi/issues)
+
+Open source, Apache-2.0.
+
+---
+
+**Türkçe:** Sorgu Haritası'nın VS Code eklentisi. Hata vermeden yanlış sonuç veren SQL'i yazarken gösterir. VS Code arayüzü Türkçe ise bulgular Türkçe gelir; değilse `queryMap.language` ayarını `tr` yap.

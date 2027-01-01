@@ -28,20 +28,21 @@ export function run(sql, opts = {}) {
   // 0.6.0: ekip kural ayarı (.sorgu-haritasi.json ya da web'deki Kural ayarları): kapalı kural düşer, önem değişir
   if (opts.config) { const cfg = opts.config.rules instanceof Map ? opts.config : parseConfig(opts.config); const ac = applyConfig(res.findings, cfg); res.findings = ac.kept; res.configOff = ac.dropped.length; }
   res.suppressed = all.filter(f => isSuppressed(f, sup)).map(f => ({ rule: f.rule, line: f.line, sev: f.sev }));
-  res.stats = res.statements.map(st => stmtStats(res, st.index));
+  const bulgular = new Map(); for (const f of res.findings) { const l = bulgular.get(f.stmt); if (l) l.push(f); else bulgular.set(f.stmt, [f]); }
+  res.stats = res.statements.map(st => stmtStats(res, st.index, bulgular.get(st.index) || []));
   res.ms = Date.now() - t0;
   return res;
 }
 
-export function stmtStats(res, i) {
+export function stmtStats(res, i, bulgu) {
   const st = res.statements[i];
   const ids = st.nodes;
   const nodes = ids.map(id => res.nodes.get(id));
   const tables = nodes.filter(n => n.kind === 'table');
   const out = st.result ? res.nodes.get(st.result) : null;
-  const f = res.findings.filter(x => x.stmt === i);
+  const f = bulgu || res.findings.filter(x => x.stmt === i);
   return {
-    index: i, kind: st.kind, line: st.line, mappable: MAPPABLE.has(st.kind) && !!st.result, dynamic: !!st.dynamic, cursor: !!st.cursor,
+    index: i, kind: st.kind, line: st.line, mappable: MAPPABLE.has(st.kind) && !!st.result, dynamic: !!st.dynamic, ...(st.assembled ? { assembled: st.assembled } : {}), cursor: !!st.cursor,
     tables: tables.length, ctes: nodes.filter(n => n.kind === 'cte').length, subs: nodes.filter(n => n.kind === 'derived').length,
     cols: out ? out.order.length : 0, target: st.target || (out && out.kind !== 'result' ? out.name : null),
     high: f.filter(x => x.sev === 'high').length, mid: f.filter(x => x.sev === 'mid').length, info: f.filter(x => x.sev === 'info').length,
@@ -61,11 +62,11 @@ export function mainStatement(res) {
 export function serialize(res) {
   const nodes = [...res.nodes.values()].map(n => ({ id: n.id, stmt: n.stmt, kind: n.kind, name: n.name, line: n.line, s: n.s, end: n.end, op: n.op, subRole: n.subRole, where: n.where, recursive: n.recursive, fromStmt: n.fromStmt, temp: n.temp, schemaKnown: !!n.schema, unknownStar: n.unknownStars.length > 0, cols: n.order }));
   const cols = [...res.cols.values()].map(c => ({ key: c.key, node: c.node, name: c.name, kind: c.kind, expr: c.expr || '', deps: c.deps.map(d => ({ key: d.key, inferred: !!d.inferred, ambiguous: !!d.ambiguous, outer: !!d.outer })), inferred: !!c.inferred, missing: !!c.missing, union: c.union || null, line: c.line || null }));
-  const statements = res.statements.map(s => ({ index: s.index, kind: s.kind, line: s.line, s: s.s, end: s.end, keyword: s.keyword, target: s.target, result: s.result, nodes: s.nodes, ...(s.objects ? { objects: s.objects } : {}) }));
+  const statements = res.statements.map(s => ({ index: s.index, kind: s.kind, line: s.line, s: s.s, end: s.end, keyword: s.keyword, target: s.target, result: s.result, nodes: s.nodes, ...(s.objects ? { objects: s.objects } : {}), ...(s.assembled ? { assembled: s.assembled } : {}) }));
   return {
     dialect: res.dialect, detected: res.detected, ms: res.ms, statements, stats: res.stats, nodes, cols,
     edges: res.edges, condUses: res.condUses, findings: res.findings, suppressed: res.suppressed || [],
-    issues: res.issues.slice(0, 300), schema: res.schema, descriptions: res.descriptions || {}, lines: res.sql.split('\n').length
+    issues: res.issues.slice(0, 300), assumed: res.assumed || [], schema: res.schema, descriptions: res.descriptions || {}, lines: res.sql.split('\n').length
   };
 }
 
@@ -116,16 +117,17 @@ const same = (a, b) => a.outs === b.outs && b.issues <= a.issues && [...b.rules]
 
 // 0.5.0: satır içi yoksayma. Ekip bilinçli bir kalıbı (ör. raporlama kopyasında NOLOCK) her taramada görmek istemez.
 //   -- sorgu-haritasi: yoksay nolock, countColumn      → o satırdaki ve bir alt satırdaki bulgular
+//   -- query-map: ignore nolock                         → aynısının İngilizcesi
 //   -- sorgu-haritasi: dosyada yoksay selectStar        → bütün betik
 //   İngilizce: ignore / ignore-file. "*" bütün kurallar demektir.
-const SUP_RE = /--\s*sorgu-haritasi\s*:\s*(dosyada\s+yoksay|yoksay|ignore-file|ignore)\s+([\w*,\s]+)/i;
+const SUP_RE = /--\s*(?:sorgu-haritasi|query-map)\s*:\s*(dosyada\s+yoksay|yoksay|ignore-file|ignore)\s+([\w*,\s]+)/i;
 export function suppressions(sql) {
   const lines = sql.split('\n'); const byLine = new Map(); const file = new Set();
   lines.forEach((l, i) => {
     // 0.6.0: SQLFluff uyumu: "-- noqa" (satırdaki her bulgu) ya da "-- noqa: kural1,kural2" yalnız aynı satır için
     const nq = /--\s*noqa\b(?!\s*:\s*(?:disable|enable)=)(?:\s*:\s*([\w*,\s]+))?/i.exec(l);
     if (nq) { const rules = nq[1] ? nq[1].split(/[,\s]+/).filter(Boolean).map(r => r.toLowerCase().replace(TR_FOLD, trFold)) : ['*']; if (!byLine.has(i + 1)) byLine.set(i + 1, new Set()); rules.forEach(r => byLine.get(i + 1).add(r)); }
-    if (!/sorgu-haritasi/i.test(l)) return;
+    if (!/sorgu-haritasi|query-map/i.test(l)) return;
     const m = SUP_RE.exec(l); if (!m) return;
     const rules = m[2].split(/[,\s]+/).filter(Boolean).map(r => r.toLowerCase().replace(TR_FOLD, trFold));
     if (/dosyada|file/i.test(m[1])) { rules.forEach(r => file.add(r)); return; }

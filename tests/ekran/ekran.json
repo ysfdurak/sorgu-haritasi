@@ -342,6 +342,7 @@
    ]
   }
  ],
+ "zaman": {"ekranlar": [{"ad": "sayfa", "adimlar": [{"js": "() => document.querySelector('#tab-risks').click()"}, {"bekle": 300}]}], "aciklama": "Saate bağlı tek yer klasör taramasındaki 'önceki tarama' etiketi; sekmeler saate bakmaz. Dört sekme her anda ayrı açılıyordu (30 Aralık 2026: denetimin 4,5 dakikası)."},
  "duzen": [
   {
    "ad": "map",

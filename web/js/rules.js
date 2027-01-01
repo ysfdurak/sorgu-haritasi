@@ -3,10 +3,12 @@
 // Bulgu: { rule, sev: 'high'|'mid'|'info', stmt, line, node, params }
 // Metinler i18n.js'deki findingText ile üretilir.
 import { TR_FOLD, trFold } from './fold.js';
-import { walk, classify, AGG, snippet } from './analyze.js';
-import { children } from './parser.js';
+import { walk, classify, AGG, aggLike, toplar, snippet } from './analyze.js';
+import { children, subqueries } from './parser.js';
 import { rejectsNulls, NUL } from './nulls.js';
-import { multipliers, bodyOf } from './fanout.js';
+import { multipliers, bodyOf, keyByName, uniqueBy } from './fanout.js';
+import { logicFindings } from './logic.js';
+import { tokenize } from './lexer.js';
 
 export const SEV_ORDER = { high: 0, mid: 1, info: 2 };
 const COMP = new Set(['=', '<>', '!=', '<', '>', '<=', '>=']);
@@ -34,7 +36,7 @@ function colsOf(e, skipAgg) {
   };
   go(e); return out;
 }
-const isNullLit = e => e && e.k === 'lit' && e.lt === 'null';
+const nullLit = e => e && e.k === 'lit' && e.lt === 'null';
 const hasCols = e => colsOf(e).length > 0;
 
 // --- 0.4.0 yardımcıları ---
@@ -48,6 +50,8 @@ const PLAIN_DATE = /^(date|datetime|datetime2|smalldatetime)$/i;
 const isIntLit = e => e && e.k === 'lit' && e.lt === 'num' && /^-?\d+$/.test(String(e.v));
 const isStrLit = e => e && e.k === 'lit' && e.lt === 'str';
 // Her zaman tamsayı dönen ifade (tür bilinmeden): COUNT, tamsayı sabiti, SUM(CASE … THEN 1 ELSE 0 END), SIGN, LEN…
+// (LEN(metin) - LEN(REPLACE(metin, parça, ''))) / LEN(parça): parçanın kaç kez geçtiği; bölüm hep tam çıkar
+const metinSay = x => x.r.k === 'fn' && /^(LEN|LENGTH|DATALENGTH|CHAR_LENGTH)$/.test(x.r.u) && (() => { let v = false; walk(x.l, y => { if (y.k === 'fn' && y.u === 'REPLACE') v = true; }); return v; })();
 function intLike(e, colType) {
   if (!e) return false;
   if (isIntLit(e)) return true;
@@ -69,10 +73,26 @@ function zeroSafe(e) {
   return false;
 }
 
+// Blokları her soruda baştan taramamak için: düğüm → onu besleyen bloklar, düğüm → onu okuyan bloklar, SELECT → bloğu
+const BLOKLAR = new WeakMap();
+function blokDizini(res) {
+  let d = BLOKLAR.get(res); if (d) return d;
+  d = { besleyen: new Map(), okuyan: new Map(), sel: new Map() }; const koy = (m, k, b) => { const l = m.get(k); if (!l) m.set(k, [b]); else if (l[l.length - 1] !== b) l.push(b); };
+  for (const b of res.blocks) { koy(d.besleyen, b.consumer, b); if (b.sel && !d.sel.has(b.sel)) d.sel.set(b.sel, b); for (const s of b.scope.sources) koy(d.okuyan, s.node.id, b); }
+  BLOKLAR.set(res, d); return d;
+}
 export function runRules(res) {
+  const hamSablon = !!(res.raw && /\{%-?\s*raw/.test(res.raw)); // bir kez: ifade başına bütün metni taramak 3 MB'lık betikte 5 saniye sürüyordu
   const F = [];
-  const add = (rule, sev, at, params = {}) => F.push({ rule, sev, stmt: at.stmt, line: at.line, node: at.node, params });
+  const pos = new Map(); // bulgu → metindeki konumu (yalnız ayıklama için; çıktıya girmez)
+  const disMetin = new WeakSet(); // bulgu dış metnin kendisinden (dinamik SQL'in içinden değil)
+  const add = (rule, sev, at, params = {}) => { const f = { rule, sev, stmt: at.stmt, line: at.line, node: at.node, params }; pos.set(f, at.s); if (at.dis) disMetin.add(f); F.push(f); };
   const sql = res.sql;
+  // Şablonda ({{ var('x') }}) değeri bilinmeyen yere NULL konur; dosyada NULL yazmıyorsa kural NULL demez
+  const kaynak = e => (res.jinja && res.raw && e.s != null ? res.raw.slice(e.s, e.end) : null);
+  const sablonlu = e => /\{%|\{\{(?!-?\s*(?:ref|source|var)\s*\()/.test(kaynak(e) || '');
+  const readOk = st => !res.issues.some(i => ['unexpected', 'expected', 'unsupported'].includes(i.code) && i.line >= st.line && i.line <= st.line + sql.slice(st.s, st.end).split('\n').length - 1);
+  const isNullLit = e => nullLit(e) && (kaynak(e) == null || /^null$/i.test(kaynak(e).trim()));
   const snip = (e, m = 120) => snippet(sql, e, m);
   const name = s => s.alias ? (s.alias.toLowerCase().replace(TR_FOLD, trFold) === String(s.name).toLowerCase().replace(TR_FOLD, trFold).split('.').pop() ? s.name : `${s.alias} (${s.name})`) : s.name;
   const dialect = res.dialect;
@@ -108,7 +128,7 @@ export function runRules(res) {
   const wraps = t => { if (t[0] !== '(' || t[t.length - 1] !== ')') return false; let d = 0; for (let i = 0; i < t.length; i++) { if (t[i] === '(') d++; else if (t[i] === ')' && --d === 0) return i === t.length - 1; } return false; };
   const flatGroup = gs => (gs || []).flatMap(g => g.k === 'row' || g.k === 'other' ? flatGroup(g.items) : g.k === 'fn' && /^(ROLLUP|CUBE|SETS|GROUPING SETS)$/.test(g.u) ? flatGroup(g.args) : [g]);
   const itemName = it => it.alias || (it.expr && it.expr.k === 'col' ? it.expr.parts[it.expr.parts.length - 1] : '');
-  const blockOfSel = body => res.blocks.find(x => x.sel === body);
+  const blockOfSel = body => blokDizini(res).sel.get(body);
   const fromSchema = s => s.kind === 'table' && s.node.inUserSchema;
   // Sütun kesin NOT NULL mı? Yalnız doğrudan tablodan gelen ve dış join'in boş tarafında olmayan sütun için söylenir
   const provenNotNull = (c, blk) => {
@@ -117,13 +137,28 @@ export function runRules(res) {
     if (all.some(j => (/^(LEFT|FULL|OUTER APPLY)$/.test(j.kind) && j.right.includes(s)) || (/^(RIGHT|FULL)$/.test(j.kind) && j.left.includes(s)))) return false;
     return !!res.colNullable && res.colNullable(c) === false;
   };
+  // EXISTS'in içi dıştaki hiçbir sütunu anmıyor mu? Tablo adı yazılmamış sütun şemasız çözülemez, o zaman söylenmez.
+  const uncorrelated = x => {
+    const q = x.query; if (!q || q.s == null || !q.body || !q.body.items || !q.body.from || !q.body.from.length || (q.ctes || []).length) return false;
+    if (/^\s*@/.test(src(q.body.from[0]))) return false; // EXISTS (SELECT 1 FROM @liste): tablo değişkeni bilerek açma/kapama olarak kullanılır
+    const inner = res.blocks.filter(o => o.sel && o.sel.s != null && o.sel.s >= q.s && o.sel.end <= q.end);
+    if (!inner.some(o => o.sel === q.body)) return false;
+    let free = true;
+    const see = e => walk(e, c => {
+      if (c.k === 'exists' || c.k === 'in' && c.query || c.k === 'sub' || c.k === 'query') return;
+      if (c.k === 'fn' && String(c.name).includes('.')) free = false; // c.n.value(…): sütunun kendi yöntemi dıştaki tabloya bağlı olabilir
+      if (c.k === 'col' && (!c.ref || c.ref.outer || c.ref.srcs || c.ref.unresolved || (c.parts.length === 1 && !(c.ref.src && fromSchema(c.ref.src))))) free = false;
+    });
+    for (const o of inner) { [o.sel.where, o.sel.having, ...o.sel.groupBy, ...o.joins.map(j => j.on)].forEach(e => e && see(e)); if (o !== inner.find(i => i.sel === q.body)) free = false; if (o.scope.sources.some(z => z.kind === 'func')) free = false; }
+    return free;
+  };
   const unchecked = new Set(); // çift sayımı şemasız denetlenemeyen ifadeler
   const outerLoss = new Map(); // blok → [bulgu]
-  for (const b of res.blocks) if (b.sel || b.dml) { const l = outerJoinLoss(res, b, dialect); if (l.length) outerLoss.set(b, l); }
+  for (const b of res.blocks) if (b.sel || b.dml) { const l = outerJoinLoss(res, b, dialect, sablonlu).filter(h => ![...h.j.left, ...h.j.right].every(x => isSingleRow(res, x))); /* iki yan da tek satırlık toplam: boş satır oluşmaz */ if (l.length) outerLoss.set(b, l); }
 
   for (const b of res.blocks) {
     const sel = b.sel;
-    const at = { stmt: b.stmt, line: b.line, node: b.consumer };
+    const at = { stmt: b.stmt, line: b.line, s: b.s, node: b.consumer };
     const node = res.nodes.get(b.consumer);
     const exprs = [];
     if (sel) {
@@ -138,25 +173,70 @@ export function runRules(res) {
     b.joins.forEach(j => j.on && exprs.push(['JOIN', j.on]));
     const where = sel ? sel.where : b.dml ? b.dml.where : null;
 
+    // 42-49. Kendi içinde çelişen ya da sessizce yanlış sayan mantık (logic.js)
+    // Aynı tablonun iki kopyası (n1, n2) ayrı satırdır: sütun, tabloyla değil sorgudaki kopyasıyla eşlenir
+    const copy = e => colsOf(e).map(c => (c.ref && c.ref.src ? b.scope.sources.indexOf(c.ref.src) : '?') + (c.ref && c.ref.field ? '.' + c.ref.field.toLowerCase() : '')).join(',') + '|' + exprKey(e);
+    for (const f of logicFindings({ tsql: dialect === 'tsql', sel, exprs, key: copy, snip, src, group: sel ? flatGroup(sel.groupBy) : [], hasSources: b.scope.sources.length > 0, uncorrelated: x => !/\{%|\{\{(?!-?\s*(?:ref|source)\s*\()/.test(kaynak(x) || '') && uncorrelated(x), caseSensitive: !['tsql', 'mysql'].includes(dialect), sablon: e => (kaynak(e) || '').includes('{{') })) {
+      let params = f.params;
+      if (f.rule === 'emptyRange' && !f.params.not) { const [lo, hi] = f.fix[0].split('\u0001'), t = src(f.e), n = replaceIn(f.e, [[f.e.lo, hi], [f.e.hi, lo]]); if (n) params = fx(params, t, n, f.e); }
+      else if (f.fix && f.fix[1]) params = fx(params, f.fix[0], f.fix[1], f.fix[2]);
+      add(f.rule, f.sev, { ...at, line: f.e.line || b.line, s: f.e.s ?? b.s }, params);
+    }
+    const okundu = x => { const st = res.statements[x.stmt]; return !st || !res.issues.some(i => (i.code === 'unexpected' || i.code === 'expected') && x.sel && i.line >= x.sel.line && i.line <= x.sel.line + sql.slice(x.sel.s, x.sel.end).split('\n').length); };
+    const uretilen = s => s.kind === 'func' || s.kind === 'values';
+    // Tablodan sabitle seçilen satır (p.ad = 'compatible'): çoğunlukla tek satırlık bilgi araması; kesin söylenemez, bilgi düzeyinde kalır
+    // Kaynaktan tek satır aranıyor: sabitle eşitlenen sütun onun anahtarı ya da adı (ayar.ad = 'KDV', kur.id = @id; koda gömülü m.id = 5 sayılmaz) ya da "güncel satır" bayrağıdır.
+    // Durum, yıl, tür gibi sütunlar sayılmaz: FROM siparis s, musteri m WHERE s.durum = 'A' unutulmuş birleştirmedir.
+    const adSutunu = /^(id|ad|ad[iı]|kod|kodu|name|code|key|slug|isim|param\w*|setting\w*|config\w*)$|(^|_)(name|ad[iı])$/i, guncel = /guncel|current|latest|^son(_|$)/i;
+    // GROUP BY'lı ara adım, bütün grup sütunları sabitlenmişse tek satırdır: LEFT JOIN sayfa_sayisi m ON m.cihaz = 'mobil'
+    const sabitli = (s, cs) => cs.flatMap(c => c && c.k === 'bin' && c.op === '=' && !c.not ? [[c.l, c.r], [c.r, c.l]] : []).filter(([x, y]) => x && y && x.k === 'col' && x.ref && x.ref.src === s && (y.k === 'lit' || y.k === 'param')).map(p => p[0]);
+    const grupTek = (s, cs) => { const l = s.kind !== 'table' ? sabitli(s, cs) : []; const u = l.length ? uniqueBy(res, s, l, (blk, e) => exprKey(e)) : null; return !!u && u.one; };
+    const tekSatirAranan = (s, cs) => grupTek(s, cs) || cs.some(c => c && c.k === 'bin' && c.op === '=' && !c.not && [[c.l, c.r], [c.r, c.l]].some(([x, y]) => x && y && x.k === 'col' && x.ref && x.ref.src === s && (y.k === 'param' || (y.k === 'lit' && !/id$/i.test(x.parts[x.parts.length - 1]))) && ((y.k === 'lit' && y.lt === 'str' && /^[a-zğüşıöç]+[-_]?\d{3,}$/i.test(String(y.v))) /* 'SV014': tek kaydı seçen kod */ || adSutunu.test(x.parts[x.parts.length - 1]) || guncel.test(x.parts[x.parts.length - 1]) || keyByName(res, s, x) || (s.node.schemaKeys || []).some(k => k.cols.length === 1 && k.cols[0] === String(x.parts[x.parts.length - 1]).toLowerCase())))) || cs.some(c => c && c.k === 'col' && c.ref && c.ref.src === s && guncel.test(c.parts[c.parts.length - 1])); // … ya da ON kur.guncel_mi
+    const low = x => String(x).toLowerCase().replace(TR_FOLD, trFold);
+    const hepDogru = e => (e.k === 'lit' && e.lt === 'bool' && e.v === 'TRUE') || (e.k === 'bin' && e.op === '=' && e.l.k === 'lit' && e.r.k === 'lit' && e.l.v === e.r.v); // ON TRUE, ON 1 = 1: çapraz birleşim bilerek yazılmış
+    const hicDogru = e => e.k === 'bin' && e.op === '=' && e.l.k === 'lit' && e.r.k === 'lit' && e.l.v !== e.r.v; // ON 1 = 0
+    const sayac = !!sel && sel.items.length > 0 && sel.items.every(it => it.expr && !colsOf(it.expr).length || (it.expr && it.expr.k === 'fn' && it.expr.over)); // SELECT 1 FROM E1 a, E1 b: satır üretme kalıbı
+    // İki sütun karşılaştırılıyor ama yanlış tablodan: ON x.id = p.id yazılmış, bağlanan tablo q. Yalnız sabitle karşılaştıran dış join bilerek yazılmış olabilir
+    const yanlisTablo = on => conjuncts(on).some(c => c.k === 'bin' && c.op === '=' && c.l.k === 'col' && c.r.k === 'col');
+    // ON k.kavram_id = 4004823, WHERE v.sozluk_id = 'LOINC': tablonun kendi anahtarı sabit bir değere eşit, tek kayıt alınıyor. Yanlış yazılmış bağ da olabilir (kesin değil).
+    // Başka bir tablonun kimliği (sirket_id = 1) sayılmaz: o satırlar çoktur
+    const kendiKimligi = (s, cs) => s.kind === 'table' && cs.some(c => c && c.k === 'bin' && c.op === '=' && !c.not && [[c.l, c.r], [c.r, c.l]].some(([x, y]) => x && y && x.k === 'col' && x.ref && x.ref.src === s && isIdCol(x) && (y.k === 'lit' || y.k === 'param') && keyByName(res, s, x)));
+    // Bağ, koşulun içindeki alt sorguda da kurulabilir: WHERE EXISTS (SELECT 1 WHERE yetkili(b.yetki, k.no))
+    const derinSrcs = c => { const out = srcsOf(c); if (subqueries(c).length && c.s != null) { const t = src(c) || ''; for (const s of b.scope.sources) { const ad = s.alias || s.name; if (ad && new RegExp('(^|[^\\w.])' + String(ad).replace(/[^\w]/g, '\\$&') + '\\s*\\.', 'i').test(t)) out.add(s); } } return out; };
     // 1a. Koşulu iki tarafı bağlamayan join
     for (const j of b.joins) {
       if (!['INNER', 'LEFT', 'RIGHT', 'FULL'].includes(j.kind) || j.natural || j.using) continue;
       // LATERAL alt sorgu / fonksiyon sol tarafa içeriden bağlanır; ON true olağandır
       if (j.right.some(s => s.srcItem && s.srcItem.lateral)) continue;
-      if (!j.on) { add('cartesianJoin', 'high', { ...at, line: j.line }, { join: `${j.kind} JOIN`, right: j.right.map(name).join(', '), cond: '' }); continue; }
+      if (!j.on && j.right.every(uretilen)) continue; // JOIN UNNEST(dizi), LEFT JOIN OPENJSON(t.x): işlev satırı zaten soldan alır, ON yazılmaz
+      if (j.right.some(s => isSingleRow(res, s)) || (j.left.length === 1 && isSingleRow(res, j.left[0]))) continue; // JOIN (SELECT COUNT(*) …): tek satır, çoğaltmaz
+      // T-SQL: a.Dugum.GetAncestor(1) = b.Dugum — yöntem çağrısının başındaki ad bir kaynaktır
+      if (dialect === 'tsql' && j.on) { const ad = new Set(); walk(j.on, x => { if (x.k === 'fn' && String(x.name).includes('.')) ad.add(low(String(x.name).split('.')[0])); }); if ([...j.right, ...j.left].some(s => ad.has(low(s.alias || s.name)) || ((s.srcItem && s.srcItem.colAliases) || []).some(c => ad.has(low(c))))) continue; }
+      if (j.on && sablonlu(j.on)) continue; // koşulun bir parçası makrodan geliyor: bağlayıp bağlamadığı bilinmez
+      // MySQL: a JOIN b WHERE a.id = b.id — bağ WHERE'de yazılmış
+      if (conjuncts(where).some(c => { const u = srcsOf(c); return j.right.some(s => u.has(s)) && j.left.some(s => u.has(s)); })) continue;
+      // T-SQL: a JOIN b CROSS APPLY f(b.x) t ON a.id = b.id — ON sonraki halkada yazılı, bu dilde ON'suz JOIN olmaz
+      if (!j.on && dialect === 'tsql') continue;
+      if (j.right.some(s => s.alias && b.scope.sources.some(o => o !== s && low(o.alias || '') === low(s.alias)))) continue; // aynı takma ad iki kez: koşulun hangisini gösterdiği bilinmez
+      if (!j.on) { add('cartesianJoin', 'high', { ...at, line: j.line, s: j.s }, { join: `${j.kind} JOIN`, right: j.right.map(name).join(', '), cond: '' }); continue; }
+      let altSorgu = false; walk(j.on, x => { if (subqueries(x).length) altSorgu = true; });
+      if (altSorgu || hicDogru(j.on) || (j.on.k === 'lit' && j.on.lt === 'bool' && j.on.v === 'FALSE')) continue; // ON 1 = 0: hiç eşleşme yok, satır çoğalmaz (yalnız yapıyı kopyalama kalıbı) // ON c.oid = (SELECT f(b.x)): bağ alt sorgunun içinden kurulabilir
+      if (dialect === 'postgres' && /[\w$)]\[\s*[a-z_]\w*\s*\]/i.test(src(j.on) || '')) continue; // ad = dizi[i]: dizin öteki kaynağın sütunu olabilir
       const used = srcsOf(j.on);
-      const touchesRight = j.right.some(s => used.has(s)), touchesLeft = j.left.some(s => used.has(s));
+      const touchesRight = j.right.some(s => used.has(s)), touchesLeft = [...used].some(s => !j.right.includes(s)); // FROM a, UNNEST(a.x) JOIN b ON a.id = b.id: a virgülün solunda olsa da bağlar
       const correlated = colsOf(j.on).some(c => c.ref && c.ref.outer);
-      if (!(touchesRight && (touchesLeft || correlated))) add('cartesianJoin', 'high', { ...at, line: j.line, node: j.right[0] ? j.right[0].node.id : at.node }, { join: `${j.kind} JOIN`, right: j.right.map(name).join(', '), cond: snip(j.on) });
+      if (colsOf(j.on).some(c => !c.ref || c.ref.srcs || c.ref.unresolved || (!c.ref.src && !c.ref.outer && !c.ref.degisken))) continue; // hangi tablodan geldiği yazılmamış sütun bağlıyor olabilir
+      if (!(touchesRight && (touchesLeft || correlated))) add('cartesianJoin', (hepDogru(j.on) && j.on.k === 'lit') || j.right.every(uretilen) || (j.kind !== 'INNER' && !touchesRight && j.right.every(kucukKaynak)) || j.right.every(s => tekSatirAranan(s, [...conjuncts(j.on), ...conjuncts(where)])) ? 'info' : hepDogru(j.on) || (j.kind !== 'INNER' && touchesRight && !yanlisTablo(j.on)) || (!yanlisTablo(j.on) && j.right.length === 1 && kendiKimligi(j.right[0], conjuncts(j.on))) ? 'mid' : 'high', { ...at, line: j.line, s: j.s, node: j.right[0] ? j.right[0].node.id : at.node }, { join: `${j.kind} JOIN`, right: j.right.map(name).join(', '), cond: snip(j.on) });
     }
     // 1b. Virgüllü FROM'da birbirine bağlanmayan gruplar
-    if (b.fromGroups.length >= 2) {
+    const grafik = dialect === 'tsql' && where && /\bMATCH\s*\(/i.test(src(where) || ''); // SQL Server grafik tablosu: WHERE MATCH(Kisi-(oturur)->Sehir) tabloları bağlar
+    if (b.fromGroups.length >= 2 && !grafik && !(b.dml && res.statements[b.stmt] && !readOk(res.statements[b.stmt])) && !((res.parsed.statements[b.stmt] || {}).semantic) && !(where && (sablonlu(where) || (where.k === 'lit' && where.lt === 'bool') || hepDogru(where) || hicDogru(where)))) { // MERGE … ON FALSE
       const groups = b.fromGroups.filter(g => g.length);
       const parent = groups.map((_, i) => i);
       const find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
       const groupOf = s => groups.findIndex(g => g.includes(s));
       for (const c of conjuncts(where)) {
-        const gs = [...new Set([...srcsOf(c)].map(groupOf).filter(i => i >= 0))];
+        const gs = [...new Set([...derinSrcs(c)].map(groupOf).filter(i => i >= 0))];
         for (let k = 1; k < gs.length; k++) parent[find(gs[k])] = find(gs[0]);
       }
       // UNNEST(u.dizi), jsonb_array_elements(t.x) ya da LATERAL: önceki gruba içeriden bağlıdır
@@ -166,54 +246,98 @@ export function runRules(res) {
           if (s.srcItem && s.srcItem.lateral && i > 0) parent[find(i)] = find(0);
         }
       });
+      // BigQuery'de virgül ile JOIN soldan sağa eşit önceliklidir: FROM a, UNNEST(…) AS r JOIN b USING (k) → k, a'nın da sütunudur
+      if (dialect === 'bigquery') for (const j of b.joins) { const gi = groupOf(j.right[0]); if (gi <= 0 || !j.using) continue;
+        for (let o = 0; o < gi; o++) if (j.using.some(u => groups[o].some(s => s.kind !== 'func' && (!s.known || s.colNames.has(low(u)))))) parent[find(o)] = find(gi); }
       // tek satırlık kaynaklar (GROUP BY'sız toplama alt sorgusu, tek satırlık VALUES, DUAL) bilerek çarpılır
       // Yalnız parametre/sabit alan tablo fonksiyonu (OPENJSON(@json), STRING_SPLIT(@liste, ',')): UPDATE … FROM kalıbında bilinçlidir
       const paramFunc = s => s.kind === 'func' && s.srcItem && s.srcItem.fn && !s.srcItem.fn.args.some(hasCols);
-      const singleRow = g => g.length === 1 && (/^dual$/i.test(g[0].name) || isSingleRow(res, g[0]) || (b.dml && paramFunc(g[0])));
+      const singleRow = g => g.length === 1 && (/^dual$/i.test(g[0].name) || isSingleRow(res, g[0]) || paramFunc(g[0])); // UNNEST([10, 25]), generate_series(1, 9): satır çoğaltmak için bilerek yazılır; çok satırlı VALUES çarpımdır, söylenir
+      // (SELECT sayi FROM sonuc WHERE analiz_id = 1) payda: kimliği sabit tek kayıt
+      const icTek = s => { const bl = s.kind !== 'table' && bodyOf(res, s); return !!bl && bl.scope.sources.length === 1 && conjuncts(bl.sel.where).some(c => c.k === 'bin' && c.op === '=' && [[c.l, c.r], [c.r, c.l]].some(([x, y]) => x.k === 'col' && isIdCol(x) && (y.k === 'lit' || y.k === 'param'))); };
       const roots = new Set(groups.map((g, i) => singleRow(g) ? -1 : find(i)).filter(r => r >= 0));
       if (roots.size > 1) {
         const comps = [...roots].map(r => groups.filter((g, i) => find(i) === r && !singleRow(g)).flat().map(name).join(' + '));
-        add('cartesianComma', 'high', at, { groups: comps.join(' | ') });
+        const acik = [...roots].filter(r => !groups.filter((g, i) => find(i) === r).flat().some(s => tekSatirAranan(s, conjuncts(where)) || icTek(s)));
+        // Bilerek yazılmış çarpım: hiç koşul yok (unutulmuş bağ, genelde başka koşulların arasında kaybolur); aynı kaynağın kendisiyle çarpılması (sayı üretme), elle yazılmış VALUES listeleri, iki yanda da kimliği sabit tek kayıt
+        const kokler = [...roots].map(r => groups.filter((g, i) => find(i) === r && !singleRow(g)).flat()), kimlikli = s => conjuncts(where).some(c => c.k === 'bin' && c.op === '=' && [[c.l, c.r], [c.r, c.l]].some(([x, y]) => x.k === 'col' && x.ref && x.ref.src === s && isIdCol(x) && (y.k === 'lit' || y.k === 'param')));
+        // Her tabloda tablonun kendi kimliği elle yazılmış değerlerle seçilmiş (WHERE m.musteriID IN (5, 8) AND s.sehirID = 3): seçilen kayıtları birbirine bağlamak için yazılır
+        const sabitSecili = s => s.kind === 'table' && conjuncts(where).some(c => c && !c.not && ((c.k === 'bin' && c.op === '=' && [[c.l, c.r], [c.r, c.l]].some(([x, y]) => x.k === 'col' && x.ref && x.ref.src === s && y.k === 'lit' && keyByName(res, s, x))) || (c.k === 'in' && c.list && c.e.k === 'col' && c.e.ref && c.e.ref.src === s && keyByName(res, s, c.e) && c.list.every(y => y.k === 'lit'))));
+        const bilerek = (!where && !b.joins.length) || kokler.filter(k => !k.some(s => kendiKimligi(s, conjuncts(where)))).length < 2 || kokler.every(k => k.length === 1) && (new Set(kokler.map(([s]) => low(s.name || s.alias))).size === 1 || kokler.every(([s]) => s.kind === 'values' || /^\(\s*values\b/i.test(src(s.srcItem || {}) || '')) || kokler.every(([s]) => kimlikli(s)));
+        add('cartesianComma', acik.length > 1 || (acik.length === 1 && roots.size > 2) ? (sayac || kokler.every(([s], i) => kokler[i].length === 1 && sabitSecili(s)) ? 'info' : bilerek ? 'mid' : 'high') : 'info', at, { groups: comps.join(' | ') });
       }
     }
+    // LEFT JOIN'i INNER'a çeviren süzgeç çoğu sorguda bilerek yazılır. Boş satırın beklendiği sorgudan anlaşılıyorsa önemlidir:
+    // o tablonun sütunu COALESCE/ISNULL ya da CASE WHEN … IS NULL ile dolduruluyor, iki tarafın farkı alınıyor (FULL JOIN karşılaştırması) ya da soldaki tabloya göre gruplanıp o tablo toplanıyor
+    const dolduruyor = (bl, h) => {
+      const N = new Set(h.hit), icerir = e => colsOf(e).some(c => c.ref && c.ref.src && N.has(c.ref.src)); let v = false;
+      if (h.j.kind === 'FULL' && h.effect === 'INNER') return true;
+      if (!bl.sel || (h.cond.k === 'is' && h.cond.what === 'NULL')) return false;
+      // (o.ad <> n.ad OR n.ad IS NULL) AND o.dil = n.dil: eşleşmeyen satır açıkça isteniyor ama öteki koşul onu eliyor
+      walk(h.cond, x => { if (x.k !== 'bin' || x.op !== 'OR') return; const u = []; (function ac(y) { if (y.k === 'bin' && y.op === 'OR') { ac(y.l); ac(y.r); } else u.push(y); })(x);
+        for (const y of u) if (y.k === 'is' && y.what === 'NULL' && !y.not && y.e.k === 'col' && icerir(y.e) && u.some(z => z !== y && colsOf(z).some(c => exprKey(c) === exprKey(y.e)))) v = true; });
+      if (v) return true;
+      for (const it of bl.sel.items) if (it.expr) walk(it.expr, x => {
+        if (x.k === 'fn' && ['COALESCE', 'ISNULL', 'IFNULL', 'NVL', 'ZEROIFNULL'].includes(x.u) && x.args.length > (x.u === 'ZEROIFNULL' ? 0 : 1) && icerir(x.args[0])) v = true;
+        if (x.k === 'case' && (x.whens || []).some(w => w.when && w.when.k === 'is' && w.when.what === 'NULL' && !w.when.not && icerir(w.when))) v = true;
+      });
+      const g = flatGroup(bl.sel.groupBy);
+      if (!v && h.j.kind === 'LEFT' && !h.via && g.length && g.every(e => e.k === 'col' && e.ref && e.ref.src && !N.has(e.ref.src) && h.j.left.includes(e.ref.src))) for (const it of bl.sel.items) if (it.expr && classify(it.expr) === 'agg' && icerir(it.expr)) v = true;
+      return v;
+    };
     // 2. Dış join'in boş satırları sonradan eleniyor: WHERE, sonraki INNER JOIN koşulu ya da dıştaki sorgu
     for (const h of outerLoss.get(b) || []) {
       const { j, cond: c, hit } = h;
       const lt = j.left.length === 1 ? srcRef(j.left[0]) : null, rt = hit.length === 1 && j.right.length === 1 ? srcRef(hit[0]) : null;
       const direct = !h.via && !j.plus && h.effect === 'INNER';
-      add('leftToInner', h.via === 'having' ? 'mid' : 'high', { ...at, line: c.line || j.line, node: hit[0].node.id }, chk({ join: j.plus ? 'LEFT JOIN (+)' : j.kind === 'OUTER APPLY' ? 'OUTER APPLY' : `${j.kind} JOIN`, table: hit.map(name).join(', '), cond: snip(c), isNotNull: c.k === 'is' && c.what === 'NULL' && !h.via, ...(c.k === 'bin' && c.op === 'OR' && !c.paren ? { on: `(${snip(c)})` } : {}), ...(h.effect !== 'INNER' ? { effect: h.effect } : {}), ...(h.via ? { via: h.via } : {}), ...(h.scope ? { scope: h.scope } : {}), ...(j.plus ? { plus: true } : {}) },
+      add('leftToInner', dolduruyor(b, h) ? 'high' : c.k === 'is' && c.what === 'NULL' && !h.via ? 'info' : 'mid', { ...at, line: c.line || j.line, s: c.s ?? j.s, node: hit[0].node.id }, chk({ join: j.plus ? 'LEFT JOIN (+)' : j.kind === 'OUTER APPLY' ? 'OUTER APPLY' : `${j.kind} JOIN`, table: hit.map(name).join(', '), cond: snip(c), isNotNull: c.k === 'is' && c.what === 'NULL' && !h.via, ...(c.k === 'bin' && c.op === 'OR' && !c.paren ? { on: `(${snip(c)})` } : {}), ...(h.effect !== 'INNER' ? { effect: h.effect } : {}), ...(h.via ? { via: h.via } : {}), ...(h.scope ? { scope: h.scope } : {}), ...(j.plus ? { plus: true } : {}) },
         direct && lt && rt && j.on && j.kind === 'LEFT' ? `SELECT COUNT(*) AS kaybolan_satir\nFROM ${lt}\nWHERE NOT EXISTS (SELECT 1 FROM ${rt} WHERE ${onText(j.on)} AND ${onText(c)})` : null));
     }
     // 2b. Oracle (+): tablo başına tek bulgu (iki sütunlu join iki kez puan düşürmez)
     for (const j of b.plusJoins || []) {
       const cols = []; for (const c of j.conds) walk(c, x => { if (x.k === 'col' && x.outerPlus) cols.push(x.parts.join('.')); });
-      add('oldOuterJoin', 'mid', { ...at, line: j.line, node: j.right[0].node.id }, { col: [...new Set(cols)].join(', ') });
+      add('oldOuterJoin', 'mid', { ...at, line: j.line, s: j.s, node: j.right[0].node.id }, { col: [...new Set(cols)].join(', ') });
     }
     for (const [role, e] of exprs) {
       walk(e, x => {
         // 3. NOT IN (alt sorgu)
-        if (x.k === 'in' && x.not && x.query) {
+        if (x.k === 'in' && x.not && x.query && !sistemAdi(x.query, blockOfSel(x.query.body))) {
           const sb = blockOfSel(x.query.body), only = x.query.body && x.query.body.items;
-          if (!subqueryExcludesNull(x.query) && !(only && only.length === 1 && sb && provenNotNull(only[0].expr, sb))) {
+          if (!subqueryExcludesNull(x.query, dialect) && !(only && only.length === 1 && sb && provenNotNull(only[0].expr, sb))) {
             const it0 = x.query && x.query.body && x.query.body.items && x.query.body.items[0];
             const cn = it0 && (it0.alias || (it0.expr && it0.expr.k === 'col' ? it0.expr.parts[it0.expr.parts.length - 1] : null));
-            add('notInNull', 'high', { ...at, line: x.line }, chk({ cond: snip(x, 100) }, cn && x.query.s != null ? `SELECT COUNT(*) AS null_sayisi\nFROM (${src(x.query)}) q\nWHERE q.${cn} IS NULL` : null));
+            // NULL gelebileceği biliniyorsa önemli: şemada NULL olabilir yazıyor ya da sütun dış join'in boş kalabilen tarafından geliyor. Bilinmiyorsa kontrol edilecek bir olasılıktır
+            const ic = it0 && it0.expr, icSrc = ic && ic.k === 'col' && ic.ref && ic.ref.src, bosKalir = icSrc && sb && sb.joins.some(j => (['LEFT', 'FULL'].includes(j.kind) && j.right.includes(icSrc)) || (['RIGHT', 'FULL'].includes(j.kind) && j.left.includes(icSrc)));
+            add('notInNull', bosKalir || (icSrc && icSrc.kind === 'table' && icSrc.node.schemaTypes && icSrc.node.inUserSchema) ? 'high' : 'mid', { ...at, line: x.line, s: x.s }, chk({ cond: snip(x, 100) }, cn && x.query.s != null ? `SELECT COUNT(*) AS null_sayisi\nFROM (${src(x.query)}) q\nWHERE q.${cn} IS NULL` : null));
           }
         }
         // 3b. NOT IN (1, 2, NULL): NULL listede açıkça yazılı, koşul hiç doğru olmaz
-        if (x.k === 'in' && x.not && x.list && x.list.some(isNullLit)) add('notInNull', 'high', { ...at, line: x.line }, { cond: snip(x, 100), listed: true });
+        if (x.k === 'in' && x.not && x.list && x.list.some(isNullLit)) add('notInNull', 'high', { ...at, line: x.line, s: x.s }, { cond: snip(x, 100), listed: true });
         // 4. = NULL; Oracle'da boş metin ('') de NULL'dur
-        if (dialect === 'oracle' && x.k === 'bin' && (x.op === '=' || x.op === '<>' || x.op === '!=') && [x.l, x.r].some(v => isStrLit(v) && v.v === '')) { const v = isStrLit(x.l) && x.l.v === '' ? x.r : x.l; add('eqNull', 'high', { ...at, line: x.line }, fx({ cond: snip(x), not: x.op !== '=', empty: true }, src(x), `${src(v)} IS ${x.op !== '=' ? 'NOT ' : ''}NULL`, x)); }
-        if (x.k === 'bin' && (x.op === '=' || x.op === '<>' || x.op === '!=') && (isNullLit(x.l) || isNullLit(x.r))) { const v = isNullLit(x.l) ? x.r : x.l; add('eqNull', 'high', { ...at, line: x.line }, fx({ cond: snip(x), not: x.op !== '=' }, src(x), `${src(v)} IS ${x.op !== '=' ? 'NOT ' : ''}NULL`, x)); }
+        if (dialect === 'oracle' && x.k === 'bin' && (x.op === '=' || x.op === '<>' || x.op === '!=') && [x.l, x.r].some(v => isStrLit(v) && v.v === '')) { const v = isStrLit(x.l) && x.l.v === '' ? x.r : x.l; add('eqNull', 'high', { ...at, line: x.line, s: x.s }, fx({ cond: snip(x), not: x.op !== '=', empty: true }, src(x), `${src(v)} IS ${x.op !== '=' ? 'NOT ' : ''}NULL`, x)); }
+        if (x.k === 'bin' && (x.op === '=' || x.op === '<>' || x.op === '!=') && (isNullLit(x.l) || isNullLit(x.r))) { const v = isNullLit(x.l) ? x.r : x.l; add('eqNull', isNullLit(x.l) && isNullLit(x.r) ? 'info' : 'high', { ...at, line: x.line, s: x.s }, fx({ cond: snip(x), not: x.op !== '=' }, src(x), `${src(v)} IS ${x.op !== '=' ? 'NOT ' : ''}NULL`, x)); }
       });
     }
     // 5. GROUP BY'da olmayan, toplanmayan sütun
-    if (sel && !sel.groupByAll && (sel.groupBy.length || sel.items.some(it => it.expr && classify(it.expr) === 'agg')) && !sel.rollupOnly) {
-      const keys = new Set();
+    const ifadeMetni = sel && res.jinja && res.raw ? res.raw.slice(sel.s, sel.end + 200) : '';
+    // CROSS APPLY (SELECT SUBSTRING(q.text, MAX(dis.basla), …) FROM f(dis.h) q): toplanan sütunların hepsi dıştaysa toplama dış sorgunundur
+    const disToplam = s => { if (s.groupBy.length) return false; const t = []; for (const it of s.items) if (it.expr) walk(it.expr, x => { if (x.k === 'fn' && !x.over && toplar(x)) t.push(x); }); const c = t.flatMap(x => colsOf(x)); return t.length > 0 && c.length > 0 && c.every(x => x.ref && x.ref.outer); };
+    // {OLCU_IFADESI} ya da {% raw %}: seçim listesinin bir parçası başka bir programın dolduracağı boşluk
+    const bosluklu = sel && (/(^|[^{$])\{\w+\}(?!\})/.test(sql.slice(sel.s, sel.end)) || hamSablon);
+    const grupSablonda = bosluklu || /\{\{[^}]*group_by|\bgroup\s+by[^()]{0,400}?\{[{%]/i.test(ifadeMetni); // {{ dbt_utils.group_by(5) }}: hangi sütunlar olduğu bilinmez
+    if (sel && !grupSablonda && okundu(b) && !sel.groupByAll && (sel.groupBy.length || sel.items.some(it => it.expr && !sablonlu(it.expr) && classify(it.expr) === 'agg')) && !disToplam(sel) && !sel.rollupOnly) {
+      const keys = new Set(), gruplar = new Set(), yalin = new Set(), sikistir = t => String(t || '').replace(/'[^']*'|[^']+/g, m => (m[0] === "'" ? m : m.replace(/\s+/g, '').toLowerCase())), metinler = new Set();
       for (const g of flatGroup(sel.groupBy)) {
         if (g.k === 'lit' && g.lt === 'num') { const it = sel.items[+g.v - 1]; if (it && it.expr) keys.add(exprKey(it.expr)); continue; }
         if (g.k === 'col' && g.parts.length === 1 && g.ref && g.ref.alias) { const it = sel.items.find(i => i.alias && i.alias.toLowerCase().replace(TR_FOLD, trFold) === g.parts[0].toLowerCase().replace(TR_FOLD, trFold)); if (it) keys.add(exprKey(it.expr)); continue; }
-        keys.add(exprKey(g));
+        keys.add(exprKey(g)); if (g.k !== 'col' && g.s != null) { metinler.add(sikistir(src(g))); if (colsOf(g).every(c => c.parts.length === 1)) metinler.add('~' + sikistir(src(g))); }
+        if (g.k === 'col' && g.parts.length === 1) yalin.add(String(g.parts[0]).trim().toLowerCase().replace(TR_FOLD, trFold));
+        // GROUP BY user: takma ad anahtar sözcükse (USER) işlev gibi okunur
+        if (g.k !== 'col' && g.s != null) for (const it of sel.items) if (it.alias && it.expr && it.alias.toLowerCase() === src(g).trim().toLowerCase()) keys.add(exprKey(it.expr));
+        // BigQuery: GROUP BY ad, seçim listesindeki takma adı da gösterebilir (_TABLE_SUFFIX AS client … JOIN x USING (client) GROUP BY client)
+        if (dialect === 'bigquery' && g.k === 'col' && g.parts.length === 1) for (const it of sel.items) if (it.alias && it.expr && it.alias.toLowerCase() === g.parts[0].toLowerCase()) keys.add(exprKey(it.expr));
+        // GROUP BY client_id, seçilen bilgi.client_id sütununu gösterebilir; "miner" ile "bloklar.miner" de aynı sütundur (hangi tablodan geldiği yazılmamışsa)
+        if (g.k === 'col') { const son = p => String(p[p.length - 1]).toLowerCase().replace(TR_FOLD, trFold); gruplar.add(son(g.parts)); if (g.parts.length === 1) for (const it of sel.items) if (!it.alias && it.expr && it.expr.k === 'col' && son(it.expr.parts) === son(g.parts)) keys.add(exprKey(it.expr)); }
       }
       // PostgreSQL (ve MySQL, SQLite): birincil anahtara göre gruplanınca aynı tablonun öteki sütunları da belirlidir
       const dependent = c => {
@@ -221,36 +345,59 @@ export function runRules(res) {
         const n = c.ref.src.node; if (b.scope.sources.filter(s => s.node === n).length > 1) return false;
         return (n.schemaKeys || []).some(k => k.pk && k.cols.every(x => keys.has(`k:${n.id}::${x}`)));
       };
-      const missing = [];
+      const missing = [], eksik = [], sirali = new Set();
+      // Sütun olmayan adlar: işlevin kendi parametresi (CREATE FUNCTION f(pct FLOAT64)), lambda değişkeni (x -> x IS NOT NULL), alıştırmadaki boşluk (____),
+      // Snowflake ve Databricks'te aynı listede adı verilmiş toplam (COUNT(*) AS n, x / n) ve başka tabloda da geçip GROUP BY'da yalın yazılan sütun (i.ad … GROUP BY ad)
+      const st0 = res.statements[b.stmt], once = res.statements[b.stmt - 1], govde = st0 && sql.slice(once && once.kind === 'other' && !/;\s*$/.test(sql.slice(once.s, st0.s)) ? once.s : st0.s, sel.s), islev = govde && /^\s*create\b[^(]*\bfunction\b[^(]*\(([^]*)/i.exec(govde);
+      const parametre = new Set(islev ? [...islev[1].matchAll(/(?:^|,|\()\s*(\w+)\s+\w/g)].map(m => m[1].toLowerCase()) : []);
+      for (const g of flatGroup(sel.groupBy)) if (g.k === 'lit' && g.lt === 'num') { const it = sel.items[+g.v - 1]; if (it && it.expr && it.expr.k === 'col') { const p = it.expr.parts; sirali.add(String(p[p.length - 1]).toLowerCase().replace(TR_FOLD, trFold)); } }
+      const dongu = res.jinja && res.raw ? new Set([...res.raw.matchAll(/\{%-?\s*for\s+(\w+)(?:\s*,\s*(\w+))?/g)].flatMap(m => [m[1], m[2]]).filter(Boolean).map(x => x.toLowerCase())) : new Set();
+      const secim = sql.slice(sel.s, sel.end), toplamAdi = new Set(['snowflake', 'databricks'].includes(dialect) ? sel.items.filter(it => it.alias && it.expr && classify(it.expr) === 'agg').map(it => it.alias.toLowerCase()) : []);
+      const sabitle = k => conjuncts(where).some(c => c.k === 'bin' && c.op === '=' && [[c.l, c.r], [c.r, c.l]].some(([x, y]) => x.k === 'col' && y.k === 'lit' && String(x.parts[x.parts.length - 1]).toLowerCase() === k)); // WHERE tur = 'A': MySQL sütunu tek değerli sayar
+      const sutunDegil = e => { const ad = String(e.parts[e.parts.length - 1]).trim(), k = ad.toLowerCase(); if (e.parts.length > 1) return (b.scope.sources.length > 1 && yalin.has(k.replace(TR_FOLD, trFold))) || yalin.has(String(e.parts[0]).toLowerCase().replace(TR_FOLD, trFold)); return (b.scope.sources.length > 1 && sirali.has(k.replace(TR_FOLD, trFold))) || dongu.has(k) || (['mysql', 'sqlite', 'postgres'].includes(dialect) && dialect !== 'postgres' && sabitle(k)) || /^_+$/.test(ad) || parametre.has(k) || toplamAdi.has(k) || (/->/.test(secim) && new RegExp(`(^|[(,\\s])${k.replace(/[^\w]/g, '.')}\\s*(,\\s*\\w+\\s*\\)\\s*|\\)\\s*)?->`, 'i').test(secim)); };
       // Ağaçta yukarıdan aşağı: GROUP BY'daki ifadeyle aynı olan parça tamamdır; tek başına kalan sütun eksiktir.
       // ISNULL(a.ad,'') + a.soyad, GROUP BY a.ad + a.soyad ile karşılanmaz (SQL Server hata verir).
       const look = (e) => {
-        if (!e || keys.has(exprKey(e))) return;
-        if (e.k === 'fn' && (e.over || AGG.has(e.u))) return;
-        if (e.k === 'col') { if (e.ref && e.ref.keys && !e.ref.outer && !dependent(e)) missing.push(e.parts.join('.')); return; }
+        if (!e || keys.has(exprKey(e)) || (e.k !== 'col' && e.k !== 'lit' && e.s != null && (metinler.has(sikistir(src(e))) || (b.scope.sources.length > 1 && metinler.has('~' + sikistir(src(e).replace(/\b[a-z_]\w*\.(?=[a-z_])/gi, ''))))))) return; // SELECT TO_CHAR(a.gun, 'YYYY') … GROUP BY TO_CHAR(gun, 'YYYY')
+        if (e.k === 'col' && sutunDegil(e)) return;
+        if (e.k === 'fn' && (e.over || e.orderArgs || aggLike(e.u) || (String(e.name).includes('.') && !/^(dbo|sys)\./i.test(e.name)) || sablonlu(e))) return; // şemalı kullanıcı işlevi ya da makro toplama yapıyor olabilir
+        if (e.k === 'col') { if (e.ref && e.ref.keys && !e.ref.outer && !dependent(e) && !(e.parts.length === 1 && b.scope.sources.length > 1 && gruplar.has(String(e.parts[0]).toLowerCase().replace(TR_FOLD, trFold)))) { missing.push(e.parts.join('.')); eksik.push(e); } return; }
         for (const c of children(e)) look(c);
       };
       for (const it of sel.items) if (it.expr && !it.assignVar && !it.star) { look(it.expr); keys.add(exprKey(it.expr)); }
       // Aynı kural ORDER BY için de geçerlidir: seçilen ifade değişip ORDER BY eski hâliyle kalırsa sorgu çalışmaz
-      for (const o of b.orderBy || []) if (!isIntLit(o.e)) look(o.e);
-      if (missing.length) add('groupByMissing', 'high', at, { cols: [...new Set(missing)].join(', '), lenient: dialect === 'mysql' || dialect === 'sqlite', ...(dialect === 'postgres' ? { pg: true } : {}) });
+      // Oracle, GROUP BY'sız tek satırlık toplamda ORDER BY'ı yok sayar (SELECT COUNT(*) … ORDER BY ad çalışır)
+      if (dialect !== 'oracle' || sel.groupBy.length) for (const o of b.orderBy || []) if (!isIntLit(o.e)) look(o.e);
+      // Birincil anahtar bilinmiyorsa (şema verilmemiş) ve eksik sütunların tablosundan bir sütun gruplanmışsa sorgu geçerli olabilir
+      // MySQL: GROUP BY ps.pid ve ON p.id = ps.pid varsa p'nin sütunları da belirli olabilir (p.id anahtarsa)
+      const grupEsi = k => b.joins.some(j => j.using && (j.right.includes(k) || j.left.includes(k))) || [...b.joins.flatMap(j => conjuncts(j.on)), ...conjuncts(where)].some(c => c.k === 'bin' && c.op === '=' && [[c.l, c.r], [c.r, c.l]].some(([x, y]) => x.k === 'col' && y.k === 'col' && x.ref && y.ref && x.ref.src === k && keys.has(exprKey(y))));
+      const grupKaynak = new Set(flatGroup(sel.groupBy).map(g => g.k === 'lit' && g.lt === 'num' ? (sel.items[+g.v - 1] || {}).expr : g).filter(g => g && g.k === 'col' && g.ref).flatMap(g => g.ref.srcs || [g.ref.src]));
+      const anahtarli = flatGroup(sel.groupBy).map(g => g.k === 'lit' && g.lt === 'num' ? (sel.items[+g.v - 1] || {}).expr : g).some(g => g && g.k === 'col' && /(^|_)(id|key|no|kod|kodu|code|uuid)$|[a-z]I[dD]$/i.test(g.parts[g.parts.length - 1])); // GROUP BY durum anahtar olamaz: önemli kalır
+      const belki = missing.length && ['postgres', 'mysql', 'sqlite'].includes(dialect) && eksik.every(c => (c.ref.srcs || [c.ref.src]).some(k => k && ((dialect === 'mysql' && grupEsi(k)) || (anahtarli && k.kind === 'table' && !(k.node.schemaKeys || []).length && !k.known && grupKaynak.has(k)))));
+      if (missing.length) add('groupByMissing', belki ? 'mid' : 'high', at, { cols: [...new Set(missing)].join(', '), lenient: dialect === 'mysql' || dialect === 'sqlite', ...(dialect === 'postgres' ? { pg: true } : {}) });
     }
     // 5b. SELECT DISTINCT … ORDER BY ifade: ifade seçim listesinde aynen yoksa hata verir
     if (sel && sel.distinct && !sel.groupBy.length && b.orderBy && b.orderBy.length && ['tsql', 'postgres', 'oracle', 'bigquery'].includes(dialect) && !sel.items.some(it => it.star)) {
       const have = new Set(sel.items.filter(it => it.expr).map(it => exprKey(it.expr)));
-      const bad = sel.distinctOn ? [] : b.orderBy.filter(o => !isIntLit(o.e) && !(o.e.k === 'col' && o.e.ref && (o.e.ref.alias || sel.items.some(it => it.alias && o.e.parts.length === 1 && it.alias.toLowerCase() === o.e.parts[0].toLowerCase()))) && colsOf(o.e).length && !have.has(exprKey(o.e)) && !(o.e.k !== 'col' && colsOf(o.e).every(c => c.ref && c.ref.alias)));
+      const yalinMetin = e => src(e).replace(/\b\w+\.(?=\w)/g, '').replace(/\s+/g, '').toLowerCase(), haveText = new Set(sel.items.filter(it => it.expr).map(it => yalinMetin(it.expr))); // SELECT DISTINCT t.a*8 … ORDER BY a*8
+      // Oracle ve BigQuery: seçilen ifadelerden kurulan ifadeye de izin verir (SELECT DISTINCT ad … ORDER BY LOWER(ad)); SQL Server ve PostgreSQL hata verir
+      const parcaSecili = e => have.has(exprKey(e)) || (e.k !== 'col' && haveText.has(yalinMetin(e))) || (e.k === 'col' ? !!(e.ref && e.ref.alias) : children(e).every(parcaSecili));
+      const bad = sel.distinctOn ? [] : b.orderBy.filter(o => !isIntLit(o.e) && !(o.e.k === 'col' && o.e.ref && (o.e.ref.alias || sel.items.some(it => it.alias && o.e.parts.length === 1 && it.alias.toLowerCase() === o.e.parts[0].toLowerCase()))) && colsOf(o.e).length && !have.has(exprKey(o.e)) && !haveText.has(yalinMetin(o.e)) && !(o.e.k !== 'col' && colsOf(o.e).every(c => c.ref && c.ref.alias)) && !(['oracle', 'bigquery'].includes(dialect) && parcaSecili(o.e)));
       if (bad.length) add('groupByMissing', 'high', at, { cols: [...new Set(bad.map(o => snip(o.e, 80)))].join(', '), distinct: true });
     }
     // 6. Join koşulunda OR ya da fonksiyon
     for (const j of b.joins) {
       if (!j.on) continue;
-      if (j.on.k === 'bin' && j.on.op === 'OR') add('joinOr', 'mid', { ...at, line: j.line, node: j.right[0] ? j.right[0].node.id : at.node }, { right: j.right.map(name).join(', '), cond: snip(j.on) });
+      if (j.on.k === 'bin' && j.on.op === 'OR') add('joinOr', j.right.every(kucukKaynak) ? 'info' : 'mid', { ...at, line: j.line, s: j.s, node: j.right[0] ? j.right[0].node.id : at.node }, { right: j.right.map(name).join(', '), cond: snip(j.on) });
       for (const c of conjuncts(j.on)) {
         if (c.k !== 'bin' || c.op !== '=') continue;
         const ls = srcsOf(c.l), rs = srcsOf(c.r);
         if (!ls.size || !rs.size) continue;
-        const wrapped = (side) => side.k === 'fn' || side.k === 'cast';
-        if (wrapped(c.l) || wrapped(c.r)) { add('joinFunc', 'mid', { ...at, line: c.line }, { cond: snip(c) }); break; }
+        const gunCast = z => dialect === 'tsql' && z.k === 'cast' && z.type && /^date$/i.test(String(z.type.name || z.type).trim()) && z.e && z.e.k === 'col'; // CAST(tarihsaat AS date) = takvim.gun: SQL Server dizini kullanır
+        const wrapped = (side) => (side.k === 'fn' || side.k === 'cast') && !gunCast(side);
+        // ON UPPER(e.kod) = sozluk.kod: bağlanan tablonun sütunu yalın, dizini kullanılır; işlev yalnız okunan satıra uygulanıyor
+        const yalinHedef = [[c.l, ls], [c.r, rs]].some(([z, k]) => z.k === 'col' && [...k].every(q => j.right.includes(q)));
+        if (wrapped(c.l) || wrapped(c.r)) { add('joinFunc', yalinHedef || [...ls, ...rs].some(kucukKaynak) ? 'info' : 'mid', { ...at, line: c.line, s: c.s }, { cond: snip(c) }); break; }
       }
     }
     // 7. WHERE'de fonksiyon içindeki sütun; baştan % ile LIKE
@@ -265,53 +412,93 @@ export function runRules(res) {
           if (dialect === 'tsql' && s.k === 'cast' && s.type && /^date$/i.test(String(s.type.name || s.type).trim())) return false;
           const inner = colsOf(s).filter(x => x.ref && x.ref.src && x.ref.src.kind === 'table' && !x.ref.outer);
           if (!inner.length || rest.some(hasCols)) return false;
+          if (c.k === 'bin' && c.op === 'LIKE' && c.r && c.r.k === 'lit' && /^%/.test(String(c.r.v))) return false; // baştan % zaten dizini kullandırmaz, işlevi kaldırmak bir şey kazandırmaz
+          if (dialect === 'tsql' && s.k === 'fn' && s.u === 'FORMAT') return false; // formatSlow aynı yeri söylüyor
+          let toplam = false; walk(s, y => { if (y.k === 'fn' && (y.over || AGG.has(y.u))) toplam = true; }); if (toplam) return false; // COUNT(*) OVER (…) > 1: süzülen sütun değil, hesap
+          if (c.k === 'bin' && (c.op === '<>' || c.op === '!=')) return false; // eşit değil koşulu işlevsiz de dizinde aranmaz
+          if (new Set(colsOf(s).map(x => x.ref && x.ref.src)).size > 1 || colsOf(s).some(x => x.ref && x.ref.outer)) return false; // iki tablonun sütunu aynı işlevde: tek sütunun dizini zaten kullanılamaz
+          if (dialect === 'tsql' && inner.every(x => sistemTablosu(x.ref.src) || geciciTablo(x.ref.src) || /^(inserted|deleted)$/i.test(x.ref.src.name || ''))) return false;
           const yr = s.k === 'fn' && s.u === 'YEAR' && c.k === 'bin' && c.op === '=' && rest[0] && rest[0].k === 'lit' && /^\d{4}$/.test(String(rest[0].v)) ? +rest[0].v : null;
-          add('nonSargable', 'mid', { ...at, line: c.line }, fx({ cond: snip(c), fn: s.k === 'fn' ? s.u : 'CAST', col: inner[0].parts.join('.'), year: s.k === 'fn' && s.u === 'YEAR' && others[0] && others[0].k === 'lit' ? others[0].v : null }, yr ? src(c) : null, yr ? `${src(inner[0])} >= '${yr}-01-01' AND ${src(inner[0])} < '${yr + 1}-01-01'` : null, c, !!yr && !!res.colType && s.args.length === 1 && s.args[0] === inner[0] && PLAIN_DATE.test(res.colType(inner[0]) || '')));
+          add('nonSargable', s.k === 'fn' && /^(LEN|LENGTH|DATALENGTH|CHAR_LENGTH)$/.test(s.u) ? 'info' : 'mid', { ...at, line: c.line, s: c.s }, fx({ cond: snip(c), fn: s.k === 'fn' ? s.u : 'CAST', col: inner[0].parts.join('.'), year: s.k === 'fn' && s.u === 'YEAR' && others[0] && others[0].k === 'lit' ? others[0].v : null }, yr ? src(c) : null, yr ? `${src(inner[0])} >= '${yr}-01-01' AND ${src(inner[0])} < '${yr + 1}-01-01'` : null, c, !!yr && !!res.colType && s.args.length === 1 && s.args[0] === inner[0] && PLAIN_DATE.test(res.colType(inner[0]) || '')));
           return true;
         };
+        // tutar * 500 > 5000: sütun hesabın içinde kaldığı için dizini kullanılamaz
+        const hesap = (s, rest) => {
+          if (s.k !== 'bin' || !/^[+\-*/]$/.test(s.op) || rest.some(hasCols) || c.op === '<>' || c.op === '!=') return;
+          const sut = s.l.k === 'col' ? s.l : s.r.k === 'col' ? s.r : null, say = sut === s.l ? s.r : s.l;
+          if (!sut || say.k !== 'lit' || say.lt !== 'num' || +say.v === 0 || !sut.ref || !sut.ref.src || sut.ref.src.kind !== 'table' || sut.ref.outer || !rest.every(z => (z.k === 'lit' && z.lt === 'num') || z.k === 'param')) return;
+          if (dialect === 'tsql' && (sistemTablosu(sut.ref.src) || geciciTablo(sut.ref.src))) return;
+          add('nonSargable', 'info', { ...at, line: c.line, s: c.s }, { cond: snip(c), fn: s.op, col: sut.parts.join('.'), calc: true });
+        };
         if (!tryFlag(side, others) && cmp.length === 2) tryFlag(others[0], [side]);
-        if (c.k === 'bin' && c.op === 'LIKE' && c.r && c.r.k === 'lit' && c.r.lt === 'str' && /^[%_]/.test(c.r.v) && c.l.k === 'col') add('leadingWildcard', 'info', { ...at, line: c.line }, { cond: snip(c) });
+        hesap(side, others); if (cmp.length === 2 && c.k === 'bin') hesap(others[0], [side]);
+        if (c.k === 'bin' && c.op === 'LIKE' && c.r && c.r.k === 'lit' && c.r.lt === 'str' && /^[%_]/.test(c.r.v) && c.l.k === 'col') add('leadingWildcard', 'info', { ...at, line: c.line, s: c.s }, { cond: snip(c) });
         // 8. Tarih-saat sütununda BETWEEN / <= gün sonu
         const dateOnly = e => e && e.k === 'lit' && (e.lt === 'date' || e.lt === 'str') && (/^\d{4}-\d{2}-\d{2}$/.test(e.v) || /^\d{8}$/.test(e.v) || /^\d{2}\.\d{2}\.\d{4}$/.test(e.v));
         // Sütun adı yalnız gün tutuyorsa (gun, _PARTITIONDATE) atlanır; saat ipucu varsa orta, yoksa bilgi
         const dsev = col => { const n = col.parts[col.parts.length - 1]; if (DATE_ONLY_NAME.test(n)) return null; if (dialect !== 'oracle' && res.colType && /^date$/i.test(res.colType(col) || '')) return null; return TIME_NAME.test(n) ? 'mid' : 'info'; };
-        if (c.k === 'between' && c.e.k === 'col' && dateOnly(c.hi) && !c.not) { const sv = dsev(c.e); const nd = nextDay(c.hi.v), hi = src(c.hi), ndl = nd ? hi.replace(c.hi.v, nd) : null; /* DATE '…' ve N'…' öneki korunur */ if (sv) add('betweenDate', sv, { ...at, line: c.line }, chk(fx({ cond: snip(c), col: c.e.parts.join('.'), hi: c.hi.v }, nd ? src(c) : null, nd ? `${src(c.e)} >= ${src(c.lo)} AND ${src(c.e)} < ${ndl}` : null, c), nd && fromText(sel) ? `SELECT COUNT(*) AS disarida_kalan_satir\nFROM ${fromText(sel)}\nWHERE ${src(c.e)} > ${hi} AND ${src(c.e)} < ${ndl}` : null)); }
-        else if (c.k === 'bin' && c.op === '<=' && c.l.k === 'col' && dateOnly(c.r)) { const sv = dsev(c.l); if (sv) add('betweenDate', sv, { ...at, line: c.line }, { cond: snip(c), col: c.l.parts.join('.'), hi: c.r.v, le: true }); }
+        if (c.k === 'between' && c.e.k === 'col' && dateOnly(c.hi) && !c.not) { const sv = dsev(c.e); const nd = nextDay(c.hi.v), hi = src(c.hi), ndl = nd ? hi.replace(c.hi.v, nd) : null; /* DATE '…' ve N'…' öneki korunur */ if (sv) add('betweenDate', sv, { ...at, line: c.line, s: c.s }, chk(fx({ cond: snip(c), col: c.e.parts.join('.'), hi: c.hi.v }, nd ? src(c) : null, nd ? `${src(c.e)} >= ${src(c.lo)} AND ${src(c.e)} < ${ndl}` : null, c), nd && fromText(sel) ? `SELECT COUNT(*) AS disarida_kalan_satir\nFROM ${fromText(sel)}\nWHERE ${src(c.e)} > ${hi} AND ${src(c.e)} < ${ndl}` : null)); }
+        else if (c.k === 'bin' && c.op === '<=' && c.l.k === 'col' && dateOnly(c.r)) { const sv = dsev(c.l); if (sv) add('betweenDate', sv, { ...at, line: c.line, s: c.s }, { cond: snip(c), col: c.l.parts.join('.'), hi: c.r.v, le: true }); }
       }
     }
     // 9. DISTINCT + join
-    if (sel && sel.distinct && !sel.distinctOn && b.joins.some(j => j.kind !== 'CROSS')) add('distinctJoin', 'mid', at, { n: b.joins.length });
+    if (sel && sel.distinct && !sel.distinctOn && b.joins.some(j => j.kind !== 'CROSS')) add('distinctJoin', 'info', at, { n: b.joins.length });
     // 10. Hiçbir sütunu kullanılmayan join
     for (const j of b.joins) {
       if (j.kind === 'CROSS' || /APPLY/.test(j.kind)) continue;
       for (const s of j.right) {
+        if (dialect === 'tsql' && /^(inserted|deleted)$/i.test(s.name || '')) continue; // tetikleyicide değişen satırlara süzme: join'in kendisi amaçtır
+        if (geciciTablo(s) && j.on && hepDogru(j.on)) continue; // LEFT JOIN #t ON 1 = 1: toplu işleme kipini açtırma kalıbı
         const otherJoins = s.joinUses ? [...s.joinUses].filter(x => x !== j) : [];
-        if (s.otherUse || s.starUsed || otherJoins.length) continue;
-        add('unusedJoin', 'mid', { ...at, line: j.line, node: s.node.id }, { table: name(s), join: `${j.kind} JOIN` });
+        if (s.otherUse || s.starUsed || otherJoins.length || s.node.id === b.consumer) continue; // özyinelemeli adımın kendine bağı: kaldırılırsa özyineleme biter
+        add('unusedJoin', j.kind === 'INNER' || sistemTablosu(s) ? 'info' : 'mid', { ...at, line: j.line, s: j.s, node: s.node.id }, { table: name(s), join: `${j.kind} JOIN` });
       }
     }
     // 11. NOLOCK
+    const nl = [];
     for (const s of b.scope.sources) {
-      if (s.hints && s.hints.some(h => h === 'NOLOCK' || h === 'READUNCOMMITTED')) add('nolock', 'mid', { ...at, line: s.line, node: s.node.id }, { table: name(s) });
+      if (sistemTablosu(s) || geciciTablo(s)) continue; // sistem görünümünde ve yalnız bu bağlantının gördüğü geçici tabloda bir şey bozmaz
+      if (s.hints && s.hints.some(h => h === 'NOLOCK' || h === 'READUNCOMMITTED')) nl.push(s);
     }
+    if (nl.length) add('nolock', 'mid', { ...at, line: nl[0].line, s: nl[0].s, node: nl[0].node.id }, { table: [...new Set(nl.map(name))].join(', ') }); // sorgu başına tek uyarı, tabloların hepsi yazılır
     // 12. TOP/LIMIT var, ORDER BY yok
     const limited = (sel && sel.top && !sel.top.percent) || b.limit;
     const subRole = node && node.subRole;
     // GROUP BY'sız toplama zaten tek satırdır; UNION'ın son kolundaki LIMIT bütün sonuca uygulanır (aşağıda)
     const oneRow = sel && !sel.groupBy.length && !sel.groupByAll && sel.items.length > 0 && sel.items.every(it => it.expr && !it.star && ['agg', 'const'].includes(classify(it.expr))) && sel.items.some(it => classify(it.expr) === 'agg');
-    if (limited && !oneRow && !(b.orderBy && b.orderBy.length) && subRole !== 'EXISTS') add('topNoOrder', 'mid', { ...at, line: sel && sel.top ? sel.top.line : b.line }, { kw: sel && sel.top ? 'TOP' : (b.limit && b.limit.kind) || 'LIMIT' });
+    // TOP (2147483647): sınır değil, iyileştiriciye verilen bir ipucu. ROW_NUMBER() OVER (ORDER BY (SELECT NULL)), NEWID(): sayı ya da örnek veri üretimi, hangi satır olduğu önemsiz
+    const topSay = sel && sel.top && dialect === 'tsql' ? /^TOP\s*\(?\s*(\d+)/i.exec(sql.slice(sel.top.s, sel.top.s + 60)) : null;
+    const sayiListesi = s => ['derived', 'cte'].includes(s.kind) && s.node && /ROW_NUMBER\s*\(\s*\)\s*OVER\s*\(\s*ORDER\s+BY\s*\(\s*SELECT/i.test(sql.slice(s.s, s.end || s.s + 200)); // FROM (SELECT ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n …) t: örnek satır üretimi
+    const uretim = !!sel && dialect === 'tsql' && !!sel.top && (b.scope.sources.length > 0 && b.scope.sources.every(sayiListesi)) || !!sel && dialect === 'tsql' && !!sel.top && sel.items.some(it => { let v = false; if (it.expr) walk(it.expr, x => { if (x.k === 'fn' && (x.u === 'NEWID' || (x.u === 'ROW_NUMBER' && x.over && !(x.over.order || []).some(o => hasCols(o.e))))) v = true; }); return v; });
+    // SELECT TOP 1000 'sabit' FROM a, b: satırların hepsi aynı, hangisinin geldiği önemsiz (deneme verisi üretimi)
+    const ayniSatir = !!sel && sel.items.length > 0 && sel.items.every(it => it.expr && !it.star && !hasCols(it.expr) && !subqueries(it.expr).length);
+    // SELECT TOP 10 * FROM t: tabloya göz atmak için yazılır
+    const goz = /^SELECT\s+TOP\s*\(?\s*\d+\s*\)?\s+\*\s+FROM\s+\$\([^;\s]+\s*(;|$)/i.test(sql.slice(b.s, b.s + 200)) || !!sel && b.role === 'top' && !where && !b.joins.length && b.scope.sources.length === 1 && sel.items.length === 1 && !!sel.items[0].star;
+    // SELECT TOP 1 @x = ad FROM #liste WHERE bitti = 0: listeyi döngüyle tüketmek için sıradakini alır, hangisi olduğu önemsiz
+    const kuyruk = !!topSay && +topSay[1] === 1 && b.scope.sources.length === 1 && geciciTablo(b.scope.sources[0]) && /^SELECT\s+TOP\s*\(?\s*1\s*\)?\s+@/i.test(sql.slice(b.s, b.s + 60));
+    // Tek değer beklenen alt sorgu, bağlandığı sütunlar tablonun hiçbir anahtarını tutmuyor: ikinci eşleşmede sorgu durur. Anahtar şemadan ya da CREATE TABLE'dan gelir
+    if (dialect === 'tsql' && subRole === 'alt sorgu' && sel && !limited && !sel.distinct && !sel.groupBy.length && !oneRow && !b.joins.length && b.scope.sources.length === 1 && b.scope.sources[0].kind === 'table' && sel.items.length === 1) {
+      const s = b.scope.sources[0], tutan = conjuncts(where).filter(c => c.k === 'bin' && c.op === '=').flatMap(c => [[c.l, c.r], [c.r, c.l]]).filter(([x, y]) => x.k === 'col' && x.ref && x.ref.src === s && !colsOf(y).some(z => z.ref && z.ref.src === s)).map(([x]) => x), k = tutan.length ? uniqueBy(res, s, tutan, (blk, e) => exprKey(e)) : null;
+      const kapanis = (() => { let d = 0; for (let q = b.s; q < sql.length && q < b.s + 6000; q++) { if (sql[q] === '(') d++; else if (sql[q] === ')' && --d < 0) return q; } return b.s + 6000; })(); // … FOR XML PATH(''): satırlar tek metinde birleşir
+      if (k && k.sure && !k.one && !/\bFOR\s+(?:XML|JSON)\b/i.test(sql.slice(b.s, kapanis))) add('scalarManyRows', 'mid', at, { table: name(s), expr: snip(sel.items[0].expr || {}, 60), keys: tutan.map(x => x.parts[x.parts.length - 1]).join(', ') });
+    }
+    const sifirSatir = (topSay && +topSay[1] === 0) || (b.limit && /^\s*(LIMIT|FETCH\s+(FIRST|NEXT))\s+0\b/i.test(sql.slice(b.limit.s, b.limit.s + 40))); // TOP (0): yalnız sütun yapısını kopyalar, satır gelmez
+    if (limited && !sifirSatir && !oneRow && !(b.orderBy && b.orderBy.length) && !ayniSatir && subRole !== 'EXISTS' && !(topSay && +topSay[1] >= 2147483647) && !uretim && !kuyruk && !(b.scope.sources.length && b.scope.sources.every(x => /(^|\.)(numbers?|nums|tally|sayilar)\]?$/i.test(x.name || '')))) add('topNoOrder', goz || (!!topSay && +topSay[1] === 1 && !where && b.scope.sources.length === 1 && geciciTablo(b.scope.sources[0])) || (b.scope.sources.length > 0 && b.scope.sources.every(s => sistemTablosu(s) || /^\[?sys\]?\./i.test(String(s.name || '')))) ? 'info' : 'mid', { ...at, line: sel && sel.top ? sel.top.line : b.line, s: b.s }, { kw: sel && sel.top ? 'TOP' : (b.limit && b.limit.kind) || 'LIMIT' });
     // 12b. Oracle ROWNUM sıralamadan önce uygulanır: WHERE ROWNUM <= 5 ORDER BY maas DESC en yüksek 5 maaşı getirmez
     const rn = dialect === 'oracle' && sel ? conjuncts(where).find(c => c.k === 'bin' && COMP.has(c.op) && [c.l, c.r].some(isRownum)) : null;
     if (rn && subRole !== 'EXISTS' && !oneRow) {
       const before = !!(b.orderBy && b.orderBy.length);
       const orderedSrc = b.scope.sources.length === 1 && ['cte', 'derived'].includes(b.scope.sources[0].kind) && (res.blocks.some(x => x.consumer === b.scope.sources[0].node.id && x.orderBy.length) || (res.setOrders || []).some(o => o.node === b.scope.sources[0].node.id && o.orderBy.length));
-      if (!orderedSrc) add('topNoOrder', 'mid', { ...at, line: rn.line }, { kw: 'ROWNUM', ...(before ? { before } : {}) });
+      if (!orderedSrc) add('topNoOrder', 'mid', { ...at, line: rn.line, s: rn.s }, { kw: 'ROWNUM', ...(before ? { before } : {}) });
     }
     // 13. SELECT *
     // dbt deyimi: içe aktarma CTE'si (select * from {{ ref('x') }}) ve son 'select * from final' bulgu sayılmaz
     const dbtIdiom = res.jinja && sel && sel.items.length === 1 && b.scope.sources.length === 1;
     if (sel && sel.items.some(it => it.star) && subRole !== 'EXISTS' && !dbtIdiom) {
-      if (b.role === 'insert') add('selectStarInsert', 'mid', at, { target: node && node.name });
+      // CLONE / COPY ve INSERT ALL'ın sütunları yazılmış kaynağı: metinde SELECT * yoktur (27 Aralık 2026)
+      if (sel.items.every(it => !it.star || it.star.whole)) { /* bulgu değil */ }
+      else if (b.role === 'insert' && (['ctas', 'select_into'].includes((res.statements[b.stmt] || {}).kind) || /^\s*CREATE\b/i.test(sql.slice((res.statements[b.stmt] || {}).s || 0)))) { /* hedef tablo bu sorgudan kuruluyor: sütunlar kayamaz */ }
+      else if (b.role === 'insert') add('selectStarInsert', (node && geciciTablo({ name: node.name })) || (b.scope.sources.length > 0 && b.scope.sources.every(s => (s.kind === 'derived' && s.colNames && s.colNames.size > 0 && !s.starUnknown && !/SELECT\s+(DISTINCT\s+)?([\w\[\]]+\.)?\*/i.test(sql.slice(s.s, s.end || s.s))) /* sütunlar iç sorguda yazılı */ || /^\s*OPEN(JSON|ROWSET|XML)\b/i.test(sql.slice(s.s, s.s + 20)))) ? 'info' : 'mid', at, { target: node && node.name });
       else if (b.role === 'view' || b.role === 'cte' || b.role === 'derived') add('selectStar', 'info', at, { where: b.role, name: node && node.name });
     }
     // 14. Alt sorguda TOP'suz ORDER BY
@@ -356,15 +543,15 @@ export function runRules(res) {
             const ft = fromText(sel); const isAgg = d.k === 'fn' && AGG.has(d.u);
             const q = !ft ? null : isAgg && grouped ? `SELECT COUNT(*) AS sifir_paydali_grup\nFROM (SELECT 1 AS x FROM ${ft}${where ? ' WHERE ' + src(where) : ''} GROUP BY ${sel.groupBy.map(src).join(', ')} HAVING ${src(d)} = 0) g`
               : isAgg ? `SELECT ${src(d)} AS payda\nFROM ${ft}${where ? '\nWHERE ' + src(where) : ''}` : `SELECT COUNT(*) AS sifir_paydali_satir\nFROM ${ft}\nWHERE ${where ? '(' + src(where) + ') AND ' : ''}${src(d)} = 0`;
-            add('divZero', easyZero ? 'mid' : 'info', { ...at, line: x.line }, chk(fixKept(x, role) ? { expr: snip(x), den: snip(d, 60) } : fx({ expr: snip(x), den: snip(d, 60) }, src(x), replaceIn(x, [[d, `NULLIF(${d.paren ? src(d).slice(1, -1) : src(d)}, 0)`]]), x, true), q));
+            add('divZero', easyZero ? 'mid' : 'info', { ...at, line: x.line, s: x.s }, chk(fixKept(x, role) ? { expr: snip(x), den: snip(d, 60) } : fx({ expr: snip(x), den: snip(d, 60) }, src(x), replaceIn(x, [[d, `NULLIF(${d.paren ? src(d).slice(1, -1) : src(d)}, 0)`]]), x, true), q));
           }
         }
         // 17. Tamsayı bölmesi: T-SQL, PostgreSQL, SQLite'ta int / int kesirli kısmı atar
         if (x.k === 'bin' && x.op === '/' && ['tsql', 'postgres', 'sqlite'].includes(dialect) && !(isIntLit(x.l) && isIntLit(x.r))) {
           // Sabite bölme (DATEDIFF(...)/365, dakika/60) çoğu zaman bilinçli tam sayı (bilgi); sayıma bölünen oran (orta)
-          if (intLike(x.l, colType) && intLike(x.r, colType)) add('intDivision', isIntLit(x.r) ? 'info' : 'mid', { ...at, line: x.line }, fx({ expr: snip(x), constDen: isIntLit(x.r) }, src(x), replaceIn(x, [[x.l, `1.0 * ${src(x.l)}`]]), x));
+          if (intLike(x.l, colType) && intLike(x.r, colType) && !metinSay(x)) add('intDivision', isIntLit(x.r) ? 'info' : 'mid', { ...at, line: x.line, s: x.s }, fx({ expr: snip(x), constDen: isIntLit(x.r) }, src(x), replaceIn(x, [[x.l, `1.0 * ${src(x.l)}`]]), x));
           // Tür bilinmiyor: SUM(sütun) / COUNT(*) gibi oran — sütun tamsayıysa sonuç 0 olur (bilgi)
-          else if (!colType && intLike(x.r) && x.l.k === 'fn' && x.l.u === 'SUM' && x.l.args[0] && x.l.args[0].k === 'col') add('intDivision', 'info', { ...at, line: x.line }, fx({ expr: snip(x), maybe: x.l.args[0].parts.join('.') }, src(x), replaceIn(x, [[x.l, `1.0 * ${src(x.l)}`]]), x));
+          else if (!colType && intLike(x.r) && x.l.k === 'fn' && x.l.u === 'SUM' && x.l.args[0] && x.l.args[0].k === 'col') add('intDivision', 'info', { ...at, line: x.line, s: x.s }, fx({ expr: snip(x), maybe: x.l.args[0].parts.join('.') }, src(x), replaceIn(x, [[x.l, `1.0 * ${src(x.l)}`]]), x));
         }
         // 18. NULL ile metin birleştirme: T-SQL "+", PostgreSQL/BigQuery "||", MySQL/BigQuery CONCAT() — bir parça NULL ise sonuç NULL
         if (x.k === 'bin' && ((x.op === '+' && dialect === 'tsql') || (x.op === '||' && (dialect === 'postgres' || dialect === 'bigquery' || dialect === 'sqlite' || dialect === 'snowflake' || dialect === 'databricks')))) {
@@ -373,16 +560,21 @@ export function runRules(res) {
           flat(x);
           if (parts.some(isStrLit)) {
             const risky = parts.filter(p => p.k === 'col' && p.ref && p.ref.keys && !(nullable && nullable(p) === false));
-            if (risky.length >= 2 || (risky.length >= 1 && parts.filter(p => p.k === 'col').length >= 2)) add('nullConcat', nullable && risky.some(p => nullable(p) === true) ? 'mid' : 'info', { ...at, line: x.line }, chk(noFix(x, role, fx({ expr: snip(x, 90), cols: risky.map(p => p.parts.join('.')).join(', '), op: x.op }, src(x), replaceIn(x, risky.map(p => [p, `${nz}(${src(p)}, '')`])), x)), fromText(sel) ? `SELECT COUNT(*) AS bos_gorunecek_satir\nFROM ${fromText(sel)}\nWHERE ${where ? '(' + src(where) + ') AND ' : ''}(${risky.map(p => src(p) + ' IS NULL').join(' OR ')})` : null));
+            if (risky.length >= 2 || (risky.length >= 1 && parts.filter(p => p.k === 'col').length >= 2)) add('nullConcat', nullable && risky.some(p => nullable(p) === true && !geciciTablo(p.ref.src)) ? 'mid' : 'info', { ...at, line: x.line, s: x.s }, chk(noFix(x, role, fx({ expr: snip(x, 90), cols: risky.map(p => p.parts.join('.')).join(', '), op: x.op }, src(x), replaceIn(x, risky.map(p => [p, `${nz}(${src(p)}, '')`])), x)), fromText(sel) ? `SELECT COUNT(*) AS bos_gorunecek_satir\nFROM ${fromText(sel)}\nWHERE ${where ? '(' + src(where) + ') AND ' : ''}(${risky.map(p => src(p) + ' IS NULL').join(' OR ')})` : null));
           }
         }
         if (x.k === 'fn' && x.u === 'CONCAT' && (dialect === 'mysql' || dialect === 'bigquery' || dialect === 'snowflake' || dialect === 'databricks')) {
           const risky = x.args.filter(p => p.k === 'col' && p.ref && p.ref.keys && !(nullable && nullable(p) === false));
-          if (risky.length >= 2) add('nullConcat', nullable && risky.some(p => nullable(p) === true) ? 'mid' : 'info', { ...at, line: x.line }, noFix(x, role, fx({ expr: snip(x, 90), cols: risky.map(p => p.parts.join('.')).join(', '), op: 'CONCAT' }, src(x), replaceIn(x, risky.map(p => [p, `${nz}(${src(p)}, '')`])), x)));
+          if (risky.length >= 2) add('nullConcat', nullable && risky.some(p => nullable(p) === true && !geciciTablo(p.ref.src)) ? 'mid' : 'info', { ...at, line: x.line, s: x.s }, noFix(x, role, fx({ expr: snip(x, 90), cols: risky.map(p => p.parts.join('.')).join(', '), op: 'CONCAT' }, src(x), replaceIn(x, risky.map(p => [p, `${nz}(${src(p)}, '')`])), x)));
         }
         // 19. LAST_VALUE + ORDER BY, çerçeve yazılmamış: varsayılan çerçeve geçerli satırda biter
-        if (x.k === 'fn' && (x.u === 'LAST_VALUE' || x.u === 'NTH_VALUE') && x.over && x.over.order && x.over.order.length && !x.over.frame && !x.over.named) {
-          { const t0 = src(x); add('lastValueFrame', 'mid', { ...at, line: x.line }, fx({ expr: snip(x, 90), fn: x.u }, t0, /\)\s*$/.test(t0) ? t0.replace(/\)\s*$/, ' ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)') : null, x)); }
+        if (x.k === 'fn' && (x.u === 'LAST_VALUE' || x.u === 'NTH_VALUE') && x.over && x.over.order && x.over.order.length && !x.over.frame && !x.over.named && !/\bIGNORE\s+NULLS\b/i.test(src(x))) { // IGNORE NULLS: son dolu değeri taşıma kalıbı, bilerek geçerli satırda biter
+          { const t0 = src(x); add('lastValueFrame', 'mid', { ...at, line: x.line, s: x.s }, fx({ expr: snip(x, 90), fn: x.u }, t0, /\)\s*$/.test(t0) ? t0.replace(/\)\s*$/, ' ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)') : null, x)); }
+        }
+        // 31. Yürüyen toplam, çerçeve yazılmamış: varsayılan RANGE eşit sıradaki satırları birlikte toplar (T-SQL)
+        if (dialect === 'tsql' && x.k === 'fn' && (x.u === 'SUM' || x.u === 'COUNT' || x.u === 'AVG' || x.u === 'COUNT_BIG') && x.over && x.over.order && x.over.order.length && !x.over.frame && !x.over.named) {
+          const son = x.over.order.map(o => o.e).filter(e => e && e.k === 'col'), tekil = son.some(e => /(^|_)(id|key|no|guid|rn|rownum|row_num)$|[a-z](ID|Id|Key|No)$/i.test(e.parts[e.parts.length - 1]));
+          const t0 = src(x); if (son.length && !tekil) add('rangeFrame', 'info', { ...at, line: x.line, s: x.s }, fx({ expr: snip(x, 90), fn: x.u }, t0, /\)\s*$/.test(t0) ? t0.replace(/\)\s*$/, ' ROWS UNBOUNDED PRECEDING)') : null, x));
         }
         // 20. AND/OR önceliği: "a = 1 OR a = 2 AND b = 3" — AND önce bağlanır; aynı sütun OR'un iki yanında
         if (x.k === 'bin' && x.op === 'OR') {
@@ -390,8 +582,9 @@ export function runRules(res) {
             if (side.k !== 'bin' || side.op !== 'AND' || side.paren) continue;
             const otherCols = new Set(colsOf(other).map(c => c.ref && c.ref.keys ? c.ref.keys.join('|') : c.parts.join('.').toLowerCase().replace(TR_FOLD, trFold)));
             const andFirst = conjuncts(side)[0];
+            if (conjuncts(side).every(q => /\bIS\s+(NOT\s+)?NULL\s*\)*$/i.test((src(q) || '').trim()))) continue; // a <> b OR a IS NULL AND b IS NOT NULL: değişti mi kalıbı
             const shared = colsOf(andFirst).some(c => otherCols.has(c.ref && c.ref.keys ? c.ref.keys.join('|') : c.parts.join('.').toLowerCase().replace(TR_FOLD, trFold)));
-            if (shared) { const cj = conjuncts(side); add('andOrPrecedence', 'mid', { ...at, line: x.line }, fx({ expr: snip(x, 110) }, src(x), ((t) => x.paren ? `(${t})` : t)(`(${src(other)} OR ${src(cj[0])}) AND ${cj.slice(1).map(src).join(' AND ')}`), x)); break; }
+            if (shared) { const cj = conjuncts(side); add('andOrPrecedence', 'mid', { ...at, line: x.line, s: x.s }, fx({ expr: snip(x, 110) }, src(x), ((t) => x.paren ? `(${t})` : t)(`(${src(other)} OR ${src(cj[0])}) AND ${cj.slice(1).map(src).join(' AND ')}`), x)); break; }
           }
         }
         // 21. COUNT(sütun) NULL'ları saymaz (bilgi; şemada NOT NULL ise susar)
@@ -399,25 +592,28 @@ export function runRules(res) {
           const c = x.args[0];
           const nl = nullable ? nullable(c) : null;
           const outerSide = c.ref.src && b.joins.some(j => (j.kind === 'LEFT' && j.right.includes(c.ref.src)) || (j.kind === 'RIGHT' && j.left.includes(c.ref.src)));
+          const suzulmus = conjuncts(where).some(q => (q.k === 'bin' && (COMP.has(q.op) || q.op === 'LIKE') && [q.l, q.r].some(z => z.k === 'col' && z.ref && z.ref.keys && z.ref.keys[0] === c.ref.keys[0])) || (q.k === 'is' && q.not && q.what === 'NULL' && q.e && q.e.k === 'col' && q.e.ref && q.e.ref.keys && q.e.ref.keys[0] === c.ref.keys[0])); // WHERE koltuk <> 0: NULL satır zaten elendi
+          if (suzulmus) return;
           const whole = sel && sel.items.some(it => it.expr === x); // oran içindeki COUNT(x)/COUNT(*) bilinçlidir
-          if (nl === true || (nl === null && whole && !outerSide && !/(id|_no|kod|kodu|key|_sk|pk|numara|no)$/i.test(c.parts[c.parts.length - 1]))) add('countColumn', nl === true ? 'mid' : 'info', { ...at, line: x.line }, chk(fx({ expr: snip(x), col: c.parts.join('.') }, src(x), 'COUNT(*)', x), fromText(sel) ? `SELECT COUNT(*) AS satir, COUNT(${src(c)}) AS dolu\nFROM ${fromText(sel)}${where ? '\nWHERE ' + src(where) : ''}` : null));
+          if (nl === true || (nl === null && whole && !outerSide && !/(id|_no|kod|kodu|key|_sk|pk|numara|no)$/i.test(c.parts[c.parts.length - 1]))) add('countColumn', nl === true && !/(id|_no|kod|kodu|key|_sk)$/i.test(c.parts[c.parts.length - 1]) ? 'mid' : 'info', { ...at, line: x.line, s: x.s }, chk(fx({ expr: snip(x), col: c.parts.join('.') }, src(x), 'COUNT(*)', x), fromText(sel) ? `SELECT COUNT(*) AS satir, COUNT(${src(c)}) AS dolu\nFROM ${fromText(sel)}${where ? '\nWHERE ' + src(where) : ''}` : null));
         }
         // --- şema türüyle çalışan kurallar (şema yapıştırılmadıysa susar) ---
-        // 25. AVG(tamsayı sütun): T-SQL ve SQLite'ta ortalama da tamsayı döner (2,7 → 2)
-        if (colType && x.k === 'fn' && x.u === 'AVG' && !x.over && x.args[0] && ['tsql', 'sqlite'].includes(dialect)) {
+        // 25. AVG(tamsayı sütun): T-SQL'de ortalama da tamsayı döner (2,7 → 2); SQLite kesirli verir (dayanak: tests/turler.test.mjs)
+        if (colType && x.k === 'fn' && x.u === 'AVG' && !x.over && x.args[0] && dialect === 'tsql') {
           const t = colType(x.args[0]);
-          if (t && INT_TYPE.test(t)) add('avgInt', 'mid', { ...at, line: x.line }, fx({ expr: snip(x), col: x.args[0].parts.join('.'), type: t }, src(x), `AVG(CAST(${src(x.args[0])} AS decimal(18, 2)))`, x));
+          const tamsayiya = /\bCAST\s*\(\s*$/i.test(sql.slice(Math.max(0, x.s - 12), x.s)) && /^\s*AS\s+(BIG|SMALL|TINY)?INT\b/i.test(sql.slice(x.end, x.end + 20)); // CAST(AVG(puan) AS INT): tamsayı isteniyor
+          if (t && INT_TYPE.test(t) && !tamsayiya) add('avgInt', 'mid', { ...at, line: x.line, s: x.s }, fx({ expr: snip(x), col: x.args[0].parts.join('.'), type: t }, src(x), `AVG(CAST(${src(x.args[0])} AS decimal(18, 2)))`, x));
         }
         // 26. Gizli tür dönüşümü: metin sütunu sayıyla, varchar sütunu N'…' ile ya da farklı türde sütunla karşılaştırma
         if (colType && x.k === 'bin' && COMP.has(x.op) && (role === 'WHERE' || role === 'JOIN')) {
           for (const [a, o] of [[x.l, x.r], [x.r, x.l]]) {
             if (a.k !== 'col') continue;
             const ta = colType(a); if (!ta) continue;
-            if (TEXT_TYPE.test(ta) && o.k === 'lit' && o.lt === 'num') { add('implicitConv', 'mid', { ...at, line: x.line }, fx({ expr: snip(x), col: a.parts.join('.'), type: ta, kind: 'num' }, src(x), replaceIn(x, [[o, `'${src(o)}'`]]), x)); break; }
-            if (dialect === 'tsql' && /^(var)?char\b|^varchar|^char|^text$/i.test(ta) && o.k === 'lit' && o.lt === 'str' && /^N'/i.test(sql.slice(o.s, o.s + 2))) { add('implicitConv', 'mid', { ...at, line: x.line }, fx({ expr: snip(x), col: a.parts.join('.'), type: ta, kind: 'nchar' }, src(x), replaceIn(x, [[o, src(o).replace(/^[Nn]/, '')]]), x)); break; }
+            if (TEXT_TYPE.test(ta) && o.k === 'lit' && o.lt === 'num') { add('implicitConv', 'mid', { ...at, line: x.line, s: x.s }, fx({ expr: snip(x), col: a.parts.join('.'), type: ta, kind: 'num' }, src(x), replaceIn(x, [[o, `'${src(o)}'`]]), x)); break; }
+            if (dialect === 'tsql' && /^(var)?char\b|^varchar|^char|^text$/i.test(ta) && o.k === 'lit' && o.lt === 'str' && /^N'/i.test(sql.slice(o.s, o.s + 2))) { add('implicitConv', 'mid', { ...at, line: x.line, s: x.s }, fx({ expr: snip(x), col: a.parts.join('.'), type: ta, kind: 'nchar' }, src(x), replaceIn(x, [[o, src(o).replace(/^[Nn]/, '')]]), x)); break; }
             if (o.k === 'col' && a === x.l) {
               const tb = colType(o);
-              if (tb && family(ta) && family(tb) && family(ta) !== family(tb)) { add('implicitConv', 'mid', { ...at, line: x.line }, { expr: snip(x), col: a.parts.join('.') + ' / ' + o.parts.join('.'), type: ta + ' / ' + tb, kind: 'cols' }); break; }
+              if (tb && family(ta) && family(tb) && family(ta) !== family(tb)) { add('implicitConv', 'mid', { ...at, line: x.line, s: x.s }, { expr: snip(x), col: a.parts.join('.') + ' / ' + o.parts.join('.'), type: ta + ' / ' + tb, kind: 'cols' }); break; }
             }
           }
         }
@@ -427,16 +623,16 @@ export function runRules(res) {
           const info = x.over.order.map(o => res.colKeysOf(o.e)).find(Boolean);
           if (info && info.keys.length) {
             const used = new Set(cols.map(c => { const k = res.colKeysOf(c); return k && k.node === info.node ? k.col : null; }).filter(Boolean));
-            if (!info.keys.some(k => k.cols.every(c => used.has(c)))) { const t0 = src(x); const q = (x.over.order[0].e.parts || []).slice(0, -1).join('.'); const keyTxt = (info.keys[0].orig || info.keys[0].cols).map(c => (q ? q + '.' : '') + c).join(', '); add('rowNumberTie', 'info', { ...at, line: x.line }, fx({ expr: snip(x, 100), key: info.keys[0].cols.join(', ') }, t0, /\)\s*$/.test(t0) ? t0.replace(/\)\s*$/, `, ${keyTxt})`) : null, x)); }
+            if (!info.keys.some(k => k.cols.every(c => used.has(c)))) { const t0 = src(x); const q = (x.over.order[0].e.parts || []).slice(0, -1).join('.'); const keyTxt = (info.keys[0].orig || info.keys[0].cols).map(c => (q ? q + '.' : '') + c).join(', '); add('rowNumberTie', 'info', { ...at, line: x.line, s: x.s }, fx({ expr: snip(x, 100), key: info.keys[0].cols.join(', ') }, t0, /\)\s*$/.test(t0) ? t0.replace(/\)\s*$/, `, ${keyTxt})`) : null, x)); }
           }
         }
         // 24. FORMAT(): T-SQL'de satır başına .NET çağrısı; WHERE/JOIN/GROUP BY'da hem yavaş hem dizin dışı
-        if (x.k === 'fn' && x.u === 'FORMAT' && dialect === 'tsql' && (role === 'WHERE' || role === 'JOIN')) add('formatSlow', 'mid', { ...at, line: x.line }, { expr: snip(x), where: role });
+        if (x.k === 'fn' && x.u === 'FORMAT' && dialect === 'tsql' && (role === 'WHERE' || role === 'JOIN') && x.args.some(hasCols)) add('formatSlow', 'mid', { ...at, line: x.line, s: x.s }, { expr: snip(x), where: role });
       });
     }
-    if (sel && dialect === 'tsql') for (const g of sel.groupBy || []) walk(g, x => { if (x.k === 'fn' && x.u === 'FORMAT') add('formatSlow', 'mid', { ...at, line: x.line }, { expr: snip(x), where: 'GROUP BY' }); });
+    if (sel && dialect === 'tsql') for (const g of sel.groupBy || []) walk(g, x => { if (x.k === 'fn' && x.u === 'FORMAT') add('formatSlow', 'mid', { ...at, line: x.line, s: x.s }, { expr: snip(x), where: 'GROUP BY' }); });
     // 22. DISTINCT + GROUP BY: DISTINCT bir şey değiştirmez
-    if (sel && sel.distinct && !sel.distinctOn && sel.groupBy && sel.groupBy.length && !sel.rollupOnly && !sel.groupBy.some(g => g.k === 'fn' && /^(ROLLUP|CUBE|GROUPING SETS)$/i.test(g.u || ''))) add('distinctGroupBy', 'info', at, {});
+    if (sel && sel.distinct && !sel.distinctOn && sel.groupBy && sel.groupBy.length && !sel.rollup && !sel.groupBy.some(g => g.k === 'fn' && /^(ROLLUP|CUBE|GROUPING SETS)$/i.test(g.u || ''))) add('distinctGroupBy', 'info', at, {});
     // 23. ORDER BY 2: sütun sırası değişince sessizce başka sütuna göre sıralar (yalnız en dış sorgu)
     if (b.orderBy && b.orderBy.length && (b.role === 'top' || b.role === 'insert' || b.role === 'view') && b.orderBy.some(o => isIntLit(o.e))) {
       const byText = orderByName(b, sel, src);
@@ -454,7 +650,7 @@ export function runRules(res) {
       });
       const groups = new Map();
       for (const y of sums) {
-        const ms = fanOf(res, b, [y.args[0]], flatGroup(sel.groupBy), exprKey);
+        const ms = fanOf(res, b, [y.args[0]], flatGroup(sel.groupBy).map(g => (g.k === 'lit' && g.lt === 'num' && (sel.items[+g.v - 1] || {}).expr) || g), exprKey);
         if (ms.unknown && !ms.length) unchecked.add(b.stmt);
         if (!ms.length) continue;
         const k = ms.map(m => m.src.node.id + (m.src.alias || '')).join('|') + '>' + ms.start.map(name).join(', ');
@@ -463,7 +659,7 @@ export function runRules(res) {
       for (const { ms, ys } of groups.values()) {
         const start = ms.start, m0 = ms.find(m => m.sure) || ms[0], R = m0.src, sure = m0.sure, j = b.joins.find(x => x.right.includes(R) || x.left.includes(R));
         const rcol = !m0.rcol ? null : m0.rcol.s != null ? src(m0.rcol) : `${R.alias || R.name}.${m0.rcol.parts[0]}`, onlyCount = ys.every(y => y.u === 'COUNT');
-        add('fanOut', sure && !onlyCount ? 'high' : 'mid', { ...at, line: j ? j.line : b.line, node: R.node.id }, chk({ right: ms.map(m => name(m.src)).join(', '), left: start.map(name).join(', '), sums: ys.map(y => snip(y, 60)).join(', '), sure, ...(m0.cross ? { cross: true } : start.includes(m0.from) ? {} : { through: name(m0.from) }), ...(ms.step ? { step: ms.step } : {}), ...(onlyCount ? { count: true } : {}) }, srcRef(R) && rcol ? `SELECT ${rcol}, COUNT(*) AS eslesen_satir\nFROM ${srcRef(R)}\nGROUP BY ${rcol}\nHAVING COUNT(*) > 1` : null));
+        add('fanOut', ms.every(m => sistemTablosu(m.src)) ? 'info' : sure && !onlyCount && ms.some(m => m.sure && m.src.kind === 'table') ? 'high' : 'mid', { ...at, line: j ? j.line : b.line, s: j ? j.s : b.s, node: R.node.id }, chk({ right: ms.map(m => name(m.src)).join(', '), left: start.map(name).join(', '), sums: ys.map(y => snip(y, 60)).join(', '), sure, ...(m0.cross ? { cross: true } : start.includes(m0.from) ? {} : { through: name(m0.from) }), ...(ms.step ? { step: ms.step } : {}), ...(onlyCount ? { count: true } : {}) }, srcRef(R) && rcol ? `SELECT ${rcol}, COUNT(*) AS eslesen_satir\nFROM ${srcRef(R)}\nGROUP BY ${rcol}\nHAVING COUNT(*) > 1` : null));
       }
     }
     // 31. LEFT JOIN + COUNT(*): karşılığı olmayan satır da bir kez gelir, 0 yerine 1 sayılır (SQH-05). Yalnız boş kalabilen taraf satırı
@@ -479,7 +675,7 @@ export function runRules(res) {
         let known = false; for (const it of sel.items) if (it.expr) walk(it.expr, y => { if ((y.k === 'fn' && y.u === 'COUNT' && y.args[0] && y.args[0].k !== 'star' && srcsOf(y.args[0]).has(R)) || (y.k === 'is' && y.what === 'NULL' && srcsOf(y.e).has(R))) known = true; });
         if (known || !fanOf(res, b, [pair[1]], flatGroup(sel.groupBy), exprKey).some(m => m.src === R)) continue;
         const L = pair[1].ref.src, lt = srcRef(L), rt = srcRef(R), y = stars[0], col = src(pair[0]);
-        add('countStarOuter', 'mid', { ...at, line: y.line || j.line, node: R.node.id }, chk(fx({ right: name(R), left: name(L), expr: snip(y), join: `${j.kind} JOIN`, col }, src(y), col ? `${y.u}(${col})` : null, y),
+        add('countStarOuter', 'mid', { ...at, line: y.line || j.line, s: y.s ?? j.s, node: R.node.id }, chk(fx({ right: name(R), left: name(L), expr: snip(y), join: `${j.kind} JOIN`, col }, src(y), col ? `${y.u}(${col})` : null, y),
           lt && rt ? `SELECT COUNT(*) AS eslesmeyen_satir\nFROM ${lt}\nWHERE NOT EXISTS (SELECT 1 FROM ${rt} WHERE ${onText(j.on)})` : null));
       }
     }
@@ -493,34 +689,42 @@ export function runRules(res) {
         if (x.ref.src && !x.ref.srcs && fromSchema(x.ref.src) && x.ref.keys) { const c = res.cols.get(x.ref.keys[0]); if (c && c.inSchema === false) bad.set(c.key, { x, col: `${x.ref.src.name}.${n}` }); }
         else if (x.ref.unresolved && x.parts.length === 1 && knownAll && !/^@/.test(n) && !(res.parsed.plVars && res.parsed.plVars.size) && !(res.parsed.scriptVars && res.parsed.scriptVars.has(n.toLowerCase().replace(TR_FOLD, trFold)))) bad.set(n, { x, col: n });
       });
-      for (const { x, col } of bad.values()) add('unknownColumn', 'mid', { ...at, line: x.line }, { col, table: b.scope.sources.map(s => s.name).join(', ') });
+      for (const { x, col } of bad.values()) add('unknownColumn', 'mid', { ...at, line: x.line, s: x.s }, { col, table: b.scope.sources.map(s => s.name).join(', ') });
       const only = b.role === 'sub' && sel && sel.items.length === 1 && sel.items[0].expr;
-      if (only && only.k === 'col' && only.parts.length === 1 && only.ref && only.ref.outer && only.ref.src && knownAll && subRole === 'IN') add('unknownColumn', 'high', { ...at, line: only.line }, { col: only.parts[0], table: b.scope.sources.map(s => s.name).join(', '), outer: `${only.ref.src.alias || only.ref.src.name}.${only.parts[0]}` });
+      if (only && only.k === 'col' && only.parts.length === 1 && only.ref && only.ref.outer && only.ref.src && knownAll && subRole === 'IN') add('unknownColumn', 'high', { ...at, line: only.line, s: only.s }, { col: only.parts[0], table: b.scope.sources.map(s => s.name).join(', '), outer: `${only.ref.src.alias || only.ref.src.name}.${only.parts[0]}` });
     }
     // 15. WHERE'siz UPDATE / DELETE
-    if (b.dml && !b.dml.where && !b.joins.length && b.scope.sources.length <= 1 && !(b.scope.sources[0] && ['cte', 'subquery'].includes(b.scope.sources[0].kind))) { const tmp = node && (/^[#@]/.test(node.name || '') || /staging|(^|[._])stg[._]|(^|[._])stage[._]|_stage$|^stg\./i.test(node.name || '')); add('dmlNoWhere', tmp ? 'info' : 'high', at, chk({ op: b.dml.kind.toUpperCase(), table: node && node.name, temp: tmp }, node && node.name && !tmp ? `SELECT COUNT(*) AS etkilenecek_satir FROM ${node.name}` : null)); }
+    if (b.dml && !b.dml.where && (!res.statements[b.stmt] || readOk(res.statements[b.stmt]) || !/\bWHERE\b/i.test(sql.slice(res.statements[b.stmt].s, sql.indexOf(';', res.statements[b.stmt].s) < 0 ? undefined : sql.indexOf(';', res.statements[b.stmt].s)))) && !b.joins.length && b.scope.sources.length <= 1 && !(b.scope.sources[0] && ['cte', 'subquery', 'derived'].includes(b.scope.sources[0].kind))) { const tmp = node && (/^(dbo\.)?[#@]/i.test(node.name || '') || /staging|(^|[._])stg[._]|(^|[._])stage[._]|_stage$|^stg\./i.test(node.name || '')); const adKalip = node && node.name ? String(node.name).replace(/[\[\]"`]/g, '').split('.').map(z => '[\\["`]?' + z.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\]"`]?').join('\\s*\\.\\s*') : null, sonra = sql.slice(b.s), son_ = x => String(x.parts[x.parts.length - 1]).toLowerCase();
+      const yeniden = !tmp && adKalip && /^DELETE$/i.test(b.dml.kind) && new RegExp('\\bINSERT\\s+(INTO\\s+)?' + adKalip + '(?![\\w.])', 'i').test(sonra); // boşaltıp aynı betikte yeniden doldurma: bilerek yazılır
+      // SET ad = LTRIM(ad): bütün sütunu kendi değerinden düzeltme. SET bayrak = 0 ve hemen ardından UPDATE … WHERE: sıfırlayıp yeniden işaretleme
+      const st0 = res.statements[b.stmt], setler = b.dml.sets || [], donusum = /^UPDATE$/i.test(b.dml.kind) && setler.length > 0 && setler.every(q => q.col && q.col.parts && q.e && q.e.k !== 'col' && !(q.e.k === 'bin' && ['+', '-', '*', '/'].includes(q.e.op) && [q.e.l, q.e.r].some(z => z.k === 'lit' && z.lt === 'num')) && colsOf(q.e).some(c => c.parts && son_(c) === son_(q.col)));
+      const sifirla = !donusum && adKalip && /^UPDATE$/i.test(b.dml.kind) && st0 && setler.length > 0 && setler.every(q => q.e && q.e.k === 'lit') && new RegExp('^\\s*;?\\s*(GO\\s+)?UPDATE\\s+' + adKalip + '\\s+SET\\s[^;]{0,1500}?\\bWHERE\\b', 'i').test(sql.slice(st0.end));
+      add('dmlNoWhere', tmp || yeniden || donusum || sifirla ? 'info' : 'high', at, chk({ op: b.dml.kind.toUpperCase(), table: node && node.name, temp: tmp }, node && node.name && !tmp ? `SELECT COUNT(*) AS etkilenecek_satir FROM ${node.name}` : null)); }
   }
   // 12c. LIMIT bütün UNION sonucuna uygulanıyor, ORDER BY yok
   for (const o of res.setOrders || []) {
     const n = res.nodes.get(o.node); if (!o.set || !o.limit || o.orderBy.length || (n && n.subRole === 'EXISTS')) continue;
-    add('topNoOrder', 'mid', { stmt: n.stmt, line: o.limit.line || n.line, node: o.node }, { kw: o.limit.kind || 'LIMIT' });
+    add('topNoOrder', 'mid', { stmt: n.stmt, line: o.limit.line || n.line, s: o.limit.s, node: o.node }, { kw: o.limit.kind || 'LIMIT' });
   }
   // 30. Sütun sayısı tutmuyor: UNION kolları ve INSERT listesi. Okunamayan parçası olan ifadede söylenmez.
-  const readOk = st => !res.issues.some(i => ['unexpected', 'expected', 'unsupported'].includes(i.code) && i.line >= st.line && i.line <= st.line + sql.slice(st.s, st.end).split('\n').length - 1);
-  for (const o of res.setOps || []) if (o.widths && o.widths[0] !== o.widths[1] && o.widths[0] && o.widths[1] && readOk(res.statements[o.stmt])) add('colCount', 'high', { stmt: o.stmt, line: o.line, node: o.node }, { what: 'set', op: o.op + (o.all ? ' ALL' : ''), a: o.widths[0], b: o.widths[1] });
+  const dongulu = st => !!(res.jinja && res.raw && st && /\{%-?\s*(?:for|call)\b/.test(res.raw.slice(st.s, st.end))); // döngü gövdesi bir kez okunur: sütun sayısı bilinmez
+  for (const o of res.setOps || []) if (!dongulu(res.statements[o.stmt]) && o.widths && o.widths[0] !== o.widths[1] && o.widths[0] && o.widths[1] && readOk(res.statements[o.stmt])) add('colCount', 'high', { stmt: o.stmt, line: o.line, s: o.s, node: o.node }, { what: 'set', op: o.op + (o.all ? ' ALL' : ''), a: o.widths[0], b: o.widths[1] });
   for (const st of res.statements) {
-    const ps = st.kind === 'insert' && res.parsed.statements[st.index]; if (!ps || !ps.columns || !ps.columns.length || !ps.query || !ps.query.body || !readOk(st)) continue;
+    const ps = st.kind === 'insert' && res.parsed.statements[st.index]; if (!ps || !ps.columns || !ps.columns.length || !ps.query || !ps.query.body || !readOk(st) || /\([^()]*\.[^()]*\)/.test(sql.slice(ps.s, ps.query.s)) || /^OPENQUERY$/i.test(String(st.target))) continue; // INSERT INTO t (f1, f3.il): alt alan tek sütundur
     const w = widthsOf(ps.query.body).find(x => x !== ps.columns.length);
-    if (w !== undefined) add('colCount', 'high', { stmt: st.index, line: st.line, node: st.result }, { what: 'insert', table: st.target, a: ps.columns.length, b: w });
+    if (w !== undefined) add('colCount', 'high', { stmt: st.index, line: st.line, s: st.s, node: st.result }, { what: 'insert', table: st.target, a: ps.columns.length, b: w });
   }
-  // Kullanılmayan CTE
-  for (const u of res.unusedCtes || []) add('unusedCte', 'mid', { stmt: u.stmt, line: u.cte.def.line, node: u.cte.node.id }, { name: u.cte.name });
+  // Kullanılmayan CTE. İfadenin bir parçası okunamadıysa ve CTE'nin adı bir yerde daha geçiyorsa söylenmez: okunamayan yerde kullanılıyor olabilir
+  // {{ tekille('a') }} ya da {{ m(cte_name='a') }}: adım makroya adıyla veriliyor, kullanılıyor
+  const makroMetni = res.jinja && res.raw ? (res.raw.match(/\{\{[^]*?\}\}/g) || []).join('\n').toLowerCase() : '';
+  const adGeciyor = u => { const st = res.statements[u.stmt], ad = String(u.cte.name || '').toLowerCase(); return (sql.slice(st.s, st.end).toLowerCase().match(/[\w$#@ğüşıöç]+/g) || []).filter(z => z === ad).length > 1; };
+  for (const u of res.unusedCtes || []) if ((!res.statements[u.stmt] || ((readOk(res.statements[u.stmt]) || !adGeciyor(u)) && !new RegExp('\\bDATA\\s*=\\s*' + String(u.cte.name || '-').replace(/[^\w]/g, '.') + '\\b', 'i').test(sql.slice(res.statements[u.stmt].s, res.statements[u.stmt].end)))) && !(u.cte.name && [`'${u.cte.name}'`, `"${u.cte.name}"`].some(x => makroMetni.includes(x.toLowerCase())))) add('unusedCte', 'mid', { stmt: u.stmt, line: u.cte.def.line, s: u.cte.def.s, node: u.cte.node.id }, { name: u.cte.name });
   // UNION (ALL'sız)
-  for (const u of res.unionDistinct || []) add('unionDistinct', 'info', { stmt: u.stmt, line: u.line, node: u.node }, {});
+  for (const u of res.unionDistinct || []) add('unionDistinct', 'info', { stmt: u.stmt, line: u.line, s: u.s, node: u.node }, {});
   // Belirsiz sütunlar: blok başına tek bulgu
   const amb = new Map();
   for (const a of res.ambiguous || []) { const k = a.stmt + '|' + a.block; if (!amb.has(k)) amb.set(k, { ...a, names: new Set(), guessed: 0 }); const g = amb.get(k); if (!g.names.has(a.name) && a.guessed) g.guessed++; g.names.add(a.name); }
-  for (const a of amb.values()) add('ambiguousCol', 'info', { stmt: a.stmt, line: a.line, node: a.node }, { cols: [...a.names].slice(0, 8).join(', '), more: Math.max(0, a.names.size - 8), guessed: a.guessed });
+  for (const a of amb.values()) add('ambiguousCol', 'info', { stmt: a.stmt, line: a.line, s: a.s, node: a.node }, { cols: [...a.names].slice(0, 8).join(', '), more: Math.max(0, a.names.size - 8), guessed: a.guessed });
   // READ UNCOMMITTED yalıtım düzeyi
   for (const st of res.statements) {
     // MERGE … WHEN NOT MATCHED BY SOURCE THEN DELETE: kaynakta olmayan her hedef satırı silinir; kaynak süzülmüşse süzgeç dışı kalan satırlar da gider
@@ -528,16 +732,23 @@ export function runRules(res) {
       const ps = res.parsed && res.parsed.statements[st.index];
       const tg = ps && ps.target, sc = ps && ps.from && ps.from[0], on = ps && ps.where;
       const q = tg && sc && on && tg.s != null && sc.s != null ? `SELECT COUNT(*) AS silinecek_satir\nFROM ${src(tg)}\nWHERE NOT EXISTS (SELECT 1 FROM ${src(sc)} WHERE ${src(on)})` : null;
-      add('mergeDeleteBySource', st.sourceFiltered ? 'high' : 'mid', { stmt: st.index, line: st.line, node: st.result }, chk({ table: st.target, filtered: !!st.sourceFiltered }, q));
+      add('mergeDeleteBySource', st.sourceFiltered ? 'high' : 'mid', { stmt: st.index, line: st.line, s: st.s, node: st.result }, chk({ table: st.target, filtered: !!st.sourceFiltered }, q));
     }
-    if (st.kind === 'other' && /ISOLATION\s+LEVEL\s+READ\s+UNCOMMITTED/i.test(sql.slice(st.s, st.end))) add('nolock', 'mid', { stmt: st.index, line: st.line, node: null }, { table: 'SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED' });
+    if (st.kind === 'other' && /ISOLATION\s+LEVEL\s+READ\s+UNCOMMITTED/i.test(sql.slice(st.s, st.end))) add('nolock', 'mid', { stmt: st.index, line: st.line, s: st.s, node: null }, { table: 'SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED' });
   }
-  // yinelenenleri ayıkla (aynı kural, ifade, satır, parametre)
+  if (dialect === 'tsql') {
+    const metin = new Map(); // CAST'in içindeki tek sütun: şemaya göre türü, bilinmiyorsa null
+    if (res.colType) for (const b of res.blocks) if (b.sel) for (const e of [...b.sel.items.map(it => it.expr), b.sel.where].filter(Boolean)) walk(e, x => { if (x.k === 'cast' && x.e && x.e.k === 'col') { const ty = res.colType(x.e); if (ty && x.e.end != null) metin.set(x.e.end, /char|text|xml|json|uniqueid/i.test(ty) ? (/\(\s*([12]?\d|30)\s*\)/.test(ty) ? 'kisa' : 'metin') : /money|float|real/i.test(ty) || /(decimal|numeric)\s*\(\s*\d+\s*,\s*[1-9]/i.test(ty) ? 'kesir' : 'sayi'); } });
+    tsqlRules(res, add, { fx, readOk, kisa: x => { const y = x.replace(/\s+/g, ' ').trim(); return y.length > 90 ? y.slice(0, 89) + '…' : y; }, colKind: s0 => { for (const [e, v] of metin) if (e > s0 && e - s0 < 140 && !/[^\w\[\]"$#\u0080-\uffff ]/.test(sql.slice(s0, e))) return v; return null; } });
+  }
+  // Yinelenenleri ayıkla: aynı yerin (kural, ifade, konum, parametre) iki kez gezilmesi. Konum satır değil karakterdir: satırla ayıklanınca
+  // tek satıra yazılmış sorguda iki ayrı UNION tek bulgu oluyor, bulgu sayısı ve puan yazım düzenine göre değişiyordu (27 Aralık 2026).
   const seen = new Map(); const out = [];
   for (const f of F) {
+    if (res.statements[f.stmt] && res.statements[f.stmt].assembled && !res.statements[f.stmt].assembled.full && !disMetin.has(f)) continue; // metnin bir kısmı bilinmiyor: "WHERE yok" gibi bir bulgu bilinmeyeni yok sayardı
     const fix = f.params.fix;
     if (fix && res.statements[f.stmt] && res.statements[f.stmt].dynamic) fix.safe = false; // tırnak içindeki SQL'e yazılmaz
-    const k = [f.rule, f.stmt, f.line, JSON.stringify(f.params, (n, v) => n === 'at' ? undefined : v)].join('|');
+    const k = [f.rule, f.stmt, f.line, pos.get(f), JSON.stringify(f.params, (n, v) => n === 'at' ? undefined : v)].join('|');
     if (seen.has(k)) { const f0 = seen.get(k).params.fix; if (f0 && fix) f0.at.push(...fix.at.filter(x => !f0.at.includes(x))); continue; }
     seen.set(k, f); out.push(f);
   }
@@ -557,10 +768,9 @@ function rownumOver(res, b, dialect) {
 }
 // Sonuç gövdesinin kol kol sütun sayısı (yıldız ve değişken ataması varsa o kol atlanır)
 function widthsOf(body) {
-  if (!body) return [];
-  if (body.type === 'query') return widthsOf(body.body);
-  if (body.type === 'set') return widthsOf(body.left); // kolların birbirine uyumu ayrıca denetlenir
-  if (body.type === 'values') return body.rows.map(r => r.length);
+  while (body && (body.type === 'query' || body.type === 'set')) body = body.type === 'query' ? body.body : body.left;
+  if (!body) return []; // kolların birbirine uyumu ayrıca denetlenir
+  if (body.type === 'values') return body.rows.filter(r => !r.some(e => e && e.k === 'star')).map(r => r.length); // VALUES (NEW.*): sayısı bilinmez
   return body.items && body.items.length && !body.items.some(it => it.star || it.assignVar) ? [body.items.length] : [];
 }
 // ORDER BY 2 → ad. Yalnız kesin olduğunda: yıldız yok, ad çıktıda bir kez geçiyor, tırnaklı ad aynen korunuyor. Değilse null.
@@ -582,7 +792,7 @@ function orderByName(b, sel, src) {
 
 // Dış join'in NULL satırlarını sonradan eleyen koşullar. Bakılan yerler: aynı bloğun WHERE'i, sonraki INNER/RIGHT JOIN'lerin
 // ON koşulu ve bu bloğu tek başına okuyan dış sorgular. Döner: [{ j, cond, hit, effect, via?, scope? }]
-function outerJoinLoss(res, b, dialect) {
+function outerJoinLoss(res, b, dialect, sablonlu = () => false) {
   const out = [], reported = new Set();
   const where = b.sel ? b.sel.where : b.dml ? b.dml.where : null;
   const joins = [...b.joins, ...(b.plusJoins || [])];
@@ -596,6 +806,7 @@ function outerJoinLoss(res, b, dialect) {
       if (!side.length) continue;
       const N = new Set(side), hits = [];
       const test = (c, opts = {}, extra = {}) => {
+        if (sablonlu(c)) return; // makronun ürettiği koşul bilinmez
         const inf = info(c); if (inf.plus || (!opts.through && !inf.deep && !side.some(s => inf.srcs.has(s)))) return;
         if (!rejectsNulls(c, N, { dialect, ...opts })) return;
         let hit = [...inf.srcs].filter(s => N.has(s)); if (!hit.length) hit = opts.through || inf.deep ? side.slice(0, 1) : [];
@@ -635,8 +846,8 @@ function outerScopes(res, b, N, visit) {
   for (let hop = 0; hop < 5; hop++) {
     const node = res.nodes.get(cur.consumer);
     if (!node || !['cte', 'derived'].includes(node.kind) || node.recursive || !cur.sel || cur.limit || cur.sel.top) return;
-    if (res.blocks.filter(x => x.consumer === node.id).length !== 1) return; // UNION kolu
-    const users = res.blocks.filter(x => x.scope.sources.some(s => s.node.id === node.id));
+    if ((blokDizini(res).besleyen.get(node.id) || []).length !== 1) return; // UNION kolu
+    const users = blokDizini(res).okuyan.get(node.id) || [];
     if (!users.length || users.some(u => u.scope.sources.filter(s => s.node.id === node.id).length !== 1)) return;
     inner.set(node.id, cur);
     if (users.length > 1) { // birkaç yerde okunuyor: ancak her kullanımda süzülüyorsa boş satır hiçbir sonuçta kalmaz
@@ -653,6 +864,13 @@ function outerScopes(res, b, N, visit) {
 }
 
 const plainCol = c => c.k === 'col' && !!c.ref && !!c.ref.src && !c.ref.srcs && !c.ref.outer;
+// sys.objects, tempdb.sys.tables, INFORMATION_SCHEMA.COLUMNS, msdb'nin kendi tabloları
+const sistemTablosu = s => !!s && s.kind === 'table' && /(^|\.)(sys|information_schema)\.|^msdb\.|^(dbo\.)?sys(objects|columns|indexes|processes|databases|types|users|comments|depends)$/i.test(String(s.name || '').replace(/[\[\]"]/g, ''));
+// Sistem görünümü, geçici tablo, tablo değişkeni ve elle yazılmış VALUES listesi: küçük ve kısa ömürlü. Hız ve "çoğalabilir" uyarıları burada bilgi düzeyindedir
+const kucukKaynak = s => sistemTablosu(s) || geciciTablo(s) || (!!s && (s.kind === 'values' || s.kind === 'function' || s.kind === 'func'));
+// NOT IN (SELECT name FROM sys.objects): sistem görünümünün kimlik ve ad sütunu NULL olamaz
+const sistemAdi = (q, b) => { const it = q.body && q.body.items, e = it && it.length === 1 && it[0].expr; return !!(b && e && e.k === 'col' && b.scope.sources.length && b.scope.sources.every(sistemTablosu) && !b.joins.some(j => j.kind !== 'INNER') && /^(name|object_id|schema_id|column_id|index_id|database_id|session_id|spid|user_type_id|table_name|table_schema|column_name)$/i.test(e.parts[e.parts.length - 1])); };
+const geciciTablo = s => !!s && /^((tempdb\.\w*|dbo)\.)?[#@]/i.test(String(s.name || '').replace(/[\[\]"]/g, ''));
 const isIdCol = c => /^id$|_id$|[a-zçğıöşü]I[dD]$|^ID$/.test(c.parts[c.parts.length - 1]);
 // Verilen ifadelerin satırlarını blok içindeki öteki kaynaklar çoğaltıyor mu? Ara adımda (CTE, alt sorgu) çoğalıp dışarıda
 // toplanan sütun için adımın içine girilir; dıştaki gruplama sütunları içeride sabit sayılır.
@@ -666,6 +884,8 @@ function fanOf(res, b, args, group, exprKey, hop = 0) {
   const low = s => String(s).toLowerCase().replace(TR_FOLD, trFold);
   for (const j of b.joins) for (const u of j.using || []) for (const R of j.right) for (const L of j.left) if (!L.known || L.colNames.has(low(u))) eqs.push([{ k: 'col', parts: [u], ref: { src: R } }, { k: 'col', parts: [u], ref: { src: L } }]);
   const consts = [...conds.flatMap(c => [[c.l, c.r], [c.r, c.l]]).filter(([c, v]) => plainCol(c) && (v.k === 'lit' || v.k === 'param')).map(x => x[0]), ...group.filter(plainCol)];
+  // r.eposta = COALESCE(a.e1, a.e2): r'nin sütunu öteki kaynakların ifadesiyle bağlanmış, satırı seçer
+  for (const c of conds) for (const [x, y] of [[c.l, c.r], [c.r, c.l]]) if (plainCol(x) && !plainCol(y) && y.k !== 'lit' && y.k !== 'param' && colsOf(y).length && colsOf(y).every(z => z.ref && z.ref.src && z.ref.src !== x.ref.src)) consts.push(x);
   const ms = eqs.length ? multipliers(res, start, eqs, consts, (blk, e) => exprKey(e)) : [];
   // CROSS JOIN: karşı tarafın bütün satırlarıyla çarpılır (tek satırlık kaynak ve LATERAL hariç)
   const linked = new Set(eqs.flatMap(([x, y]) => [x.ref.src, y.ref.src]));
@@ -686,17 +906,614 @@ function fanOf(res, b, args, group, exprKey, hop = 0) {
 }
 // SUM(CASE WHEN … THEN 1 ELSE 0 END) tutar değil satır sayar: COUNT gibi, çift sayım kuralına girmez
 const counts = e => e.k === 'case' && [...e.whens.map(w => w.then), e.else].filter(Boolean).every(x => x.k === 'lit');
+// Veri sözlüğünde tek satır döndüren Oracle görünümleri
+const TEK_SATIR_GORUNUM = /^(sys\.)?(v\$(instance|database|timer)|global_name|dual)$/i;
 function isSingleRow(res, src) {
+  if (src.kind === 'table' && TEK_SATIR_GORUNUM.test(src.name || '')) return true;
   if (src.kind === 'values') { const it = src.srcItem; return !!(it && it.values && it.values.rows.length === 1); }
   if (src.kind !== 'derived' && src.kind !== 'cte') return false;
-  const b = res.blocks.find(x => x.consumer === src.node.id);
+  const b = (blokDizini(res).besleyen.get(src.node.id) || [])[0];
+  if (b && b.sel && ((b.sel.top && res.sql && /^top\s*\(?\s*1\s*\)?$/i.test(res.sql.slice(b.sel.top.s, b.sel.top.end).trim())) || (b.limit && /\b(limit\s+1|first\s+1\s+rows?|first\s+row|next\s+1\s+rows?)\b(?!\s*,)/i.test(res.sql ? res.sql.slice(b.sel.s, (b.sel.end || 0) + 60) : '')))) return true; // LIMIT 1, TOP 1
+  if (b && b.sel && !b.scope.sources.length && !(res.setOps || []).some(o => o.node === src.node.id)) return true; // (SELECT @t := 0) x
   return !!(b && b.sel && !(res.setOps || []).some(o => o.node === src.node.id) && !b.sel.groupBy.length && b.sel.items.length && b.sel.items.every(it => it.expr && (classify(it.expr) === 'agg' || classify(it.expr) === 'const')));
 }
-function subqueryExcludesNull(q) {
+function subqueryExcludesNull(q, dialect) {
   const sel = q && q.body && q.body.type === 'select' ? q.body : null;
   if (!sel || sel.items.length !== 1 || !sel.items[0].expr) return false;
   const e = sel.items[0].expr;
+  // COALESCE(m.x, 0): yedek değer sabitse alt sorgu NULL döndüremez. Oracle'da boş metin ('') NULL'dur, yedek sayılmaz
+  if (e.k === 'fn' && ['COALESCE', 'IFNULL', 'ISNULL', 'NVL'].includes(e.u) && e.args.length > 1 && e.args.some(a => a.k === 'lit' && !nullLit(a) && !(dialect === 'oracle' && isStrLit(a) && a.v === ''))) return true;
   const target = e.k === 'col' ? e.parts[e.parts.length - 1].toLowerCase().replace(TR_FOLD, trFold) : null;
   if (!target) return false;
   return conjuncts(sel.where).some(c => c.k === 'is' && c.not && c.what === 'NULL' && c.e.k === 'col' && c.e.parts[c.e.parts.length - 1].toLowerCase().replace(TR_FOLD, trFold) === target);
 }
+
+// T-SQL'e özgü altı kural (30 Aralık 2026): T-SQL Analyzer ile aynı dosyalarda karşılaştırınca eksik çıkanlar.
+// Belirteçler üzerinde çalışır: DECLARE, yordam parametresi ve tetikleyici gövdesi sorgu ağacına girmez.
+
+const AD = t => (t ? (t.t === 'word' ? t.u : t.t === 'qid' ? t.v.toUpperCase() : '') : '');
+const METIN = new Set(['VARCHAR', 'NVARCHAR', 'VARBINARY']);           // CHAR/BINARY boysuz yazılınca 1'dir; bilerek yazılan bayraklarda yaygın
+const KESIR = new Set(['DECIMAL', 'NUMERIC', 'DEC']);
+const UZUN_ISLEV = /^(ERROR_MESSAGE|OBJECT_DEFINITION|STRING_AGG|NEWID)$/;
+const METIN_ADI = /(name|desc|description|message|text|title|address|path|comment|note|email|url|adi|ad|unvan|aciklama|adres|mesaj|metin)$/i;
+const TUTAR_ADI = /(amount|price|cost|rate|balance|ratio|tutar|fiyat|oran|bakiye|maliyet)$/i;
+const TOPLU = new Set(['COUNT', 'COUNT_BIG', 'SUM', 'MIN', 'MAX', 'AVG', 'STRING_AGG', 'EXISTS']);
+
+function tsqlRules(res, add, h) {
+  const { sql } = res, tk = tokenize(sql, 'tsql');
+  const op = (t, v) => !!t && t.t === 'op' && t.v === v;
+  const kapanis = i => { let d = 0; for (let j = i; j < tk.length; j++) { if (op(tk[j], '(')) d++; else if (op(tk[j], ')') && --d === 0) return j; } return -1; };
+  let si = 0;
+  // Parçalardan kurulan dinamik ifadenin konumu metnin yazıldığı satırlardır, sıralı değildir: aramaya girmez
+  const sirali = res.statements.filter(s => !s.assembled);
+  const yer = t => { while (si + 1 < sirali.length && sirali[si + 1].s <= t.s) si++; const st = sirali[si]; return st ? res.statements.indexOf(st) : 0; };
+  // DECLARE ve yordam başlığı haritalanmaz, puana da girmez: bulgu ardından gelen ilk sorguya yazılır (yoksa öncekine)
+  const okur = i => { const st = res.statements[i]; return !!st && res.nodes && [...res.nodes.values()].some(n => n.stmt === st.index); };
+  const bagla = new Map();
+  const ifade = t => { const i = yer(t); if (!bagla.has(i)) { let j = i; while (j < res.statements.length && !okur(j)) j++; if (j >= res.statements.length) { j = i; while (j >= 0 && !okur(j)) j--; } bagla.set(i, j < 0 ? i : j); } return bagla.get(i); };
+  const at = t => ({ stmt: ifade(t), line: t.line, s: t.s, node: null, dis: true });
+  tsqlRules3(res, add, { ...h, at: t => { si = 0; return at(t); } }); si = 0;
+  tsqlDosya(res, add, { ...h, at: t => { si = 0; return at(t); } }); si = 0;
+  tsqlRules2(res, add, { ...h, at: t => { si = 0; return at(t); } }); si = 0;
+  let tetik = false, imlec = false;
+  const islenen = new Set(), degisken = new Map(); // değişken → 'metin' (30'dan uzun olabilir) | 'kisa' | 'sayi' | 'kesir'
+  const tur = (i, dnm) => { // i: tür adı; boyu/ölçeği yazılmamışsa bildirir
+    const u = AD(tk[i]), n = tk[i + 1];
+    if (op(n, '(') || op(n, '.')) return;
+    if (METIN.has(u) && dnm.n) add('typeNoLength', dnm.sev, at(tk[i]), { type: tk[i].v.toLowerCase(), n: dnm.n, what: dnm.ne });
+    else if (KESIR.has(u) && dnm.kesir) add('decimalNoScale', 'mid', at(tk[i]), { type: tk[i].v.toLowerCase(), what: dnm.ne });
+  };
+  for (let i = 0; i < tk.length; i++) {
+    const t = tk[i], u = AD(t);
+    if (t.t === 'go') { tetik = imlec = false; degisken.clear(); continue; }
+    if (t.t === 'param' && /^@@identity$/i.test(t.v)) { add('atIdentity', 'mid', at(t), h.fx({}, sql.slice(t.s, t.e), 'SCOPE_IDENTITY()', t)); continue; }
+    if (u === 'TRIGGER' && ['CREATE', 'ALTER'].includes(AD(tk[i - 1]))) { tetik = true; continue; }
+    // CAST(x AS varchar) · TRY_CAST · CONVERT(varchar, x)
+    if (['CAST', 'TRY_CAST', 'CONVERT', 'TRY_CONVERT'].includes(u) && t.t === 'word' && op(tk[i + 1], '(')) {
+      const k = kapanis(i + 1); if (k < 0) continue;
+      const cast = u.endsWith('CAST');
+      let ty = -1;
+      if (!cast) ty = i + 2; else for (let j = k - 1, d = 0; j > i + 1; j--) { if (op(tk[j], ')')) d++; else if (op(tk[j], '(')) d--; else if (!d && AD(tk[j]) === 'AS') { ty = j + 1; break; } }
+      if (ty < 0) continue;
+      islenen.add(ty); // (@x AS nvarchar) içindeki @x parametre tanımı değildir
+      if (op(tk[ty + 1], '(')) continue;
+      const ic = cast ? tk.slice(i + 2, ty - 1) : tk.slice(ty + 2, k), son = ic[ic.length - 1];
+      const tek = ic.length === 1 || (ic.length <= 5 && ic.every((x, j) => (j % 2 ? op(x, '.') : x.t === 'word' || x.t === 'qid')));
+      if (!tek || !son) { if (ic.some(x => x.t === 'word' && UZUN_ISLEV.test(x.u)) && !ic.some(x => op(x, '(') && /^(LEN|LEFT|RIGHT|DATALENGTH|CHARINDEX)$/.test(AD(tk[tk.indexOf(x) - 1])))) tur(ty, { sev: 'mid', n: 30, ne: 'cast' }); continue; }
+      // Türü bilinen değer: metinse kesilir, sayı ya da tarihse 30 karakter yeter. Bilinmiyorsa yalnız adı metin ya da tutar diyorsa söylenir.
+      const deg = son.t === 'param' ? degisken.get(son.v.toLowerCase()) : son.t === 'str' ? (son.v.length > 30 ? 'metin' : 'kisa') : son.t === 'num' ? (son.v.includes('.') ? 'kesir' : 'sayi') : h.colKind(son.s);
+      const ad = son.t === 'word' || son.t === 'qid' || son.t === 'param' ? son.v : '';
+      if (deg === 'metin') tur(ty, { sev: 'mid', n: 30, ne: 'cast' });
+      else if (deg === 'kesir') tur(ty, { sev: 'mid', ne: 'cast', kesir: true });
+      else if (!deg && METIN.has(AD(tk[ty])) && METIN_ADI.test(ad)) tur(ty, { sev: 'info', n: 30, ne: 'cast' });
+      else if (!deg && TUTAR_ADI.test(ad)) tur(ty, { sev: 'mid', ne: 'cast', kesir: true });
+      continue;
+    }
+    // DECLARE @a varchar · @a varchar = '…' (parametre): boy 1
+    if (t.t === 'param' && t.v[0] === '@' && t.v[1] !== '@') {
+      const j = AD(tk[i + 1]) === 'AS' ? i + 2 : i + 1;
+      if (islenen.has(j)) continue;
+      const boy = op(tk[j + 1], '(') && tk[j + 2] ? tk[j + 2] : null, y = AD(tk[j]);
+      if (/^(N?VARCHAR|N?CHAR|N?TEXT|SYSNAME|XML)$/.test(y)) degisken.set(t.v.toLowerCase(), boy && boy.t === 'num' && +boy.v <= 30 || (!boy && /CHAR$/.test(y)) ? 'kisa' : 'metin');
+      else if (/^(DECIMAL|NUMERIC|DEC)$/.test(y)) degisken.set(t.v.toLowerCase(), boy && op(tk[j + 3], ',') ? 'kesir' : 'sayi');
+      else if (/^(MONEY|SMALLMONEY|FLOAT|REAL)$/.test(y)) degisken.set(t.v.toLowerCase(), 'kesir');
+      else if (/^(TINYINT|SMALLINT|INT|INTEGER|BIGINT|BIT|DATE|DATETIME|DATETIME2|SMALLDATETIME|TIME|DATETIMEOFFSET|UNIQUEIDENTIFIER)$/.test(y)) degisken.set(t.v.toLowerCase(), y === 'UNIQUEIDENTIFIER' ? 'metin' : 'sayi');
+      if (METIN.has(y) || KESIR.has(AD(tk[j]))) tur(j, { sev: 'high', n: 1, ne: 'var', kesir: true });
+    }
+    // Tetikleyicide SELECT @x = sütun FROM inserted: çok satırlı güncellemede yalnız bir satır işlenir
+    if (tetik && u === 'CURSOR') imlec = true;
+    if (tetik && !imlec && u === 'SELECT') {
+      let d = 0, atama = null, toplu = false, dal = -1, sinir = false;
+      for (let j = i + 1; j < tk.length && j < i + 400; j++) {
+        const x = tk[j], xu = AD(x);
+        if (x.t === 'go' || op(x, ';')) break;
+        if (op(x, '(')) d++; else if (op(x, ')')) { if (--d < 0) break; }
+        else if (!d && x.t === 'word' && xu === 'FROM' && dal < 0) dal = j;
+        else if (!d && x.t === 'word' && dal < 0 && TOPLU.has(xu) && op(tk[j + 1], '(')) toplu = true;
+        else if (!d && dal < 0 && x.t === 'param' && op(tk[j + 1], '=') && !atama) atama = x;
+        else if (!d && dal > 0 && x.t === 'word' && ['SELECT', 'UPDATE', 'INSERT', 'DELETE', 'IF', 'SET', 'EXEC', 'END', 'DECLARE'].includes(xu)) break;
+        else if (!d && dal > 0 && x.t === 'word' && ['WHERE'].includes(xu)) sinir = true;
+        else if (!d && dal > 0 && ['INSERTED', 'DELETED'].includes(xu) && ['FROM', 'JOIN'].includes(AD(tk[j - 1])) && atama && !toplu && !sinir) { add('triggerOneRow', 'mid', at(atama), { v: atama.v, table: xu.toLowerCase() }); break; }
+      }
+    }
+  }
+  // INSERT INTO t VALUES (…) / SELECT …: sütun adı yok. Geçici tablo ve tablo değişkeni aynı betikte kurulur, sırası bellidir
+  for (const st of res.statements) {
+    const ps = st.kind === 'insert' && res.parsed.statements[st.index];
+    if (!ps || ps.columns && ps.columns.length || ps.execProc || !ps.query || !ps.query.body || st.dynamic || !st.target || /^[#@]|\.\.#/.test(String(st.target)) || !h.readOk(st)) continue;
+    if (/\bDEFAULT\s+VALUES\b/i.test(sql.slice(st.s, st.end)) || (ps.query.body.items || []).some(it => it.star)) continue; // SELECT *: selectStarInsert söyler
+    add('insertNoColumns', 'info', { stmt: st.index, line: st.line, s: st.s, node: st.result }, { table: st.target });
+  }
+}
+
+// T-SQL ikinci grup (30 Aralık 2026): yanlış sonuç, yarım kalan işlem ve güvenlik. Her kural gerçek dosyalarda denenip
+// zararsız yerde çok söyleyen yazımları dışarıda bırakacak biçimde daraltıldı; biçim kuralı yoktur.
+const KARSI = new Set(['=', '<', '>', '<>', '!=', '<=', '>=', '!<', '!>']);
+const TOPLAM = /^(COUNT|COUNT_BIG|SUM|MIN|MAX|AVG|STRING_AGG|JSON_ARRAYAGG|JSON_OBJECTAGG|STDEV|STDEVP|VAR|VARP|CHECKSUM_AGG|APPROX_COUNT_DISTINCT|GROUPING|ROW_NUMBER)$/;
+const TEK_SATIR_ADI = /(config|setting|param|option|ayar|control|version|system|dual|context|vars?$)/i; // tek satırlık ayar tabloları
+const SIMDI = /^(GETDATE|SYSDATETIME|GETUTCDATE|SYSUTCDATETIME|CURRENT_TIMESTAMP)$/;
+const TARIH_TURU = /^(DATE|DATETIME|DATETIME2|SMALLDATETIME)$/;
+
+function tsqlRules2(res, add, h) {
+  const { sql } = res, hepsi = tokenize(sql, 'tsql'), at = h.at;
+  const op = (t, v) => !!t && t.t === 'op' && t.v === v, adMi = t => !!t && (t.t === 'word' || t.t === 'qid');
+  const satirBasi = t => { const b = sql.lastIndexOf('\n', t.s - 1) + 1, on = sql.slice(b, t.s); return /^[ \t]*$/.test(on) ? on : null; };
+  const partiler = []; { let p = []; for (const t of hepsi) if (t.t === 'go') { partiler.push(p); p = []; } else p.push(t); partiler.push(p); }
+  const commitVar = hepsi.some(t => t.t === 'word' && (t.u === 'COMMIT' || t.u === 'ROLLBACK'));
+  let unicode = null, unicodeSay = 0;
+  for (const tk of partiler) {
+    if (!tk.length) continue;
+    const kap = i => { let d = 0; for (let j = i; j < tk.length; j++) { if (op(tk[j], '(')) d++; else if (op(tk[j], ')') && --d === 0) return j; } return -1; };
+    const var_ = u => tk.some(t => t.t === 'word' && t.u === u);
+    // Parti bir yordamsa parametreleri: ad → tür
+    const y0 = tk.findIndex((t, i) => /^(PROC|PROCEDURE|FUNCTION)$/.test(AD(t)) && /^(CREATE|ALTER)$/.test(AD(tk[i - 1])));
+    const y1 = y0 < 0 ? -1 : tk.findIndex((t, i) => i > y0 && AD(t) === 'AS' && tk[i - 1] && tk[i - 1].t !== 'param');
+    const tanim = new Map(), param = new Set();
+    tk.forEach((t, i) => {
+      if (t.t !== 'param' || t.v[0] !== '@' || t.v[1] === '@') return;
+      const j = AD(tk[i + 1]) === 'AS' ? i + 2 : i + 1, tur = AD(tk[j]);
+      if (!/^(N?VARCHAR|N?CHAR|SYSNAME|N?TEXT|DATE|DATETIME|DATETIME2|SMALLDATETIME|FLOAT|REAL)$/.test(tur) || AD(tk[i - 1]) === 'CAST' || (op(tk[i - 1], '(') && /CAST$/.test(AD(tk[i - 2])))) return;
+      const ad = t.v.toLowerCase(), boy = op(tk[j + 1], '(') && tk[j + 2] && tk[j + 2].t === 'num' ? +tk[j + 2].v : null;
+      if (!tanim.has(ad)) tanim.set(ad, { tur, boy });
+      if (y0 >= 0 && i > y0 && i < y1 && /CHAR$|SYSNAME|TEXT/.test(tur)) param.add(ad);
+    });
+    const calistirir = tk.some((t, i) => (/^(EXEC|EXECUTE)$/.test(AD(t)) && op(tk[i + 1], '(')) || AD(t) === 'SP_EXECUTESQL');
+    // Çalıştırılan metin değişkenleri: EXEC(@sql), sp_executesql @sql. Parametre QUOTENAME/REPLACE'ten geçirilip yeniden atanmışsa temizdir
+    const calisan = new Set();
+    tk.forEach((t, i) => { if (/^(EXEC|EXECUTE)$/.test(AD(t)) && op(tk[i + 1], '(')) { const k = kap(i + 1); for (let j = i + 2; j < k; j++) if (tk[j].t === 'param') calisan.add(tk[j].v.toLowerCase()); } if (AD(t) === 'SP_EXECUTESQL') { const j = op(tk[i + 1], ']') ? i + 2 : i + 1, k = tk[j] && tk[j].t === 'param' && op(tk[j + 1], '=') ? j + 2 : j; if (tk[k] && tk[k].t === 'param') calisan.add(tk[k].v.toLowerCase()); } // ilk değer çalışan metindir, sonrakiler parametre
+      if (t.t === 'param' && op(tk[i + 1], '=') && /^(QUOTENAME|REPLACE|PARSENAME)$/.test(AD(tk[i + 2]))) param.delete(t.v.toLowerCase()); });
+    let atomik = var_('TRY') || var_('XACT_ABORT') || tk.some(t => t.t === 'param' && /^@@(error|trancount)$/i.test(t.v));
+    const soylendi = new Set(), ilk = k => !soylendi.has(k) && !!soylendi.add(k); // partide bir kez söylenir
+    const enj = calistirir && param.size ? enjeksiyon(tk, param, calisan, kap) : []; // yordam başına tek uyarı: parametrelerin hepsi aynı iletide
+    if (enj.length) add('sqlInjection', 'mid', at(enj[0]), { v: [...new Map(enj.map(x => [x.v.toLowerCase(), x.v])).values()].join(', ') });
+
+    for (let i = 0; i < tk.length; i++) {
+      const t = tk[i], u = AD(t), n = tk[i + 1], o = tk[i - 1];
+      // ISNULL(@kisa, 'daha uzun metin'): sonuç ilk değerin boyunda kesilir (COALESCE kesmez)
+      if (t.t === 'word' && u === 'ISNULL' && op(n, '(') && tk[i + 2] && tk[i + 2].t === 'param' && op(tk[i + 3], ',') && tk[i + 4] && tk[i + 4].t === 'str' && op(tk[i + 5], ')')) {
+        const v = tanim.get(tk[i + 2].v.toLowerCase());
+        if (v && v.boy && /CHAR$/.test(v.tur) && tk[i + 4].v.length > v.boy) { const son = tk[i + 5].e; add('isnullTruncate', 'high', at(t), h.fx({ v: tk[i + 2].v, n: v.boy, lit: tk[i + 4].v.slice(0, 40), cut: tk[i + 4].v.slice(0, v.boy) }, sql.slice(t.s, son), 'COALESCE' + sql.slice(t.e, son), t)); }
+      }
+      // (SELECT sütun FROM t): tek değer beklenen yerde, WHERE/TOP/toplam yok
+      if (op(t, '(') && AD(n) === 'SELECT' && o) {
+        const oo = tk[i - 2], islev = op(o, '(') && /^(ISNULL|COALESCE|NULLIF|CAST|CONVERT)$/.test(AD(oo));
+        const deger = (o.t === 'op' && (KARSI.has(o.v) || /^[+\-*/]$/.test(o.v))) || islev || ((op(o, ',') || AD(o) === 'SELECT') && derinSelect(tk, i));
+        const k = deger ? kap(i) : -1;
+        if (k > 0) {
+          let d = 0, from = -1, kotu = false, virgul = 0;
+          for (let j = i + 2; j < k; j++) {
+            const x = tk[j], xu = AD(x);
+            if (op(x, '(')) { if (from < 0 && TOPLAM.test(AD(tk[j - 1]))) kotu = true; d++; } else if (op(x, ')')) d--;
+            else if (!d) { if (x.t === 'word' && /^(TOP|WHERE|UNION|EXCEPT|INTERSECT|GROUP|HAVING|JOIN|APPLY|FOR|DISTINCT)$/.test(xu)) kotu = true; else if (x.t === 'word' && xu === 'FROM') from = j; else if (from < 0 && op(x, ',')) virgul++; else if (from < 0 && op(x, '*') && AD(tk[j - 1]) === 'SELECT') kotu = true; }
+            if (kotu) break;
+          }
+          const sonra = from > 0 ? tk.slice(from + 1, k) : [];
+          if (!kotu && from > 0 && !virgul && adMi(sonra[0]) && !sonra.some(x => op(x, '(') || op(x, ',')) && !/^(#|sys$|inserted$|deleted$|information_schema$)/i.test(sonra[0].v) && !sonra.some(x => adMi(x) && TEK_SATIR_ADI.test(x.v))) {
+            const tablo = tabloAdi(sonra); if (new RegExp('(^|[\\s,;])\\[?' + String(tablo).replace(/[^\w]/g, '.') + '\\]?\\s*(\\([^()]*\\)\\s*)?AS\\s*\\(', 'i').test(sql.slice(0, t.s))) return; // kaynak bir CTE: kaç satır verdiği adından anlaşılmaz
+            add('scalarManyRows', 'mid', at(n), { table: tablo, expr: h.kisa(sql.slice(t.s, tk[k].e)) });
+          }
+        }
+      }
+      // SELECT @x = sütun FROM t: WHERE/TOP yok, hangi satırın değeri kaldığı belli değil
+      if (t.t === 'word' && u === 'SELECT' && n && n.t === 'param' && op(tk[i + 2], '=') && !op(o, '(') && AD(o) !== 'FOR') {
+        let d = 0, from = -1, kotu = false, ayni = false, sutun = false, j = i + 3;
+        for (; j < tk.length; j++) {
+          const x = tk[j], xu = AD(x);
+          if (op(x, ';')) break;
+          if (op(x, '(')) { if (from < 0 && TOPLAM.test(AD(tk[j - 1]))) kotu = true; d++; } else if (op(x, ')')) { if (--d < 0) break; }
+          else if (x.t === 'param' && from < 0 && x.v.toLowerCase() === n.v.toLowerCase()) ayni = true;
+          else if (!d && x.t === 'word') {
+            if (xu === 'FROM') from = j; else if (/^(WHERE|TOP|GROUP|HAVING|JOIN|UNION|APPLY|PIVOT)$/.test(xu)) { kotu = true; break; }
+            else if ((from < 0 || j > from + 1) && /^(SELECT|SET|IF|ELSE|END|BEGIN|EXEC|EXECUTE|INSERT|UPDATE|DELETE|DECLARE|PRINT|RETURN|WHILE|RAISERROR|MERGE|OPEN|COMMIT|WITH|TRUNCATE|DROP|CREATE)$/.test(xu) && !(from < 0 && xu === 'END') && !(xu === 'WITH' && op(tk[j + 1], '('))) break; // WITH (NOLOCK) tablo ipucudur, yeni ifade değil
+            else if (from < 0 && !op(tk[j + 1], '(') && xu !== 'NULL') sutun = true;
+          } else if (!d && x.t === 'qid' && from < 0) sutun = true;
+          else if (!d && from > 0 && op(x, ',')) kotu = true;
+        }
+        const s = from > 0 ? tk.slice(from + 1, j) : [];
+        if (from > 0 && !kotu && !ayni && sutun && adMi(s[0]) && !s.some(x => adMi(x) && /^(sys|information_schema)$/i.test(x.v)) && !/^(#|sys$|inserted$|deleted$|information_schema$|openjson|openquery|openrowset)/i.test(s[0].v) && !op(tk[from + 2], '(') && !s.some(x => op(x, '(') || (adMi(x) && TEK_SATIR_ADI.test(x.v))) && !tk.slice(0, i).some((x, q) => adMi(x) && x.v.toLowerCase() === s[0].v.toLowerCase() && ((AD(tk[q + 1]) === 'AS' && op(tk[q + 2], '(')) || (op(tk[q + 1], '(') && AD(tk[kap(q + 1) + 1]) === 'AS'))) /* WITH ad (sütun) AS (…) */) add('assignManyRows', 'mid', at(n), { v: n.v, table: tabloAdi(s), ...(s.some(x => x.t === 'word' && x.u === 'ORDER') ? { sirali: true } : {}) });
+      }
+      // '31.12.2026' / '01/02/2026': günün ve ayın yeri oturum diline bağlı
+      if (t.t === 'str' && /^\d{1,2}[./-]\d{1,2}[./-]\d{4}(\s|$)/.test(t.v)) {
+        const oo = tk[i - 2], v = oo && oo.t === 'param' ? tanim.get(oo.v.toLowerCase()) : null;
+        const cevir = (op(o, '(') && /CAST$/.test(AD(oo)) && AD(n) === 'AS' && TARIH_TURU.test(AD(tk[i + 2]))) || (op(o, ',') && TARIH_TURU.test(AD(oo)) && /CONVERT$/.test(AD(tk[i - 4])) && op(n, ')'));
+        const bitis = AD(o) === 'BETWEEN' || (AD(o) === 'AND' && oo && oo.t === 'str' && AD(tk[i - 3]) === 'BETWEEN');
+        const karsi = o && o.t === 'op' && KARSI.has(o.v) && ((v && TARIH_TURU.test(v.tur)) || (TARIH_TURU.test(AD(oo)) && !op(tk[i - 1], ',')) || (adMi(oo) && /(date|time|tarih|zaman|gun|day)/i.test(oo.v)));
+        const [a, b, y] = t.v.split(/[./\-\s]/); if (+a !== +b && (cevir || bitis || karsi)) { const iki = +a <= 12 && +b <= 12; add('dateLanguage', 'mid', at(t), { lit: t.v, two: iki, a: `${y}-${b.padStart(2, '0')}-${a.padStart(2, '0')}`, b: `${y}-${a.padStart(2, '0')}-${b.padStart(2, '0')}` }); }
+      }
+      if (t.t === 'word' && u === 'BEGIN' && /^(TRAN|TRANSACTION)$/.test(AD(n))) {
+        let yaz = 0; for (let j = i + 2; j < tk.length && !(tk[j].t === 'word' && tk[j].u === 'COMMIT'); j++) if (tk[j].t === 'word' && /^(INSERT|UPDATE|DELETE|MERGE)$/.test(tk[j].u) && !/^(ON|FOR|AFTER|OF|THEN)$/.test(AD(tk[j - 1])) && !op(tk[j + 1], '(')) yaz++;
+        if (!commitVar) { if (ilk('commit')) add('tranNoCommit', 'mid', at(t), {}); }
+        else if (!atomik && yaz >= 2 && var_('COMMIT')) if (ilk('catch')) add('tranNoCatch', 'mid', at(t), { n: yaz });
+      }
+      // IF koşul ⏎ ifade1 ⏎ ifade2: iki satır da içerden yazılmış ama BEGIN yok
+      if (t.t === 'word' && (u === 'IF' || u === 'ELSE' || u === 'WHILE') && satirBasi(t) != null) {
+        const g0 = satirBasi(t); let d = 0, a = -1; // IF @debug = 1 PRINT … ⏎ EXEC …: PRINT'le başlayan bilerek yazılmıştır
+        for (let j = i + 1; j < tk.length; j++) { if (op(tk[j], '(')) d++; else if (op(tk[j], ')')) d--; else if (!d && tk[j].t === 'word' && /^(PRINT|SET|EXEC|EXECUTE|RAISERROR|DELETE|UPDATE|INSERT|BEGIN|SELECT|IF|RETURN|DECLARE|WITH|DROP|CREATE|TRUNCATE|THROW|GOTO|BREAK|ALTER|MERGE|FETCH|CONTINUE)$/.test(tk[j].u)) { a = j; break; } }
+        const A = tk[a], g1 = A && /^(SET|EXEC|EXECUTE|DELETE|UPDATE|INSERT)$/.test(A.u) ? satirBasi(A) : null;
+        if (g1 != null && g1.startsWith(g0) && g1.length > g0.length) {
+          d = 0;
+          for (let j = a + 1; j < tk.length; j++) {
+            if (op(tk[j], '(')) d++; else if (op(tk[j], ')')) d--;
+            const B = tk[j]; if (d || B.t !== 'word') continue;
+            const g2 = satirBasi(B); if (g2 == null) continue;
+            if (g2.length <= g0.length) break; // blok bitti
+            if (/^(PRINT|SET|EXEC|EXECUTE|DELETE|UPDATE|INSERT|SELECT|RETURN|RAISERROR)$/.test(B.u) && g2 === g1 && !(B.u === 'SET' && A.u === 'UPDATE') && !(A.u === 'INSERT' && /^(SELECT|EXEC|EXECUTE)$/.test(B.u)) && !/^(UNION|ALL|EXCEPT|INTERSECT|AS|ELSE)$/.test(AD(tk[j - 1])) && !op(tk[j - 1], ',') && !/\n[ \t\r]*\n/.test(sql.slice(tk[j - 1].e, B.s))) { add('ifNoBegin', 'mid', at(B), { kw: u, a: h.kisa(sql.slice(A.s, tk[Math.min(a + 5, tk.length - 1)].e)), b: h.kisa(sql.slice(B.s, tk[Math.min(j + 5, tk.length - 1)].e)) }); }
+            break;
+          }
+        }
+      }
+      // PASSWORD = 'gerçek değer'
+      if (t.t === 'str') {
+        const m = /\b(?:pwd|password)\s*=\s*([^;'"\s]+)/i.exec(t.v), deger = AD(tk[i - 2]) === 'PASSWORD' && op(o, '=') ? t.v : m ? m[1] : null;
+        if (deger && deger.length >= 4 && !/[<>*{}]|\$\(|^@|^\?+$|^x+$|password|parola|sifre|secret|your|example|change/i.test(deger)) if (ilk('par' + deger)) add('hardPassword', 'mid', at(t), {});
+        // Batı ve Türkçe dil sayfalarında olmayan harf, başında N yok. ğ, ş, İ söylenmez: Türkçe veritabanında bozulmaz
+        if (sql[t.s] === "'" && /[\p{L}]/u.test(t.v.replace(/[\x00-\xffğĞıİşŞŒœŠšŽžŸƒ]/g, '')) && o && ((o.t === 'op' && (KARSI.has(o.v) || o.v === ',' || o.v === '(')) || AD(o) === 'LIKE')) { unicodeSay++; if (!unicode) unicode = t; }
+      }
+      // DECLARE @Password … = 'MySecret123', SET @ApiKey = 'sk-…'
+      if (t.t === 'str' && op(o, '=')) {
+        let g = i - 2; if (tk[g] && tk[g].t !== 'param') { if (op(tk[g], ')')) while (g > 0 && !op(tk[g], '(')) g--; if (op(tk[g], '(')) g--; g--; }
+        const v = tk[g]; if (v && v.t === 'param' && /(password|passwd|pwd|parola|sifre|secret|api_?key|access_?key|auth_?token|access_?token)$/i.test(v.v) && t.v.length >= 6 && /\d/.test(t.v) && !/[\s<>*{}@%]|\$\(|^x+$|your|example|change/i.test(t.v) && (AD(tk[g - 1]) === 'DECLARE' || AD(tk[g - 1]) === 'SET' || op(tk[g - 1], ',')) && ilk('par' + t.v)) add('hardPassword', 'mid', at(t), {});
+      }
+      // IF @x = @x
+      if (t.t === 'param' && n && n.t === 'op' && /^(=|<>|!=)$/.test(n.v) && tk[i + 2] && tk[i + 2].t === 'param' && tk[i + 2].v.toLowerCase() === t.v.toLowerCase() && !(tk[i + 3] && tk[i + 3].t === 'op' && /^[+\-*/%&|^.]/.test(tk[i + 3].v))) {
+        if (/^(IF|AND|OR|WHERE|WHEN|WHILE|NOT)$/.test(AD(o)) || (op(o, '(') && /^(IF|AND|OR|WHERE|WHEN|WHILE|NOT)$/.test(AD(tk[i - 2])))) add('selfCompare', 'high', at(t), { expr: sql.slice(t.s, tk[i + 2].e), ne: n.v !== '=', v: true });
+        else if (AD(o) === 'SET' && n.v === '=') add('noEffect', 'mid', at(t), { kind: 'assign', expr: sql.slice(t.s, tk[i + 2].e) });
+      }
+      // EXISTS (SELECT COUNT(*) …): GROUP BY'sız toplama hep bir satır verir, koşul hep doğru
+      if (t.t === 'word' && u === 'EXISTS' && op(n, '(') && AD(tk[i + 2]) === 'SELECT' && tk[i + 3] && /^(COUNT|COUNT_BIG|SUM|MAX|MIN|AVG)$/.test(AD(tk[i + 3])) && op(tk[i + 4], '(')) {
+        const k = kap(i + 1), c = kap(i + 4), f = AD(tk[c + 1]) === 'FROM' ? c + 1 : AD(tk[c + 2]) === 'FROM' ? c + 2 : AD(tk[c + 3]) === 'FROM' && AD(tk[c + 1]) === 'AS' ? c + 3 : -1; let d = 0;
+        if (k > 0 && c > 0 && f > 0 && !tk.slice(f, k).some(x => { if (op(x, '(')) d++; else if (op(x, ')')) d--; return !d && x.t === 'word' && /^(GROUP|HAVING|UNION|EXCEPT|INTERSECT|OFFSET)$/.test(x.u); })) add('existsAggregate', 'high', at(t), { fn: AD(tk[i + 3]), not: AD(o) === 'NOT' });
+      }
+      if (t.t === 'word' && u === 'NOT' && AD(n) === 'NOT') add('noEffect', 'mid', at(t), { kind: 'not' });
+      // HASHBYTES('MD5', …): kırılmış özet; SQL Server 2016'dan beri kullanımdan kalkıyor
+      if (t.t === 'word' && u === 'HASHBYTES' && op(n, '(') && tk[i + 2] && tk[i + 2].t === 'str' && /^(MD2|MD4|MD5|SHA|SHA1)$/i.test(tk[i + 2].v)) if (ilk('ozet')) add('weakHash', 'info', at(t), { alg: tk[i + 2].v.toUpperCase() });
+      // (SELECT COUNT(*) …) > 0: var mı diye bakmak için bütün satırlar sayılıyor
+      if (op(t, '(') && AD(n) === 'SELECT' && /^COUNT(_BIG)?$/.test(AD(tk[i + 2])) && op(tk[i + 3], '(') && /^(IF|WHERE|AND|OR|WHEN|NOT|WHILE)$/.test(AD(o))) {
+        const c = kap(i + 3), k = kap(i); if (k > 0 && AD(tk[c + 1]) === 'FROM' && tk[k + 1] && tk[k + 2] && ((/^(>|<>|!=|=)$/.test(tk[k + 1].v) && tk[k + 2].v === '0') || (tk[k + 1].v === '>=' && tk[k + 2].v === '1')) && !tk.slice(i + 1, k).some(x => /^(GROUP|HAVING)$/.test(AD(x)))) add('countExists', 'info', at(tk[i + 2]), { yok: tk[k + 1].v === '=' });
+      }
+      if (t.t === 'word' && u === 'CURSOR' && adMi(o) && AD(tk[i - 2]) === 'DECLARE') {
+        const ad = o.v.toLowerCase(), gecen = f => tk.some((x, j) => AD(x) === f && ((adMi(tk[j + 1]) && tk[j + 1].v.toLowerCase() === ad) || (AD(tk[j + 1]) === 'GLOBAL' && adMi(tk[j + 2]) && tk[j + 2].v.toLowerCase() === ad)));
+        if (gecen('OPEN') && !hepsi.some((x, j) => AD(x) === 'DEALLOCATE' && adMi(hepsi[j + 1]) && hepsi.slice(j + 1, j + 3).some(z => adMi(z) && z.v.toLowerCase() === ad)) && AD(n) !== 'LOCAL') add('cursorLeak', 'mid', at(o), { name: o.v });
+        // FETCH … INTO değişken sayısı, imlecin sütun sayısını tutmuyor
+        let f = -1; for (let j = i + 1; j < Math.min(tk.length, i + 14); j++) if (AD(tk[j]) === 'FOR' && AD(tk[j + 1]) === 'SELECT') { f = j + 2; break; }
+        if (f > 0) {
+          let d = 0, say = 1, bilinmez = false, j = f; for (; j < tk.length; j++) { const x = tk[j]; if (op(x, '(')) d++; else if (op(x, ')')) d--; else if (!d && op(x, ',')) say++; else if (!d && op(x, '*') && (op(tk[j - 1], '.') || op(tk[j - 1], ',') || /^(SELECT|DISTINCT)$/.test(AD(tk[j - 1])))) bilinmez = true; else if (!d && x.t === 'word' && x.u === 'FROM') break; }
+          if (!bilinmez && j < tk.length) for (let q = j; q < tk.length && !(AD(tk[q]) === 'CURSOR' && adMi(tk[q - 1]) && tk[q - 1].v.toLowerCase() === ad); q++) if (AD(tk[q]) === 'FETCH') { // aynı adla yeniden kurulan imleç ayrı sayılır
+            let r = q + 1; while (r < q + 8 && tk[r] && AD(tk[r]) !== 'INTO') r++; if (AD(tk[r]) !== 'INTO' || !adMi(tk[r - 1]) || tk[r - 1].v.toLowerCase() !== ad) continue; let c = 0, z = r + 1; while (tk[z] && tk[z].t === 'param') { c++; if (!op(tk[z + 1], ',')) break; z += 2; } if (c && c !== say) add('fetchMismatch', 'high', at(tk[q]), { name: o.v, cols: say, vars: c }); }
+        }
+      }
+      if (t.t === 'word' && u === 'ROWCOUNT' && AD(o) === 'SET' && n && !(n.t === 'num' && +n.v === 0) && !tk.slice(i + 1).some((x, j, L) => AD(x) === 'ROWCOUNT' && AD(L[j - 1]) === 'SET' && L[j + 1] && L[j + 1].v === '0')) add('rowcountLeft', 'mid', at(t), { n: n.v });
+      // a.x = a.x
+      if (adMi(t) && op(n, '.') && adMi(tk[i + 2]) && o && /^(WHERE|AND|OR)$/.test(AD(o)) && tk[i + 3] && tk[i + 3].t === 'op' && /^(=|<>|!=)$/.test(tk[i + 3].v) && adMi(tk[i + 4]) && op(tk[i + 5], '.') && adMi(tk[i + 6]) && !(tk[i + 7] && tk[i + 7].t === 'op' && /^[.+\-*/%&|]$/.test(tk[i + 7].v))
+        && tk[i + 4].v.toLowerCase() === t.v.toLowerCase() && tk[i + 6].v.toLowerCase() === tk[i + 2].v.toLowerCase()) add('selfCompare', 'high', at(t), { expr: sql.slice(t.s, tk[i + 6].e), ne: tk[i + 3].v !== '=' });
+      // DATEDIFF(YEAR, dogum_tarihi, GETDATE()): yaş değil, yılbaşı sayısı
+      if (t.t === 'word' && u === 'DATEDIFF' && op(n, '(') && /^(YEAR|YY|YYYY)$/.test(AD(tk[i + 2]))) {
+        const k = kap(i + 1), ic = tk.slice(i + 3, k); if (k > 0 && ic.some(x => (adMi(x) || x.t === 'param') && /(birth|dob$|dogum|doğum)/i.test(x.v)) && ic.some(x => SIMDI.test(AD(x)) || x.t === 'param') && !op(tk[k + 1], '-') && !tk.slice(Math.max(0, i - 6), i).some(x => AD(x) === 'DATEADD')) add('ageByYear', 'mid', at(t), { expr: h.kisa(sql.slice(t.s, tk[k].e)) });
+      }
+      // Tutar için FLOAT; TEXT/NTEXT/IMAGE
+      if ((adMi(t) || t.t === 'param') && adMi(n) && (o && (op(o, '(') || op(o, ',') || /^(DECLARE|ADD)$/.test(AD(o))))) {
+        const k = op(tk[i + 2], '(') ? tk[i + 5] : tk[i + 2], son = !k || op(k, ',') || op(k, ')') || op(k, '=') || op(k, ';') || /^(NOT|NULL|DEFAULT|CONSTRAINT|COLLATE|PRIMARY|IDENTITY|CHECK)$/.test(AD(k));
+        if (son && /^(FLOAT|REAL)$/.test(AD(n)) && /(amount|price|balance|salary|tutar|fiyat|bakiye|maliyet|ucret|maas)$/i.test(t.v)) add('floatMoney', 'mid', at(t), { col: t.v, type: n.v.toLowerCase() });
+        else if (son && /^(TEXT|NTEXT|IMAGE)$/.test(AD(n))) if (ilk('eski' + AD(n))) add('oldTypes', 'info', at(n), { type: n.v.toLowerCase(), to: AD(n) === 'IMAGE' ? 'varbinary(max)' : AD(n) === 'NTEXT' ? 'nvarchar(max)' : 'varchar(max)' });
+      }
+      if (t.t === 'word' && u === 'ANSI_NULLS' && AD(n) === 'OFF' && !tk.slice(Math.max(0, i - 6), i).some(x => AD(x) === 'DATABASE')) if (ilk('ansi')) add('ansiNullsOff', 'mid', at(t), {});
+    }
+  }
+  if (unicode) add('unicodeLiteral', 'info', at(unicode), h.fx({ lit: unicode.v.slice(0, 40), n: unicodeSay }, sql.slice(unicode.s, unicode.e), 'N' + sql.slice(unicode.s, unicode.e), unicode));
+}
+// Yordam parametresi çalıştırılan metne ulaşıyor mu: atamalar izlenir (@ara → @sql, CONCAT, UPPER, DECLARE @sql … =).
+// QUOTENAME, REPLACE(@p, …) ve sayıya çevirme temizler; REPLACE'in yerine koyduğu metin ve alt sorgunun SELECT listesi taşır; CASE koşulundaki parametre metne girmez.
+const GECIRIR = /^(CONCAT|CONCAT_WS|UPPER|LOWER|LTRIM|RTRIM|TRIM|ISNULL|COALESCE|LEFT|RIGHT|SUBSTRING|N?VARCHAR|N?CHAR)$/;
+const SQL_SOZ = /\b(select|where|from|and|or|order\s+by|exec|update|delete|insert|like|join|in)\b/i;
+function enjeksiyon(tk, param, calisan, kap) {
+  const op = (t, v) => !!t && t.t === 'op' && t.v === v, ad = t => t.v.toLowerCase(), METIN = /^(N?VARCHAR|N?CHAR|SYSNAME|N?TEXT)$/;
+  // a..b arasındaki ifadenin metne taşıdığı parametreler
+  const tasinan = (a, b) => {
+    const out = [], yig = [{ gec: true }]; let kosul = 0, sql = false;
+    for (let j = a; j < b; j++) {
+      const x = tk[j], u = AD(x), son = yig[yig.length - 1], ust = son.gec;
+      if (op(x, '(')) {
+        const f = AD(tk[j - 1]), k = kap(j), alt = AD(tk[j + 1]) === 'SELECT'; let gec = ust;
+        if (/^(TRY_)?CAST$/.test(f)) { let q = k - 1; while (q > j && AD(tk[q]) !== 'AS') q--; gec = ust && METIN.test(AD(tk[q + 1])); }
+        else if (/^(TRY_)?CONVERT$/.test(f)) gec = ust && METIN.test(AD(tk[j + 1]));
+        else if (f === 'REPLACE') { yig.push({ gec: false, rep: ust, sira: 0 }); continue; }
+        else if (tk[j - 1] && (tk[j - 1].t === 'word' || tk[j - 1].t === 'qid') && !/^(THEN|ELSE|AS|EXEC|EXECUTE|SELECT)$/.test(f)) gec = ust && GECIRIR.test(f) && !op(tk[j - 2], '.');
+        yig.push({ gec, alt });
+      } else if (op(x, ')')) { if (yig.length > 1) yig.pop(); }
+      else if (son.rep != null && op(x, ',')) son.gec = son.rep && ++son.sira === 2;
+      else if (son.alt && u === 'FROM') son.gec = false;
+      else if (u === 'WHEN' || (u === 'CASE' && AD(tk[j + 1]) !== 'WHEN')) kosul++;
+      else if (u === 'THEN') kosul = 0;
+      else if (x.t === 'str') { if (SQL_SOZ.test(x.v)) sql = true; }
+      else if (x.t === 'param' && ust && !kosul) out.push(x);
+    }
+    return { out, sql };
+  };
+  const atama = [], bul = []; // { v, out, sql }
+  for (let i = 0; i < tk.length; i++) {
+    const t = tk[i];
+    if (/^(EXEC|EXECUTE)$/.test(AD(t)) && op(tk[i + 1], '(')) { const r = tasinan(i + 2, kap(i + 1)); if (r.sql) bul.push(...r.out.filter(x => param.has(ad(x)))); continue; }
+    if (!op(t, '=') && !op(t, '+=')) continue;
+    let g = i - 1; if (op(t, '=') && op(tk[g], '+')) g--;
+    if (tk[g] && tk[g].t !== 'param') { // DECLARE @x NVARCHAR(100) = …
+      if (op(tk[g], ')')) while (g > 0 && !op(tk[g], '(')) g--; if (op(tk[g], '(')) g--;
+      if (AD(tk[g - 1]) === 'AS') g--; g--; if (!tk[g] || tk[g].t !== 'param' || !/^DECLARE$/.test(AD(tk[g - 1])) && !op(tk[g - 1], ',')) continue;
+    } else if (!tk[g] || !/^(SET|SELECT)$/.test(AD(tk[g - 1])) && !op(tk[g - 1], ',')) continue;
+    let d = 0, j = i + 1, c = 0;
+    for (; j < tk.length; j++) { const x = tk[j], u = AD(x); if (op(x, '(')) d++; else if (op(x, ')')) { if (--d < 0) break; } else if (d) continue; else if (op(x, ',') || op(x, ';')) break; else if (u === 'CASE') c++; else if (u === 'END' && c) c--; else if (!c && x.t === 'word' && /^(FROM|WHERE|SELECT|SET|IF|ELSE|END|BEGIN|EXEC|EXECUTE|INSERT|UPDATE|DELETE|DECLARE|PRINT|RETURN|WHILE|RAISERROR|THROW|MERGE|OPEN|FETCH|WITH|COMMIT|OPTION|ORDER|GROUP|TRUNCATE|DROP|CREATE)$/.test(u)) break; }
+    atama.push({ v: ad(tk[g]), ...tasinan(i + 1, j) });
+  }
+  // Çalışan metne giden değişkenler, geriye doğru
+  const giden = new Set(calisan); for (let n = -1; n !== giden.size;) { n = giden.size; for (const a of atama) if (giden.has(a.v)) for (const x of a.out) if (!param.has(ad(x))) giden.add(ad(x)); }
+  for (const a of atama) if (a.sql && giden.has(a.v)) bul.push(...a.out.filter(x => param.has(ad(x)) && ad(x) !== a.v)); // @sql = @sql + …: çalışacak metin zaten dışarıdan geliyor
+  return bul.filter(x => !/quoted/i.test(x.v)).sort((x, y) => x.s - y.s);
+}
+// (SELECT …) bir SELECT listesinin parçası mı (VALUES, IN, FROM listesi değil)
+function derinSelect(tk, i) {
+  let d = 0; for (let j = i - 1; j >= 0 && j > i - 600; j--) { const x = tk[j]; if (x.t === 'op' && x.v === ')') d++; else if (x.t === 'op' && x.v === '(') { if (d === 0) return false; d--; } else if (!d && x.t === 'word') { if (x.u === 'SELECT') return true; if (/^(FROM|WHERE|VALUES|BY|IN|INTO|ON|EXEC)$/.test(x.u)) return false; } }
+  return false;
+}
+const tabloAdi = s => { let a = ''; for (const x of s) { if (x.t === 'word' && /^(AS|WITH|ORDER|OPTION)$/.test(x.u)) break; if (x.t === 'op' && x.v === '.') a += '.'; else if (a && !a.endsWith('.')) break; else if (x.t === 'word' || x.t === 'qid') a += x.v; else break; } return a; };
+
+// T-SQL üçüncü grup (31 Aralık 2026). Yaygın bir denetim aracının yayımladığı 128 kurallık listeyle karşılaştırınca
+// eksik çıkanlardan, çalışırken hata veren ya da veriyi etkileyenler. Biçim ve adlandırma kuralları bilerek alınmadı.
+// Belirteçler üzerinde çalışır: yordam çağrısı, imleç ve ALTER sorgu ağacına girmez.
+
+const soz_ = (t, ...u) => !!t && t.t === 'word' && u.includes(t.u);
+const imL = (t, v) => !!t && t.t === 'op' && t.v === v;
+const adBu = t => !!t && (t.t === 'word' || t.t === 'qid');
+const kucuk = x => String(x).toLowerCase();
+const SAYISAL = /^(TINYINT|SMALLINT|INT|INTEGER|BIGINT|DECIMAL|NUMERIC|DEC|MONEY|SMALLMONEY|FLOAT|REAL)$/;
+// İfade başlatan sözcükler: EXEC çağrısı burada biter
+const BASLAR = /^(SELECT|SET|IF|ELSE|END|BEGIN|EXEC|EXECUTE|INSERT|UPDATE|DELETE|DECLARE|PRINT|RETURN|WHILE|RAISERROR|THROW|MERGE|OPEN|CLOSE|FETCH|DEALLOCATE|COMMIT|ROLLBACK|WITH|TRUNCATE|DROP|CREATE|ALTER|GOTO|BREAK|CONTINUE|USE|GRANT|REVOKE|DENY|WAITFOR|SAVE|AS|CATCH|TRY)$/;
+const KALKTI = { 'eq*': '*= / =*', compute: 'COMPUTE', fastfirstrow: 'FASTFIRSTROW', password: 'BACKUP … WITH PASSWORD', concurrency: 'DBCC CONCURRENCYVIOLATION', readonlyfg: 'MODIFY FILEGROUP … READONLY' };
+const ESKI_TABLO = /^(SYSOBJECTS|SYSCOLUMNS|SYSINDEXES|SYSINDEXKEYS|SYSUSERS|SYSCOMMENTS|SYSDEPENDS|SYSFOREIGNKEYS|SYSREFERENCES|SYSTYPES|SYSPROCESSES|SYSDATABASES|SYSLOGINS|SYSFILES|SYSFILEGROUPS|SYSPERMISSIONS|SYSMEMBERS|SYSALTFILES|SYSLOCKINFO)$/;
+const ESKI_YORDAM = { SP_ADDUSER: 'CREATE USER', SP_DROPUSER: 'DROP USER', SP_ADDLOGIN: 'CREATE LOGIN', SP_DROPLOGIN: 'DROP LOGIN', SP_GRANTLOGIN: 'CREATE LOGIN … FROM WINDOWS', SP_ADDROLE: 'CREATE ROLE', SP_DROPROLE: 'DROP ROLE', SP_ADDROLEMEMBER: 'ALTER ROLE … ADD MEMBER', SP_DROPROLEMEMBER: 'ALTER ROLE … DROP MEMBER', SP_ADDSRVROLEMEMBER: 'ALTER SERVER ROLE … ADD MEMBER', SP_DROPSRVROLEMEMBER: 'ALTER SERVER ROLE … DROP MEMBER', SP_GRANTDBACCESS: 'CREATE USER', SP_REVOKEDBACCESS: 'DROP USER', SP_ADDTYPE: 'CREATE TYPE', SP_DROPTYPE: 'DROP TYPE', SP_DBOPTION: 'ALTER DATABASE … SET', SP_ATTACH_DB: 'CREATE DATABASE … FOR ATTACH', SP_DBCMPTLEVEL: 'ALTER DATABASE … SET COMPATIBILITY_LEVEL', SP_BINDRULE: 'CHECK', SP_BINDEFAULT: 'DEFAULT', SP_CHANGEOBJECTOWNER: 'ALTER SCHEMA … TRANSFER' };
+
+function tsqlRules3(res, add, h) {
+  const { sql } = res, hepsi = tokenize(sql, 'tsql'), at = h.at;
+  const soylendi = new Set(), ilk = k => !soylendi.has(k) && !!soylendi.add(k);
+  const partiler = []; { let p = []; for (const t of hepsi) if (t.t === 'go') { partiler.push(p); p = []; } else p.push(t); partiler.push(p); }
+  const satirda = (a, b) => /\n/.test(sql.slice(a.e, b.s));
+  // Bu dosyada kurulan yordamlar: ad → parametreler. İki kez farklı kurulan ya da yalnız dinamik metinde geçen denetlenmez
+  const yordam = new Map();
+  const adOku = (tk, i) => { const parca = []; let j = i; for (;;) { if (adBu(tk[j])) { parca.push(kucuk(tk[j].v)); j++; } else if (imL(tk[j], '.') && parca.length) parca.push('dbo'); else break; if (imL(tk[j], '.')) j++; else break; } return { parca, son: j }; }; // ad, sema.ad, db..ad
+  const anahtar = p => (p.length > 1 ? p.slice(-2) : ['dbo', p[0]]).join('.');
+  partiler.forEach((tk, pi) => {
+    tk.forEach((t, i) => {
+      if (!soz_(t, 'PROC', 'PROCEDURE') || !(soz_(tk[i - 1], 'CREATE') || soz_(tk[i - 1], 'ALTER'))) return;
+      const { parca, son } = adOku(tk, i + 1); if (!parca.length || parca.length > 2) return;
+      const ps = []; let j = son, d = 0, bekle = true, tamam = false;
+      for (; j < tk.length; j++) {
+        const x = tk[j];
+        if (imL(x, '(')) { if (!ps.length && !d) continue; d++; } else if (imL(x, ')')) { if (d) d--; } // CREATE PROC p (@a int): dıştaki ayraç parametre listesinindir
+        else if (d) continue;
+        else if (x.t === 'param' && bekle) { const tj = soz_(tk[j + 1], 'AS') ? j + 2 : j + 1; ps.push({ ad: kucuk(x.v), tur: AD(tk[tj]), varsayilan: false, cikis: false }); bekle = false; j = tj; }
+        else if (imL(x, ',')) bekle = true;
+        else if (imL(x, '=') && ps.length) ps[ps.length - 1].varsayilan = true;
+        else if (soz_(x, 'OUT', 'OUTPUT') && ps.length) ps[ps.length - 1].cikis = true;
+        else if (soz_(x, 'VARYING') && ps.length) ps[ps.length - 1].cikis = true;
+        else if (soz_(x, 'AS')) { tamam = true; break; }
+        else if (soz_(x, 'WITH', 'FOR')) { while (j < tk.length && !soz_(tk[j], 'AS')) { if (soz_(tk[j], 'EXECUTE', 'EXEC') && soz_(tk[j + 1], 'AS')) j += 2; j++; } tamam = j < tk.length; break; }
+      }
+      if (!tamam) return;
+      const k = anahtar(parca), imza = JSON.stringify(ps), once = yordam.get(k);
+      yordam.set(k, once && once.imza !== imza && !(once.bos || !ps.length) ? { belirsiz: true } : once && !ps.length ? once : { ps, imza, bos: !ps.length, parti: pi });
+    });
+  });
+
+  for (const tk of partiler) {
+    if (!tk.length) continue;
+    const kap = i => { let d = 0; for (let j = i; j < tk.length; j++) { if (imL(tk[j], '(')) d++; else if (imL(tk[j], ')') && --d === 0) return j; } return tk.length; };
+    const kur = tk.findIndex((t, i) => soz_(t, 'PROC', 'PROCEDURE', 'FUNCTION', 'TRIGGER', 'VIEW') && /^(CREATE|ALTER|OR)$/.test(AD(tk[i - 1])));
+    const govde = kur < 0 ? -1 : tk.findIndex((t, i) => i > kur && soz_(t, 'AS') && tk[i - 1] && tk[i - 1].t !== 'param' && !soz_(tk[i - 1], 'EXECUTE', 'EXEC'));
+    const tur = kur < 0 ? '' : AD(tk[kur]).slice(0, 4);
+    const dinamik = tk.some((t, i) => (soz_(t, 'EXEC', 'EXECUTE') && imL(tk[i + 1], '(')) || AD(t) === 'SP_EXECUTESQL');
+    const s0 = tk[0].s, s1 = tk[tk.length - 1].e;
+
+    // Kullanılmayan değişken, parametre, tablo değişkeni. Ad metnin içinde (dinamik SQL) geçiyorsa kullanılıyor sayılır
+    {
+      const parti = sql.slice(s0, s1), say = new Map();
+      for (const m of parti.matchAll(/@@?[\w$#\u0080-\uffff]+/g)) say.set(kucuk(m[0]), (say.get(kucuk(m[0])) || 0) + 1);
+      let decl = false, d = 0; const olmayan = [], prm = [];
+      for (let i = 0; i < tk.length; i++) {
+        const t = tk[i];
+        if (soz_(t, 'DECLARE')) { decl = true; d = 0; if (tk[i + 1] && tk[i + 1].t === 'param' && say.get(kucuk(tk[i + 1].v)) === 1) olmayan.push(tk[i + 1]); continue; }
+        if (!decl) continue;
+        if (imL(t, '(')) d++; else if (imL(t, ')')) d--; else if (imL(t, ';') || (!d && t.t === 'word' && BASLAR.test(t.u) && !soz_(t, 'AS'))) { decl = false; continue; }
+        else if (!d && imL(t, ',') && tk[i + 1] && tk[i + 1].t === 'param' && say.get(kucuk(tk[i + 1].v)) === 1) olmayan.push(tk[i + 1]);
+      }
+      if (tur === 'PROC' && govde > 0) for (let i = kur; i < govde; i++) if (tk[i].t === 'param' && (adBu(tk[i - 1]) || imL(tk[i - 1], ',') || imL(tk[i - 1], '(')) && say.get(kucuk(tk[i].v)) === 1) prm.push(tk[i]);
+      const adlar = l => l.slice(0, 6).map(x => x.v).join(', ') + (l.length > 6 ? ' …' : '');
+      const bos = govde > 0 && tk.length - govde < 12; // gövdesi boş taslak yordam
+      if (olmayan.length) add('unusedDecl', 'info', at(olmayan[0]), { names: adlar(olmayan), n: olmayan.length, kind: 'var' });
+      if (prm.length && !bos) add('unusedDecl', 'info', at(prm[0]), { names: adlar(prm), n: prm.length, kind: 'param' });
+    }
+
+    // İmleç: tanımlanmadan ya da açılmadan kullanım. Yalnız yordam içinde (betikte başka partide tanımlanmış olabilir)
+    if (tur === 'PROC' || tur === 'TRIG') {
+      const tanimli = new Set(), acilan = new Set(), ayarli = new Map();
+      tk.forEach((t, i) => { if (soz_(t, 'CURSOR') && tk[i - 1]) { const n = soz_(tk[i - 1], 'INSENSITIVE', 'SCROLL') ? (soz_(tk[i - 2], 'INSENSITIVE', 'SCROLL') ? tk[i - 3] : tk[i - 2]) : tk[i - 1]; if (adBu(n)) { tanimli.add(kucuk(n.v)); ayarli.set(kucuk(n.v), i); } } if (soz_(t, 'OPEN') && adBu(tk[i + 1])) acilan.add(kucuk((soz_(tk[i + 1], 'GLOBAL') ? tk[i + 2] : tk[i + 1] || {}).v)); });
+      if (!dinamik) for (let i = Math.max(govde, 0); i < tk.length; i++) {
+        const t = tk[i]; if (!soz_(t, 'OPEN', 'FETCH', 'CLOSE', 'DEALLOCATE')) continue;
+        if (tk[i - 1] && (soz_(tk[i - 1], 'AND', 'OR', 'BY') || imL(tk[i - 1], '.') || imL(tk[i - 1], ','))) continue;
+        let j = i + 1;
+        if (soz_(t, 'OPEN') && soz_(tk[j], 'SYMMETRIC', 'MASTER', 'KEY')) continue; if (soz_(t, 'CLOSE') && soz_(tk[j], 'SYMMETRIC', 'ALL', 'MASTER')) continue;
+        if (soz_(t, 'FETCH')) { if (soz_(tk[j], 'NEXT', 'PRIOR', 'FIRST', 'LAST', 'ABSOLUTE', 'RELATIVE')) { if (tk[j + 1] && (tk[j + 1].t === 'num' || (tk[j + 1].t === 'param' && !soz_(tk[j], 'NEXT')))) { if (soz_(tk[j + 2], 'ROWS', 'ROW')) continue; j++; } j++; } if (soz_(tk[j], 'ROWS', 'ROW')) continue; if (soz_(tk[j], 'FROM')) j++; }
+        if (soz_(tk[j], 'GLOBAL')) continue;
+        const n = tk[j]; if (!adBu(n) || (n.t === 'word' && BASLAR.test(n.u))) continue;
+        const ad = kucuk(n.v);
+        if (!tanimli.has(ad)) { if (ilk('imlec' + ad + s0)) add('cursorState', 'high', at(t), { name: n.v, kind: 'undeclared', cmd: t.u }); }
+        else if (soz_(t, 'FETCH', 'CLOSE') && !acilan.has(ad)) { if (ilk('imlecac' + ad + s0)) add('cursorState', 'high', at(t), { name: n.v, kind: 'closed', cmd: t.u }); }
+      }
+      for (let i = 0; i < tk.length; i++) if (soz_(tk[i], 'CURRENT') && soz_(tk[i + 1], 'OF') && adBu(tk[i + 2])) {
+        const k = ayarli.get(kucuk(tk[i + 2].v)); if (k == null) continue;
+        const f = tk.findIndex((x, q) => q > k && soz_(x, 'FOR')); if (tk.slice(k, f).some(x => soz_(x, 'READ_ONLY', 'FAST_FORWARD', 'STATIC'))) add('cursorState', 'high', at(tk[i]), { name: tk[i + 2].v, kind: 'readonly', cmd: 'CURRENT OF' });
+      }
+    }
+    // İmleç SELECT * ile kurulmuş, FETCH … INTO değişkenlere okuyor: tabloya sütun eklenince durur
+    tk.forEach((t, i) => {
+      if (!soz_(t, 'CURSOR') || !adBu(tk[i - 1])) return; let f = -1; for (let j = i + 1; j < i + 14 && tk[j]; j++) if (soz_(tk[j], 'FOR') && soz_(tk[j + 1], 'SELECT')) { f = j + 2; break; }
+      if (f > 0 && imL(tk[f], '*') && soz_(tk[f + 1], 'FROM') && adBu(tk[f + 2]) && !/^[#@]/.test(tk[f + 2].v) && tk.some((x, q) => q > f && soz_(x, 'INTO') && tk[q + 1] && tk[q + 1].t === 'param' && adBu(tk[q - 1]) && kucuk(tk[q - 1].v) === kucuk(tk[i - 1].v))) add('cursorState', 'mid', at(tk[i - 1]), { name: tk[i - 1].v, kind: 'star', cmd: 'FETCH' });
+    });
+
+    // ROLLBACK var, BEGIN TRAN yok (yordamda): çağıranın işlemini de geri alır
+    if (tur === 'PROC' && govde > 0 && !dinamik) {
+      const r = tk.findIndex((t, i) => i > govde && soz_(t, 'ROLLBACK') && !(adBu(tk[i + 1]) && soz_(tk[i + 1], 'TRAN', 'TRANSACTION') && adBu(tk[i + 2]) && !BASLAR.test(AD(tk[i + 2]))));
+      if (r > 0 && !tk.some((t, i) => (soz_(t, 'BEGIN', 'SAVE') && soz_(tk[i + 1], 'TRAN', 'TRANSACTION')) || (t.t === 'param' && kucuk(t.v) === '@@trancount') || soz_(t, 'XACT_STATE', 'IMPLICIT_TRANSACTIONS'))) add('rollbackNoBegin', 'mid', at(tk[r]), {});
+    }
+
+    for (let i = 0; i < tk.length; i++) {
+      const t = tk[i], u = AD(t), n = tk[i + 1], o = tk[i - 1];
+      // EXEC yordam …: imzası bu dosyada yazılı
+      if (soz_(t, 'EXEC', 'EXECUTE') && n && !imL(n, '(') && !soz_(n, 'AS') && !soz_(o, 'WITH', 'GRANT', 'DENY', 'REVOKE', ',') && !imL(o, ',')) {
+        const j0 = n.t === 'param' && imL(tk[i + 2], '=') ? i + 3 : i + 1;
+        if (adBu(tk[j0])) {
+          const { parca, son } = adOku(tk, j0), y = parca.length && parca.length <= 2 ? yordam.get(anahtar(parca)) : null;
+          if (y && y.ps) {
+            const arg = []; let j = son, bitti = false;
+            while (j < tk.length && !bitti) {
+              const x = tk[j]; if (imL(x, ';') || (x.t === 'word' && BASLAR.test(x.u))) break;
+              const a = { t: x, ad: null, deger: null, cikis: false }; // [@ad =] değer [OUTPUT]
+              if (x.t === 'param' && imL(tk[j + 1], '=')) { a.ad = kucuk(x.v); j += 2; }
+              if (imL(tk[j], '-') || imL(tk[j], '+')) j++;
+              a.deger = tk[j]; if (!a.deger || !['param', 'str', 'num', 'word', 'qid'].includes(a.deger.t)) { bitti = true; arg.length = 0; arg.bozuk = true; break; }
+              j++; if (soz_(tk[j], 'OUT', 'OUTPUT')) { a.cikis = true; j++; }
+              arg.push(a); if (imL(tk[j], ',')) { j++; continue; }
+              if (tk[j] && !imL(tk[j], ';') && !imL(tk[j], ')') && !(tk[j].t === 'word' && BASLAR.test(tk[j].u)) && !(adBu(tk[j]) && satirda(tk[j - 1], tk[j]))) arg.bozuk = true;
+              break;
+            }
+            if (!arg.bozuk) {
+              const ad = parca.join('.'), say = (kind, tt, x = {}) => add('procCall', kind === 'output' || kind === 'varType' ? 'mid' : 'high', at(tt), { proc: ad, kind, ...x });
+              const adsiz = arg.findIndex((a, q) => !a.ad && arg.slice(0, q).some(b => b.ad)), bilinmez = arg.find(a => a.ad && !y.ps.some(p => p.ad === a.ad));
+              if (bilinmez) say('unknown', bilinmez.t, { arg: bilinmez.t.v });
+              else if (adsiz >= 0) say('order', arg[adsiz].t);
+              else if (arg.length > y.ps.length) say('many', t, { n: arg.length, m: y.ps.length });
+              else {
+                const verilen = new Map(arg.map((a, q) => [a.ad || (y.ps[q] || {}).ad, a]));
+                const eksik = y.ps.filter(p => !p.varsayilan && !verilen.has(p.ad) && !/^(CURSOR)$/.test(p.tur) && SQLTUR.test(p.tur)); // tablo türü parametre verilmezse boş gelir
+                if (eksik.length) say('missing', t, { arg: eksik.map(p => p.ad).join(', ') });
+                for (const p of y.ps) {
+                  const a = verilen.get(p.ad); if (!a) continue;
+                  if (a.deger.t === 'str' && SAYISAL.test(p.tur) && a.deger.v.trim() && !/^[\s$]*[+-]?[\d.,]+(e[+-]?\d+)?\s*$/i.test(a.deger.v)) say('type', a.t, { arg: p.ad, type: kucuk(p.tur), val: h.kisa(a.deger.v).slice(0, 40) });
+                  if (a.deger.t === 'param' && !a.cikis && /^(?:DECIMAL|NUMERIC|DEC|MONEY|SMALLMONEY|FLOAT|REAL|TINYINT|SMALLINT|INT|INTEGER|BIGINT|DATE|DATETIME|DATETIME2|SMALLDATETIME)$/.test(p.tur)) { // metin değişken sayı ya da tarih parametresine: çevrilemeyen ilk değerde durur
+                    const k = tk.findIndex(x => x.t === 'param' && kucuk(x.v) === kucuk(a.deger.v)); // tanımlandığı yer; CAST(@yil AS char(4)) tanım değildir
+                    if (k > 0 && k < i && !(imL(tk[k - 1], '(') && /CAST$/.test(AD(tk[k - 2]))) && /^N?(VAR)?CHAR$/.test(AD(tk[soz_(tk[k + 1], 'AS') ? k + 2 : k + 1]))) say('varType', a.t, { arg: p.ad, type: kucuk(p.tur), v: a.deger.v });
+                  }
+                  if (a.cikis && !p.cikis) say('notOutput', a.t, { arg: p.ad });
+                  // Değişken yalnız DECLARE edilmiş (değer verilmemiş), çağrıdan sonra okunuyor: sonucu alması beklenmiş
+                  const once = tk.slice(0, i).filter(x => x.t === 'param' && kucuk(x.v) === kucuk(a.deger.v)), dj = once.length === 1 ? tk.indexOf(once[0]) : -1;
+                  if (!a.cikis && p.cikis && dj > 0 && soz_(tk[dj - 1], 'DECLARE') && !tk.slice(dj, i).some((x, q, L) => imL(x, '=') && !L.slice(0, q).some(z => imL(z, ',') || imL(z, ';'))) && tk.slice(j).some(x => x.t === 'param' && kucuk(x.v) === kucuk(a.deger.v))) say('output', a.t, { arg: p.ad, v: a.deger.v });
+                }
+              }
+            }
+          }
+        }
+      }
+      // ALTER TABLE t ADD s tür NOT NULL (DEFAULT yok): tabloda satır varsa hata verir
+      if (soz_(t, 'ALTER') && soz_(n, 'TABLE') && adBu(tk[i + 2])) {
+        const { parca, son } = adOku(tk, i + 2);
+        if (soz_(tk[son], 'ADD') && adBu(tk[son + 1]) && !/^#/.test(parca[parca.length - 1]) && !soz_(tk[son + 1], 'CONSTRAINT', 'PRIMARY', 'FOREIGN', 'UNIQUE', 'CHECK', 'DEFAULT', 'INDEX', 'PERIOD') && !imL(tk[son + 1], '(')) {
+          let j = son + 1, d = 0, bas = son + 1; const bak = (a, b) => {
+            const p = tk.slice(a, b); if (!adBu(p[0]) || soz_(p[0], 'CONSTRAINT', 'PRIMARY', 'FOREIGN', 'UNIQUE', 'CHECK', 'INDEX', 'PERIOD') || !adBu(p[1])) return;
+            const nn = p.findIndex((x, q) => soz_(x, 'NOT') && soz_(p[q + 1], 'NULL') && !soz_(p[q - 1], 'IS'));
+            if (nn > 0 && !p.some(x => soz_(x, 'DEFAULT', 'IDENTITY', 'ROWVERSION', 'TIMESTAMP', 'GENERATED', 'AS')) && ilk('nn' + parca.join('.') + kucuk(p[0].v))) add('addNotNull', 'mid', at(p[0]), { table: parca.join('.'), col: p[0].v });
+          };
+          for (; j < tk.length; j++) { const x = tk[j]; if (imL(x, '(')) d++; else if (imL(x, ')')) { if (--d < 0) break; } else if (!d && imL(x, ',')) { bak(bas, j); bas = j + 1; } else if (imL(x, ';') || (!d && x.t === 'word' && BASLAR.test(x.u) && !soz_(x, 'AS', 'WITH', 'SET'))) break; }
+          const kurulan = hepsi.some((x, q) => hepsi[q].s < t.s && soz_(x, 'CREATE') && soz_(hepsi[q + 1], 'TABLE') && anahtar(adOku(hepsi, q + 2).parca.slice(-2)) === anahtar(parca.slice(-2)));
+          if (!kurulan) bak(bas, j);
+        }
+        // WITH NOCHECK ADD CONSTRAINT … FOREIGN KEY: eldeki satırlar denetlenmez, iyileştirici kısıta güvenmez
+        if (soz_(tk[son], 'WITH') && soz_(tk[son + 1], 'NOCHECK') && soz_(tk[son + 2], 'ADD')) {
+          const c = soz_(tk[son + 3], 'CONSTRAINT') && adBu(tk[son + 4]) ? tk[son + 4] : null, ic = tk.slice(son + 3, son + 9);
+          if (ic.some(x => soz_(x, 'FOREIGN', 'CHECK')) && !(c && hepsi.some((x, q) => soz_(x, 'CHECK') && soz_(hepsi[q + 1], 'CHECK') && soz_(hepsi[q + 2], 'CONSTRAINT') && hepsi[q + 3] && (soz_(hepsi[q + 3], 'ALL') || kucuk(hepsi[q + 3].v) === kucuk(c.v))))) add('noCheck', 'mid', at(tk[son + 1]), { table: parca.join('.'), name: c ? c.v : '' });
+        }
+      }
+      // Aşağıdakiler bilgi düzeyindedir: sonuç doğru, iş gereksiz yavaş ya da okuyanı yanıltır
+      if (tur === 'TRIG' && i > govde && soz_(t, 'PRINT') && !tk.slice(kur, govde).some((x, q, L) => soz_(x, 'ON') && soz_(L[q + 1], 'DATABASE', 'ALL')) && ilk('tprint' + s0)) add('triggerResult', 'info', at(t), { kind: 'print' });
+      if (soz_(t, 'CURSOR') && soz_(tk[i - 2], 'DECLARE') && adBu(o)) {
+        const f = tk.findIndex((x, q) => q > i && soz_(x, 'FOR')), sec = tk.slice(i + 1, f < 0 ? i + 1 : f), c = kucuk(o.v), guncel = tk.some((x, q) => soz_(x, 'CURRENT') && soz_(tk[q + 1], 'OF') && tk[q + 2] && kucuk(tk[q + 2].v) === c), geri = tk.some((x, q) => soz_(x, 'FETCH') && soz_(tk[q + 1], 'PRIOR', 'FIRST', 'LAST', 'ABSOLUTE', 'RELATIVE'));
+        if (f > 0 && !guncel && !geri && !sec.some(x => soz_(x, 'FAST_FORWARD', 'STATIC', 'READ_ONLY', 'KEYSET', 'DYNAMIC', 'SCROLL')) && ilk('cop')) add('cursorOptions', 'info', at(o), { name: o.v });
+      }
+      if (soz_(t, 'SET') && !tk.slice(Math.max(0, i - 4), i).some(x => soz_(x, 'DATABASE')) && soz_(n, 'ANSI_PADDING', 'QUOTED_IDENTIFIER', 'CONCAT_NULL_YIELDS_NULL')) { // betiğin sonunda eski ayara dönen OFF sayılmaz: ardından bir şey kuruluyor olmalı
+        const q = hepsi.indexOf(t); let j = q + 1, off = false; while (hepsi[j] && (hepsi[j].t === 'word' || (hepsi[j].t === 'op' && hepsi[j].v === ',')) && !soz_(hepsi[j], 'ON', 'OFF')) j++; off = soz_(hepsi[j], 'OFF');
+        const ad = n.u, tekrar = hepsi.findIndex((x, z) => z > j && soz_(x, 'SET') && soz_(hepsi[z + 1], ad)), ara = hepsi.slice(j, tekrar < 0 ? undefined : tekrar);
+        if (off && ara.some((x, z) => soz_(x, 'CREATE', 'ALTER') && soz_(ara[z + 1], 'TABLE', 'PROC', 'PROCEDURE', 'VIEW', 'FUNCTION', 'TRIGGER', 'INDEX')) && ilk('set' + ad)) add('settingOff', 'info', at(t), { name: ad });
+        if (tur === 'PROC' && i > govde && ad === 'QUOTED_IDENTIFIER' && ilk('ici' + s0)) add('settingOff', 'info', at(t), { name: ad, kind: 'inside' });
+      }
+      if ((tur === 'PROC' || tur === 'TRIG') && i > govde && soz_(t, 'SET') && ((soz_(n, 'ANSI_WARNINGS', 'ANSI_PADDING', 'CONCAT_NULL_YIELDS_NULL') && soz_(tk[i + 2], 'OFF')) || (soz_(n, 'NUMERIC_ROUNDABORT') && soz_(tk[i + 2], 'ON'))) && ilk('ic' + n.u)) add('settingOff', 'info', at(t), { name: n.u, kind: 'run', to: tk[i + 2].u });
+      // CREATE TABLE #gecici (… CONSTRAINT ad …): kısıt adı tempdb'de tektir, aynı anda ikinci oturum hata alır
+      if (soz_(t, 'CREATE', 'ALTER') && soz_(n, 'TABLE') && adBu(tk[i + 2]) && /^#[^#]/.test(tk[i + 2].v)) {
+        const bas = i + 3, bit = soz_(t, 'CREATE') ? (imL(tk[bas], '(') ? kap(bas) : bas) : Math.min(tk.length, bas + 6);
+        for (let j = bas; j < bit; j++) if (soz_(tk[j], 'CONSTRAINT') && adBu(tk[j + 1]) && !soz_(tk[j - 1], 'DROP', 'CHECK', 'NOCHECK')) { if (soz_(tk[j + 2], 'FOREIGN', 'REFERENCES')) continue; add('tempConstraint', 'mid', at(tk[j + 1]), { table: tk[i + 2].v, name: tk[j + 1].v }); break; }
+      }
+      // CREATE TABLE #gecici (… REFERENCES …): SQL Server geçici tabloda yabancı anahtarı kurmaz
+      if (soz_(t, 'CREATE') && soz_(n, 'TABLE') && adBu(tk[i + 2]) && /^#/.test(tk[i + 2].v) && imL(tk[i + 3], '(')) { const r = tk.slice(i + 4, kap(i + 3)).find(x => soz_(x, 'REFERENCES')); if (r) add('noEffect', 'info', at(r), { kind: 'fk', table: tk[i + 2].v }); }
+      // CREATE TABLE: anahtar, tekil ya da kümelenmiş dizin yok (dosyanın hiçbir yerinde)
+      if (soz_(t, 'CREATE') && soz_(n, 'TABLE') && adBu(tk[i + 2])) {
+        const { parca, son } = adOku(tk, i + 2), ad = parca[parca.length - 1] || '', k = imL(tk[son], '(') ? kap(son) : -1;
+        if (k > 0 && parca.length <= 2 && !/^[#@]|^(?:stg|staging|tmp|temp|log|audit|bak|backup)|(?:stg|staging|tmp|temp|_log|log|audit|_bak|backup|import|load|history)$/i.test(ad) && !/^(?:stg|staging|ext|tmp|temp)$/i.test(parca[0])) {
+          const ic = tk.slice(son, k), sonra = tk.slice(k + 1, k + 40), bitis = sonra.findIndex(x => imL(x, ';') || (x.t === 'word' && BASLAR.test(x.u) && !soz_(x, 'WITH', 'AS'))), kuyruk = bitis < 0 ? sonra : sonra.slice(0, bitis);
+          const anahtarli = ic.some(x => soz_(x, 'PRIMARY', 'UNIQUE', 'CLUSTERED', 'COLUMNSTORE')) || kuyruk.some(x => /^(AS|WITH|DISTRIBUTION|HEAP|CLUSTERED|NODE|EDGE|LEDGER|MEMORY_OPTIMIZED|LOCATION|DATA_SOURCE)$/.test(AD(x)));
+          const baska = hepsi.some((x, q) => (soz_(x, 'TABLE') && soz_(hepsi[q - 1], 'ALTER') || soz_(x, 'ON') && hepsi.slice(Math.max(0, q - 6), q).some(z => soz_(z, 'INDEX'))) && kucuk((adOku(hepsi, q + 1).parca.slice(-1)[0]) || '') === ad && (soz_(x, 'ON') ? hepsi.slice(Math.max(0, q - 7), q).some(z => soz_(z, 'CLUSTERED', 'UNIQUE', 'COLUMNSTORE')) : hepsi.slice(q, q + 24).some(z => soz_(z, 'PRIMARY', 'CLUSTERED', 'UNIQUE'))));
+          if (!anahtarli && !baska && ilk('nokey')) add('noKey', 'info', at(tk[i + 2]), { table: parca.join('.') });
+        }
+      }
+      // ISNUMERIC('1e4'), ISNUMERIC('$'): 1 döner ama CAST … AS int hata verir
+      if (soz_(t, 'ISNUMERIC') && imL(n, '(') && ilk('isnum')) add('isNumeric', 'mid', at(t), { expr: h.kisa(sql.slice(t.s, (tk[kap(i + 1)] || t).e)) });
+      if (u === 'XP_CMDSHELL' && (soz_(o, 'EXEC', 'EXECUTE') || imL(o, '.')) && ilk('xp')) add('xpCmdshell', 'mid', at(t), {});
+
+      // Tetikleyici sonuç kümesi döndürüyor
+      if (tur === 'TRIG' && i > govde && soz_(t, 'SELECT') && !imL(o, '(') && !imL(o, ')') && !soz_(o, 'UNION', 'ALL', 'EXCEPT', 'INTERSECT', 'FOR', 'AS', 'INSERT', 'INTO', 'EXISTS') && ilk('tetik' + s0)) {
+        let d = 0, atama = false, ekleme = false; const ins = (() => { for (let j = i - 1; j > govde && !imL(tk[j], ';') && j > i - 60; j--) { if (soz_(tk[j], 'INSERT', 'WITH')) return true; if (tk[j].t === 'word' && BASLAR.test(tk[j].u) && !soz_(tk[j], 'AS')) return false; } return false; })();
+        for (let j = i + 1; j < tk.length; j++) { if (imL(tk[j], '(')) d++; else if (imL(tk[j], ')')) { if (--d < 0) break; } else if (!d) { if (tk[j].t === 'param' && imL(tk[j + 1], '=')) { atama = true; break; } if (soz_(tk[j], 'INTO')) { ekleme = true; break; } if (imL(tk[j], ';') || soz_(tk[j], 'FROM')) break; } }
+        if (!atama && !ekleme && !ins) add('triggerResult', 'mid', at(t), {}); else soylendi.delete('tetik' + s0);
+      }
+
+      // Kaldırılmış söz dizimi (yeni sürümde hata) ve kullanımdan kalkanlar
+      const kalk = k => { if (ilk('k' + k)) add('removedSyntax', 'high', at(t), { what: KALKTI[k] || k, kind: k }); }, eski = (k, to) => { if (ilk('e' + k)) add('deprecatedSyntax', 'info', at(t), { what: k, to }); };
+      if (t.t === 'op' && (t.v === '*=' || t.v === '=*') && adBu(o) && imL(tk[i - 2], '.') && adBu(n) && imL(tk[i + 2], '.') && tk.slice(Math.max(0, i - 80), i).some(x => soz_(x, 'WHERE'))) kalk('eq*');
+      if (soz_(t, 'COMPUTE') && imL(tk[i + 2], '(') && soz_(n, 'SUM', 'AVG', 'COUNT', 'MIN', 'MAX')) kalk('compute');
+      if (soz_(t, 'FASTFIRSTROW')) kalk('fastfirstrow');
+      if (soz_(t, 'BACKUP') && soz_(n, 'DATABASE', 'LOG')) for (let j = i + 2; j < i + 60 && tk[j] && !imL(tk[j], ';') && !soz_(tk[j], 'BACKUP', 'RESTORE', 'GO'); j++) if (soz_(tk[j], 'PASSWORD', 'MEDIAPASSWORD') && imL(tk[j + 1], '=')) { kalk('password'); break; } else if (soz_(tk[j], 'TO') && soz_(tk[j + 1], 'TAPE')) eski('BACKUP … TO TAPE', 'TO DISK / TO URL');
+      if (soz_(t, 'DBCC')) { if (soz_(n, 'CONCURRENCYVIOLATION')) kalk('concurrency'); else if (soz_(n, 'DBREINDEX')) eski('DBCC DBREINDEX', 'ALTER INDEX … REBUILD'); else if (soz_(n, 'INDEXDEFRAG')) eski('DBCC INDEXDEFRAG', 'ALTER INDEX … REORGANIZE'); else if (soz_(n, 'SHOWCONTIG')) eski('DBCC SHOWCONTIG', 'sys.dm_db_index_physical_stats'); }
+      if (soz_(t, 'PROC', 'PROCEDURE') && soz_(o, 'CREATE', 'ALTER') && (() => { const { son } = adOku(tk, i + 1); return imL(tk[son], ';') && tk[son + 1] && tk[son + 1].t === 'num'; })()) eski('CREATE PROCEDURE ad;1', 'ayrı adlı yordamlar');
+      if (t.t === 'op' && t.v === '::' && soz_(o, 'FROM', 'JOIN') && adBu(n) && /^fn_/i.test(n.v)) eski('::' + kucuk(n.v), 'sys.' + kucuk(n.v));
+      if (soz_(t, 'GROUP') && soz_(n, 'BY') && soz_(tk[i + 2], 'ALL')) eski('GROUP BY ALL', 'GROUP BY');
+      if (soz_(t, 'SETUSER') && (!o || imL(o, ';') || satirda(o, t))) eski('SETUSER', 'EXECUTE AS');
+      if (soz_(t, 'READTEXT', 'WRITETEXT', 'UPDATETEXT') && adBu(n)) eski(t.u, soz_(t, 'READTEXT') ? 'SUBSTRING' : 'UPDATE … .WRITE()');
+      if (soz_(t, 'TORN_PAGE_DETECTION') && soz_(n, 'ON')) eski('TORN_PAGE_DETECTION', 'PAGE_VERIFY CHECKSUM');
+      if (soz_(t, 'GRANT') && soz_(n, 'ALL')) eski('GRANT ALL', 'GRANT SELECT, INSERT, …');
+      if (soz_(t, 'DROP') && soz_(n, 'INDEX')) { const { parca, son } = adOku(tk, soz_(tk[i + 2], 'IF') ? i + 4 : i + 2); if (parca.length > 1 && !soz_(tk[son], 'ON')) eski('DROP INDEX ' + parca.slice(-2).join('.'), `DROP INDEX ${parca[parca.length - 1]} ON ${parca.slice(0, -1).join('.')}`); }
+      if (adBu(t) && ESKI_TABLO.test(u) && !imL(n, '(') && !imL(n, '.') && (soz_(o, 'FROM', 'JOIN') || (imL(o, '.') && /^(DBO|SYS|)$/.test(AD(tk[i - 2])) && !/^SYS$/.test(AD(tk[i - 2]))))) eski(kucuk(t.v), 'sys.' + kucuk(YENI_TABLO[u] || 'objects'));
+      if (adBu(t) && ESKI_YORDAM[u] && (soz_(o, 'EXEC', 'EXECUTE') || imL(o, '.'))) eski(kucuk(t.v), ESKI_YORDAM[u]);
+    }
+  }
+}
+const SQLTUR = /^(BIT|TINYINT|SMALLINT|INT|INTEGER|BIGINT|DECIMAL|NUMERIC|DEC|MONEY|SMALLMONEY|FLOAT|REAL|DATE|DATETIME|DATETIME2|SMALLDATETIME|DATETIMEOFFSET|TIME|N?VARCHAR|N?CHAR|N?TEXT|VARBINARY|BINARY|IMAGE|UNIQUEIDENTIFIER|XML|SYSNAME|SQL_VARIANT)$/;
+// Dosyanın bütününe bakan üç kural: okunmayan geçici tablo, sabit döndüren işlev, eklerken sıralama
+function tsqlDosya(res, add, h) {
+  const { sql } = res, tk = tokenize(sql, 'tsql').filter(t => t.t !== 'go'), at = h.at, ad = t => kucuk(t.v);
+  const cagirir = tk.some((t, i) => soz_(t, 'EXEC', 'EXECUTE') && !soz_(tk[i + 1], 'AS')); // geçici tablo çağrılan yordamda ya da dinamik metinde okunuyor olabilir
+  if (!cagirir) {
+    const g = new Map();
+    tk.forEach((t, i) => { if (!adBu(t) || !/^#[^#]/.test(t.v)) return; const k = ad(t), e = g.get(k) || { ilk: null, okunur: false }; g.set(k, e); const o = tk[i - 1], oo = tk[i - 2];
+      if (soz_(o, 'TABLE') && soz_(oo, 'CREATE') || soz_(o, 'INTO') && !soz_(oo, 'INSERT', 'MERGE')) { e.ilk ??= t; return; }
+      if (soz_(o, 'TABLE', 'EXISTS') || soz_(o, 'INTO', 'INSERT') || (soz_(o, 'ON') && tk.slice(Math.max(0, i - 6), i).some(x => soz_(x, 'INDEX'))) || (imL(o, ',') && tk.slice(Math.max(0, i - 12), i).some(x => soz_(x, 'DROP')))) return;
+      e.okunur = true; });
+    for (const [k, e] of g) if (e.ilk && !e.okunur) add('unusedDecl', 'info', at(e.ilk), { names: e.ilk.v, n: 1, kind: 'temp' });
+  }
+  tk.forEach((t, i) => {
+    if (!soz_(t, 'FUNCTION') || !soz_(tk[i - 1], 'CREATE', 'ALTER')) return; let j = i + 1; const p = []; while (adBu(tk[j]) || imL(tk[j], '.')) { if (adBu(tk[j])) p.push(tk[j]); j++; if (soz_(tk[j], 'RETURNS')) break; }
+    if (!imL(tk[j], '(') || !imL(tk[j + 1], ')')) return; const r = tk.findIndex((x, q) => q > j && soz_(x, 'RETURN')); if (r < 0 || r > j + 14 || !tk[r + 1] || !['num', 'str'].includes(tk[r + 1].t)) return;
+    const s = tk[r + 2]; if (!s || !(imL(s, ';') || soz_(s, 'END'))) return; const son = p[p.length - 1]; if (son) add('constFunc', 'info', at(son), { name: son.v, val: h.kisa(sql.slice(tk[r + 1].s, tk[r + 1].e)) });
+  });
+  // INSERT … SELECT … ORDER BY: tablo sıralı saklanmaz. TOP/OFFSET ya da IDENTITY sırası için yazılmış olabilir
+  for (const st of res.statements) {
+    const ps = st.kind === 'insert' && res.parsed.statements[st.index], q = ps && ps.query, o = q && (q.orderBy && q.orderBy.length ? q : q.body && q.body.orderBy && q.body.orderBy.length ? q.body : null);
+    if (!o || st.dynamic || /\b(?:TOP|OFFSET|FETCH|IDENTITY)\b/i.test(sql.slice(st.s, st.end))) continue;
+    const hd = String(st.target || '').replace(/[\[\]"]/g, '').split('.').pop(), kr = hd ? new RegExp('CREATE\\s+TABLE\\s+[^(]*' + hd.replace(/[^\w]/g, '\\$&') + '\\]?\\s*\\([^;]{0,1500}?\\bIDENTITY\\b', 'i').test(sql) : false; if (/^[#@]/.test(hd) || kr) continue; // sıra numarası üretmek için
+    add('insertOrder', 'info', { stmt: st.index, line: st.line, s: st.s, node: st.result }, { table: st.target || '' });
+  }
+}
+const YENI_TABLO = { SYSOBJECTS: 'objects', SYSCOLUMNS: 'columns', SYSINDEXES: 'indexes', SYSINDEXKEYS: 'index_columns', SYSUSERS: 'database_principals', SYSCOMMENTS: 'sql_modules', SYSDEPENDS: 'sql_expression_dependencies', SYSFOREIGNKEYS: 'foreign_key_columns', SYSREFERENCES: 'foreign_keys', SYSTYPES: 'types', SYSPROCESSES: 'dm_exec_sessions', SYSDATABASES: 'databases', SYSLOGINS: 'server_principals', SYSFILES: 'database_files', SYSFILEGROUPS: 'filegroups', SYSPERMISSIONS: 'database_permissions', SYSMEMBERS: 'database_role_members', SYSALTFILES: 'master_files', SYSLOCKINFO: 'dm_tran_locks' };

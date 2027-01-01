@@ -227,7 +227,7 @@ export const KULLANIM = [
   "d": "postgres",
   "ad": "tablefunc",
   "sql": "SELECT * FROM jsonb_to_recordset((SELECT veri FROM ham LIMIT 1)) AS x(id int, ad text)",
-  "ozet": "select:t1c4"
+  "ozet": "select:t1c2"
  },
  {
   "d": "mysql",

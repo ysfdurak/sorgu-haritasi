@@ -3,7 +3,9 @@
 // Ekrana yazılan her metin esc() ile kaçışlanır: tablo ve sütun adları kullanıcının sorgusundan gelir.
 import { t, findingText, DICT, ruleLabel, RULE_LABELS, checkSql, diffText, diffSummary, diffHasText, DIFF_GROUPS } from './i18n.js';
 import { hydrate, traceUp, traceDown, outputsOf, mainStatement, applyFixes, safeFix } from './core.js';
+import { LIMITS } from './parser.js';
 import { impactOf, projectMarkdown, powerbiItemImpact } from './project.js';
+import { chainPanel } from './zincir-ekran.js';
 import { flowSvg } from './flowmap.js';
 import { schemaQuery } from './schemaquery.js';
 import { diffQueries } from './diff.js';
@@ -11,16 +13,19 @@ import { xlsx, projectXlsx } from './xlsx.js';
 import { layoutStmt, mapSvg, MAP_MAX, edgeChip } from './map.js';
 import { sqlHtml } from './sqlview.js';
 import { sampleSql } from './sample.js';
-import { summaryText, riskText, docMarkdown, issueList } from './docgen.js';
+import { findDescription } from './describe.js';
+import { summaryText, riskText, docMarkdown, issueList, assumedText } from './docgen.js';
 import { DIALECTS } from './lexer.js';
-import { readProjectFile, PROJECT_EXT } from './readers.js';
+import { readProjectFile, PROJECT_EXT, cozMetin } from './readers.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const MAX_CHARS = 2_000_000;
+const MAX_CHARS = LIMITS.chars;
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* yok */ } } };
 
-const qsLang = new URLSearchParams(location.search).get('lang');
+// Tek dosyalık sürüm (SSMS menüsü): sorgu sayfanın içinde gelir, çözümleyici işçi de sayfaya gömülüdür (file:// adresinde ayrı dosya yüklenemez)
+const ILK = (() => { try { return JSON.parse(document.getElementById('ilkSorgu').textContent); } catch { return null; } })();
+const qsLang = new URLSearchParams(location.search).get('lang') || (ILK && ILK.dil);
 const S = {
   lang: qsLang === 'en' || qsLang === 'tr' ? qsLang : (store.get('sh.lang') || 'tr'),
   data: null, sqlText: '', stmt: 0, tab: 'map', node: null, view: null,
@@ -38,7 +43,8 @@ function applyStatic() {
   for (const el of document.querySelectorAll('[data-i18n-attr]')) for (const pair of el.dataset.i18nAttr.split(',')) { const [a, k] = pair.split(':'); el.setAttribute(a, L(k)); }
   $('langSwitch').setAttribute('lang', S.lang === 'tr' ? 'en' : 'tr');
   document.title = S.lang === 'tr' ? 'Sorgu Haritası · SQL sorgusunun haritası, sütun kökeni ve riskleri' : 'Query Map · Map, column lineage and risks of a SQL query';
-  document.querySelector('.brand h1').textContent = S.lang === 'tr' ? 'Sorgu Haritası' : 'Query Map';
+  document.querySelector('.brand h1').textContent = $('altAd').textContent = S.lang === 'tr' ? 'Sorgu Haritası' : 'Query Map';
+  if (ILK && ILK.dosya) document.title = ILK.dosya + ' · ' + $('altAd').textContent;
   fillDialects();
   $('sampleBadge').textContent = S.lang === 'tr' ? 'Örnek sorgu' : 'Sample query';
 }
@@ -54,8 +60,10 @@ const fixOpts = () => ({ dialect: S.data.dialect, schema: [$('schema').value, S.
 
 // --- çözümleme ---
 let worker = null;
-try { worker = new Worker('js/worker.js', { type: 'module' }); worker.onmessage = onResult; worker.onerror = () => { worker = null; }; } catch { worker = null; }
+let okuma = 0; // süren dosya okumasının sırası: okuma bitmeden başka dosya, örnek ya da sorgu açılırsa geç gelen eski dosya ekrana yazılmaz
+try { const gomulu = document.getElementById('gomuluIsci'); worker = gomulu ? new Worker(URL.createObjectURL(new Blob([gomulu.textContent], { type: 'text/javascript' }))) : new Worker('js/worker.js', { type: 'module' }); worker.onmessage = onResult; worker.onerror = () => { worker = null; }; } catch { worker = null; }
 async function analyzeNow() {
+  ++okuma;
   const sql = $('sql').value;
   hideErr();
   if (!sql.trim()) { markStale(); showErr(L('err.empty')); return; }
@@ -75,7 +83,7 @@ function onResult(ev) {
   const m = ev.data; if (m.id !== S.req) return;
   if (m.progress) { $('status').textContent = L('pr.busy', { i: m.progress.i + 1, n: m.progress.n }); return; }
   $('runBtn').disabled = false; $('main').classList.remove('acilis');
-  if (m.ok && m.project) { S.project = m.data; S.prTable = null; S.trend = trendOf(m.data); $('status').textContent = L('done', { ms: m.data.ms }); renderProject(); return; }
+  if (m.ok && m.project) { S.project = m.data; S.prTable = null; S.trend = trendOf(m.data); $('status').textContent = L('done', { ms: m.data.ms }); renderProject(); if (S.zc) $('prTabs').scrollIntoView({ block: 'start' }); return; } // örnek proje: zincir ekranın altında kalmasın
   if (!m.ok) { $('status').textContent = ''; showErr(m.code === 'tooLarge' ? L('err.tooLarge') : m.code === 'tooManyFiles' ? L('err.tooManyFiles') : (m.message || 'Hata')); return; }
   const data = hydrate(m.data);
   S.data = data; S.node = null; S.hi = null; S.srcKey = null;
@@ -122,6 +130,8 @@ function render() {
     const top = st.high ? 'high' : st.mid ? 'mid' : null;
     rs.innerHTML = (top ? `<span class="score ${top}">${esc(L('risk.top.' + top))}</span> ` : '') + `<button class="link risklink ${cls}" type="button" data-tab="risks">${esc(riskText(d, S.stmt, S.lang))}</button>` + (S.sample ? ` <span class="muted fs13">${esc(L('risk.sampleNote'))}</span>` : '');
   } else rs.innerHTML = '';
+  const av = st && st.mappable ? assumedText(d, S.stmt, S.lang) : '';
+  $('assumed').textContent = av; $('assumed').hidden = !av;
   const any = d.stats.some(s => s.mappable);
   $('tabs').hidden = $('panel').hidden = !any;
   renderTabs(); renderPanel(); renderIssues();
@@ -165,10 +175,16 @@ function nodeLabel(n) {
   if (n.recursive && n.kind === 'cte') sub += ' · ' + L('n.recursive');
   return { name, sub, aria: `${name}, ${sub}` };
 }
-function nodeBadge(n) {
-  const f = S.data.findings.filter(x => x.node === n.id && x.stmt === S.stmt);
-  return { high: f.filter(x => x.sev === 'high').length, mid: f.filter(x => x.sev === 'mid').length };
+// Bulgular ve bağlar düğüme göre bir kez dizinlenir; kutu başına hepsini taramak dev ifadede sayfayı 5 saniye donduruyordu
+let dizin = {};
+function dugumDizini() {
+  if (dizin.data === S.data && dizin.stmt === S.stmt) return dizin;
+  const bulgu = new Map(), giren = new Map();
+  for (const f of S.data.findings) if (f.stmt === S.stmt && f.node) { let b = bulgu.get(f.node); if (!b) bulgu.set(f.node, b = { high: 0, mid: 0 }); if (f.sev in b) b[f.sev]++; }
+  for (const e of S.data.edges) { const l = giren.get(e.to); if (l) l.push(e); else giren.set(e.to, [e]); }
+  return (dizin = { data: S.data, stmt: S.stmt, bulgu, giren });
 }
+const nodeBadge = n => dugumDizini().bulgu.get(n.id) || { high: 0, mid: 0 };
 function mapPanel() {
   const Lyt = layoutStmt(S.data, S.stmt);
   if (!Lyt.nodes.length) return `<p class="muted">${esc(L('map.empty'))}</p>`;
@@ -181,6 +197,7 @@ function mapPanel() {
     : listView(Lyt);
   return `${tools}<div class="mapgrid${S.node ? ' withdet' : ''}">${body}${detailPanel()}</div>`;
 }
+const LISTE_EN = 400, LISTE_BAG = 40; // ekrana basılan satır ve bağ sayısı; kalanı sayıyla söylenir
 function listView(Lyt) {
   const groups = [['k.table', n => n.kind === 'table'], ['doc.h.steps', n => !['table', 'result', 'target', 'view'].includes(n.kind)], ['n.result', n => ['result', 'target', 'view'].includes(n.kind)]];
   const titles = { 'k.table': S.lang === 'tr' ? 'Kaynak tablolar' : 'Source tables' };
@@ -188,11 +205,12 @@ function listView(Lyt) {
   for (const [k, f] of groups) {
     const ns = Lyt.nodes.filter(f); if (!ns.length) continue;
     h += `<h3 class="fs135">${esc(titles[k] || L(k))}</h3><ul>`;
-    for (const n of ns) {
+    for (const n of ns.slice(0, LISTE_EN)) {
       const lab = nodeLabel(n), b = nodeBadge(n);
-      const ins = S.data.edges.filter(e => e.to === n.id).map(e => { const c = edgeChip(e); return `${esc(nodeLabel(S.data.nodes.get(e.from)).name)}${c ? ` <span class="chipi">${esc(c)}</span>` : ''}`; });
-      h += `<li><button type="button" class="nrow k-${n.kind}${S.node === n.id ? ' sel' : ''}" data-node="${esc(n.id)}"><b>${esc(lab.name)}</b> <span class="muted">${esc(lab.sub)}</span>${b.high ? ` <span class="sev high">${b.high}</span>` : ''}${b.mid ? ` <span class="sev mid">${b.mid}</span>` : ''}${ins.length ? `<span class="ins">← ${ins.join(', ')}</span>` : ''}</button></li>`;
+      const gir = dugumDizini().giren.get(n.id) || [], ins = gir.slice(0, LISTE_BAG).map(e => { const c = edgeChip(e); return `${esc(nodeLabel(S.data.nodes.get(e.from)).name)}${c ? ` <span class="chipi">${esc(c)}</span>` : ''}`; });
+      h += `<li><button type="button" class="nrow k-${n.kind}${S.node === n.id ? ' sel' : ''}" data-node="${esc(n.id)}"><b>${esc(lab.name)}</b> <span class="muted">${esc(lab.sub)}</span>${b.high ? ` <span class="sev high">${b.high}</span>` : ''}${b.mid ? ` <span class="sev mid">${b.mid}</span>` : ''}${ins.length ? `<span class="ins">← ${ins.join(', ')}${gir.length > ins.length ? ` … +${gir.length - ins.length}` : ''}</span>` : ''}</button></li>`;
     }
+    if (ns.length > LISTE_EN) h += `<li class="muted">… +${ns.length - LISTE_EN}</li>`;
     h += '</ul>';
   }
   return h + '</div>';
@@ -239,8 +257,7 @@ function upView(key) {
   h += `<h4>${esc(L('lin.leaves'))}</h4>`;
   h += leaves.length ? `<div class="leaves">${leaves.map(l => `<span class="leaf${l.inferred || l.ambiguous ? ' soft' : ''}">${esc(srcLabel(l))}${l.ambiguous ? ` <i>${esc(L('lin.ambiguous'))}</i>` : l.inferred ? ` <i>${esc(L('lin.inferred'))}</i>` : ''}</span>`).join('')}</div>` : `<p class="muted">${esc(L('lin.none'))}</p>`;
   // 0.5.0: veritabanındaki açıklama (MS_Description / COMMENT)
-  const D = d.descriptions || {}, bk = t => String(t || '').split('.').pop().replace(/[\[\]"`]/g, '').toLowerCase();
-  const dsc = [...new Set(leaves.filter(l => l.column).map(l => D[`${bk(l.table)}.${String(l.column).toLowerCase()}`]).filter(Boolean).map(e => `${e.column}: ${e.text}`))];
+  const dsc = [...new Set(leaves.filter(l => l.column).map(l => findDescription(d.descriptions, l.table, l.column)).filter(Boolean).map(e => `${e.column}: ${e.text}`))];
   if (dsc.length) h += `<h4>${esc(L('lin.desc'))}</h4><p class="desc">${dsc.map(esc).join('<br>')}</p>`;
   h += `<h4>${esc(L('lin.chain'))}</h4><ol class="chain">`;
   for (const s of tr.steps.slice(0, 200)) {
@@ -347,22 +364,25 @@ function renderProject() {
   // Yalnız Power BI dosyası verildiyse SQL sayaçları (0 dosya) yerine model özeti gösterilir ve Power BI sekmesi açılır
   const pbiOnly = (P.powerbi || []).length && !P.files.some(f => !f.error && !(f.origin && f.origin.kind === 'powerbi'));
   if (pbiOnly && S.prTab === 'files' && !S.prTabChosen) S.prTab = 'powerbi';
+  // SQL ve rapor birlikte okunduysa ilk iş zincirdir
+  if (!pbiOnly && S.prTab === 'files' && !S.prTabChosen && (P.powerbi || []).some(g => g.visuals.some(v => v.fields.length))) S.prTab = 'chain';
   if (pbiOnly) { const G = P.powerbi; $('prTitle').textContent = L('pr.titlePbi', { g: G.length, t: G.reduce((a, g) => a + g.tables.length, 0), m: T.pbiMeasures, v: T.pbiVisuals }); }
   else $('prTitle').textContent = L('pr.title', { f: T.files.toLocaleString(S.lang === 'tr' ? 'tr-TR' : 'en-GB'), s: T.statements.toLocaleString(S.lang === 'tr' ? 'tr-TR' : 'en-GB'), t: T.tables });
   // Ortalama puan yüzlerce dosyada sorunları eritir (331 dosyada 9 yüksek risk varken 99/100); başlık riskli dosya sayısını söyler
   $('prRisk').innerHTML = [pbiOnly ? '' : null, T.filesHigh ? `<span class="pill high">${esc(L('pr.head.high', { n: T.filesHigh }))}</span>` : '', T.filesMid ? `<span class="pill mid">${esc(L('pr.head.mid', { n: T.filesMid }))}</span>` : '', T.filesUnread ? `<span class="pill mid">${esc(L('pr.head.unread', { n: T.filesUnread }))}</span>` : '', pbiOnly ? '' : `<span class="pill ok">${esc(L('pr.head.clean', { n: T.filesClean }))}</span>`, T.metricsInconsistent ? `<button type="button" class="pill mid linkpill" data-prtab="metrics">${esc(L('pr.head.metrics', { n: T.metricsInconsistent }))}</button>` : '', T.pbiHigh ? `<button type="button" class="pill high linkpill" data-prtab="powerbi">${esc(L('pr.head.pbi', { n: T.pbiHigh }))}</button>` : '', T.pbiUnusedMeasures ? `<button type="button" class="pill linkpill" data-prtab="powerbi">${esc(L('pr.head.pbiUnused', { n: T.pbiUnusedMeasures }))}</button>` : '', P.score != null ? `<span class="muted fs13" title="${esc(L('score.help'))}">${esc(L('pr.avg', { n: P.score }))}</span>` : ''].filter(Boolean).join(' ');
   const tr0 = S.trend; const dt = tr0 ? new Date(tr0.at).toLocaleString(S.lang === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-  const C0 = T.consumers || {};
-  $('prSchema').textContent = [C0.powerbi || C0.ssis || C0.ssrs ? L('pr.consumers', { p: C0.powerbi || 0, s: C0.ssis || 0, r: C0.ssrs || 0 }) : '', T.dbtModels ? L('pr.dbt', { n: T.dbtModels }) : '', T.dbtTests ? L('pr.dbtTests', { n: T.dbtTests }) : '', T.pbixCompressed ? L('pr.pbixN', { n: T.pbixCompressed }) : '', T.described ? L('pr.gloss', { n: T.described }) : '', tr0 ? L('pr.trend', { d: dt, a: tr0.high, b: T.high, c: tr0.mid, e: T.mid }) : '', pbiOnly ? '' : L('pr.head.issues', { u: T.issues, ms: P.ms }), T.suppressed ? L('pr.head.sup', { n: T.suppressed }) : '', T.schemaTables ? L('pr.schema', { n: T.schemaTables }) : ''].filter(Boolean).join(' · ');
+  const C0 = T.consumers || {}, prAssumed = P.files.filter(f => (f.assumed || []).length).length;
+  $('prSchema').textContent = [C0.powerbi || C0.ssis || C0.ssrs ? L('pr.consumers', { p: C0.powerbi || 0, s: C0.ssis || 0, r: C0.ssrs || 0 }) : '', T.dbtModels ? L('pr.dbt', { n: T.dbtModels }) : '', T.dbtTests ? L('pr.dbtTests', { n: T.dbtTests }) : '', T.pbixCompressed ? L('pr.pbixN', { n: T.pbixCompressed }) : '', T.described ? L('pr.gloss', { n: T.described }) : '', tr0 ? L('pr.trend', { d: dt, a: tr0.high, b: T.high, c: tr0.mid, e: T.mid }) : '', pbiOnly ? '' : L('pr.head.issues', { u: T.issues, ms: P.ms }), T.suppressed ? L('pr.head.sup', { n: T.suppressed }) : '', T.schemaTables ? L('pr.schema', { n: T.schemaTables }) : '', prAssumed ? L('assumed.screen', { n: prAssumed }) : ''].filter(Boolean).join(' · ');
   setProjMode(true);
-  const tabs = [['files', L('pr.tab.files')], ['tables', L('pr.tab.tables')], ['metrics', L('pr.tab.metrics') + (T.metricsInconsistent ? ` <b>${T.metricsInconsistent}</b>` : '')], ['findings', L('pr.tab.findings') + (T.high + T.mid ? ` <b>${T.high + T.mid}</b>` : '')], ...((P.powerbi || []).length ? [['powerbi', 'Power BI' + (T.pbiHigh ? ` <b>${T.pbiHigh}</b>` : '')]] : []), ['report', L('pr.tab.report')]];
+  const tabs = [['files', L('pr.tab.files')], ['tables', L('pr.tab.tables')], ['metrics', L('pr.tab.metrics') + (T.metricsInconsistent ? ` <b>${T.metricsInconsistent}</b>` : '')], ['findings', L('pr.tab.findings') + (T.high + T.mid ? ` <b>${T.high + T.mid}</b>` : '')], ...((P.powerbi || []).length || S.zc ? [['chain', L('pr.tab.chain')]] : []), ...((P.powerbi || []).length ? [['powerbi', 'Power BI' + (T.pbiHigh ? ` <b>${T.pbiHigh}</b>` : '')]] : []), ['report', L('pr.tab.report')]];
   $('prTabs').innerHTML = tabs.map(([k, label]) => `<button class="tab" type="button" role="tab" id="prtab-${k}" aria-controls="prPanel" aria-selected="${S.prTab === k}" tabindex="${S.prTab === k ? 0 : -1}" data-prtab="${k}">${label}</button>`).join('');
+  const box = $('prTabs'), on = $('prtab-' + S.prTab); if (on && box.scrollWidth > box.clientWidth) box.scrollLeft = on.offsetLeft - box.offsetLeft - 40; // dar ekranda seçili sekme görünür kalsın
   renderPrPanel();
 }
 function renderPrPanel() {
   const P = S.project; const p = $('prPanel');
   p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', 'prtab-' + S.prTab);
-  p.innerHTML = S.prTab === 'files' ? prFilesPanel() : S.prTab === 'tables' ? prTablesPanel() : S.prTab === 'metrics' ? prMetricsPanel() : S.prTab === 'findings' ? prFindingsPanel() : S.prTab === 'powerbi' ? prPowerBIPanel() : prReportPanel();
+  p.innerHTML = S.prTab === 'files' ? prFilesPanel() : S.prTab === 'tables' ? prTablesPanel() : S.prTab === 'metrics' ? prMetricsPanel() : S.prTab === 'findings' ? prFindingsPanel() : S.prTab === 'chain' ? prChainPanel() : S.prTab === 'powerbi' ? prPowerBIPanel() : prReportPanel();
 }
 const dirOf = n => { const i = n.lastIndexOf('/'); return i < 0 ? '' : n.slice(0, i); };
 const baseOf = n => n.slice(n.lastIndexOf('/') + 1);
@@ -397,6 +417,7 @@ function prTablesPanel() {
       const writers = uniq(im.writers), readers = uniq(im.readers);
       const indirect = im.chain.filter(c => c.depth > 1);
       h += `<h3>${esc(L(im.column ? 'pr.imp.colTitle' : 'pr.imp.title', { t: im.table }))}</h3>`;
+      if (im.column) h += backBtn(`data-zccol="${esc(im.table)}"`);
       const desc = im.column ? im.description : (P.tables.find(t => t.name === im.table) || {}).description;
       if (desc) h += `<p class="desc"><span class="muted fs13">${esc(L('lin.desc'))}:</span> ${esc(desc)}</p>`;
       if (!im.column) {
@@ -427,7 +448,7 @@ function prPowerBIPanel() {
   let h = `<p class="muted m0">${esc(L('pbi.lead'))}</p>`;
   const q = (S.pbiFilter || '').toLowerCase();
   for (const g of gs) {
-    h += `<h3 class="fs135 mt12">${esc(g.name)}</h3><p class="fs13 m0">${esc(L('pbi.sum', { t: g.tables.length, m: g.measures.length, v: g.visuals.length, r: g.relationships.length }))}${g.usageUnknown ? ' · ' + esc(L('pbi.usageUnknownShort')) : g.hasReport ? ' · ' + esc(L('pbi.unused', { m: g.unusedMeasures.length, c: g.unusedColumns.length })) : ` · <span class="muted">${esc(L(g.hasModel ? 'pbi.noReport' : 'pbi.noModel'))}</span>`}</p>`;
+    h += `<h3 class="fs135 mt12">${esc(g.name)}</h3><p class="fs13 m0">${esc(L('pbi.sum', { t: g.tables.length, m: g.measures.length, v: g.visuals.length, r: g.relationships.length }))}${g.noUsage ? ' · ' + esc(L('pbi.usageUnknownShort')) : g.hasReport ? ' · ' + esc(L('pbi.unused', { m: g.unusedMeasures.length, c: g.unusedColumns.length })) : ` · <span class="muted">${esc(L(g.hasModel ? 'pbi.noReport' : 'pbi.noModel'))}</span>`}</p>`;
     if (g.findings.length) {
       h += `<div class="risks">` + g.findings.slice(0, 100).map(x => { const ft = findingText(x, S.lang); return `<article class="risk ${x.sev}"><header><span class="sev ${x.sev}">${esc(L('sev.' + x.sev))}</span>${sevNote(x)}<h3>${esc(ft.title)}</h3></header><p>${esc(ft.why)}</p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p>${x.where.file ? `<p class="meta muted fs13">${esc(baseOf(x.where.file))}${x.where.line ? ' · ' + esc(L('risk.line', { n: x.where.line })) : ''}</p>` : ''}</article>`; }).join('') + '</div>';
     }
@@ -437,7 +458,7 @@ function prPowerBIPanel() {
       + `</ul></div><div class="imp">`;
     const it = S.pbiItem ? powerbiItemImpact(P, S.pbiItem) : null;
     if (it && it.group === g.name) {
-      h += `<h3>${esc(it.ref)}</h3>` + (it.expr ? `<code class="expr">${esc(it.expr)}</code>` : '');
+      h += `<h3>${esc(it.ref)}</h3>${backBtn(`data-zcref="${esc(it.ref)}" data-zcg="${esc(g.name)}"`)}` + (it.expr ? `<code class="expr">${esc(it.expr)}</code>` : '');
       if (it.refs && it.refs.length) h += `<p class="fs13"><b>${esc(L('pbi.uses'))}:</b> ${it.refs.map(r => `<button type="button" class="chip" data-pbi="${esc(r.table + '[' + r.name + ']')}">${esc(r.table + '[' + r.name + ']')}</button>`).join(' ')}</p>`;
       if (it.sql && it.sql.length) h += `<p class="fs13"><b>${esc(L('pbi.sql'))}:</b> ${it.sql.map(s => `<button type="button" class="chip" data-prtable="${esc(s)}">${esc(s)}</button>`).join(' ')}</p>`;
       h += pbiImpactHtml([{ group: g.name, columns: it.columns, measures: it.measures.filter(m => m !== it.ref), visuals: it.visuals, pages: it.pages }]);
@@ -454,6 +475,13 @@ function prPowerBIPanel() {
   }
   return h;
 }
+// 0.13.0: tek zincir. Sağlık kurallarının metni yalnız gerektiğinde yüklenir
+let HT = null;
+function prChainPanel() {
+  if (!HT && (S.project.powerbi || []).some(g => (g.health || []).length)) import('./ortak/health-metin.js').then(m => { HT = m.HEALTH_TEXT; if (S.prTab === 'chain') renderPrPanel(); }, () => {});
+  return chainPanel({ P: S.project, L, esc, lang: S.lang, vtName, sel: S.zc, filter: S.zcFilter, onlyWarn: S.zcWarn, HT });
+}
+const backBtn = d => `<p class="m0"><button type="button" class="btn" ${d}>${esc(L('zc.back'))}</button></p>`;
 function prMetricsPanel() {
   const P = S.project; const ms = P.metrics || [];
   let h = `<p class="muted m0">${esc(L('pr.m.lead'))}</p>`;
@@ -493,15 +521,23 @@ async function readFiles(list) {
   if (!files.length) { showErr(L('err.noSqlFiles')); return; }
   if (files.length === 1 && /\.sql$/i.test(files[0].name)) { readFile(files[0]); return; }
   if (files.length > 2000) { showErr(L('err.tooManyFiles')); return; }
+  const benim = ++okuma;
   const out = [];
   for (const f of files) {
     // .pbix/.pbit içinden model, .yml/.md'den dbt açıklaması (readers.js); işe yaramayan dosya null döner
     const r = await readProjectFile(f.webkitRelativePath || f.name, await f.arrayBuffer());
+    if (benim !== okuma) return;
     if (r) out.push(r);
   }
   if (!out.length) { showErr(L('err.noSqlFiles')); return; }
   out.sort((a, b) => a.name.localeCompare(b.name));
-  S.prFiles = out; S.prTab = 'files'; S.prTabChosen = false; S.pbiItem = null; S.pbiFilter = ''; S.prFilter = ''; S.prFolder = ''; S.prShow = 50; S.prTable = null; S.fromProject = null; S.extraSchema = '';
+  await openProject(out);
+}
+// zc: açılışta seçili gelecek zincir (örnek proje)
+async function openProject(out, zc = null) {
+  ++okuma;
+  hideErr();
+  S.prFiles = out; S.prTab = 'files'; S.prTabChosen = false; S.pbiItem = null; S.pbiFilter = ''; S.zc = zc; S.zcFilter = ''; S.zcWarn = false; S.prFilter = ''; S.prFolder = ''; S.prShow = 50; S.prTable = null; S.fromProject = null; S.extraSchema = '';
   $('sql').value = ''; S.sample = false; $('sampleBadge').hidden = true; S.data = null;
   const id = ++S.req;
   $('status').textContent = L('pr.busy', { i: 0, n: out.length }); $('runBtn').disabled = true;
@@ -570,8 +606,13 @@ function renderIssues() {
 
 // --- olaylar ---
 document.addEventListener('click', (ev) => {
-  const pe = ev.target.closest('[data-pbi],[data-prtab],[data-propen],[data-prtable],[data-prdl],[data-copyfix],[data-applyfix],[data-undo],[data-applyone],[data-ignore],[data-prmore]');
+  const pe = ev.target.closest('[data-zc],[data-zcref],[data-zccol],[data-pbi],[data-prtab],[data-propen],[data-prtable],[data-prdl],[data-copyfix],[data-applyfix],[data-undo],[data-applyone],[data-ignore],[data-prmore]');
   if (pe) {
+    if (pe.dataset.zc != null || pe.dataset.zcref || pe.dataset.zccol) {
+      S.zc = pe.dataset.zc != null ? { group: pe.dataset.zcg, visual: +pe.dataset.zc } : pe.dataset.zcref ? { group: pe.dataset.zcg, ref: pe.dataset.zcref } : { col: pe.dataset.zccol };
+      const top = document.querySelector('.zclist'), y = top ? top.scrollTop : 0; S.prTab = 'chain'; renderProject(); const l = document.querySelector('.zclist'); if (l) l.scrollTop = y;
+      if (innerWidth <= 640 || !l) $('zcOut').scrollIntoView({ block: 'start' }); const on = document.querySelector('.zclist .on'); if (on && pe.dataset.zc != null) on.focus({ preventScroll: true }); return;
+    }
     if (pe.dataset.pbi) { S.pbiItem = pe.dataset.pbi; S.prTab = 'powerbi'; renderProject(); return; }
     if (pe.dataset.prtab) { S.prTab = pe.dataset.prtab; S.prTabChosen = true; renderProject(); $('prtab-' + S.prTab).focus(); return; }
     if (pe.dataset.propen) { openProjectFile(+pe.dataset.propen, pe.dataset.prline ? +pe.dataset.prline : null); return; }
@@ -602,7 +643,7 @@ document.addEventListener('click', (ev) => {
       const f = S.data.findings[+pe.dataset.ignore]; if (!f) return;
       const lines = S.sqlText.split('\n'); const i = Math.max(0, f.line - 1);
       if (i >= lines.length) return;
-      lines[i] = lines[i].replace(/\s+$/, '') + `  -- sorgu-haritasi: ${S.lang === 'tr' ? 'yoksay' : 'ignore'} ${f.rule}`;
+      lines[i] = lines[i].replace(/\s+$/, '') + `  -- ${S.lang === 'tr' ? 'sorgu-haritasi: yoksay' : 'query-map: ignore'} ${f.rule}`;
       S.undo = S.sqlText; $('sql').value = lines.join('\n'); S.fixMsg = L('risk.ignored', { r: f.rule }); S.keepTab = 'risks'; analyzeNow(); return;
     }
     if (pe.dataset.undo && S.undo != null) { $('sql').value = S.undo; S.undo = null; S.fixMsg = ''; S.keepTab = 'risks'; analyzeNow(); return; }
@@ -636,6 +677,7 @@ document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && S.node) { S.node = null; renderPanel(); }
 });
 document.addEventListener('change', (ev) => {
+  if (ev.target.id === 'zcWarn') { S.zcWarn = ev.target.checked; renderPrPanel(); $('zcWarn').focus(); return; }
   if (ev.target.id === 'prFolder') { S.prFolder = ev.target.value; S.prShow = 50; renderPrPanel(); $('prFolder').focus(); return; }
   if (ev.target.id === 'srcSel') { S.srcKey = ev.target.value; renderPanel(); $('srcSel').focus(); }
   if (ev.target.id === 'stmt') { S.stmt = +ev.target.value; S.node = null; S.hi = null; const o = outputsOf(S.data, S.stmt); S.linKey = o[0] ? o[0].key : null; S.srcKey = null; render(); }
@@ -645,26 +687,28 @@ $('sql').addEventListener('keydown', ev => { if ((ev.ctrlKey || ev.metaKey) && e
 $('sql').addEventListener('input', () => { markStale(); if (S.sample) { S.sample = false; $('sampleBadge').hidden = true; } });
 $('oldSql').addEventListener('input', markStale);
 // Yazılan sorgu hiçbir yere kaydedilmez (gizlilik notu); sayfa yenilenirken ya da kapanırken tarayıcı sorar
-window.addEventListener('beforeunload', ev => { if (!S.sample && $('sql').value.trim()) ev.preventDefault(); });
+window.addEventListener('beforeunload', ev => { if (!S.sample && $('sql').value.trim() && !(ILK && $('sql').value === ILK.sql)) ev.preventDefault(); });
 $('sampleBtn').addEventListener('click', () => { keepText(); loadSample(); });
 $('restoreBtn').addEventListener('click', () => {
   const o = S.lost; if (!o) return; S.lost = null; $('lostBar').hidden = true;
   $('sql').value = o.sql; $('schema').value = o.schema; $('dialect').value = o.dialect; S.sample = false; $('sampleBadge').hidden = true; S.undo = null; S.fixMsg = ''; S.fromProject = null; S.extraSchema = '';
   analyzeNow(); $('sql').focus();
 });
-$('clearBtn').addEventListener('click', () => { keepText(); $('sql').value = ''; S.sample = false; $('sampleBadge').hidden = true; S.data = null; S.project = null; S.prFiles = null; S.fromProject = null; S.extraSchema = ''; S.undo = null; S.fixMsg = ''; $('result').hidden = true; $('project').hidden = true; $('status').textContent = ''; $('sql').focus(); });
+$('clearBtn').addEventListener('click', () => { ++okuma; ++S.req; $('runBtn').disabled = false; keepText(); $('sql').value = ''; S.sample = false; $('sampleBadge').hidden = true; S.data = null; S.project = null; S.prFiles = null; S.fromProject = null; S.extraSchema = ''; S.undo = null; S.fixMsg = ''; $('result').hidden = true; $('project').hidden = true; $('status').textContent = ''; $('sql').focus(); });
 $('dialect').addEventListener('change', () => { if (S.data) analyzeNow(); });
 $('schema').addEventListener('change', () => { if (S.data) analyzeNow(); });
 $('fileBtn').addEventListener('click', () => $('fileInput').click());
 // Tek dosya .sql/.txt değilse (.pbix, .pbit, .tmdl, .dtsx…) klasör taramasıyla okunur; önce "yalnız .sql" hatası veriyordu
 $('fileInput').addEventListener('change', ev => { const fs = ev.target.files; if (fs.length > 1 || (fs[0] && !/\.(sql|txt)$/i.test(fs[0].name))) readFiles(fs); else if (fs[0]) readFile(fs[0]); ev.target.value = ''; });
 $('folderBtn').addEventListener('click', () => $('folderInput').click());
+$('chainSampleBtn').addEventListener('click', async () => { const { sampleProject } = await import('./ornek-proje.js'); keepText(); openProject(sampleProject(S.lang), { group: `${S.lang === 'en' ? 'sample/Sales' : 'ornek/Satış'}`, visual: 0 }); });
 $('folderInput').addEventListener('change', ev => { if (ev.target.files.length) readFiles(ev.target.files); ev.target.value = ''; });
 $('projNewBtn').addEventListener('click', () => $('folderInput').click());
 $('projSingleBtn').addEventListener('click', () => { setProjMode(false); $('project').hidden = true; S.fromProject = null; S.extraSchema = ''; $('sql').focus(); });
 $('backBtn').addEventListener('click', () => { S.fromProject = null; S.extraSchema = ''; renderProject(); $('prtab-' + S.prTab).focus(); });
 document.addEventListener('input', ev => {
   if (ev.target.id === 'prFilter') { S.prShow = 50; S.prFilter = ev.target.value; const pos = ev.target.selectionStart; renderPrPanel(); const el = $('prFilter'); el.focus(); el.setSelectionRange(pos, pos); }
+  if (ev.target.id === 'zcFilter') { S.zcFilter = ev.target.value; const pos = ev.target.selectionStart; renderPrPanel(); const el = $('zcFilter'); el.focus(); el.setSelectionRange(pos, pos); return; }
   if (ev.target.id === 'pbiFilter') { S.pbiFilter = ev.target.value; const pos = ev.target.selectionStart; renderPrPanel(); const el = $('pbiFilter'); el.focus(); el.setSelectionRange(pos, pos); return; }
   if (ev.target.id === 'prTblFilter') { S.prTblFilter = ev.target.value; const pos = ev.target.selectionStart; renderPrPanel(); const el = $('prTblFilter'); el.focus(); el.setSelectionRange(pos, pos); }
 });
@@ -676,14 +720,13 @@ async function readFile(f) {
   hideErr();
   if (!/\.(sql|txt)$/i.test(f.name)) { showErr(L('err.fileType')); return; }
   if (f.size > MAX_CHARS * 2) { showErr(L('err.tooLarge')); return; }
+  const benim = ++okuma;
   try {
-    const buf = await f.arrayBuffer();
-    let text;
-    try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { text = new TextDecoder('windows-1254').decode(buf); }
-    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    const text = cozMetin(await f.arrayBuffer());
+    if (benim !== okuma) return;
     keepText();
     $('sql').value = text; S.sample = false; $('sampleBadge').hidden = true; S.fromProject = null; S.extraSchema = ''; S.undo = null; S.fixMsg = ''; analyzeNow();
-  } catch { showErr(L('err.file')); }
+  } catch { if (benim === okuma) showErr(L('err.file')); }
 }
 $('langSwitch').addEventListener('click', () => {
   S.lang = S.lang === 'tr' ? 'en' : 'tr'; store.set('sh.lang', S.lang);
@@ -698,9 +741,11 @@ function loadSample() {
   S.sample = true; $('sampleBadge').hidden = false; analyzeNow();
 }
 
+if (ILK) $('gizlilik').dataset.i18n = 'in.privacyDosya';
 applyStatic();
 // Örnek sorgu HTML'de hazır durur (ilk ekran betikleri beklemesin); betik gelene kadar kullanıcı kutuya yazdıysa üstüne yazılmaz.
-if ($('sql').value === $('sql').defaultValue) loadSample(); else analyzeNow();
+if (ILK) { $('sql').value = ILK.sql; ILK.sql = $('sql').value; /* satır sonları kutuda \n olur */ $('schema').value = ILK.sema || ''; $('dialect').value = ILK.diyalekt || 'auto'; analyzeNow(); }
+else if ($('sql').value === $('sql').defaultValue) loadSample(); else analyzeNow();
 export { S, DICT };
 
 // Akış haritasındaki kutular klavyeyle de açılır (Enter / boşluk)

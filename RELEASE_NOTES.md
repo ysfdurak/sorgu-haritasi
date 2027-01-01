@@ -5,6 +5,139 @@
 - **Virgülle yazılan tablolarda bağlantı koşulu haritada.** `FROM satis s, tarih t WHERE s.tarih_id = t.id` yazımında koşul artık bağlantının üstünde görünüyor (etiket: WHERE), `JOIN … ON`'daki gibi. Süzgeçler (`t.yil = 2026`) ve dış sorguya bağlanan koşullar bağlantıya yazılmaz. Sınır: `OR` grubunun içine yazılmış bağlayan eşitlik alınmaz.
 - **English.** For comma-separated tables, the WHERE equality that links them now shows on the edge (label: WHERE), as it does for `JOIN … ON`.
 
+## 0.13.0 · 31 Aralık 2026
+
+**SSMS'in içinde panel.** Bulgular, harita ve sütunların kaynağı sorgunun yanında durur, yazmayı bırakınca kendiliğinden yenilenir. Kaydetmek ya da tarayıcıya geçmek gerekmez.
+
+- **Liste düzeni.** Her bulgu tek satır; önem, ad ya da satıra göre sıralanır, düzeyler gizlenebilir. Seçilenin ayrıntısı ayrı yerde açılır, liste kaymaz. Ok tuşlarıyla gezilir; düzeltince sıradakine geçer.
+- **SQL enjeksiyonunda kaçak kapandı.** Parametre artık `CONCAT`, `UPPER`, ara değişken, `DECLARE @sql … =` ya da `REPLACE` yoluyla çalıştırılan metne ulaşsa da bulunur. Yaygın bir aracın kendi 10 örneğinde 5'ten 9'a çıktı; `QUOTENAME` ile sarılan yine söylenmez.
+- **Yaygın bir aracın kendi test dosyalarından dört kural daha.** Hep doğru çıkan `EXISTS (SELECT COUNT(*) …)`, geçici tabloda adlı kısıt (aynı anda ikinci oturum hata alır), etkisi olmayan yazım (`SET @x = @x`, `NOT NOT`), zayıf özet (`MD5`, `SHA1`). Koda yazılmış parola değişkende de aranır.
+- **16 yeni T-SQL kuralı (bu sürümle toplam 94).** Yordam çağrısında eksik, fazla ya da yanlış parametre, tanımsız ya da açılmamış imleç, varsayılansız zorunlu sütun, kaldırılmış yazım, kullanılmayan değişken, başkasının işlemini geri alma, anahtarsız tablo ve ötekiler.
+- **Gereksiz uyarılar azaldı.** 425 açık kaynak depo tarandı, 400 uyarı tek tek okundu. Orta ve yüksek uyarılarda gereksiz olanların payı, hiç bakılmamış dosyalarda %45'ten %13'e indi (son ölçüm: 95 depo, 40 örnek). Boşaltıp yeniden doldurma, `TOP (0)`, süzgeç olarak yazılan `INNER JOIN`, sistem görünümleri ve benzerleri artık söylenmez ya da bilgi düzeyindedir.
+- **İki şemada aynı adlı tablo.** `satis.Siparis` ile `arsiv.Siparis` takma ad verilmeden birleştirilince sütun yanlış tabloya bağlanıyor, sağlam sorguya "yüksek" uyarı çıkıyordu. Sütun açıklamaları da artık karışmaz.
+- **Son seçtiğin dosya açılır.** Büyük dosya okunurken başka dosya seçilirse eskisi geç gelip ekranı ezmez.
+- **`TOP (SELECT …)` okunur.** Eskiden aynı ifadedeki CTE'lere yanlışlıkla "kullanılmıyor" deniyordu.
+- **GitHub eylemi.** `uses: ysfdurak/sorgu-haritasi@v0.13.0` bulguyu PR'da satırın yanında gösterir. Alt klasör taranınca satır notunun yanlış dosyayı göstermesi düzeltildi. SARIF çıktısı eklendi.
+- **Görselden tabloya zincir.** Power BI görselindeki sayının geçtiği ölçü, görünüm ve tablolar tek ekranda.
+- Neyimiz eksik: [kural karşılaştırması](docs/KURAL_KARSILASTIRMASI.md).
+
+SSMS 21 ve 22: `sorgu-haritasi-0.13.0-ssms-panel.zip` içindeki `.vsix`. SSMS 18, 19, 20: aynı zip'teki klasörde `kur.ps1`. SSMS 18 ve 22'de denendi; 19, 20 ve 21'de henüz denenmedi. Microsoft üçüncü taraf SSMS eklentilerini desteklemez ama engellemez.
+
+- **English.** A panel inside SSMS shows findings, the query map and column sources next to your query and refreshes when you stop typing; no saving, no browser. Findings are one line each, sortable, with details in a separate area. 16 new T-SQL rules (90 in total), including wrong or missing procedure parameters, undeclared or unopened cursors, required columns without a default and removed syntax. Fewer unhelpful warnings: we scanned 425 open-source repositories and read 400 warnings one by one, and on files we had never looked at the share of unhelpful medium and high warnings fell from 45% to 13% (last check: 95 repositories, 40 samples). `TOP (SELECT …)` is now read. New GitHub Action (`ysfdurak/sorgu-haritasi@v0.13.0`) and SARIF output. Package: `sorgu-haritasi-0.13.0-ssms-panel.zip` (`.vsix` for SSMS 21/22, folder with `kur.ps1` for 18-20). Tested in SSMS 18 and 22.
+
+## 0.12.0 · 30 Aralık 2026
+
+**SQL Server Management Studio (SSMS) menüsünden çalışır.** Sorguyu kaydedin, Tools menüsünden "Sorgu Haritası"nı seçin: bulgular Output penceresinde satır numarasıyla çıkar, çift tıklayınca o satıra gider. Haritayı tarayıcıda açan ikinci komut isteğe bağlıdır.
+
+- SSMS'e eklenti kurulmaz, yönetici yetkisi gerekmez. Paketi (`sorgu-haritasi-0.12.0-ssms.zip`) açın, `KURULUM.html` sayfasındaki değerleri Tools → External Tools penceresine yapıştırın.
+- Veritabanına bağlanmaz, internete çıkmaz. Açılan harita sayfası da ağa kapalıdır. İsteğe bağlı şema dosyası (`sema.csv`) verilirse `SELECT *` ve tür uyarıları da çalışır.
+- SSMS 18'de denendi. Aynı menü yeni sürümlerde de var ama SSMS 21 ve 22'de henüz denenmedi. Kaydedilmemiş değişiklikler okunmaz.
+- Web, komut satırı ve MCP: SSMS'in "Unicode" (UTF-16) kaydettiği `.sql` dosyaları artık doğru okunur.
+
+- **English.** Runs from the SQL Server Management Studio (SSMS) menu: save the query, choose Tools → Query Map, and findings appear in the Output window with line numbers (double-click to jump). A second, optional command opens the map in your browser. Nothing is installed into SSMS and no administrator rights are needed: unzip the package and follow `KURULUM.html` (it has an English view). It does not connect to your database or the internet. Tested in SSMS 18; not yet tested in SSMS 21 and 22. `.sql` files saved as Unicode (UTF-16) are now read correctly everywhere.
+
+## 0.11.0 · 30 Aralık 2026
+
+**"Yüksek" artık yalnız hata olduğu sorgudan anlaşılan yerde çıkar.** Açık kaynak kodda 240 yüksek uyarıyı tek tek okuduk: %14'ü yanlış alarm, %81'i doğru ama zararsızdı. Kurallar buna göre düzeltildi ve hiç kullanılmamış depolarda yeniden denendi. 7.752 dosyalık son grupta yüksek uyarı sayısı 1.844'ten 491'e indi. Uyarılar silinmedi, kanıtı sorguda olmayanlar "Orta"ya geçti.
+
+- `LEFT JOIN` sonrası `WHERE` süzgeci: boş satır beklendiği sorgudan belliyse yüksek (o tablonun sütunu `COALESCE` ile dolduruluyor, `FULL JOIN` ile iki liste karşılaştırılıyor, `n.ad IS NULL OR …` yazılmış). Değilse orta.
+- `NOT IN (SELECT …)`: sütunun NULL olabildiği şemadan ya da dış birleşimden biliniyorsa yüksek, değilse orta.
+- `JOIN sozluk v ON v.sozluk_id = 'L'` gibi tek kayıt alan bağ orta. `ON v.sirket_id = 1` yüksek kalır.
+- `WHERE`'siz `UPDATE` ve `DELETE` yüksek kalır.
+- "GROUP BY'da yok" yanlış alarmları azaldı: tablo adıyla ve adsız yazılan aynı sütun, coğrafi toplamalar (`ST_UNION`), Oracle'da `SELECT DISTINCT ad … ORDER BY LOWER(ad)`.
+- `ON 1 = 0`, alt sorgudan kurulan bağ, `LIMIT 1` ve `TOP 1` alt sorguları "tablolar bağlı değil" uyarısı vermez.
+- Artık okunan yazımlar: Oracle `JOIN TO ONE (…)`, `XMLELEMENT("AD", …)`, SQL*Plus kısa komutları; PostgreSQL `SET dizi[2] = NULL` ve `CREATE TABLE a (LIKE b)`.
+- Dosya puanları yükselebilir: yüksek uyarısı ortaya inen sorgu daha az puan kaybeder.
+
+- **English.** "High" now means the query itself shows the mistake. We read 240 high warnings in open-source code one by one: 14% were false alarms and 81% were correct but harmless. After the fix, high warnings in 7,752 files from repositories we had never used fell from 1,844 to 491. Nothing was removed for lack of proof: those warnings are now Medium. UPDATE and DELETE without WHERE stay High. Quality scores may go up. Newly read syntax: Oracle `JOIN TO ONE`, `XMLELEMENT("NAME", …)`, PostgreSQL array assignment and `CREATE TABLE a (LIKE b)`.
+
+## 0.10.2 · 30 Aralık 2026
+
+**Yanlış alarmlar ve okunamayan yazımlar düzeltildi.** Mozilla, Fivetran, MIMIC, Dune, Spark ve Microsoft örneklerinin de aralarında olduğu açık kaynak projelerden ve Kaggle'ın resmi SQL derslerinden 38.841 SQL örneği tarandı (8 veritabanı, başlangıçtan ileri düzeye). Bir parçası okunamayan örnek 3.124'ten 632'ye, önemli uyarı (WHERE'siz silme ve güncelleme dışında) 5.079'dan 2.001'e indi.
+
+- "GROUP BY'da yok" uyarısı, gruplanan ifade seçilenle aynıysa çıkmaz: `lower(eposta) AS eposta … GROUP BY lower(eposta)`.
+- "Tablolar bağlı değil" uyarısı `UNNEST`, yapı alanı, alt sorguyla kurulan bağ, SQL Server `MATCH` ve MySQL `UPDATE a JOIN b` için çıkmaz. `FROM siparis s, musteri m WHERE s.durum = 'A'` gibi unutulmuş birleştirme yine önemli uyarıdır.
+- `USING (id)` sütunu soldaki tablodan sayılır; "LEFT JOIN fiilen INNER" yanlış alarmı düştü.
+- Artık okunan yazımlar: BigQuery `r"…"`, `'''…'''` ve `STRUCT<…>(…)`; psql `:'degisken'`; T-SQL `geometry::Method()` ve `$` para değeri; Oracle `PREDICTION` ailesi; dbt'de `post_hook`, `{% set %}…{% endset %}`, CTE listesinden sonra makro ve `{% if is_incremental() %}` dalları.
+- dbt değişkeni (`{{ var('yil') }}`) artık NULL sayılmaz; "= NULL hiç doğru olmaz" uyarısı yalnız dosyada NULL yazıyorsa çıkar.
+- BigQuery ve Databricks'te yapı alanları ayrı sütundur: `uygulama.ad = 'A' AND uygulama.kanal = 'B'` çelişki sayılmaz.
+- Büyük/küçük harfi ayıran veritabanlarında `WHEN 'i'` ile `WHEN 'I'` ayrı daldır. SQL Server ve MySQL'de uyarı sürer.
+- `LAST_VALUE(… IGNORE NULLS)` ve tablo değişkeniyle yazılan `EXISTS (SELECT … FROM @liste)` için uyarı verilmez.
+- Aynı tablo içeride takma adla yeniden kullanılınca dıştaki sütun doğru tabloya bağlanır.
+- Uzun şablon listesi olan dbt dosyası 33 saniye yerine bir saniyenin altında okunur.
+
+- **English.** Fewer false alarms and fewer unread parts, found by scanning 38,841 SQL samples from open-source projects and Kaggle's SQL courses (8 databases, beginner to advanced): samples with an unread part fell from 3,124 to 632, high-severity warnings (excluding UPDATE/DELETE without WHERE) from 5,079 to 2,001. dbt variables are no longer treated as NULL, STRUCT fields are separate columns, CASE labels are case-sensitive where the database is, and LAST_VALUE … IGNORE NULLS is not reported. A dbt file with a long Jinja list that took 33 seconds now takes under a second.
+
+## 0.10.1 · 30 Aralık 2026
+
+**VS Code eklentisi mağazaya hazır, adı "Query Map" oldu.**
+
+- Komutlar ve ayarlar VS Code'un diline göre İngilizce ya da Türkçe görünür. Önceden yalnız Türkçeydi.
+- Ayar adları değişti: `sorguHaritasi.dil` → `queryMap.language`, `etkin` → `enabled`, `diyalekt` → `dialect`, `semaDosyasi` → `schemaFile`, `gecikmeMs` → `delay`.
+- **Eski .vsix'i kurduysan** önce onu kaldır: `code --uninstall-extension ysfdurak.sorgu-haritasi`. İkisi birden kuruluysa her bulgu iki kez çıkar.
+- İngilizce kullanımda yoksay yorumu `-- query-map: ignore kural` olarak yazılır. `-- sorgu-haritasi: yoksay kural` da geçerli kalır.
+
+- **English.** The VS Code extension is now called Query Map; commands and settings follow the VS Code display language. Setting names changed (see above). If you installed an older .vsix, uninstall it first: `code --uninstall-extension ysfdurak.sorgu-haritasi`. The ignore comment can be written as `-- query-map: ignore rule`.
+
+## 0.10.0 · 30 Aralık 2026
+
+**Sekiz yeni kural: sorgu hata vermez ama sonuç yanlıştır.** SQL kuralı sayısı 49 oldu.
+
+- `COUNT(CASE WHEN … THEN 1 ELSE 0 END)` her satırı sayar; 0 da bir değerdir. Düzeltmesiyle birlikte gösterilir.
+- Hiçbir satırın sağlayamayacağı koşul: `durum = 'A' AND durum = 'B'`, `t > 100 AND t < 10`.
+- Her satırın sağladığı koşul: `durum <> 'A' OR durum <> 'B'`.
+- Uçları ters `BETWEEN 100 AND 10`.
+- `CASE`'te sıra gelmeyen dal: önce `x > 0`, sonra `x > 100`.
+- `SUM(DISTINCT tutar)`: aynı tutardaki iki kayıt bir kez toplanır.
+- Dıştaki sorguya bağlanmayan `EXISTS`.
+- Ay var, yıl yok: `GROUP BY MONTH(tarih)`. Yıl ya da tarih süzülüyorsa söylenmez.
+
+**Eski raporlarında ne değişir?** Aynı sorgu yeni bulgu gösterebilir, puanı düşebilir. CI'da kalite kapısı kullanıyorsan önce bir kez elle çalıştır; istemediğin kuralı `.sorgu-haritasi.json` ile kapat.
+
+- **Power BI okuyucusu Measure Sieve 1.6.0 ile eşitlendi:** Copilot'un doğrulanmış yanıtlarında kullanılan ölçü kullanılmış sayılır.
+
+- **English.** Eight new rules for queries that run without an error but return wrong results: `COUNT(CASE … ELSE 0 END)` counting every row, conditions that can never or always be true, reversed `BETWEEN`, unreachable `CASE` branches, `SUM(DISTINCT x)`, `EXISTS` not tied to the outer query, and months grouped without the year. An unchanged query may show new findings and a lower score; if you use the CI gate, run it once by hand first.
+
+## 0.9.0 · 28 Aralık 2026
+
+- **Yordam parametresi ve yerel değişken sütun sanılmaz.** Tek tablolu yordamda `s.tutar * p_oran` için köken `satis.p_oran` diye, uyarısız yazılıyordu. Parametre, `DECLARE` ile tanımlanan değişken, imleç parametresi ve döngü sayacı artık SQL Server'daki `@p` gibi okunur. Şemada ya da betikte aynı adlı sütun görünüyorsa, ad GROUP BY'da, SUM/COUNT içinde ya da karşılaştırmanın iki yanında geçiyorsa sütun kalır. Şema da kanıt da yoksa veritabanının kuralı uygulanır: MySQL'de değişken; Oracle, Databricks, BigQuery ve PostgreSQL SQL işlevinde sütun. Bu lehçelerde `p_`, `v_` önekli ya da değer atanan ad (`DECLARE baslangic DATE DEFAULT …`, `SET ad = …`) değişken kalır; değer atanan ad koşulda yalnız sabitle karşılaştırılıyorsa (`WHERE durum = 'A'`) sütun sayılır. Yalnız başka adlı bir sütunla karşılaştırılan öneksiz parametre (`WHERE year = y`) da değişkendir. BigQuery ve Databricks'te `FOR r IN (…)` kaydının ve STRUCT değişkeninin alanı (`r.id`) da tabloya sütun yazmaz. Kurallar üreticilerin belgelerinden okundu, yalnız PostgreSQL veritabanında denendi. Kesin olmayan karar ekranda, belgede, MCP yanıtında ve proje taramasında yazılır. *English: procedure parameters, local variables, cursor parameters and loop counters are no longer shown as table columns; a real column with the same name is kept. Without a schema or evidence the database's own rule applies (MySQL: variable; Oracle, Databricks, BigQuery and PostgreSQL SQL functions: column). In the latter, prefixed names and names that are assigned a value stay variables, unless the condition only compares them with a constant (`WHERE status = 'A'`). An unprefixed parameter that is only compared with a column of another name (`WHERE year = y`) is a variable too. Fields of `FOR r IN (…)` records and STRUCT variables are not columns either (BigQuery, Databricks). The rules come from the vendors' documentation; only PostgreSQL was tested on a live database. Every uncertain name is listed.*
+- **Bitişik yazılan `oran<@k` doğru okunur.** SQL Server, MySQL, BigQuery ve SQLite'ta `<@` PostgreSQL işleci sanılıyor, olmayan `k` sütunu uyarısız haritaya giriyordu. PostgreSQL'de `oran=@k` ve `vektor@@to_tsquery(…)` için de düzeltildi. *English: `rate<@k` written without spaces no longer adds a non-existent column `k`.*
+- **Özyinelemeli CTE'nin kendine bağı görünür.** `JOIN agac g ON g.id = c.ust_id` bağı haritada kendine dönen ok, belgede koşuluyla yazılır. Bu bağ artık "kullanılmayan join" diye önerilmez; silinirse özyineleme biterdi.
+- **SQL Server'da tek satırlık sorgu doğru okunur.** `WHERE x < 5 GROUP BY a, b, c HAVING SUM(x) > 10` yazımında `<` ile `>` arası SSMS şablon değişkeni sanılıyor, sorgunun ortası okunmadan yanlış yüksek bulgu çıkıyordu.
+- **Kapanmayan kesme işareti söylenir.** Sonrasındaki tablolar bildirimsiz kayboluyordu; artık işaretin satırıyla "okunamayan parça" yazılır.
+- **MySQL ve SQLite'ta tırnaklı takma ad.** `SELECT s.b 'Soyad' FROM satis s` yazımında tablo haritaya girmiyordu. *English: quoted aliases without AS are read in MySQL and SQLite.*
+- **Power BI: sabite bölen ölçü uyarı almaz.** `[Toplam] / 2` için boşluk yüzünden "DIVIDE kullan" deniyordu. *English: measures dividing by a constant are no longer flagged.*
+- **Üç yanlış uyarı kalktı.** `COUNT(1)` ile sayılan join "kullanılmıyor" denmez (kaldırılırsa sayı değişirdi); `NOT IN (SELECT COALESCE(x, 0) …)` NULL dönemez; `GROUP BY ROLLUP` varken DISTINCT "gereksiz" denmez. *English: three false warnings removed (joins counted with `COUNT(1)`, `NOT IN` over `COALESCE(x, 0)`, DISTINCT with ROLLUP).*
+- **`GO 5` sonrası boşuna "okunmadı" denmez.** Tekrar sayısı ayrı ifade sanılıyordu. *English: the repeat count in `GO 5` is no longer listed as an unread statement.*
+- **Kapanmayan parantez "temiz" sayılmaz.** Metnin sonunda eksik kalan `)` için "Risk bulunmadı" yazıyordu; artık okunamayan parça olarak söylenir. *English: a missing closing parenthesis is reported instead of "No risks found".*
+- **Daha az yanlış uyarı ve fark.** `SELECT s.tutar … ORDER BY tutar` belirsiz sütun sayılmaz (SQLite dışında; orada veritabanı da hata verir). BigQuery'de küçük harfli sütunu tırnağa almak sürüm farkında değişiklik sayılmaz.
+- **English.** The self-join of a recursive CTE is shown on the map and no longer reported as unused; one-line T-SQL queries with `<` and `>` are read correctly; an unclosed quote is reported; `ORDER BY` on an unaliased output column is not ambiguous; backticks around a lower-case BigQuery column are not a change.
+- **Yanlış uyarı kaldırıldı: tamsayı ortalaması.** SQLite'ta `AVG(tamsayı)` için "kesir atılır" deniyordu; SQLite kesirli sonuç verir. Uyarı artık yalnız SQL Server'da çıkar. Tamsayı bölme uyarısı değişmedi. *English: the integer-average warning no longer appears for SQLite, only for SQL Server.*
+- **dbt şablonları her konumda okunur.** `tutar * {{ var('kur') }} * 1.0`, `where a {{ islec }} b`, `stg_{{ m() }}_x`, `k_{% if g %}yeni{% endif %}.tablo` gibi yazımlarda tablolar ve birleşimler artık düşmez.
+- **Databricks ölçü görünümleri.** `source:` altındaki SELECT'in tabloları ve `joins:` kaynakları, koşullarıyla haritada görünür; kaynak okunamazsa söylenir. `${a}_${b}` biçimindeki bitişik değişkenler adı bölmez.
+- **Snowflake `//` yorumu** tanınır; içindeki kesme işareti sonraki ifadeleri yutmaz. Oracle `MODEL`, satırlara bölünmüş `GRANT SELECT (sütun)`, T-SQL `UPDATETEXT` ve `JSON_OBJECT('a': x)`, SQLite `UPDATE OR REPLACE`, "top" adlı takma ad gereksiz bildirim vermez.
+- **English.** Jinja expressions are read in any position (operand, operator, part of a name), Databricks metric views show the tables behind `source:` and `joins:`, and Snowflake `//` comments are recognised.
+- **Oracle betikleri.** Satırda tek başına `/` artık ifade sonudur: ardından gelen `CREATE INDEX`, `DROP TABLE`, `GRANT`, `PROMPT` önceki ifadeye karışmaz, silinen tablo "okunan" görünmez. Satırlara bölünmüş bölme (`a ⏎ / ⏎ b`) bölme olarak kalır. `serial#`, `file#` gibi `#` içeren adlar, `&degisken`, SQL*Plus satır devamı (`-`), `INSERT INTO hedef t SELECT …` ve `INSERT INTO (SELECT … FROM hedef) SELECT …` okunur.
+- **Gereksiz bildirimler ve bulgular azaldı.** MySQL `LIKE BINARY`, T-SQL `(SELECT … FOR XML …).value(…)` ve `WITH XMLNAMESPACES`, PostgreSQL `TABLESAMPLE`, Databricks `MERGE WITH SCHEMA EVOLUTION` ve `VERSION AS OF`, BigQuery `#` yorumu okunur; `EXPLAIN SELECT …` içindeki tablolar haritaya girer. `CLONE`, `COPY` ve sütunları yazılmış `INSERT ALL` için "SELECT *" bulgusu verilmez.
+- **Eksik kalan bağlar.** `a LEFT JOIN (b JOIN c ON …) ON …` ve `a JOIN b JOIN c ON … ON …` yazımında dış birleşimin türü ve koşulu haritada görünür. Snowflake `COPY INTO`, T-SQL `FROM (DELETE … OUTPUT …)`, SQLite `x IN tablo`, `INTERVAL n + 1 DAY`, `((SELECT …) - x)` ve Snowflake'te FROM'dan önceki virgül okunur.
+- **Gerçek betik biçimleri okunur.** Databricks defterinde hücre satırı (`-- COMMAND ----------`) ifade sonudur. MySQL `CREATE … SQL SECURITY INVOKER VIEW` ve öteki bütün önekler görünümün adını düşürmez; mysqldump'ın `/*!50001 … */` satırları okunur. SQL Server, PostgreSQL ve Databricks'te iç içe yorum. Oracle paket gövdesi, `PROMPT` satırları, `&değişken` anahtarları; T-SQL satır içi işlev ve SSMS şablonları; Snowflake `CREATE TASK … AS`, anlamsal görünüm; BigQuery `ASSERT` ve `EXPORT DATA`; PostgreSQL özel işleçleri (`<->`); `@sema.tablo` ve psql değişkenleri.
+- **dbt modelleri.** Sütun listesini makroyla üreten modellerde son CTE artık tablo sanılmaz; `{{ proje }}.{{ sema }}.tablo` adları "NULL" yerine değişkenin adıyla görünür. `ref('a') if koşul else ref('b')` yazımında ilk seçenek gösterilir.
+- **Power BI modeli tam okunamadıysa Excel ve komut satırı da söyler.** Excel'de "Kullanılıyor mu" sütunu "evet" yerine "hesaplanamadı" yazar, Özet sayfası ve komut satırı okunamayan dosyayı gösterir; ekran, MCP ve Markdown özetinde "kullanılmayan: 0" yazmaz.
+- **English.** In Oracle scripts a `/` alone on its line now ends the statement, so a following `CREATE INDEX` or `DROP TABLE` is no longer mixed into the previous query; names with `#`, `&variables` and `INSERT INTO (SELECT …)` are read. Fewer false notices (`LIKE BINARY`, `FOR XML … .value()`, `XMLNAMESPACES`, `CLONE`). If a Power BI model cannot be read in full, Excel and the command line say "could not be computed" as well.
+- **Power BI modeli tam okunamadığında artık söyleniyor.** TMDL dosyasında çözülmemiş birleştirme çakışması, boş ya da yarım içerik varsa hangi dosya ve satırın okunamadığı yazılır ve hiçbir ölçü ya da sütun "kullanılmıyor" sayılmaz. Okuyucu Ölçü Eleği ile eşitlendi (yanlış "kullanılmıyor" düzeltmeleri).
+- **English.** When a Power BI model cannot be read in full (merge conflict, empty or truncated TMDL), the file and line are listed and nothing is marked unused. The shared reader is in sync with Measure Sieve.
+- **Yazan ifadelerde hedef ve kaynak düşmüyor.** Snowflake `INSERT ALL` / `INSERT FIRST` hedefi "all" diye yazıyor, gerçek hedefleri ve kaynağı göstermiyordu. Spark / Databricks `INSERT INTO hedef TABLE kaynak`, `INSERT INTO hedef FROM kaynak SELECT …` ve `FROM kaynak INSERT INTO hedef SELECT …` yazımlarında kaynak tablo haritada yoktu. Artık hepsi okunur. PostgreSQL / MySQL `TABLE t`, `IDENTIFIER('vt.sema.tablo')` ve `CREATE TABLE … CLONE / COPY kaynak` da okunur.
+- **Okunamayan kaynak söylenir.** INSERT ya da CREATE TABLE AS tanınıp kaynağı okunamazsa, tablo adı çalışırken belirleniyorsa (`IDENTIFIER(:ad)`) ya da boru yazımı (`FROM t |> …`) varsa "okunamayan parça" bildirimi çıkar; sessiz kalmaz.
+- **İfadenin ortasında kalan parça sessizce atılmıyor.** Okuyucu bir koşulda durursa (yazım hatası ya da tanımadığı işleç) sonrası, içindeki tablolarla birlikte bildirimsiz düşüyordu; artık "okunamayan parça" diye satırıyla yazılır. Geçerli olan şu yazımlar ise okunur: `!>`, `!<`, `OVERLAPS`, `SOUNDS LIKE`, `MEMBER OF`, `LIKEC`, `JSON '…'`, `?1`, `==`, `@@`, `SELECT @t += x`, `LATERAL VIEW`, `INSERT … WITH (TABLOCK)`.
+- **Aynı sorgu tek satırda ve çok satırda aynı bulguyu verir.** Aynı satıra düşen iki ayrı bulgu (iki UNION, iki bölme) teke iniyor, puan yazım düzenine göre değişiyordu. Aynı satırda birden çok bulgusu olan betiklerde bulgu sayısı artar, puan düşebilir.
+- Hayalet adlar gitti: `WITH w … FROM w INSERT …` yazımında w, `… WITH NO DATA` sonunda NO, `UPDATE STATISTICS` yazımında STATISTICS tablo ya da CTE sayılmıyor.
+- **Çakışma yan tümcesi ayrı UPDATE sanılmıyor.** `ON CONFLICT … DO` ya da `ON DUPLICATE KEY` satırından sonra `UPDATE` alt satırdaysa "set" adlı uydurma tablo ve "WHERE'siz UPDATE" uyarısı çıkıyor, puan 50'ye düşüyordu.
+- **Yordamdaki alt sorgular haritada.** `SET @x = (SELECT …)`, `DECLARE @x int = (SELECT …)`, `DEFAULT (SELECT …)`, `IF EXISTS (SELECT …)` ve `WHILE (SELECT …) > 0` içindeki tablolar görünmüyordu. Bu alt sorgular ayrı ifade olarak listelendiği için betiğin ifade sayısı ve ortalama puanı değişebilir.
+- **Sabit yazılan tablonun kökeni boşalmıyor.** Aynı betikte `INSERT … VALUES` ya da `UPDATE … SET x = NULL` sonrası okunan kalıcı tabloda sütunun kaynağı boş çıkıyordu; artık tablonun kendi sütunu yazar.
+- T-SQL'de noktalı virgülsüz `OPEN c`, `CLOSE c`, `WAITFOR …` ardından haksız "okunamayan parça" bildirimi çıkmaz.
+- Nereden bulundu: sqlfluff dosyalarından INSERT, MERGE ya da CREATE TABLE AS içeren 75'inde okunan ve yazılan tablolar sqlglot ile karşılaştırıldı (önce 52, sonra 56 dosya birebir; kalan 19'un nedeni `docs/DESTEK_MATRISI.md`'de).
+- **English.** Snowflake multi-table inserts, Spark `INSERT INTO t TABLE s` / `FROM s INSERT INTO t SELECT …`, PostgreSQL `TABLE t`, `IDENTIFIER('…')` and `CREATE TABLE … CLONE` now show their real targets and sources. If the reader stops in the middle of a statement, the unread rest is reported with its line instead of being dropped, and the same query gives the same findings on one line or many. When the source of an INSERT or CREATE TABLE AS cannot be read, the tool says so instead of staying silent. An upsert split across lines is no longer read as a separate UPDATE, tables read inside `SET` / `DECLARE` assignments and `IF` / `WHILE` conditions appear on the map, and a permanent table written with constants keeps its own columns as the source.
+
 ## 0.8.6 · 27 Aralık 2026
 
 - **Tablo düşüren dokuz yazım düzeldi.** Aşağıdaki yazımlarda kaynak tablo haritada görünmüyordu; BigQuery örneğinde bir sütun tablo sanılıyordu:

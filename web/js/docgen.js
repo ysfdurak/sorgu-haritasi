@@ -5,6 +5,7 @@ import { TR_FOLD, trFold } from './fold.js';
 import { t, findingText, checkSql } from './i18n.js';
 import { traceUp, outputsOf, MAPPABLE } from './core.js';
 import { yerelGun } from './ortak-zaman.js';
+import { findDescription } from './describe.js';
 
 const cell = s => String(s ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/</g, '&lt;').replace(/\r?\n/g, ' ');
 const text = s => String(s ?? '').replace(/</g, '&lt;').replace(/\r?\n/g, ' ');
@@ -33,6 +34,17 @@ export function riskText(data, i, lang) {
   if (n) return (clean ? t(lang, 'sum.risk0Part', { n }) : riskLine(s, lang) + ' ' + t(lang, 'sum.partSkipped', { n })) + (unk ? ' ' + t(lang, 'sum.fanUnknown') : '');
   if (unk) return (clean ? t(lang, 'sum.risk0Other') : riskLine(s, lang)) + ' ' + t(lang, 'sum.fanUnknown');
   return riskLine(s, lang);
+}
+// Yordamda değişken mi sütun mu olduğu kesin olmayan adlar ve verilen karar (yoksa boş metin). i boşsa betiğin tamamı, satırıyla
+export function assumedText(data, i, lang, sep = ' ') {
+  const l = (data.assumed || []).filter(x => i == null || x.stmt === i), yaz = x => t(lang, 'assumed.' + x.karar, { x: x.names.slice(0, 8).join(', ') + (x.names.length > 8 ? ` +${x.names.length - 8}` : '') });
+  return i == null ? l.slice(0, 15).map(x => `${t(lang, 'risk.line', { n: x.line })} · ${yaz(x)}`).join(sep) + (l.length > 15 ? `${sep}+${l.length - 15}` : '') : l.map(yaz).join(sep);
+}
+// Proje taraması: aynı adların dosya dosya özeti (yoksa boş dizi). kod: dosya ve adları Markdown'a uygun yazan işlev
+export function assumedFiles(proj, lang, n = 15, kod = x => x) {
+  const l = proj.files.filter(f => (f.assumed || []).length); if (!l.length) return [];
+  const ad = f => f.assumed.slice(0, 8).map(x => `${x.names.slice(0, 8).map(kod).join(', ')}${x.names.length > 8 ? ` +${x.names.length - 8}` : ''} (${t(lang, 'assumed.k.' + x.karar)}, ${t(lang, 'risk.line', { n: x.line })})`).join(' · ') + (f.assumed.length > 8 ? ` +${f.assumed.length - 8}` : '');
+  return [t(lang, 'assumed.lead', { n: l.length }), ...l.slice(0, n).map(f => `- ${kod(f.name)}: ${ad(f)}`), ...(l.length > n ? [`- +${l.length - n}`] : [])];
 }
 function riskLine(s, lang) {
   if (!s.high && !s.mid) return s.info ? t(lang, 'sum.riskInfo', { info: s.info }) : t(lang, 'sum.risk0');
@@ -81,8 +93,7 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
     const outs = outputsOf(data, s.index);
     if (outs.length) {
       // 0.5.0: kaynak sütunun açıklaması (MS_Description / COMMENT) varsa ayrı sütunda
-      const D = data.descriptions || {};
-      const descOf = o => [...new Set([s.target && D[`${String(s.target).split('.').pop().replace(/[\[\]"`]/g, '').toLowerCase().replace(TR_FOLD, trFold)}.${String(o.name).toLowerCase().replace(TR_FOLD, trFold)}`], ...o.sources.filter(x => x.column).map(x => D[`${String(x.table).split('.').pop().replace(/[\[\]"`]/g, '').toLowerCase().replace(TR_FOLD, trFold)}.${String(x.column).toLowerCase().replace(TR_FOLD, trFold)}`])].filter(Boolean).map(e => e.text))].join(' / ');
+      const D = data.descriptions, descOf = o => [...new Set([s.target && findDescription(D, s.target, o.name), ...o.sources.filter(x => x.column).map(x => findDescription(D, x.table, x.column))].filter(Boolean).map(e => e.text))].join(' / ');
       const withDesc = outs.some(o => descOf(o));
       L.push(`${h} ${t(lang, 'doc.h.outputs')}`, '', `| ${t(lang, 'lin.colhead')} | ${t(lang, 'lin.kindhead')} | ${t(lang, 'lin.expr')} | ${t(lang, 'lin.leaves')} |${withDesc ? ` ${t(lang, 'lin.desc')} |` : ''}`, withDesc ? '|---|---|---|---|---|' : '|---|---|---|---|');
       for (const o of outs) {
@@ -94,6 +105,7 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
     const fs = data.findings.filter(f => f.stmt === s.index);
     L.push(`${h} ${t(lang, 'doc.h.risks')}`, '');
     if (!fs.length) { const k = issueList(data, lang).length; L.push(text(k ? t(lang, 'sum.risk0Part', { n: k }) : t(lang, 'risk.none')), ''); }
+    const av = assumedText(data, s.index, lang); if (av) L.push(text(av), '');
     for (const f of fs) {
       const ft = findingText(f, lang);
       L.push(`- **${t(lang, 'sev.' + f.sev)}** · ${t(lang, 'risk.line', { n: f.line })} · ${text(ft.title)}  `, `  ${text(ft.why)}  `, `  _${t(lang, 'risk.fix')}:_ ${text(ft.fix)}`);
@@ -120,7 +132,7 @@ export function issueList(data, lang) {
   for (const s of data.statements) if (s.objects) for (const o of s.objects) if (!/^#/.test(o)) out.push({ line: s.line, code: 'dropped', label: t(lang, 'is.dropped', { x: `${s.keyword} ${o}` }), text: '' });
   for (const s of data.statements) if (s.kind === 'other' && s.keyword && !s.objects && s.keyword !== 'DROP' && !['SET', 'DECLARE', 'USE', 'GO', 'PRINT', 'BEGIN', 'END', 'COMMIT', 'ROLLBACK', 'RETURN', 'OPEN', 'CLOSE', 'FETCH', 'DEALLOCATE', 'THROW', 'RAISERROR', 'BREAK', 'CONTINUE', 'WAITFOR', 'EXIT', 'NULL', 'RAISE'].includes(s.keyword) && !String(s.keyword).startsWith('CREATE ')) out.push({ line: s.line, code: 'skipped', label: t(lang, 'is.skipped', { x: s.keyword }), text: '' });
   for (const i of data.issues) {
-    if (i.code === 'unresolved' || i.code === 'expected' && !i.text) continue;
+    if (i.code === 'unresolved') continue; // metnin sonunda eksik kalan parantez de söylenir (metni yoktur)
     const k = i.code + '|' + i.line; if (seen.has(k)) continue; seen.add(k);
     out.push({ line: i.line, code: i.code, label: t(lang, 'is.' + i.code, { x: i.extra || i.text }), text: i.code === 'unexpected' || i.code === 'expected' ? i.text : '' });
   }

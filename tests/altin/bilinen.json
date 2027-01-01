@@ -1,0 +1,69 @@
+{
+ "acik": [
+  {
+   "soru": "defterden-013",
+   "neden": "\">=\" yerine \">\" yazınca kalkan ve eklenen koşul diye iki değişiklik sayılıyor: ekran tasarımı kararı."
+  },
+  {
+   "soru": "zor-350",
+   "neden": "MySQL (varsayılan ayar) ve Databricks, DISTINCT varken seçilmeyen sütuna göre sıralamayı reddeder; uygulama susuyor."
+  },
+  {
+   "soru": "zor-351",
+   "neden": "MySQL (varsayılan ayar) ve Databricks, DISTINCT varken seçilmeyen sütuna göre sıralamayı reddeder; uygulama susuyor."
+  },
+  {
+   "soru": "zor-414",
+   "neden": "Oracle ve PostgreSQL N'…' ile karşılaştırınca sütunu çevirir, dizin kullanılmaz; uygulama yalnız SQL Server'da söylüyor."
+  },
+  {
+   "soru": "zor-415",
+   "neden": "Oracle ve PostgreSQL N'…' ile karşılaştırınca sütunu çevirir, dizin kullanılmaz; uygulama yalnız SQL Server'da söylüyor."
+  },
+  {
+   "soru": "zor-417",
+   "neden": "SQLite sabiti sütunun türüne çevirir, dizin kullanılır; uygulama boşuna uyarıyor."
+  }
+ ],
+ "kabul": [],
+ "eskiKayit": [
+  {
+   "kayit": "v0.8.0/bigquery",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.0/snowflake",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.0/databricks",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.0/sqlite",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.3/bigquery",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.3/snowflake",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.3/databricks",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  },
+  {
+   "kayit": "v0.8.3/sqlite",
+   "neden": "0.8.5'te eklenen kural (LEFT JOIN + COUNT(*), hata defteri 24 Aralık 2026) eski temelde yoktu; bulgu doğru. Komut satırı bunu \"yeni kural\" diye ayırmıyor: bilinen eksik."
+  }
+ ],
+ "alan": [
+  {
+   "ad": "nonSargable",
+   "neden": "31 Aralık 2026: FORMAT ile süzmede aynı satır iki kez söyleniyordu (formatSlow ve nonSargable). İki formatSlow sorusunda yalnız formatSlow bekleniyor; nonSargable'ın kendi soruları duruyor."
+  }
+ ]
+}

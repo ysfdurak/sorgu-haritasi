@@ -11,3 +11,6 @@ ornekler/
 !tests/fixtures/*.csv
 *.vsix
 __pycache__/
+ssms-eklenti/bin/
+ssms-eklenti/obj/
+node_modules

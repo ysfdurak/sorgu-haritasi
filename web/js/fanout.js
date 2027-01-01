@@ -14,7 +14,7 @@ export function bodyOf(res, s) {
   return bs.length === 1 && bs[0].sel && !(res.setOps || []).some(o => o.node === s.node.id) ? bs[0] : null;
 }
 // Kaynağın sütun kümesi satırı tek başına belirler mi? { one, sure } ya da bilinmiyorsa null
-function uniqueBy(res, s, cols, exprOf) {
+export function uniqueBy(res, s, cols, exprOf) {
   const names = new Set(cols.map(c => low(c.parts[c.parts.length - 1])));
   if (s.kind === 'table') {
     const ks = s.node.schemaKeys;
@@ -23,14 +23,16 @@ function uniqueBy(res, s, cols, exprOf) {
   const b = bodyOf(res, s); if (!b) return null;
   const sel = b.sel;
   if (b.limit || sel.top || sel.groupByAll || sel.rollup || sel.qualify || sel.items.some(it => it.star)) return null;
-  const outName = it => low(it.alias || (it.expr && it.expr.k === 'col' ? it.expr.parts[it.expr.parts.length - 1] : ''));
+  // WITH c (ad, toplam) AS (…) ya da (…) x (ad, toplam): sütunun dışarıdaki adı listeden gelir
+  const sira = s.node.order.length === sel.items.length ? new Map(sel.items.map((it, i) => [it, (res.cols.get(s.node.order[i]) || {}).name])) : new Map();
+  const outName = it => low(sira.get(it) || it.alias || (it.expr && it.expr.k === 'col' ? it.expr.parts[it.expr.parts.length - 1] : ''));
   if (sel.items.some(it => it.expr && it.expr.k === 'fn' && it.expr.over)) return null; // rn = 1 ile tekilleştirme olabilir
   if (sel.groupBy.length) {
     // Gruplanmış ara adım: her grup tek satırdır; bütün grup sütunları bağlanmışsa tek satır gelir
     const keyOf = e => exprOf(b, e);
     // GROUP BY h, h seçim listesindeki bir ifadenin takma adıysa o ifadedir (strftime(…) AS h … GROUP BY h)
     const real = g => (g.k === 'col' && g.parts.length === 1 && g.ref && g.ref.alias && (sel.items.find(it => it.expr && it.alias && low(it.alias) === low(g.parts[0])) || {}).expr) || g;
-    const gs = sel.groupBy.map(g => keyOf(real(g)));
+    const gs = sel.groupBy.map(real).filter(g => !(g && g.k === 'lit' && g.lt !== 'num')).map(g => keyOf(g)); // TRUE AS acik … GROUP BY acik: sabit, satırı ayırmaz
     const bound = new Set(sel.items.filter(it => names.has(outName(it)) && it.expr).map(it => keyOf(it.expr)));
     return { one: gs.every(g => bound.has(g)), sure: sel.groupBy.every(g => g.k === 'col') };
   }
@@ -50,9 +52,9 @@ function detailByName(res, xs, xcol, ys) {
 }
 // Tablo adının tekil biçimleri: orders → order, categories → category, siparisler → siparis; dim_/stg_ öneki atılır
 const stems = n => { const b = n.replace(/^(dim|fact|fct|stg|src|int|raw)_/, ''); return [...new Set([b, b.replace(/ies$/, 'y'), b.replace(/es$/, ''), b.replace(/s$/, ''), b.replace(/l[ae]r[iı]?$/, '')])].filter(x => x.length >= 3 || x === n); };
-const ownId = (table, col) => stems(table).some(x => ['id', '_id', 'key', '_key', '_sk', 'no', '_no', 'kodu', '_kodu', '_kod'].some(e => col === x + e));
+const ownId = (table, col) => stems(table).some(x => ['id', '_id', 'key', '_key', 'sk', '_sk', 'no', '_no', 'kodu', '_kodu', '_kod'].some(e => col === x + e));
 // Şema yokken X'in bu sütunla tek satır verdiği adından anlaşılıyor mu? (musteri.id, customers.customer_id)
-const keyByName = (res, xs, xcol) => { const b = tableName(res, xs); const rn = low(xcol.parts[xcol.parts.length - 1]); return !!b && (rn === 'id' || ownId(b, rn)); };
+export const keyByName = (res, xs, xcol) => { const b = tableName(res, xs); const rn = low(xcol.parts[xcol.parts.length - 1]); return !!b && (rn === 'id' || ownId(b, rn)); };
 
 // eqs: [[sütun, sütun]] eşitlikler · consts: sabite bağlanmış sütunlar · start: toplanan sütunların kaynakları
 // Döner: satırları çoğaltan kaynaklar [{ src, rcol, from, sure }]; out.unknown: şemasız ve addan anlaşılmayan adım var
@@ -65,6 +67,7 @@ export function multipliers(res, start, eqs, consts, exprOf) {
     const u = uniqueBy(res, s, [...ls.map(l => l[0]), ...fixed(s)], exprOf);
     if (u) return { many: !u.one, sure: u.sure, rcol: ls[0][0], from: ls[0][1].ref.src };
     const hit = ls.find(([x, y]) => detailByName(res, s, x, y.ref.src));
+    if (hit && ls.some(([x]) => keyByName(res, s, x))) return { many: false, sure: false, rcol: hit[0], from: hit[1].ref.src }; // başka bir kaynaktan kendi kimliğiyle bağlanmış: tek satır gelir
     return { many: !!hit, unknown: !hit && !ls.some(([x]) => keyByName(res, s, x)), sure: false, rcol: (hit || ls[0])[0], from: (hit || ls[0])[1].ref.src };
   };
   const nodes = new Set(eqs.flatMap(([a, b]) => [a.ref.src, b.ref.src]));

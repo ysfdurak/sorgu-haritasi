@@ -21,7 +21,7 @@ test('MCP: harita, köken (iki yön), riskler, belge; korumalar', async () => {
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [path.join(here, '../mcp/server.mjs'), dir] }));
   const call = async (name, args) => { const r = await client.callTool({ name, arguments: args }); return { text: r.content[0].text, err: !!r.isError }; };
   try {
-    assert.deepEqual((await client.listTools()).tools.map(x => x.name).sort(), ['belge_kaydet', 'duzeltilmis_sql', 'powerbi_etkisi', 'proje_tara', 'riskleri_listele', 'sema_sorgusu', 'sorgu_haritasi', 'surum_karsilastir', 'sutun_kokeni', 'tablo_etkisi']);
+    assert.deepEqual((await client.listTools()).tools.map(x => x.name).sort(), ['belge_kaydet', 'duzeltilmis_sql', 'powerbi_etkisi', 'proje_tara', 'riskleri_listele', 'sema_sorgusu', 'sorgu_haritasi', 'surum_karsilastir', 'sutun_kokeni', 'tablo_etkisi', 'zinciri_izle']);
     const m = await call('sorgu_haritasi', { dosya: f });
     assert.match(m.text, /Bu sorgu 6 tablodan 4 CTE üzerinden 8 sütun üretiyor/);
     assert.match(m.text, /hedefler \[LEFT JOIN: hd\.depo_kodu = tp\.depo_kodu/);
@@ -40,6 +40,17 @@ test('MCP: harita, köken (iki yön), riskler, belge; korumalar', async () => {
     assert.ok(again.err || /üzerine yazılmaz/.test(again.text));
     const out = await call('sorgu_haritasi', { dosya: path.join(os.tmpdir(), 'baska.sql') });
     assert.ok(out.err);
+    // Kanıtsız "değişken" kararı dört yanıtta da söylenir, iki dilde
+    const V = { sql: "CREATE PROCEDURE p(durum VARCHAR2) IS BEGIN INSERT INTO h(a) SELECT s.tutar FROM satis s WHERE durum = 'A'; END;\n/", diyalekt: 'oracle' }, not = /durum: sütun sayıldı; emin olmak için şemayı yapıştırın/;
+    for (const [ad, ek] of [['sorgu_haritasi', {}], ['sutun_kokeni', { sutun: 'a' }], ['riskleri_listele', {}], ['sutun_kokeni', { sutun: 'satis.durum', yon: 'asagi' }]]) assert.match((await call(ad, { ...V, ...ek })).text, not, ad);
+    assert.match((await call('sorgu_haritasi', { ...V, dil: 'en' })).text, /durum: treated as a column; paste the schema to be sure/);
+    assert.doesNotMatch((await call('sorgu_haritasi', { ...V, sema: 'CREATE TABLE satis (tutar number, durum varchar2(9));' })).text, not);
+    // Proje özeti ve raporu da söyler; tablo tanımı klasöre eklenince söylemez
+    const pd = await mkdtemp(path.join(dir, 'proje-')); await writeFile(path.join(pd, 'yordam.sql'), V.sql.replace('(durum VARCHAR2)', '(durum VARCHAR2, p_x NUMBER)').replace("= 'A'", "= 'A' AND s.tur = p_x"));
+    const tara = async (ek = {}) => (await call('proje_tara', { klasor: pd, diyalekt: 'oracle', ...ek })).text, ozet = /1 dosyada karar şemasız verildi[^\n]*\n- yordam\.sql: durum \(sütun sayıldı, satır 1\) · p_x \(değişken sayıldı, satır 1\)/;
+    assert.match(await tara({ rapor: path.join(pd, 'rapor.md') }), ozet); assert.match(await readFile(path.join(pd, 'rapor.md'), 'utf8'), /## Yordam değişkeni mi, sütun mu[^]*- yordam\.sql: durum \(sütun sayıldı/);
+    assert.match(await tara({ dil: 'en' }), /- yordam\.sql: durum \(treated as a column, line 1\) · p_x \(treated as a variable, line 1\)/);
+    await writeFile(path.join(pd, 'tablo.sql'), 'CREATE TABLE satis (tutar number, tur number, durum varchar2(9));'); assert.doesNotMatch(await tara(), /Yordam değişkeni mi/);
     const bad = await call('sorgu_haritasi', { dosya: path.join(dir, 'x.exe') });
     assert.ok(bad.err && /\.sql/.test(bad.text));
   } finally { await client.close(); }

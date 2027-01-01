@@ -1,39 +1,136 @@
 {
-  "name": "sorgu-haritasi",
-  "displayName": "Sorgu Haritası (Query Map)",
-  "description": "SQL yazarken anlam hatalarını (satır kaybı, çift sayım, NULL tuzakları) gösterir; sütun kökeni, belge ve proje taraması. Sorgu çalıştırmaz, ağa çıkmaz.",
-  "version": "0.8.6",
+  "name": "query-map",
+  "displayName": "Query Map: SQL logic checks and lineage",
+  "description": "%desc%",
+  "version": "0.13.0",
   "publisher": "ysfdurak",
   "license": "Apache-2.0",
-  "repository": { "type": "git", "url": "https://github.com/ysfdurak/sorgu-haritasi" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ysfdurak/sorgu-haritasi"
+  },
   "homepage": "https://sorgu-haritasi.ysfdurak.com",
-  "engines": { "vscode": "^1.85.0" },
-  "categories": ["Linters", "Programming Languages", "Other"],
-  "keywords": ["sql", "lineage", "lint", "power bi", "dbt", "t-sql", "snowflake", "databricks"],
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Linters",
+    "Data Science",
+    "Other"
+  ],
+  "keywords": [
+    "sql",
+    "sql lint",
+    "lineage",
+    "column lineage",
+    "join",
+    "null",
+    "t-sql",
+    "postgresql",
+    "mysql",
+    "oracle",
+    "bigquery",
+    "snowflake",
+    "databricks",
+    "dbt",
+    "power bi",
+    "sorgu haritası"
+  ],
   "main": "./dist/extension.cjs",
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "restrictedConfigurations": ["sorguHaritasi.semaDosyasi"],
-      "description": "Sorgu Haritası sorgu çalıştırmaz ve ağa çıkmaz; güvenilmeyen klasörde de denetim yapar. Yalnız şema dosyası ayarı klasör ayarlarından okunmaz."
+      "restrictedConfigurations": [
+        "queryMap.schemaFile"
+      ],
+      "description": "%untrusted%"
     },
     "virtualWorkspaces": true
   },
-  "activationEvents": ["onLanguage:sql", "workspaceContains:**/*.sql", "onCommand:sorguHaritasi.projeTara"],
+  "activationEvents": [
+    "onLanguage:sql",
+    "workspaceContains:**/*.sql"
+  ],
   "contributes": {
     "commands": [
-      { "command": "sorguHaritasi.belge", "title": "Sorgu Haritası: Sorgu belgesi oluştur" },
-      { "command": "sorguHaritasi.koken", "title": "Sorgu Haritası: Sütun kökeni" },
-      { "command": "sorguHaritasi.projeTara", "title": "Sorgu Haritası: Çalışma alanını tara (SQL, dbt, Power BI)" }
+      {
+        "command": "queryMap.document",
+        "title": "%cmd.document%",
+        "category": "Query Map"
+      },
+      {
+        "command": "queryMap.lineage",
+        "title": "%cmd.lineage%",
+        "category": "Query Map"
+      },
+      {
+        "command": "queryMap.scanWorkspace",
+        "title": "%cmd.scan%",
+        "category": "Query Map"
+      }
     ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "queryMap.document",
+          "when": "editorLangId == sql || resourceExtname == .sql"
+        },
+        {
+          "command": "queryMap.lineage",
+          "when": "editorLangId == sql || resourceExtname == .sql"
+        }
+      ]
+    },
     "configuration": {
-      "title": "Sorgu Haritası",
+      "title": "Query Map",
       "properties": {
-        "sorguHaritasi.dil": { "type": "string", "default": "auto", "enum": ["auto", "tr", "en"], "enumDescriptions": ["VS Code arayüz diliyle aynı", "Türkçe", "English"], "description": "Bulguların ve raporların dili / Language of findings and reports." },
-        "sorguHaritasi.etkin": { "type": "boolean", "default": true, "description": "SQL dosyalarında bulguları göster." },
-        "sorguHaritasi.diyalekt": { "type": "string", "default": "auto", "enum": ["auto", "tsql", "postgres", "mysql", "oracle", "bigquery", "snowflake", "databricks", "sqlite"], "description": "SQL diyalekti (auto: kendiliğinden tahmin)." },
-        "sorguHaritasi.semaDosyasi": { "type": "string", "default": "", "description": "Çalışma alanına göre şema dosyası: CREATE TABLE betikleri ya da sitedeki 'Şema sorgusunu kopyala' sorgusunun çıktısı. Türe ve anahtara dayanan kurallar böylece kesinleşir." },
-        "sorguHaritasi.gecikmeMs": { "type": "number", "default": 500, "description": "Yazmayı bıraktıktan sonra denetim için bekleme (ms)." }
+        "queryMap.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "%set.enabled%"
+        },
+        "queryMap.language": {
+          "type": "string",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "en",
+            "tr"
+          ],
+          "enumDescriptions": [
+            "%set.language.auto%",
+            "English",
+            "Türkçe"
+          ],
+          "description": "%set.language%"
+        },
+        "queryMap.dialect": {
+          "type": "string",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "tsql",
+            "postgres",
+            "mysql",
+            "oracle",
+            "bigquery",
+            "snowflake",
+            "databricks",
+            "sqlite"
+          ],
+          "description": "%set.dialect%"
+        },
+        "queryMap.schemaFile": {
+          "type": "string",
+          "default": "",
+          "description": "%set.schemaFile%"
+        },
+        "queryMap.delay": {
+          "type": "number",
+          "default": 500,
+          "minimum": 0,
+          "description": "%set.delay%"
+        }
       }
     }
   },
@@ -44,5 +141,15 @@
   },
   "devDependencies": {
     "esbuild": "0.25.10"
-  }
+  },
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#0B6478",
+    "theme": "dark"
+  },
+  "bugs": {
+    "url": "https://github.com/ysfdurak/sorgu-haritasi/issues"
+  },
+  "qna": "https://github.com/ysfdurak/sorgu-haritasi/issues",
+  "pricing": "Free"
 }

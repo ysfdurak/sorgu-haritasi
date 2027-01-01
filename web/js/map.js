@@ -10,7 +10,7 @@ export function layoutStmt(data, stmt) {
   const set = new Set(ids);
   const edges = data.edges.filter(e => e.stmt === stmt && set.has(e.from) && set.has(e.to));
   const preds = new Map(ids.map(id => [id, []])), succs = new Map(ids.map(id => [id, []]));
-  for (const e of edges) { preds.get(e.to).push(e.from); succs.get(e.from).push(e.to); }
+  for (const e of edges) if (e.from !== e.to) { preds.get(e.to).push(e.from); succs.get(e.from).push(e.to); }
   const layer = new Map();
   const depth = (id, seen = new Set()) => {
     if (layer.has(id)) return layer.get(id);
@@ -80,17 +80,21 @@ export function mapSvg(L, opts) {
     return m;
   };
   const inY = new Map(), outY = new Map();
+  const girenler = new Map(), cikanlar = new Map(); // kutu başına bütün bağları taramak dev haritada saniyeler sürüyordu
+  for (const e of L.edges) if (e.from !== e.to && L.box.get(e.from) && L.box.get(e.to)) { if (!girenler.has(e.to)) girenler.set(e.to, []); girenler.get(e.to).push(e); if (!cikanlar.has(e.from)) cikanlar.set(e.from, []); cikanlar.get(e.from).push(e); }
   for (const n of L.nodes) {
-    const ins = L.edges.filter(e => e.to === n.id && L.box.get(e.from)); for (const [e, y] of port(n.id, ins, 'from')) inY.set(e, y);
-    const outs = L.edges.filter(e => e.from === n.id && L.box.get(e.to)); for (const [e, y] of port(n.id, outs, 'to')) outY.set(e, y);
+    const ins = girenler.get(n.id) || []; for (const [e, y] of port(n.id, ins, 'from')) inY.set(e, y);
+    const outs = cikanlar.get(n.id) || []; for (const [e, y] of port(n.id, outs, 'to')) outY.set(e, y);
   }
   const chips = [];
   for (const e of L.edges) {
     const a = L.box.get(e.from), b = L.box.get(e.to); if (!a || !b) continue;
-    const x1 = a.x + a.w, y1 = outY.get(e), x2 = b.x, y2 = inY.get(e);
-    const back = x2 <= x1;
+    // Özyinelemeli CTE'nin kendine bağı: kutunun sağında küçük bir halka
+    const self = e.from === e.to;
+    const x1 = a.x + a.w, y1 = self ? a.y + 10 : outY.get(e), x2 = self ? x1 : b.x, y2 = self ? a.y + a.h - 8 : inY.get(e);
+    const back = !self && x2 <= x1;
     const dx = Math.max(40, (x2 - x1) / 2);
-    const d = back ? `M${x1},${y1} C${x1 + 60},${y1 - 80} ${x2 - 60},${y2 - 80} ${x2},${y2}` : `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
+    const d = self ? `M${x1},${y1} C${x1 + 44},${y1 - 12} ${x1 + 44},${y2 + 12} ${x2},${y2}` : back ? `M${x1},${y1} C${x1 + 60},${y1 - 80} ${x2 - 60},${y2 - 80} ${x2},${y2}` : `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
     const on = selected && (e.from === selected || e.to === selected);
     const lab = e.labels.join(' ');
     const kind = /(LEFT|RIGHT|FULL) JOIN|OUTER APPLY/.test(lab) ? 'outer' : /· (NOT IN|IN|EXISTS|alt sorgu)$/.test(lab) ? 'sub' : 'inner';
@@ -102,7 +106,7 @@ export function mapSvg(L, opts) {
       const t = .62, mt = 1 - t;
       const cx0 = back ? (x1 + x2) / 2 : mt ** 3 * x1 + 3 * mt * mt * t * (x1 + dx) + 3 * mt * t * t * (x2 - dx) + t ** 3 * x2;
       const cy0 = back ? Math.min(y1, y2) - 60 : mt ** 3 * y1 + 3 * mt * mt * t * y1 + 3 * mt * t * t * y2 + t ** 3 * y2;
-      let cx = cx0 - cw / 2, cy = cy0 - 9;
+      let cx = self ? x1 + 14 : cx0 - cw / 2, cy = self ? a.y - 10 : cy0 - 9;
       for (const c of chips) if (Math.abs(c.x - cx) < cw && Math.abs(c.y - cy) < 18) cy = c.y + 19;
       chips.push({ x: cx, y: cy });
       s += `<g class="chip${selected && !on ? ' dim' : ''}"><rect x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" width="${cw.toFixed(1)}" height="18" rx="9"/><text x="${(cx + cw / 2).toFixed(1)}" y="${(cy + 12.5).toFixed(1)}" text-anchor="middle">${esc(chip)}</text></g>`;

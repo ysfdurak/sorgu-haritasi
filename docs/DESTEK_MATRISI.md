@@ -4,7 +4,7 @@ Sorgu Haritası bir derleyici değil, haritalayıcıdır: tanımadığı parçay
 
 | Diyalekt | Okunur (köken dahil) | Okunur, köken sınırlı | Okunmaz, bildirilir |
 | --- | --- | --- | --- |
-| T-SQL | SELECT, JOIN, CTE (özyinelemeli dahil), alt sorgu, CROSS/OUTER APPLY, OPENJSON … WITH, GROUPING SETS, STRING_AGG … WITHIN GROUP, OFFSET/FETCH, `SELECT INTO #geçici`, CREATE VIEW, INSERT…SELECT, **PIVOT/UNPIVOT (0.3.0)**, `FOR SYSTEM_TIME`, tablo değişkeni şeması, `NEXT VALUE FOR` | UPDATE/DELETE/MERGE: hedef ve kaynaklar, SET/INSERT sütunları · `OUTPUT … INTO` ikinci hedef · `INSERT … EXEC yordam` (yordamın içi bilinmez) · sabit dinamik SQL (0.3.0) · imleç `FOR SELECT` · CONTAINSTABLE/FREETEXTTABLE | Değişkenle kurulan dinamik SQL (`N'…' + @tablo`) · IF/WHILE akışı (içindeki sorgular ayrı okunur) |
+| T-SQL | SELECT, JOIN, CTE (özyinelemeli dahil), alt sorgu, CROSS/OUTER APPLY, OPENJSON … WITH, GROUPING SETS, STRING_AGG … WITHIN GROUP, OFFSET/FETCH, `SELECT INTO #geçici`, CREATE VIEW, INSERT…SELECT, **PIVOT/UNPIVOT (0.3.0)**, `FOR SYSTEM_TIME`, tablo değişkeni şeması, `NEXT VALUE FOR` | UPDATE/DELETE/MERGE: hedef ve kaynaklar, SET/INSERT sütunları · `OUTPUT … INTO` ikinci hedef · `INSERT … EXEC yordam` (yordamın içi bilinmez) · dinamik SQL: sabit (0.3.0) ve parça parça kurulan (0.13.0) · imleç `FOR SELECT` · CONTAINSTABLE/FREETEXTTABLE | Değişkenle kurulan dinamik SQL (`N'…' + @tablo`) · IF/WHILE akışı (içindeki sorgular ayrı okunur) |
 | PostgreSQL | DISTINCT ON, LATERAL, `WITH RECURSIVE`, JSONB işleçleri (`->>`, `?`, `#>>`, `@>`), USING, `WITH ORDINALITY`, `COPY (SELECT …)` | `$$` gövdesi (sql/plpgsql, 0.3.0) · CTE içinde DML (`RETURNING`) ayrı ifade | SQL dışı dilde gövde (plpython vb.) |
 | MySQL | Ters tırnaklı adlar, LIMIT, `WITH ROLLUP`, GROUP_CONCAT, `UPDATE … JOIN … SET`, `DELETE t FROM … JOIN`, JSON_TABLE, `@değişken :=`, `_utf8'…'` | Saklı yordam ve tetikleyici gövdesi (NEW/OLD, DECLARE değişkenleri) | |
 | Oracle | CONNECT BY (SIBLINGS dahil), `(+)` dış birleşim (haritada LEFT JOIN, 0.8.0), `LEVEL`/`ROWNUM`/`ROWID` sözde sütunları, `KEEP (DENSE_RANK …)`, FETCH FIRST, `q'[…]'`, `AS OF`, PIVOT | PL/SQL bloğu, `FOR r IN (SELECT…) LOOP`, `CURSOR … IS`, `BULK COLLECT`/`FORALL`, `INSERT ALL`, `EXECUTE IMMEDIATE '…'` | Dinamik pivot (`IN (ANY)`, `IN (SELECT …)`): sütunlar bilinmez; alt sorgunun tablosu haritada (0.8.6) |
@@ -22,6 +22,31 @@ Tabloda yalnız testlerde sınanan yapılar yazılıdır: `tests/corpus.mjs` (43
 **Snowflake (0.5.0, 2 Aralık 2026):** Snowflake-Labs/sfquickstarts deposundaki 194 `.sql` dosyası (Cortex, semantik görünüm, Snowpark kurulum betikleri). Bildirim 496 → 68. Kalan 68'in hepsi kaynakta doldurulmamış şablon yer tutucusu (`<your db>.<your schema>.TABLO`, `USER$<your user>`); bunlar gerçekten geçersiz SQL'dir.
 
 **Lehçe bazında ölçüm (0.8.6, 27 Aralık 2026):** sqlfluff projesinin dokuz lehçedeki 1.643 sınama dosyası okundu (çökme 0). Yalnız sorgu içeren 274 dosyada (1.355 ifade) bulunan tablolar sqlglot 30.41 ile karşılaştırıldı (`tools/lehce-olcum/`). Bu dosyalar ayrıştırıcıyı zorlamak için yazılmış uç örneklerdir; gündelik iş sorgusu bundan kolaydır.
+
+**Yazan ifadeler ölçümü (27 Aralık 2026, yayımlanmadı):** aynı 1.643 dosyadan sqlglot'un ayrıştırabildiği ve INSERT, MERGE ya da CREATE TABLE/VIEW … AS (ya da CLONE) içeren 75 dosyanın tamamında okunan tablolar ve yazılan hedefler dosya düzeyinde karşılaştırıldı (`tools/lehce-olcum/yazan.mjs`, `yazan-karsilastir.py`). Önce: ikisi de aynı 52/75 (okunan 62, yazılan 56), bildirimsiz fark 13. Sonra: 56/75 (okunan 65, yazılan 59), bildirimsiz fark 10; 1.643 dosyada çökme 0, tablo kaybeden dosya 1 (postgres `table_command`: `FROM (TABLE t)` önceden "table" adlı uydurma tablo yazıyordu), tablo ya da hedef kazanan 21. Yalnız sorgu içeren 274 dosyadaki sonuç değişmedi (259/274). sqlglot 497 dosyayı ayrıştıramıyor; onlar bu karşılaştırmaya girmez.
+
+Düzelen yazımlar: Snowflake / Databricks `INSERT [OVERWRITE] ALL | FIRST … INTO …`, `INSERT OVERWRITE INTO`; Spark `INSERT INTO h TABLE k`, `INSERT INTO h FROM k SELECT …`, `FROM k INSERT INTO h SELECT … [INSERT …]`, `FROM k SELECT …`, `INSERT WITH SCHEMA EVOLUTION`, `REPLACE ON koşul`, `REPLACE TABLE … AS`; PostgreSQL / MySQL `TABLE t` (ifade, alt sorgu, CTE, görünüm, CTAS, INSERT kaynağı), `INSERT INTO h AS takma_ad`, `OVERRIDING SYSTEM VALUE`; MySQL `REPLACE LOW_PRIORITY | DELAYED`, `VALUE (…)`; T-SQL `INSERT TOP (n) [PERCENT]`; `IDENTIFIER('vt.sema.tablo')`; `CREATE TABLE … [SHALLOW | DEEP] CLONE | COPY kaynak`.
+
+Genel güvence: INSERT tanınıp satırların kaynağı okunamazsa, `CREATE TABLE … AS` ardından okunamayan bir şey gelirse (`AS EXECUTE hazır_sorgu`), FROM ile başlayan ifadenin devamı okunamazsa (boru yazımı `|>`: FROM'daki tablo haritaya girer, devamı bildirilir) ya da tablo adı çalışırken belirleniyorsa (`IDENTIFIER(:ad)`) "okunamayan parça" bildirimi çıkar. 1.643 dosyanın 12'sinde bildirim arttı; hepsi bu dört durumdan biri.
+
+**İfade ortasında duran okuma (27 Aralık 2026, ikinci tur):** ifade okunduktan sonra ne `;` ne yeni bir ifade geliyorsa kalan parça `unexpected` diye bildirilir. Bu denetim 1.909 sqlfluff dosyasının 116'sında yeni bildirim çıkardı (oralarda önceden sessizdi); Microsoft örnekleri (WideWorldImporters, AdventureWorks), iki dbt projesi ve TPC-DS / TPC-H sorgularından oluşan 561 temiz dosya ve sorguda yeni bildirim 0. Bildirilen ama okunmayan gerçek yazım örnekleri: PostgreSQL `|/`, `<->`, `^@`, `JOIN … USING (…) AS ad`; Oracle `**`, `MULTISET`, `LOG ERRORS`; MySQL çok tablolu `DELETE t1, t2 FROM …`; Spark `GROUP BY … GROUPING SETS`; T-SQL iç içe `JOIN … ON … ON`.
+
+Kalan 19 farkın nedeni (ikinci turdan sonra da 56/75; bildirimsiz fark 9):
+
+| Dosya (sqlfluff) | Fark | Neden |
+|---|---|---|
+| oracle/create_view, snowflake/create_view, create_view_governance, create_materialized_view, create_dynamic_table_clauses, sparksql/create_view, databricks_dlt_create_view, tsql/create_view (8) | bizde fazla hedef ve kaynak | sqlglot bu CREATE ifadelerini ayrıştıramıyor (ham komut sayıyor); bizdeki okuma doğru |
+| snowflake/insert | bizde fazla hedef t1, t2 | çok tablolu eklemenin hedefleri; sqlglot hedef olarak vermiyor. Dosyada bir `unresolved` bildirimi var: `VALUES (…, "10 + 20")` adsız ifadenin kendiliğinden adına bağlanamıyor |
+| sparksql/insert_overwrite_directory_hive | bizde fazla hedef | hedef klasör; tanım farkı |
+| tsql/openquery | bizde fazla hedef `?` | `INSERT OPENQUERY(…)`: hedef uzak sorgu; bildirimli |
+| snowflake/identifier_pseudo_function | hedef `identifier($table_name)` | değişkenden gelen ad; sqlglot değişkenin değerini izliyor, biz "bilinmiyor" diyoruz (bildirimli) |
+| snowflake/create_clone | okunan mytestdb, testschema eksik | `CREATE DATABASE | SCHEMA … CLONE`: tablo değil; haritaya girmez |
+| databricks/pipeline_parameters | ad farkı | `${kaynak}` parametresi bizde olduğu gibi yazılır |
+| oracle/sqlplus_set | bizde fazla `dual` | sqlglot SQL*Plus komutundan sonrasını okumuyor |
+| snowflake/snowflake_scripting_bind_variables | yordam adı / hedef `t` | sqlglot `CALL yordam` adını tablo sayıyor; `INSERT INTO t` bizde hedef |
+| databricks/merge_into | hedef ve kaynak eksik | **gerçek sınır:** `MERGE WITH SCHEMA EVOLUTION INTO`; okunmuyor, bildiriliyor (`expected`) |
+| databricks/named_parameters | okunan `catalog_name` eksik | **gerçek sınır:** `IDENTIFIER(:katalog || '.' || …)` içeren bir yazım; bildiriliyor (`unexpected`) |
+| oracle/temporary_table | bizde fazla hedef `rows` | **gerçek hata, düzeltilmedi:** `CREATE GLOBAL TEMPORARY TABLE … (…) ON COMMIT DELETE ROWS` içindeki `DELETE ROWS` ayrı bir DELETE ifadesi sanılıyor, bildirim yok |
 
 | Lehçe | Sorgu dosyası | Tablolar aynı (önce → sonra) | Kalan farkın nedeni |
 |---|---|---|---|
@@ -67,7 +92,7 @@ Tabloda yalnız testlerde sınanan yapılar yazılıdır: `tests/corpus.mjs` (43
 
 **Şema türleri (0.4.0):** `CREATE TABLE` (sütun türü, `NOT NULL`, `PRIMARY KEY`/`UNIQUE`, `IDENTITY`/`SERIAL`) ve `INFORMATION_SCHEMA.COLUMNS` (`DATA_TYPE`, `IS_NULLABLE` sütunları varsa) okunur. Türe dayanan kurallar (tamsayı ortalaması, gizli tür dönüşümü, `ROW_NUMBER` tekilliği) şema yoksa hiç çalışmaz; tahmin edilmez. Kullanıcı tanımlı türler (`[dbo].[Name]`) tür olarak bilinmez ama `NOT NULL` bilgisi alınır.
 
-**Proje taraması (0.4.0):** Okunan/yazılan tablo, `CREATE PROCEDURE/FUNCTION/VIEW/TRIGGER` ve `EXEC/CALL` çağrıları çıkarılır. Dinamik SQL'in yalnız sabit metinli olanı tabloya bağlanır; ADF hatları, uygulama kodundaki SQL ve 2 MB'ı aşan tek dosyalar (genelde veri yükleme betikleri) kapsam dışıdır; listede "atlandı" yazar.
+**Proje taraması (0.4.0):** Okunan/yazılan tablo, `CREATE PROCEDURE/FUNCTION/VIEW/TRIGGER` ve `EXEC/CALL` çağrıları çıkarılır. Dinamik SQL (T-SQL) 0.13.0'dan beri parça parça kurulmuş olsa da okunur; adı çalışırken belli olan tablo listeye girmez, dosyada bildirilir; ADF hatları, uygulama kodundaki SQL ve 2 MB'ı aşan tek dosyalar (genelde veri yükleme betikleri) kapsam dışıdır; listede "atlandı" yazar.
 
 Ortak:
 - **Ad öneki tahmini (0.2.0):** Şema yokken tablo adı yazılmamış sütun, adı bir tablonun baş harfleriyle başlıyorsa (`ss_item_sk` → `store_sales`, `d_year` → `date_dim`) yalnız o tabloya *tahmini* bağlanır. Önek birden çok tabloya uyuyor ya da hiçbirine uymuyorsa eski davranış: tüm adaylar. Yanlış tahmin riski için risk notu ve Sütun kökeni "tahmini" der; kesin sonuç için şemayı yapıştır.
@@ -79,3 +104,50 @@ Ortak:
 - **Şema verilmezse** `SELECT *` sütunları bilinmez; şema yapıştırılınca çözülür.
 
 > 🧪 **Bir test daha:** Kendi işindeki en uzun 5 gerçek rapor sorgusunu (kişisel veri çıkarılmış) yapıştırıp "Okunamayan parçalar" kutusunu say. Yeni bir yapı çıkarsa önce `tests/kapsam.test.mjs`'e satır ekle.
+
+**Tarayıcıda çalışan açık kaynak araçlarla karşılaştırma (30 Aralık 2026):** FlowScope (`@pondpilot/flowscope-core` 0.10.3) ve SQL Crack (o günkü ana dal) çekirdekleri Node'da, aynı dosyalarla koşturuldu.
+
+| Ölçü | Sorgu Haritası | SQL Crack | FlowScope |
+|---|---|---|---|
+| Yalnız sorgu içeren 274 dosya: okunan tablolar sqlglot ile aynı | 259 | 225 | 257 |
+| 141 T-SQL iş dosyasında (Microsoft örnekleri) FROM/JOIN'de geçen 426 tablodan bulunan | 407 | 409 | 131 |
+| Hata vermeden yanlış sonuç veren 35 yazımdan söylenen | 22 → 30 (0.10.0) | 2 | 3 |
+
+35 yazımı biz seçtik; bağımsız bir ölçüt değildir. Yalnız hatalı yazımda çıkıp doğrusunda çıkmayan ve sorunu adıyla söyleyen bulgu sayıldı, biçim ve dizin önerileri sayılmadı. Şemaya bağlı olanlarda şema verildi. İki aracın asıl amacı bu değildir: FlowScope sütun kökeni, 38 lehçe ve SQLFluff biçim kuralları sunar, SQL Crack sorgu akışını çizer. Söylenmeyen beş yazım: NULL'u da dışlayan `<>`, joker'siz LIKE, sütun listesiz INSERT, birden çok satır dönebilen alt sorgu ve LEFT JOIN sonrası ortalama.
+
+**Yüksek riskli uyarıların ne kadarı doğru (0.11.0, 30 Aralık 2026):** Uyarılar kaynak kodda tek tek okunup üçe ayrıldı: yanlış alarm, doğru ama zararsız ya da bilerek yazılmış, gerçek hata.
+
+| Küme | Sürüm | Yüksek uyarı | Okunan | Yanlış alarm | Doğru ama zararsız | Gerçek hata |
+|---|---|---|---|---|---|---|
+| Geniş sınamanın kümesi (veritabanı motorlarının kendi testleri hariç) | 0.10.2 | 1.418 | 240 | %14 (±3) | %81 (±4) | %5 (±2) |
+| İkinci grup: hiç kullanılmamış depolar, 4.211 dosya | 0.11.0'ın ilk hâli | 332 | 160 | yaklaşık %58 | – | – |
+| Üçüncü grup: hiç kullanılmamış depolar, 7.752 dosya | 0.11.0'ın ikinci hâli | 565 (0.10.2'de 1.844) | 185 | %5 | %87 | %8 |
+| Üçüncü grup, WHERE'siz UPDATE/DELETE hariç | aynı | 179 | 155 | %17 | %58 | %25 |
+
+İkinci gruptaki %58'in neredeyse tamamı tek deponun yinelediği tek kalıptı (`RIGHT JOIN … ON 1=0`); düzeltildi. Bu grup, kuralları yalnız baktığımız örneklere uydurduğumuzu gösterdi, bu yüzden üçüncü grup açıldı. Üçüncü grupta çıkan nedenlerin çoğu da düzeltildi (yayımlanan sürümde o grupta 491 yüksek uyarı var), ama düzeltmeden sonra yeni bir grupla ölçülmedi: tablodaki son iki satır düzeltmeden önceki hâldir.
+Önemi düşürülen ya da kalkan 1.355 uyarıdan rastgele 57'si de okundu: biri gerçek hataydı ve yeniden yüksek yapıldı. İlk ölçümdeki 20 gerçek hatanın 19'u yüksek, biri orta düzeyde duruyor.
+Sınırlar: etiketleri tek kişi değil tek yapay zekâ okuması (Claude) koydu, ikinci bir göz bakmadı; örnekler açık kaynak koddur; üçüncü gruptaki gerçek hataların çoğu tek yapımcının (Fivetran) aynı kalıpla yazılmış karşılaştırma testleridir (FULL JOIN'den sonra eksik satırı eleyen WHERE); ölçüm, söylenmeyen hataları göstermez.
+
+**Geniş sınama (0.10.2, 30 Aralık 2026):** Açık kaynak projelerden, Kaggle Learn'ün resmi SQL derslerinden (GitHub kopyası, 62 sorgu) ve sqlfluff örneklerinden 38.841 SQL örneği, yaklaşık 350.000 ifade. Yayındaki 0.10.1 ile aynı örneklerde:
+
+| Lehçe | Örnek | Bir parçası okunamayan | Önemli uyarı |
+|---|---|---|---|
+| SQL Server | 5.925 | 192 → 78 | 324 → 230 |
+| PostgreSQL (Trino dahil) | 11.488 | 2.093 → 110 | 2.009 → 728 |
+| MySQL | 1.455 | 18 → 14 | 185 → 103 |
+| Oracle | 3.192 | 142 → 69 | 139 → 100 |
+| BigQuery | 7.495 | 331 → 139 | 1.405 → 204 |
+| Snowflake | 6.950 | 166 → 138 | 254 → 99 |
+| Databricks / Spark | 1.992 | 173 → 75 | 754 → 530 |
+| SQLite | 344 | 9 → 9 | 9 → 7 |
+| **Toplam** | **38.841** | **3.124 → 632** | **5.079 → 2.001** |
+
+Önemli uyarı sayısına WHERE'siz UPDATE/DELETE katılmadı (kurulum ve test betiklerinde bilerek yazılır). Yalnız sorgu içeren 6.107 örnekte okunan tablo kümesi sqlglot ile %99,2 aynı.
+Sınırlar: kalan uyarıların hepsi elle okunmadı, her lehçe ve kural için rastgele örnek okundu; "doğru uyarı oranı" diye bir sayı verilmez. Databricks'te kalanların çoğu Spark'ın kendi test sorgularından gelir (sınır durumları için yazılmış). SQLite ve başlangıç düzeyi PostgreSQL örnekleri az. Dune Spellbook Trino'dur, PostgreSQL ile okundu. Yeniden koşma: `tools/genis-tarama/BENI-OKU.md`.
+
+## Yayımlanmış kural listesiyle karşılaştırma ve gereksiz uyarı ölçümü (31 Aralık 2026)
+
+- **Kural listesi:** Yaygın bir SQL Server denetim aracının herkese açık 128 kuralının her biri için kendi yazdığımız bir hatalı, bir doğru örnek denendi. 0.12.0 19'unu söylüyordu; 16 yeni kuralla 72'sini söylüyor (kalanlar: [kural karşılaştırması](KURAL_KARSILASTIRMASI.md)). Kalanların çoğu yazım, adlandırma ya da bilerek yazılan ipuçları (`OPTION`, `INDEX`, `WAITFOR`); bunları almadık. Aracın kendisi çalıştırılmadı, sayı onun başarısını göstermez.
+- **Gereksiz uyarı:** 110 gerçek SQL Server dosyasında orta ve yüksek düzeyde 233 uyarının yaklaşık 103'ü (%44) okununca işe yaramaz çıktı (sistem görünümünde `NOLOCK` 53, `CREATE TABLE … AS SELECT *` 13, sayı üreten `TOP`). Düzeltmeden sonra 109 uyarı kaldı.
+- **Düzeltirken bakılmamış 150 dosyada:** 256 uyarı 136'ya indi. Bu dosyalar okununca iki kalıp daha bulundu (`inserted` tablosu, geçici listeyi tüketen `TOP 1 @x`) ve 116'ya indi.
+- **2.525 T-SQL dosyasında** yeni "yüksek" kurallardan (yordam çağrısı, imleç, kaldırılmış yazım) hiç uyarı çıkmadı: çalışan kodda boşuna söylemiyorlar.

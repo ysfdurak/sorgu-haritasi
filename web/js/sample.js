@@ -1,7 +1,7 @@
 // Örnek sorgu: Yıldız Ev & Yaşam (kurgusal şirket) depo performans raporu.
 // Devralınmış bir raporun tipik hâli: dört CTE, bir pencere fonksiyonu ve birkaç bilinen tuzak.
 // Bilerek konan tuzaklar (Riskler sekmesinde çıkmalı):
-//  - hedefler LEFT JOIN'i WHERE'deki hd.saatlik_hedef > 0 koşulu yüzünden fiilen INNER JOIN (yüksek)
+//  - hedefler LEFT JOIN'i WHERE'deki hd.saatlik_hedef > 0 koşulu yüzünden fiilen INNER JOIN; seçim listesindeki ISNULL hedefsiz vardiyanın da beklendiğini gösteriyor (yüksek)
 //  - personel_vardiya LEFT JOIN'i hiçbir sütunu kullanılmadan bağlanmış; vardiyada birden çok kişi varsa satırlar çoğalır
 //  - NOLOCK, YEAR() ile filtre, BETWEEN ile gün sonu, kullanılmayan CTE, CTE içinde TOP 100 PERCENT … ORDER BY
 const HEAD = {
@@ -46,7 +46,7 @@ SELECT d.depo_adi,
        tp.gun,
        tp.toplanan_satir,
        tp.toplanan_satir / NULLIF(tp.calisma_saati, 0)          AS saatlik_verim,
-       hd.saatlik_hedef,
+       ISNULL(hd.saatlik_hedef, 0)                             AS saatlik_hedef,
        ISNULL(ht.hata_sayisi, 0) * 1.0 / tp.toplanan_satir      AS hata_orani,
        RANK() OVER (PARTITION BY tp.gun
                     ORDER BY tp.toplanan_satir / NULLIF(tp.calisma_saati, 0) DESC) AS gunluk_sira

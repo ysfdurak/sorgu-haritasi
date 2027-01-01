@@ -1,0 +1,27 @@
+name: Query Map
+description: Checks SQL files (8 dialects), dbt, SSIS, SSRS and Power BI projects for wrong results, and shows findings next to the line in the pull request.
+author: ysfdurak
+branding: { icon: git-merge, color: blue }
+inputs:
+  path: { description: 'Folder or file', default: '.' }
+  fail-on: { description: 'high, mid, info or none', default: high }
+  dialect: { description: 'tsql, postgres, mysql, oracle, bigquery, snowflake, databricks, sqlite; empty: detect', default: '' }
+  schema: { description: 'CREATE TABLE script or the output of the ready-made schema query', default: '' }
+  baseline: { description: 'JSON of an earlier run; only new findings stop the check', default: '' }
+  lang: { description: 'en or tr', default: en }
+  json: { description: 'Write the result as JSON to this path', default: '' }
+  sarif: { description: 'Write SARIF to this path (for github/codeql-action/upload-sarif)', default: '' }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: npm ci --prefix "$GITHUB_ACTION_PATH/mcp" --omit=dev --ignore-scripts --no-audit --no-fund --silent
+    # Girdiler ortam değişkeniyle geçer: iş akışındaki metin kabuk komutu olarak çalışamaz
+    - shell: bash
+      env: { P: '${{ inputs.path }}', F: '${{ inputs.fail-on }}', D: '${{ inputs.dialect }}', C: '${{ inputs.schema }}', B: '${{ inputs.baseline }}', L: '${{ inputs.lang }}', J: '${{ inputs.json }}', S: '${{ inputs.sarif }}' }
+      run: |
+        a=("$P" --esik "$F" --dil "$L" --md "$RUNNER_TEMP/query-map.md")
+        [ -n "$D" ] && a+=(--diyalekt "$D"); [ -n "$C" ] && a+=(--sema "$C"); [ -n "$B" ] && a+=(--temel "$B"); [ -n "$J" ] && a+=(--json "$J"); [ -n "$S" ] && a+=(--sarif "$S")
+        kod=0; node "$GITHUB_ACTION_PATH/mcp/cli.mjs" "${a[@]}" || kod=$?
+        [ -f "$RUNNER_TEMP/query-map.md" ] && head -c 900000 "$RUNNER_TEMP/query-map.md" >> "$GITHUB_STEP_SUMMARY"
+        exit $kod

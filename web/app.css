@@ -48,7 +48,7 @@ code, pre { font-family: var(--f-mono); font-size: 13px }
 .notebar { margin: 0; overflow-wrap: anywhere; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--sunken); font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
 .notebar[hidden] { display: none }
 .notebar.warn { border-color: var(--mid); color: var(--mid); font-weight: 500 }
-.stale #panel, .stale #summary, .stale #riskSum { opacity: .6 }
+.stale #panel, .stale #summary, .stale #riskSum, .stale #assumed { opacity: .6 }
 .fixsql > p { margin: 0; padding: 5px 9px }
 .badge.sample { border: 1px solid var(--mid); color: var(--mid); border-radius: 3px; padding: 1px 7px; font-size: 12.5px; font-weight: 500 }
 .dialect { display: flex; gap: 8px; align-items: center; font-size: 14px; min-width: 0 }
@@ -250,7 +250,7 @@ ul.rc li { display: flex; justify-content: space-between; border-bottom: 1px das
 @media (max-width: 640px) { .prgrid { grid-template-columns: 1fr } .prt th:nth-child(5), .prt td:nth-child(5), .prt th:nth-child(7), .prt td:nth-child(7) { display: none } }
 
 /* 0.5.0: proje modu, başlık çipleri, sayfalama, bulgu eylemleri */
-body.projmode #sql, body.projmode #schemaBox, body.projmode #cmpBox, body.projmode #runBtn, body.projmode #sampleBtn, body.projmode #fileBtn, body.projmode #folderBtn, body.projmode #clearBtn, body.projmode .inhead, body.projmode .input > p { display: none }
+body.projmode #sql, body.projmode #schemaBox, body.projmode #cmpBox, body.projmode #runBtn, body.projmode #sampleBtn, body.projmode #fileBtn, body.projmode #folderBtn, body.projmode #chainSampleBtn, body.projmode #clearBtn, body.projmode .inhead, body.projmode .input > p { display: none }
 .projbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px }
 .projbar span { font-weight: 500 }
 .pill { display: inline-block; border: 1px solid currentColor; border-radius: 12px; padding: 1px 10px; font-size: 14px; font-weight: 600; margin: 0 6px 4px 0 }
@@ -313,3 +313,21 @@ ul.mvar { margin: 6px 0 0; padding-left: 18px } ul.mvar li { margin: 4px 0 } ul.
 /* Açılışta sonuç gelene kadar yeri ayrılır: alt bilgi önce ekranda görünüp sonuç çizilince aşağı itiliyordu (CLS 0,21-0,26).
    app.js ilk sonuçta ya da hatada sınıfı kaldırır; kutu temizlenince boşluk kalmaz. */
 main.acilis { min-height: 100vh }
+
+/* Zincir sekmesi: görselden kaynağa duraklar */
+.zc { list-style: none; margin: 12px 0 0; padding: 0 0 0 14px; border-left: 2px solid var(--line) }
+.zclayer { font-size: 13px; font-weight: 600; color: var(--muted); margin: 14px 0 6px }
+.zclayer:first-child { margin-top: 0 }
+.zcs { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 9px 12px; margin: 0 0 8px; min-width: 0; overflow-wrap: anywhere }
+.zcs::before { content: ""; position: absolute; left: -20px; top: 15px; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); border: 1px solid var(--surface) }
+.zcs.high::before { background: var(--high) } .zcs.mid::before { background: var(--mid) }
+.zcs p { margin: 4px 0 0 } .zcs details { margin-top: 4px } .zcs summary { cursor: pointer }
+.zccols code { font-size: 12.5px }
+.zcw2 { list-style: none; margin: 6px 0 0; padding: 0 } .zcw2 li { margin: 3px 0 }
+.zcend { color: var(--muted) } .zcs .zcend.lost, .zcs .zcend.unknown, .zcs .zcend.missing { color: var(--mid) }
+.zcst { max-height: 240px; overflow: auto; padding-left: 22px }
+.zcpage { font-weight: 600; font-size: 13px; background: var(--sunken) }
+.zcw { display: flex; gap: 6px; align-items: center; margin-top: 6px; min-height: 28px }
+.chip.zch { color: var(--high); border-color: var(--high) } .chip.zcm { color: var(--mid); border-color: var(--mid) }
+.zcsum .pill { font-size: 13px }
+@media (max-width: 640px) { .zclist { max-height: 300px } }

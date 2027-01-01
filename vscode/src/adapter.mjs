@@ -18,9 +18,9 @@ export function toDiagnostics(text, res, lang = 'tr') {
 }
 
 // Satırın üstüne yoksay yorumu (web'deki "Yoksay" ile aynı biçim)
-export function ignoreEdit(text, line0, rule) {
+export function ignoreEdit(text, line0, rule, lang = 'tr') {
   const raw = text.split('\n')[line0] || ''; const indent = raw.match(/^\s*/)[0];
-  return { line: line0, insert: `${indent}-- sorgu-haritasi: yoksay ${rule}\n` };
+  return { line: line0, insert: `${indent}-- ${lang === 'tr' ? 'sorgu-haritasi: yoksay' : 'query-map: ignore'} ${rule}\n` };
 }
 
 // Tek önerinin uygulanmış metni. Çekirdek yalnız sonucu değiştirmeyen öneriyi uygular; ötekinde null döner

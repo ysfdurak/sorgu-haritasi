@@ -31,7 +31,7 @@
   <header class="top">
     <div class="brand">
       <h1>Sorgu Haritası</h1>
-      <p data-i18n="brand.lead">SQL'den Power BI raporuna: bir sorguyu yapıştır ya da klasörü tara; tabloların nasıl bağlandığını, sütunların nereden geldiğini, satır kaybettiren kalıpları ve bir değişikliğin hangi dosyayı, ölçüyü ve rapor görselini etkileyeceğini gör. Dosyalar bu cihazdan çıkmaz, veritabanına bağlanılmaz.</p>
+      <p data-i18n="brand.lead">Rapordaki sayı neden yanlış? SQL klasörünü ve Power BI dosyasını birlikte ver, sayıyı kaynak tablosuna kadar izle; hatalar ait olduğu adımda yazar. Tek bir sorgu da yapıştırabilirsin: tablolar nasıl bağlanıyor, sütun nereden geliyor, hangi satırlar kayboluyor. Dosyalar bu cihazdan çıkmaz, veritabanına bağlanılmaz.</p>
     </div>
     <div class="input" id="drop">
       <div class="inhead">
@@ -78,7 +78,7 @@ SELECT d.depo_adi,
        tp.gun,
        tp.toplanan_satir,
        tp.toplanan_satir / NULLIF(tp.calisma_saati, 0)          AS saatlik_verim,
-       hd.saatlik_hedef,
+       ISNULL(hd.saatlik_hedef, 0)                             AS saatlik_hedef,
        ISNULL(ht.hata_sayisi, 0) * 1.0 / tp.toplanan_satir      AS hata_orani,
        RANK() OVER (PARTITION BY tp.gun
                     ORDER BY tp.toplanan_satir / NULLIF(tp.calisma_saati, 0) DESC) AS gunluk_sira
@@ -116,6 +116,7 @@ ORDER BY tp.gun, d.depo_adi;
         <button class="btn" type="button" id="sampleBtn" data-i18n="in.sample">Örnek sorguyu aç</button>
         <button class="btn" type="button" id="fileBtn" data-i18n="in.file">.sql dosyası seç</button>
         <button class="btn" type="button" id="folderBtn" data-i18n="in.folder" data-i18n-attr="title:in.folderTitle">Klasör tara</button>
+        <button class="btn" type="button" id="chainSampleBtn" data-i18n="zc.sample" data-i18n-attr="title:zc.sampleHelp">Örnek: rapordaki sayıyı izle</button>
         <button class="btn ghost" type="button" id="clearBtn" data-i18n="in.clear">Temizle</button>
         <span class="status muted" id="status" role="status"></span>
       </div>
@@ -125,7 +126,7 @@ ORDER BY tp.gun, d.depo_adi;
         <button class="btn" type="button" id="projNewBtn" data-i18n="pr.new">Başka klasör tara</button>
         <button class="btn ghost" type="button" id="projSingleBtn" data-i18n="pr.single">Tek sorgu yaz</button>
       </div>
-      <p class="muted fs125 m0" data-i18n="in.privacy">Sorgu ve şema yalnız bu sayfanın belleğinde tutulur; sayfa kapanınca silinir.</p>
+      <p class="muted fs125 m0" id="gizlilik" data-i18n="in.privacy">Sorgu ve şema yalnız bu sayfanın belleğinde tutulur; sayfa kapanınca silinir.</p>
       <input type="file" id="fileInput" accept=".sql,.txt,.tmdl,.bim,.dtsx,.rdl,.rdlc,.pbix,.pbit,.yml,.yaml,.md,text/plain" multiple hidden>
       <input type="file" id="folderInput" webkitdirectory directory multiple hidden>
     </div>
@@ -149,6 +150,7 @@ ORDER BY tp.gun, d.depo_adi;
     <p class="notebar warn" id="staleBar" role="status" hidden data-i18n="in.stale"></p>
     <h2 id="summary"></h2>
     <p class="risksum" id="riskSum"></p>
+    <p class="muted fs13 m0" id="assumed" hidden></p>
     <div class="err" id="err" role="alert" hidden></div>
     <div class="tabs" role="tablist" id="tabs"></div>
     <div class="panel" id="panel"></div>
@@ -163,7 +165,7 @@ ORDER BY tp.gun, d.depo_adi;
 
   <footer>
     <span data-i18n="foot.about">Kural tabanlıdır; yapay zekâ ve sunucu kullanmaz.</span>
-    <span>Sorgu Haritası · Yusuf Durak · <a href="https://github.com/ysfdurak/sorgu-haritasi/blob/main/LICENSE">Apache-2.0</a></span>
+    <span><span id="altAd">Sorgu Haritası</span> · Yusuf Durak · <a href="https://github.com/ysfdurak/sorgu-haritasi/blob/main/LICENSE">Apache-2.0</a></span>
     <a href="https://ysfdurak.com">ysfdurak.com</a>
   </footer>
 </div>

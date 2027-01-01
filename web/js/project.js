@@ -7,12 +7,12 @@
 //    "bu tabloyu değiştirirsem ne etkilenir?" sorusunun cevabı.
 // Web arayüzü, Web Worker ve MCP sunucusu bu modülü kullanır. Hiçbir şey çalıştırılmaz, ağa çıkılmaz.
 import { TR_FOLD, trFold } from './fold.js';
-import { run, outputsOf } from './core.js';
+import { run, outputsOf, traceUp } from './core.js';
 import { parse } from './parser.js';
 import { tokenize, detectDialect } from './lexer.js';
-import { extractEmbedded, EMBED_EXT } from './embedded.js';
+import { extractEmbedded, modelQueries, EMBED_EXT } from './embedded.js';
 import { dbtJinja, JINJA_RE, dbtModelName, isSelectBody } from './jinja.js';
-import { descriptions } from './describe.js';
+import { descriptions, addDescription, findDescription } from './describe.js';
 import { parseConfig, applyConfig, isIgnored, CONFIG_NAME } from './config.js';
 import { msUsage } from './pbiusage.js';
 import { dbtDocs } from './dbtyml.js';
@@ -25,10 +25,14 @@ export const PROJECT_MAX_CHARS = 30_000_000;
 const low = s => String(s || '').toLowerCase().replace(TR_FOLD, trFold);
 // [Sales].[Orders] / "sales"."orders" / `p.d.t` → sales.orders
 export const normName = s => low(String(s || '').replace(/[\[\]"`]/g, '')).replace(/\s*\.\s*/g, '.');
-const isTemp = n => /^[#@]/.test(n) || /^tempdb\./.test(n) || /^__ssis_/.test(n);
+// Dinamik SQL'de adı çalışırken belli olan tablo ({@tablo}): iki dosyadaki aynı değişken adı aynı tablo demek değildir, dosyaya özel sayılır
+export const unknownTable = n => /\{(@[^}]*|…)\}[^.]*$/.test(n);
+const isTemp = n => unknownTable(n) || /^[#@]/.test(n) || /^tempdb\./.test(n) || /^__ssis_/.test(n);
 const WRITE_OPS = new Set(['INSERT', 'UPDATE', 'DELETE', 'MERGE', 'SELECT INTO', 'CREATE TABLE AS', 'OUTPUT INTO']);
 
 import { stmtScore, fileScore, COUNTED_ISSUES } from './score.js';
+import { assumedFiles } from './docgen.js';
+import { t as metin } from './i18n.js';
 export { stmtScore, fileScore };
 
 // Dosyanın tanımladığı nesneler ve çağırdığı yordamlar (belirteçlerden; yorumlar ve metinler zaten ayıklanmış olur)
@@ -68,8 +72,10 @@ function objectsAndCalls(sql, dialect) {
 // colReads: tablo → okunan sütunlar; flows: yazılan tablo.sütun ← kaynak tablo.sütun (sütun düzeyinde etki için)
 const normExpr = e => String(e || '').toLowerCase().replace(TR_FOLD, trFold).replace(/[\[\]"`]/g, '').replace(/\b[a-z_][\w$#@]*\.(?=[a-z_\[])/g, '').replace(/\s+/g, '');
 export const normMetric = n => String(n || '').toLowerCase().replace(TR_FOLD, trFold).replace(/[\[\]"`]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
-function columnFacts(res) {
-  const metrics = [], flows = [], colReads = {};
+function columnFacts(res, defines = []) {
+  const metrics = [], flows = [], colReads = {}, rets = [];
+  // Yordamın döndürdüğü sütunlar: hedefi olmayan SELECT, kendisinden önce başlayan son yordam ya da işlevindir
+  const owner = line => { let d = null; for (const x of defines) if (/^(PROCEDURE|FUNCTION)$/.test(x.kind) && x.line <= line) d = x; return d; };
   for (const n of res.nodes.values()) {
     if (n.kind !== 'table' || n.fromStmt != null) continue;
     const k = normName(n.name); if (isTemp(k)) continue;
@@ -78,12 +84,21 @@ function columnFacts(res) {
   }
   for (const st of res.stats) {
     if (!st.mappable) continue;
-    const outs = outputsOf(res, st.index);
+    // MERGE'in iki kolu aynı sütunu yazarsa çözümleyici adı ayırır ("Tutar (INSERT)"); akışta tek sütundur
+    const plain = o => { const m = st.kind === 'merge' && / \((INSERT|UPDATE)\)$/i.exec(o.name || ''); return m ? { ...o, name: o.name.slice(0, m.index) } : o; };
+    const outs = outputsOf(res, st.index).map(plain);
     const tgt = res.statements[st.index] && res.statements[st.index].result ? res.nodes.get(res.statements[st.index].result) : null;
-    const writes = tgt && ((tgt.kind === 'target' && WRITE_OPS.has(tgt.op)) || tgt.kind === 'view') && !isTemp(normName(tgt.name)) ? normName(tgt.name) : null;
+    const writes = tgt && ((tgt.kind === 'target' && WRITE_OPS.has(tgt.op)) || tgt.kind === 'view') ? normName(tgt.name) : null;
+    // Akış adım adımdır: geçici tablo ve aynı betikte yazılıp okunan tablo ayrı duraktır, onu dolduran bütün ifadeler sayılır
+    const steps = new Map(outputsOf(res, st.index, true).map(o => [o.key, o.sources.filter(x => !x.rows && x.table && x.column).map(x => `${normName(x.table)}.${low(x.column)}`)]));
+    // Tablo işlevi (dbo.fn(…), OPENJSON): projede tanımlıysa zincir onun gövdesinden sürer, değilse dışarıdan gelen veridir
+    const ext = new Set(); for (const [k, L] of steps) for (const x of traceUp(res, k, 400, true).steps) if (x.node.kind === 'func' && x.col.name !== '*') { ext.add(k); L.push(`${normName(x.node.name)}.${low(x.col.name)}`); }
+    const own = !writes && !(res.statements[st.index] || {}).cursor && (!tgt || !/^(target|view)$/.test(tgt.kind)) ? owner(st.line) : null;
     for (const o of outs) {
       const srcs = o.sources.filter(x => !x.rows && x.table && x.column).map(x => `${normName(x.table)}.${low(x.column)}`);
-      if (writes && o.name && !/^\(/.test(o.name)) flows.push({ to: `${writes}.${low(o.name)}`, from: [...new Set(srcs)], line: st.line, direct: o.kind === 'direct' && new Set(srcs).size === 1 });
+      if (own && o.name && !/^[(@*]/.test(o.name)) { const at = steps.get(o.key) || []; rets.push({ proc: own.name, col: low(o.name), from: [...new Set(at)], line: st.line, stmt: st.index, direct: o.kind === 'direct' && new Set(at).size === 1, ...(!at.length && o.kind === 'direct' ? { lost: true } : {}), ...(ext.has(o.key) ? { fn: true } : {}), idx: st.index, at: (res.cols.get(o.key) || {}).line || 0 }); }
+      const at = steps.get(o.key) || srcs, lost = !at.length && o.kind === 'direct', fn = ext.has(o.key);
+      if (writes && o.name && !/^\(/.test(o.name)) flows.push({ to: `${writes}.${low(o.name)}`, from: [...new Set(at)], line: st.line, stmt: st.index, direct: o.kind === 'direct' && new Set(at).size === 1, ...(lost ? { lost } : {}), ...(fn ? { fn } : {}), at: (res.cols.get(o.key) || {}).line || 0 });
       // Metrik = toplama içeren sütun (satır dönüşümü değil); agg1, col2, x gibi genel adlar dışarıda
       if (o.kind === 'agg' && o.expr && o.name && !/^\(/.test(o.name) && normMetric(o.name).length >= 3 && !/^(agg|col|c|x|expr|f|val|value|deger|sutun|column|count|cnt|sayi)\d*$/.test(normMetric(o.name))) {
         const tables = [...new Set(srcs.map(x => x.slice(0, x.lastIndexOf('.'))))].sort();
@@ -91,7 +106,13 @@ function columnFacts(res) {
       }
     }
   }
-  return { metrics, colReads, flows };
+  return { metrics, colReads, flows, rets };
+}
+
+// Çift sayım bulgusu hangi çıktı sütununun toplamını şişiriyor? Boşsa ayrılamadı (bütün sütunlar sayılır)
+function summedCols(res, x) {
+  const S = String((x.params || {}).sums || '').split(/,\s*(?=\w+\()/).map(s => normExpr(s).replace(/…$|\.\.\.$/, '')).filter(Boolean); if (!S.length) return [];
+  return outputsOf(res, x.stmt).filter(o => { const e = normExpr(o.expr); return S.some(s => e.includes(s)); }).map(o => low(o.name));
 }
 
 // Tek bir dosyanın sonucundan okunan / yazılan kalıcı tablolar
@@ -146,8 +167,12 @@ export function runProject(files, opts = {}) {
     if (isReportJson(f.name)) { if (isLegacyReport(f)) { const l = parseLegacyLayout(f.sql, f.name); if (l) pbiSrc.layouts.push({ g, l }); } else pbiSrc.pbir.push({ g, f }); }
   }
   files = files.filter(f => !f.note && !/\.(ya?ml|md)$/i.test(f.name) && !isReportJson(f.name));
+  // Aynı modelin sorguları birbirine başvurabilir (TMDL'de ayrı dosyalarda dururlar): önce hepsi toplanır
+  const mShared = new Map(), mDax = new Map(); // mDax: hesaplanmış tabloların DAX ifadesi
+  for (const f of files) if (/\.(tmdl|bim|pbix|pbit)$/i.test(f.name) && f.sql) { const g = groupOf(f.name); if (!mShared.has(g)) mShared.set(g, new Map()); const M = mShared.get(g), q = modelQueries(f.name, f.sql); for (const [k, v] of q.shared) M.set(k, v); for (const t of q.tables) { if (t.exprs[0] && !M.has(t.name)) M.set(t.name, t.exprs[0]); if (t.dax) { if (!mDax.has(g)) mDax.set(g, new Map()); mDax.get(g).set(low(t.name), t.dax); } } }
+  const mOnly = []; // SQL kaynağı olmayan Power BI tabloları (Excel, web…): zincirin ucunda söylenir
   const expanded = [];
-  for (const f of files) { if (EMBED_EXT.test(f.name)) { const parts = extractEmbedded(f.name, f.sql); if (parts.length) expanded.push(...parts); else if (!/\.(tmdl|bim|pbit|pbix)$/i.test(f.name)) notes.push({ name: f.name, error: 'noSqlSource', lines: 0, origin: { kind: /\.(dtsx)$/i.test(f.name) ? 'ssis' : /\.rdlc?$/i.test(f.name) ? 'ssrs' : 'powerbi', file: f.name, part: '' } }); } else expanded.push(f); }
+  for (const f of files) { if (EMBED_EXT.test(f.name)) { const parts = extractEmbedded(f.name, f.sql, mShared.get(groupOf(f.name)), { all: true }).filter(p => !p.noSql || (mOnly.push(p), false)); if (parts.length) expanded.push(...parts); else if (!/\.(tmdl|bim|pbit|pbix)$/i.test(f.name)) notes.push({ name: f.name, error: 'noSqlSource', lines: 0, origin: { kind: /\.(dtsx)$/i.test(f.name) ? 'ssis' : /\.rdlc?$/i.test(f.name) ? 'ssrs' : 'powerbi', file: f.name, part: '' } }); } else expanded.push(f); }
   files = expanded;
   // 0.5.0: dbt modelleri — Jinja çözülür, dosya adı yazılan tablo olur (CREATE VIEW model AS …), modeller ref sırasına dizilir
   let dbtModels = 0;
@@ -193,8 +218,14 @@ export function runProject(files, opts = {}) {
     try { res = run(f.sql, { dialect: projDialect, schema, noFix: !!f.dbt, dbt: !!f.dbt, config: cfg }); }
     catch (e) { out.push({ name: f.name, error: String(e && e.code || e && e.message || e), lines: f.sql.split('\n').length }); return; }
     const { reads, writes } = readsWrites(res);
-    const { metrics, colReads, flows } = columnFacts(res);
     const { defines, calls } = objectsAndCalls(f.sql, projDialect);
+    const { metrics, colReads, flows, rets } = columnFacts(res, defines);
+    const execs = []; for (const st of res.statements) if (st.kind === 'insert') {
+      const x = /^\s*INSERT\s+(?:INTO\s+)?((?:\[[^\]]+\]|"[^"]+"|[\w#@$]+)(?:\s*\.\s*(?:\[[^\]]+\]|"[^"]+"|[\w#@$]+))*)\s*(?:\(([^()]*)\))?\s*EXEC(?:UTE)?\s+((?:\[[^\]]+\]|[\w$]+)(?:\s*\.\s*(?:\[[^\]]+\]|[\w$]+))*)/i.exec(f.sql.slice(st.s, st.end)); if (!x) continue;
+      // Sütunlar yordamın çıktısına sırayla eşlenir; çözümleyicinin aynı ada göre tahmini bırakılır
+      for (let i = flows.length - 1; i >= 0; i--) if (flows[i].stmt === st.index) flows.splice(i, 1);
+      execs.push({ to: normName(x[1]), cols: x[2] ? x[2].split(',').map(c => normName(c.trim())) : null, proc: normName(x[3]), line: st.line, stmt: st.index });
+    }
     // dbt: modelin sütunları sonraki modellerin şemasına eklenir (ref zinciri boyunca sütun soyu)
     // schema.yml'deki not_null / unique testleri NOT NULL ve tekil anahtar olur (çift sayım ve NULL kuralları için)
     if (f.dbt && f.dbt.model && res.statements.length) {
@@ -207,7 +238,12 @@ export function runProject(files, opts = {}) {
     // Power BI tablosunun SQL'i: çıktı sütunu → kaynak "tablo.sütun" (Power BI sütunlarını veritabanına bağlamak için)
     let pbiCols = null;
     if (f.origin && f.origin.kind === 'powerbi') {
-      pbiCols = { cols: {}, single: null };
+      pbiCols = { cols: {}, single: null, bySrc: ((f.m && f.m.srcs) || []).map(() => null) };
+      ((f.m && f.m.srcs) || []).forEach((s, i) => {
+        if (s.kind !== 'sql') return; const o = pbiCols.bySrc[i] = { cols: {}, star: [], proc: (/^\s*(?:SET\s+NOCOUNT\s+ON\s*;?\s*)?EXEC(?:UTE)?\s+([\w.[\]"]+)/i.exec(s.sql) || [])[1] || null };
+        for (const st of res.stats) if (st.mappable && st.line >= s.from && st.line <= s.to) for (const x of outputsOf(res, st.index)) { const L = [...new Set(x.sources.filter(y => !y.rows && y.table && y.column).map(y => `${normName(y.table)}.${low(y.column)}`))]; if (!L.length && x.kind === 'direct' && x.name !== '*') (o.lost ||= new Set()).add(low(x.name)); if (x.name && x.name !== '*') o.cols[low(x.name)] = [...new Set([...(o.cols[low(x.name)] || []), ...L])]; else o.star.push(...(L.length ? L.map(k => k.slice(0, k.lastIndexOf('.'))) : [])); }
+        if (!Object.keys(o.cols).length || o.star.length) { const T = [...res.nodes.values()].filter(n => n.kind === 'table' && n.fromStmt == null && n.line >= s.from && n.line <= s.to).map(n => normName(n.name)); o.star = [...new Set(T.length ? T : o.star)]; }
+      });
       for (const st of res.stats) if (st.mappable) for (const o of outputsOf(res, st.index)) if (o.name && o.name !== '*') pbiCols.cols[low(o.name)] = [...new Set(o.sources.filter(x => !x.rows && x.table && x.column).map(x => `${normName(x.table)}.${low(x.column)}`))];
       const rt = [...readsWrites(res).reads.keys()]; if (rt.length === 1) pbiCols.single = normName(rt[0]);
     }
@@ -220,15 +256,15 @@ export function runProject(files, opts = {}) {
       name: f.name, lines: f.sql.split('\n').length, origin: f.origin || (f.dbt && f.dbt.model ? { kind: 'dbt', part: f.dbt.model } : null),
       // gömülü parça (Power BI / SSIS / SSRS): açılınca XML değil çıkarılan SQL gösterilir
       ...(f.origin ? { partSql: f.sql.slice(0, 200000) } : {}), statements: res.statements.length, mapped: m.length,
-      ...fsev, issues: issues.length, issueCodes: [...new Set(issues.map(i => i.code))],
+      ...fsev, issues: issues.length, issueCodes: [...new Set(issues.map(i => i.code))], ...((res.assumed || []).length ? { assumed: res.assumed } : {}),
       score: fileScore(res),
       reads: [...reads.values()].map(e => ({ name: e.name, lines: [...e.lines].sort((a, b) => a - b) })),
       writes: [...writes.values()].map(e => ({ name: e.name, lines: [...e.lines].sort((a, b) => a - b), how: [...e.how] })),
       defines, calls,
-      findings: res.findings.map(x => ({ rule: x.rule, sev: x.sev, line: x.line, stmt: x.stmt, params: x.params })),
+      findings: res.findings.map(x => ({ rule: x.rule, sev: x.sev, line: x.line, stmt: x.stmt, params: x.params, ...(x.rule === 'fanOut' ? { affects: summedCols(res, x) } : {}) })),
       suppressed: (res.suppressed || []).length,
       dynamic: res.stats.some(s => s.dynamic),
-      metrics, colReads, flows, ...(pbiCols ? { pbiCols } : {})
+      metrics, colReads, flows, rets, execs, ...((v => v && defines.length === 1 && defines[0].kind === 'FUNCTION' ? { retVar: { fn: defines[0].name, v: low(v[1]), line: defines[0].line } } : {})(/\bRETURNS\s+(@\w+)\s+TABLE\b/i.exec(f.sql))), ...(f.maps ? { maps: f.maps } : {}), ...(pbiCols ? { pbiCols } : {}), ...(f.m ? { m: f.m } : {})
     });
   });
 
@@ -250,11 +286,40 @@ export function runProject(files, opts = {}) {
     if (f.calls) f.calls = f.calls.map(c => ({ ...c, name: C(c.name) }));
   }
 
+  // Yordam çıktısı ve onu tabloya yazan adımlar (INSERT … EXEC, SSIS veri akışı) sütun akışına katılır
+  const procSets = new Map(); // yordam → döndürdüğü sonuç kümeleri (ifade başına sütun sırası); hiçbiri uymuyorsa ilki
+  for (const f of out) if (f.rets) {
+    // RETURNS @t TABLE: işlevin çıktısı o tablo değişkenidir
+    if (f.retVar) for (const c of new Set(f.flows.filter(x => x.to.startsWith(f.retVar.v + '.')).map(x => x.to.slice(f.retVar.v.length + 1)))) f.rets.push({ proc: f.retVar.fn, col: c, from: [`${f.retVar.v}.${c}`], line: f.retVar.line, stmt: 0, idx: 0, direct: true });
+    for (const r of f.rets) { const p = C(r.proc); if (!procSets.has(p)) procSets.set(p, new Map()); const S = procSets.get(p); if (!S.has(r.idx)) S.set(r.idx, []); if (!S.get(r.idx).includes(r.col)) S.get(r.idx).push(r.col); }
+  }
+  const colsOf = (p, n) => { const S = [...((procSets.get(C(p)) || new Map()).values())]; return S.find(L => L.length === n) || S[0] || []; };
+  // Projede tanımlı olmayan işlevin (OPENJSON, STRING_SPLIT) sütunu kaynak sayılmaz
+  const fns = new Set([...procSets.keys()]); for (const f of out) for (const x of [...(f.flows || []), ...(f.rets || [])]) if (x.fn) x.from = x.from.filter(k => { const t = C(k.slice(0, k.lastIndexOf('.'))); return fns.has(t) || all.has(t) || isTemp(t); }), x.direct = x.direct && x.from.length === 1;
+  for (const f of out) if (f.flows) {
+    for (const r of f.rets) f.flows.push({ to: `${r.proc}.${r.col}`, from: r.from, line: r.line, stmt: r.stmt, direct: r.direct, ret: true, ...(r.lost ? { lost: true } : {}), ...(r.fn ? { fn: true } : {}), at: r.at });
+    for (const x of f.execs) { const L = colsOf(x.proc, (x.cols || []).length); L.forEach((c, i) => { const to = x.cols ? x.cols[i] : c; if (to) f.flows.push({ to: `${x.to}.${low(to)}`, from: [`${x.proc}.${c}`], line: x.line, stmt: x.stmt, direct: true }); }); }
+    for (const m of f.maps || []) {
+      const to = normName(m.to), L = m.exec ? colsOf(normName(m.exec), (m.sets || []).length) : null, old = new Map(f.flows.filter(x => x.to.startsWith(to + '.')).map(x => [x.to.slice(to.length + 1), x]));
+      const src = n => { const k = low(n); if (!m.exec) return old.get(k) ? old.get(k).from : []; const i = m.sets && m.sets.length === L.length ? m.sets.findIndex(s => low(s) === k) : -1; return [`${normName(m.exec)}.${i >= 0 ? L[i] : k}`]; };
+      f.flows = f.flows.filter(x => !(x.to.startsWith(to + '.') && !x.ret));
+      for (const c of m.cols) { const from = [...new Set(c.from.flatMap(src))]; f.flows.push({ to: `${to}.${low(c.to)}`, from, line: 1, stmt: 0, direct: from.length === 1 && !c.calc && (m.exec ? true : !!(old.get(low(c.from[0])) || {}).direct) }); }
+    }
+    delete f.rets; delete f.execs; delete f.maps; delete f.retVar;
+  }
+
   const CC = full => { const i = full.lastIndexOf('.'); return C(full.slice(0, i)) + full.slice(i); };
+  // Geçici tablo ve tablo değişkeni dosyaya özeldir: anahtarına dosya sırası eklenir ki aynı adlı #a'lar karışmasın
+  out.forEach((f, i) => { const own = k => (isTemp(k) || unknownTable(k.slice(0, k.lastIndexOf('.')))) && !/^__ssis_/.test(k) ? k.replace(/^(.*)(\.[^.]*)$/, `$1~${i}$2`) : k; for (const x of f.flows || []) { x.to = own(x.to); x.from = x.from.map(own); } });
   for (const f of out) {
     if (f.colReads) { const m = {}; for (const [t, cols] of Object.entries(f.colReads)) { const c = C(t); m[c] = [...new Set([...(m[c] || []), ...cols])]; } f.colReads = m; }
     if (f.flows) f.flows = f.flows.map(x => ({ ...x, to: CC(x.to), from: x.from.map(CC) }));
   }
+  // Nitelemesiz sütun birden çok tabloya yazılmışsa (JOIN'de tablo adı verilmemiş) ve tabloların biri projede tanımlı bir
+  // görünümse, sütunu üretmeyen görünüm elenir.
+  const vcols = new Map(); for (const f of out) { const V = new Set([...(f.defines || []).filter(d => d.kind === 'VIEW' || d.kind === 'FUNCTION').map(d => d.name)]); for (const x of f.flows || []) { const i = x.to.lastIndexOf('.'), t = x.to.slice(0, i); if (!V.has(t)) continue; if (!vcols.has(t)) vcols.set(t, new Set()); vcols.get(t).add(x.to.slice(i + 1)); } }
+  const prune = L => { if (L.length < 2 || !vcols.size) return L; const P = L.map(k => { const i = k.lastIndexOf('.'); return [k, k.slice(0, i), k.slice(i + 1)]; }); return P.filter(([, t, c]) => !(vcols.has(t) && !vcols.get(t).has(c) && P.some(q => q[2] === c && q[1] !== t && (!vcols.has(q[1]) || vcols.get(q[1]).has(c))))).map(x => x[0]); };
+  for (const f of out) for (const x of f.flows || []) x.from = prune(x.from);
   // 0.5.0: metrik tutarlılığı — aynı adlı hesaplanan sütun farklı dosyalarda (ya da ifadelerde) farklı formülle mi?
   const byMetric = new Map();
   out.forEach((f, i) => { for (const m of f.metrics || []) { if (!byMetric.has(m.norm)) byMetric.set(m.norm, new Map()); const v = byMetric.get(m.norm); if (!v.has(m.sig)) v.set(m.sig, { expr: m.expr, tables: m.tables, uses: [] }); v.get(m.sig).uses.push({ file: i, line: m.line, name: m.name }); } });
@@ -277,8 +342,10 @@ export function runProject(files, opts = {}) {
     const named = [...tblBases.keys()].filter(b => new RegExp(`(^|[^a-z0-9_])${b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^a-z0-9_])`).test(label));
     if (!named.length) continue;
     const wrote = f.writes.map(w => w.name.split('.').pop());
-    const miss = named.filter(b => !wrote.includes(b));
-    if (miss.length && !named.some(b => wrote.includes(b))) {
+    // "Müşteri verisini hazırlık tablosuna al" adımı musteri_staging'e yazıyorsa ad doğrudur: yazılan ad, anılan adı içerir
+    const same = b => wrote.some(w => w === b || w.split(/[_\W]+/).join('_').split('_').join(' ').includes(b.split(/[_\W]+/).join(' ')));
+    const miss = named.filter(b => !same(b));
+    if (miss.length && !named.some(same)) {
       const x = { rule: 'stepNameMismatch', sev: 'mid', line: 1, stmt: 0, params: { step: f.origin.part, named: miss.map(b => tblBases.get(b)).join(', '), wrote: f.writes.map(w => w.name).join(', ') } };
       f.findings.push(x); f.mid = (f.mid || 0) + 1; ruleCounts.stepNameMismatch = (ruleCounts.stepNameMismatch || 0) + 1; sev.mid++;
     }
@@ -311,7 +378,7 @@ export function runProject(files, opts = {}) {
 
   // 0.5.0: iş sözlüğü — MS_Description / COMMENT açıklamaları ve sütunun kaç dosyada okunduğu
   const gl = descriptions(opts.schema || '');
-  for (const f of files) for (const [k, v] of descriptions(f.original || f.sql)) if (!gl.has(k)) gl.set(k, v);
+  for (const f of files) for (const v of descriptions(f.original || f.sql).values()) addDescription(gl, v);
   for (const d of dbtMeta.descriptions) { const k = d.table.split('.').pop().toLowerCase().replace(TR_FOLD, trFold) + (d.column ? '.' + d.column.toLowerCase().replace(TR_FOLD, trFold) : ''); if (!gl.has(k)) gl.set(k, { table: d.table.split('.').pop(), column: d.column, text: d.text, how: d.how }); }
   const base = n => String(n).split('.').pop().toLowerCase().replace(TR_FOLD, trFold);
   // 0.6.0: açıklama mirası (dbt Catalog'daki gibi): değiştirilmeden taşınan sütun kaynağın açıklamasını alır
@@ -319,19 +386,41 @@ export function runProject(files, opts = {}) {
   for (let pass = 0; pass < 10; pass++) {
     let changed = false;
     for (const f of out) for (const fl of f.flows || []) {
-      if (!fl.direct) continue;
-      const to = fl.to, fr = fl.from[0]; const tk = `${base(to.slice(0, to.lastIndexOf('.')))}.${to.slice(to.lastIndexOf('.') + 1)}`, fk = `${base(fr.slice(0, fr.lastIndexOf('.')))}.${fr.slice(fr.lastIndexOf('.') + 1)}`;
-      if (gl.has(tk) || !gl.has(fk)) continue;
-      const src = gl.get(fk); gl.set(tk, { table: to.slice(0, to.lastIndexOf('.')).split('.').pop(), column: to.slice(to.lastIndexOf('.') + 1), text: src.text, how: 'miras', from: fr }); inherited++; changed = true;
+      if (!fl.direct || !fl.from.length) continue;
+      const to = fl.to, fr = fl.from[0], tablo = c => c.slice(0, c.lastIndexOf('.')), sutun = c => c.slice(c.lastIndexOf('.') + 1);
+      const src = findDescription(gl, tablo(fr), sutun(fr)); if (!src || findDescription(gl, tablo(to), sutun(to))) continue;
+      const p = tablo(to).split('.'), schema = p.length > 1 ? p[p.length - 2].toLowerCase().replace(TR_FOLD, trFold) : null;
+      if (addDescription(gl, { table: p[p.length - 1], column: sutun(to), text: src.text, how: 'miras', from: fr, ...(schema ? { schema } : {}) })) { inherited++; changed = true; }
     }
     if (!changed) break;
   }
   const glossary = [...gl.values()].map(e => {
     const tb = e.table.toLowerCase().replace(TR_FOLD, trFold), cl = e.column && e.column.toLowerCase().replace(TR_FOLD, trFold);
-    const used = out.filter(f => f.colReads && Object.entries(f.colReads).some(([t, cols]) => base(t) === tb && (!cl || cols.some(c => c.toLowerCase().replace(TR_FOLD, trFold) === cl)))).length;
-    return { table: e.table, column: e.column, text: e.text, how: e.how, used, ...(e.from ? { from: e.from } : {}) };
+    const used = out.filter(f => f.colReads && Object.entries(f.colReads).some(([t, cols]) => base(t) === tb && (!e.cakis || findDescription(gl, t, e.column) === e) && (!cl || cols.some(c => c.toLowerCase().replace(TR_FOLD, trFold) === cl)))).length;
+    return { table: e.cakis ? `${e.schema}.${e.table}` : e.table, column: e.column, text: e.text, how: e.how, used, ...(e.schema ? { schema: e.schema } : {}), ...(e.from ? { from: e.from } : {}) };
   }).sort((a, b) => b.used - a.used || a.table.localeCompare(b.table) || String(a.column || '').localeCompare(String(b.column || '')));
-  for (const t of tables.values()) { const d = gl.get(base(t.name)); if (d) t.description = d.text; }
+  for (const t of tables.values()) { const d = findDescription(gl, t.name); if (d) t.description = d.text; }
+
+  // Power BI sütunu → Power Query adımları → SQL çıktısı → "tablo.sütun". info: { sql, steps, unsure, other }
+  function linkColumns(f) {
+    const M = f.m, by = f.pbiCols ? f.pbiCols.bySrc : [], cache = new Map();
+    const info = c => {
+      if (cache.has(c)) return cache.get(c); const sql = new Set(), other = new Set(), steps = []; let unsure = false, calc = false, found = false;
+      for (const t of M.traces) {
+        const r = t.column(c); for (const s of t.steps) if (!steps.some(x => JSON.stringify(x) === JSON.stringify(s))) steps.push(s);
+        if (!r) { unsure = unsure || t.unsure; continue; } found = true; calc = calc || r.calc; unsure = unsure || !!r.unsure;
+        for (const x of r.from) {
+          const i = t.map[x.src], s = M.srcs[i], k = low(x.col);
+          if (s.kind === 'other') { other.add(s.fn); continue; }
+          if (s.kind === 'table') { sql.add(CC(`${normName(s.name)}.${k}`)); continue; }
+          const o = by[i] || { cols: {}, star: [] };
+          if (o.cols[k]) { o.cols[k].forEach(y => sql.add(CC(y))); if (!o.cols[k].length) { if (o.lost && o.lost.has(k)) unsure = true; else calc = true; } } else if (o.proc) sql.add(CC(`${normName(o.proc)}.${k}`)); else if (o.star.length === 1) sql.add(CC(`${o.star[0]}.${k}`)); else unsure = true;
+        }
+      }
+      const v = { sql: prune([...sql]), other: [...other], steps, unsure, calc, found }; cache.set(c, v); return v;
+    };
+    return { get: c => info(c).sql, info };
+  }
 
   // 0.6.0: Power BI grupları — model, ölçüler, görseller; SQL sütunlarına bağlanır
   const groups = new Map(); const G = n => { if (!groups.has(n)) groups.set(n, { name: n, models: [], layouts: [], pbirFiles: [], sqlCols: new Map(), raw: pbiSrc.raw.get(n) || { ms: [], bim: [], tmdl: [], layouts: [], pbir: [], partial: false } }); return groups.get(n); };
@@ -343,17 +432,18 @@ export function runProject(files, opts = {}) {
   for (const g of [...groups.values()]) if (!g.models.length && withModel.length === 1 && g !== withModel[0]) { withModel[0].layouts.push(...g.layouts); withModel[0].pbirFiles.push(...g.pbirFiles); withModel[0].raw.layouts.push(...g.raw.layouts); withModel[0].raw.pbir.push(...g.raw.pbir); groups.delete(g.name); }
   for (const f of out) if (f.pbiCols && f.origin) {
     const g = groups.get(groupOf(f.origin.file)) || (groups.size === 1 ? [...groups.values()][0] : null); if (!g) continue;
-    const m = new Map(); for (const [c, srcs] of Object.entries(f.pbiCols.cols)) m.set(c, srcs.map(CC));
-    const tb = low(f.origin.part); const single = f.pbiCols.single ? C(f.pbiCols.single) : null;
-    g.sqlCols.set(tb, { get: c => m.get(c) || (single && !m.size ? [`${single}.${c}`] : null) });
+    g.sqlCols.set(low(f.origin.part), linkColumns(f));
   }
+  for (const p of mOnly) { const g = groups.get(groupOf(p.origin.file)) || (groups.size === 1 ? [...groups.values()][0] : null); if (g && !g.sqlCols.has(low(p.origin.part))) g.sqlCols.set(low(p.origin.part), linkColumns(p)); }
   const powerbi = [];
   for (const g of groups.values()) {
     if (g.pbirFiles.length) g.layouts.push(parsePbir(g.pbirFiles));
     if (!g.models.length && !g.layouts.some(l => l.visuals.length)) continue;
-    const r = analyzeGroup({ name: g.name, models: g.models, layouts: g.layouts, sqlCols: { get: t => g.sqlCols.get(t) } });
+    const r = analyzeGroup({ name: g.name, models: g.models, layouts: g.layouts, sqlCols: { get: t => g.sqlCols.get(t) }, calcTables: mDax.get(g.name) || null });
+    for (const f of out) if (f.m && f.origin && groupOf(f.origin.file) === g.name) f.pbiPart = f.origin.part;
     // Kullanılmayan ölçü ve sütun kararı Measure Sieve'den (tek kaynak); dosya/satır bilgisi Sorgu Haritası'nın okumasından eklenir
-    let mu = null; try { mu = r.hasReport ? msUsage(g.raw, g.name) : null; } catch { mu = null; }
+    let mu = null; try { mu = msUsage(g.raw, g.name); } catch { mu = null; }
+    r.health = (mu && mu.health) || []; if (mu && !mu.measures) mu = null;
     // 19 Aralık 2026 kararı: ortak motor yüklenemez ya da karar veremezse basit hesabın listesi gösterilmez
     // (KPI hedefi, bütün tablo, gizli sayfa, yer imi bilmez; silme kararında yanlış "kullanılmıyor" veri kaybettirir).
     if (r.hasReport && !mu) { r.unusedMeasures = []; r.unusedColumns = []; r.usageUnknown = true; }
@@ -365,11 +455,13 @@ export function runProject(files, opts = {}) {
       r.usageEngine = 'measure-sieve';
       r.unreadParts = mu.unread || [];
     }
+    r.noUsage = !!r.usageUnknown || (r.unreadParts || []).length > 0; // liste hesaplanamadı: boş liste "hepsi kullanılıyor" demek değildir
     r.findings = applyConfig(r.findings, cfg).kept;
     for (const x of r.findings) { sev[x.sev] = (sev[x.sev] || 0) + 1; ruleCounts[x.rule] = (ruleCounts[x.rule] || 0) + 1; }
     powerbi.push(r);
   }
 
+  for (const f of out) { delete f.m; delete f.pbiCols; } // izleyici işlevleri taşınmaz (işçi iletisi yalnız veri taşır)
   const scored = out.filter(f => f.score != null);
   return {
     powerbi,
@@ -379,7 +471,7 @@ export function runProject(files, opts = {}) {
     tables: [...tables.values()].sort((a, b) => (b.writers.length + b.readers.length) - (a.writers.length + a.readers.length) || a.name.localeCompare(b.name)),
     objects: [...objects.values()],
     feeds, metrics,
-    totals: { consumers: { powerbi: out.filter(f => !f.error && f.origin && f.origin.kind === 'powerbi').length, ssis: out.filter(f => !f.error && f.origin && f.origin.kind === 'ssis').length, ssrs: out.filter(f => !f.error && f.origin && f.origin.kind === 'ssrs').length }, metricsInconsistent: metrics.filter(m => m.type === 'formula').length, metricsSource: metrics.filter(m => m.type === 'source').length, described: glossary.filter(g => g.column).length, inherited, dbtModels: out.filter(f => f.origin && f.origin.kind === 'dbt').length, pbiMeasures: powerbi.reduce((a, g) => a + g.measures.length, 0), pbiVisuals: powerbi.reduce((a, g) => a + g.visuals.length, 0), pbiUnusedMeasures: powerbi.reduce((a, g) => a + g.unusedMeasures.length, 0), pbiUnusedColumns: powerbi.reduce((a, g) => a + g.unusedColumns.length, 0), pbiUsageUnknown: powerbi.filter(g => g.usageUnknown).length, pbiFindings: powerbi.reduce((a, g) => a + g.findings.length, 0), pbiHigh: powerbi.reduce((a, g) => a + g.findings.filter(x => x.sev === 'high').length, 0), dbtTests: [...dbtMeta.tests.values()].reduce((a, m) => a + [...m.values()].reduce((b, x) => b + x.size, 0), 0), pbixCompressed: notes.filter(n => n.error === 'pbixCompressed').length, ignoredFiles, configRules: cfg.rules.size, configSource: cfgSource, threshold: cfg.threshold, filesHigh: out.filter(f => f.high).length, filesMid: out.filter(f => !f.high && f.mid).length, filesClean: out.filter(f => !f.error && !f.high && !f.mid && !f.issues).length, filesUnread: out.filter(f => !f.error && !f.high && !f.mid && f.issues).length, suppressed: out.reduce((a, f) => a + (f.suppressed || 0), 0),
+    totals: { consumers: { powerbi: out.filter(f => !f.error && f.origin && f.origin.kind === 'powerbi').length, ssis: out.filter(f => !f.error && f.origin && f.origin.kind === 'ssis').length, ssrs: out.filter(f => !f.error && f.origin && f.origin.kind === 'ssrs').length }, metricsInconsistent: metrics.filter(m => m.type === 'formula').length, metricsSource: metrics.filter(m => m.type === 'source').length, described: glossary.filter(g => g.column).length, inherited, dbtModels: out.filter(f => f.origin && f.origin.kind === 'dbt').length, pbiMeasures: powerbi.reduce((a, g) => a + g.measures.length, 0), pbiVisuals: powerbi.reduce((a, g) => a + g.visuals.length, 0), pbiUnusedMeasures: powerbi.reduce((a, g) => a + g.unusedMeasures.length, 0), pbiUnusedColumns: powerbi.reduce((a, g) => a + g.unusedColumns.length, 0), pbiUsageUnknown: powerbi.filter(g => g.noUsage).length, pbiFindings: powerbi.reduce((a, g) => a + g.findings.length, 0), pbiHigh: powerbi.reduce((a, g) => a + g.findings.filter(x => x.sev === 'high').length, 0), dbtTests: [...dbtMeta.tests.values()].reduce((a, m) => a + [...m.values()].reduce((b, x) => b + x.size, 0), 0), pbixCompressed: notes.filter(n => n.error === 'pbixCompressed').length, ignoredFiles, configRules: cfg.rules.size, configSource: cfgSource, threshold: cfg.threshold, filesHigh: out.filter(f => f.high).length, filesMid: out.filter(f => !f.high && f.mid).length, filesClean: out.filter(f => !f.error && !f.high && !f.mid && !f.issues).length, filesUnread: out.filter(f => !f.error && !f.high && !f.mid && f.issues).length, suppressed: out.reduce((a, f) => a + (f.suppressed || 0), 0),
       files: out.length, lines: out.reduce((a, f) => a + (f.lines || 0), 0), statements: stmtTotal, mapped: mappableTotal, issues: issueTotal, tables: tables.size, schemaTables, errors: out.filter(f => f.error).length, ...sev },
     ruleCounts,
     score: scored.length ? Math.round(scored.reduce((a, f) => a + f.score, 0) / scored.length) : null,
@@ -433,6 +525,8 @@ export function projectMarkdown(proj, lang = 'tr', label = (k, p) => k) {
   for (const f of [...proj.files].sort((a, b) => (a.score ?? 101) - (b.score ?? 101))) {
     L.push(`| ${md(f.name)} | ${f.error ? '!' : f.score ?? '—'} | ${f.high || 0} | ${f.mid || 0} | ${f.info || 0} | ${f.issues || 0} | ${(f.writes || []).map(w => '`' + md(w.name) + '`').join(', ')} |`);
   }
+  const av = assumedFiles(proj, lang, 200, md);
+  if (av.length) L.push('', `## ${metin(lang, 'assumed.title')}`, '', av[0], '', ...av.slice(1));
   L.push('', tr ? '## Tablolar: kim yazıyor, kim okuyor' : '## Tables: who writes, who reads', '');
   L.push(tr ? '| Tablo | Yazan dosyalar | Okuyan dosyalar |' : '| Table | Written by | Read by |', '|---|---|---|');
   for (const t of proj.tables.slice(0, 500)) L.push(`| \`${md(t.name)}\` | ${uniqFiles(proj, t.writers)} | ${uniqFiles(proj, t.readers)} |`);
@@ -449,11 +543,11 @@ export function projectMarkdown(proj, lang = 'tr', label = (k, p) => k) {
     }
   }
   for (const g of proj.powerbi || []) {
-    L.push('', `## Power BI · ${md(g.name)}`, '', tr ? `${g.tables.length} tablo · ${g.measures.length} ölçü · ${g.visuals.length} görsel · ${g.relationships.length} ilişki${g.usageUnknown ? ' · kullanılmayan alanlar hesaplanamadı' : g.hasReport ? ` · kullanılmayan: ${g.unusedMeasures.length} ölçü, ${g.unusedColumns.length} sütun` : ''}` : `${g.tables.length} tables · ${g.measures.length} measures · ${g.visuals.length} visuals · ${g.relationships.length} relationships${g.usageUnknown ? ' · unused fields could not be computed' : g.hasReport ? ` · unused: ${g.unusedMeasures.length} measures, ${g.unusedColumns.length} columns` : ''}`, '');
+    L.push('', `## Power BI · ${md(g.name)}`, '', tr ? `${g.tables.length} tablo · ${g.measures.length} ölçü · ${g.visuals.length} görsel · ${g.relationships.length} ilişki${g.noUsage ? ' · kullanılmayan alanlar hesaplanamadı' : g.hasReport ? ` · kullanılmayan: ${g.unusedMeasures.length} ölçü, ${g.unusedColumns.length} sütun` : ''}` : `${g.tables.length} tables · ${g.measures.length} measures · ${g.visuals.length} visuals · ${g.relationships.length} relationships${g.noUsage ? ' · unused fields could not be computed' : g.hasReport ? ` · unused: ${g.unusedMeasures.length} measures, ${g.unusedColumns.length} columns` : ''}`, '');
     for (const x of g.findings.slice(0, 200)) L.push(`- **${x.sev}** · ${md(label(x.rule))} · ${md(x.params.where || '')}${x.params.ref ? ' · `' + md(x.params.ref) + '`' : ''}`);
     const linked = g.columns.filter(c => c.sql.length);
     if (linked.length) { L.push('', tr ? '| Power BI sütunu | Veritabanındaki kaynağı |' : '| Power BI column | Source in the database |', '|---|---|'); for (const c of linked.slice(0, 300)) L.push(`| ${md(c.table)}[${md(c.name)}] | ${c.sql.map(s => '`' + md(s) + '`').join(', ')} |`); }
-    if ((g.unreadParts || []).length) L.push('', tr ? `**Raporun bir parçası okunamadı:** ${g.unreadParts.map(md).join(', ')}. Orada kullanılan alan bilinmediği için hiçbir şey "kullanılmıyor" sayılmadı; dosyayı Power BI Desktop'ta yeniden kaydedip tekrar verin.` : `**Part of the report could not be read:** ${g.unreadParts.map(md).join(', ')}. What it uses is unknown, so nothing was marked unused; save the file again in Power BI Desktop and reload it.`);
+    if ((g.unreadParts || []).length) L.push('', tr ? `**Modelin ya da raporun bir parçası okunamadı:** ${g.unreadParts.map(md).join(', ')}. Orada kullanılan alan bilinmediği için hiçbir şey "kullanılmıyor" sayılmadı; dosyayı Power BI Desktop'ta yeniden kaydedip tekrar verin.` : `**Part of the model or report could not be read:** ${g.unreadParts.map(md).join(', ')}. What it uses is unknown, so nothing was marked unused; save the file again in Power BI Desktop and reload it.`);
     if (g.usageUnknown) L.push('', tr ? '**Kullanılmayan alanlar hesaplanamadı:** karar Measure Sieve motorundan gelir ve bu çalışmada motor yüklenemedi ya da raporu çözemedi. Hiçbir ölçü ya da sütun "kullanılmıyor" sayılmadı; sayfayı yenileyip yeniden deneyin ya da dosyayı Measure Sieve\'de açın.' : '**Unused fields could not be computed:** the decision comes from the Measure Sieve engine, which could not be loaded or could not read the report in this run. Nothing was marked unused; reload and try again, or open the file in Measure Sieve.');
     if (g.unusedMeasures.length) L.push('', tr ? '**Kullanılmayan ölçüler:** ' : '**Unused measures:** ', g.unusedMeasures.map(u => `${md(u.table)}[${md(u.name)}]`).join(', '));
   }
@@ -508,12 +602,13 @@ export function columnImpact(proj, key) {
     const next = [];
     for (const { col, depth } of frontier) {
       for (const r of readersOf(col)) if (!seenF.has(r.file + '|' + col)) { seenF.add(r.file + '|' + col); chain.push({ file: r.file, depth, via: col }); }
-      proj.files.forEach((f, fi) => { for (const fl of f.flows || []) if (fl.from.includes(col) && !seenC.has(fl.to)) { seenC.add(fl.to); derived.push({ col: fl.to, from: col, file: fi, line: fl.line, depth }); next.push({ col: fl.to, depth: depth + 1 }); } });
+      proj.files.forEach((f, fi) => { for (const fl of f.flows || []) if (fl.from.includes(col) && !seenC.has(fl.to)) { seenC.add(fl.to); const tmp = /^[#@][^.]*~\d+\.|\}[^.]*~\d+\.[^.]*$/.test(fl.to); if (!tmp && !fl.ret) derived.push({ col: fl.to, from: col.replace(/~\d+(?=\.)/, ''), file: fi, line: fl.line, depth }); next.push({ col: fl.to, depth: tmp || fl.ret ? depth : depth + 1 }); } });
     }
     frontier = next;
   }
   const writers = []; proj.files.forEach((f, fi) => { for (const fl of f.flows || []) if (fl.to === start) writers.push({ file: fi, lines: [fl.line], how: ['←' + (fl.from.join(', ') || '?')] }); });
-  const g = (proj.glossary || []).find(x => x.column && x.table.toLowerCase().replace(TR_FOLD, trFold) === t.name.split('.').pop().toLowerCase().replace(TR_FOLD, trFold) && x.column.toLowerCase().replace(TR_FOLD, trFold) === cname.toLowerCase().replace(TR_FOLD, trFold));
+  const gl = new Map(); for (const x of proj.glossary || []) if (x.column) addDescription(gl, x);
+  const g = findDescription(gl, t.name, cname);
   return { table: start, column: true, description: g ? g.text : null, writers, readers: direct, chain, derived, powerbi: pbiImpacts(proj, new Set([start, ...derived.map(d => d.col)])) };
 }
 

@@ -12,8 +12,8 @@ Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod
 | Kimin için | Devraldığı raporun SQL'ini anlamaya çalışan analist ve BI geliştiricisi, sorgu inceleyen ekip lideri, Kesit SQL'de öğrenen kişi |
 | Canlı | https://sorgu-haritasi.ysfdurak.com |
 | Depo | https://github.com/ysfdurak/sorgu-haritasi |
-| Durum | 0.8.6 (27 Aralık 2026); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
-| Kapsam | 41 SQL kuralı, 8 Power BI model kuralı, 8 diyalekt, 10 MCP aracı |
+| Durum | 0.13.0 (31 Aralık 2026); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
+| Kapsam | 94 SQL kuralı, 8 Power BI model kuralı, 8 diyalekt, 10 MCP aracı |
 
 ## 2. Sorun ve kararlar
 
@@ -27,6 +27,7 @@ Sorun: Devralınan 200-400 satırlık, iç içe CTE'li bir sorguda "Net Tutar ne
 | Şema yoksa tahmin etme, "belirsiz" de | İki tablolu sorguda tablo adı yazılmamış `x` sütununun hangi tablodan geldiğini sorgudan bilemeyiz. Yanlış köken, köken yokluğundan daha zararlı | Rastgele ilk tabloyu seçmek |
 | Kurallar "olabilir" der | Veri görülmüyor: kullanılmayan bir LEFT JOIN eşleşme tekilse zararsız, değilse toplamları şişirir. Kesin konuşmak yanlış alarmda güveni bitirir | Kesin hüküm |
 | Yanlış alarm, kaçan bulgu kadar hata | Her kuralın "bulmamalı" örneği de var; 43 gerçekçi sorguda çıkan her bulgu tek tek gözden geçirildi (LATERAL ON true, BigQuery UNNEST, DISTINCT ON, _PARTITIONDATE yanlış alarmları bu sayede bulundu) | Yalnız pozitif test |
+| "Yüksek" yalnız hata olduğu sorgudan anlaşılınca (0.11.0) | 0.10.2'nin yüksek uyarılarının %81'i doğru ama zararsızdı (bilerek yazılmış LEFT JOIN + WHERE, NULL'sız sütunda NOT IN). Her şeye kırmızı diyen araca bakılmaz olur. Kanıt sorguda yoksa uyarı "Orta"da kalır, silinmez. WHERE'siz UPDATE/DELETE yüksek kaldı: yanlışsa geri dönüşü yok |
 | Tek sorguda puan değil en yüksek risk (0.8.4) | Tabloyu boşaltan DELETE 80/100 alıyordu; puana bakan "iyi" sanırdı. Puan yalnız proje taramasında, hangi dosyaya önce bakılacağını sıralamak için kaldı ve yüksek riskte 50'yi geçmiyor | Ağırlıkları artırmak: yine tek rakam, yine nedeni görünmez |
 | "Risk yok" yalnız her şey okunduysa (0.8.4) | Atlanan yerde DROP bile olabilir | Atlananı kapalı kutuda söylemek |
 | Ölçüm yok, paylaşılabilir bağlantı yok | "Sorgu cihazdan çıkmaz" sözü; sorgu adres çubuğuna konursa yanlışlıkla paylaşılabilir | Bağlantıyla paylaşım |
@@ -39,9 +40,9 @@ flowchart LR
   S[SQL metni] --> L[lexer.js<br/>sözcüklere ayırır]
   L --> P[parser.js<br/>ağaç kurar]
   P --> A[analyze.js<br/>tabloları ve sütunları bağlar]
-  A --> R[rules.js<br/>41 kural]
+  A --> R[rules.js<br/>94 kural]
   R --> U[Web: harita, köken, riskler]
-  R --> M[MCP, komut satırı, VS Code]
+  R --> M[MCP, komut satırı, VS Code, SSMS menüsü]
   K[Klasör: SQL, dbt, Power BI, SSIS] --> PR[project.js<br/>dosyalar arası bağ]
   PR --> A
 ```
@@ -61,7 +62,7 @@ SQL metni ──► lexer.js ──► belirteçler (tür, değer, satır)
               rules.js ──► bulgular (önem, satır, düğüm, parametreler)
                   │
       core.js: run() ─┬─► worker.js → app.js (harita SVG, köken, riskler, SQL, belge)
-                      └─► mcp/server.mjs (10 araç)
+                      └─► mcp/server.mjs (11 araç)
 
 0.4.0 — proje taraması (project.js) ve puan (score.js):
 
@@ -125,7 +126,7 @@ Son satır kuralın asıl zor yeri. `FROM siparis LEFT JOIN musteri` sorgusunda 
 
 - **`lexer.js`:** Diyalekt farkları burada: `"..."` MySQL ve BigQuery'de metin, diğerlerinde ad; `[ad]` yalnız T-SQL ve SQLite'ta ad; `$$...$$` PostgreSQL'de metin; `#gecici` ve `@degisken` T-SQL'de; `GO` satırda tek başınaysa ifade ayırıcı. `detectDialect` ayırt edici izleri (TOP, NOLOCK, `::`, ILIKE, NVL, SAFE_CAST, strftime…) puanlar.
 - **`parser.js`:** Özyinelemeli iniş. İfadeler öncelik tablosuyla okunur (OR < AND < NOT < karşılaştırma < `||` < `+ -` < `* /`). Dayanıklılığın üç parçası: (1) tanınmayan belirteç `other` düğümü olur ve bir adım atlanır, (2) `skipStatement` bilinmeyen bir ifadeyi `;`, `GO` ya da satır başındaki yeni ifade sözcüğüne kadar atlar, (3) iç içe geçme 400'ü geçerse ifade atlanır (kötü niyetli ya da bozuk metin yığını taşırmasın). `DATEADD(day, …)` gibi fonksiyonlardaki `day` bir sütun değil, birimdir; bu dönüşüm `call()` sonunda yapılır, yoksa kökende sahte `day` sütunları çıkardı.
-- **`analyze.js`:** Her SELECT bloğu bir "kapsam" (scope) açar: kaynaklar, üst kapsam (korelasyonlu alt sorgu için) ve çıktı takma adları. `resolve()` sırası: önce nitelikli ad (`hd.x` → takma ad `hd`), sonra şemada bu sütunu tutan tek kaynak, sonra sütunları bilinmeyen tek kaynak; birden fazla aday varsa "belirsiz". `UNION`'da sağ dalın sütunları sola konumla eklenir; özyinelemeli CTE'de sol dal önce yazıldığı için sağ dal CTE'nin kendi sütunlarını görebilir. `SELECT INTO #t` ve `INSERT INTO t` hedefleri "üretilenler" listesine girer; sonraki ifade `#t`'yi okursa kökeni önceki ifadeye bağlanır. `COUNT(*)` bir sütundan değil satırlardan gelir; kökende "satır sayımı" olarak görünür.
+- **`analyze.js`:** Her SELECT bloğu bir "kapsam" (scope) açar: kaynaklar, üst kapsam (korelasyonlu alt sorgu için) ve çıktı takma adları. `resolve()` sırası: önce nitelikli ad (`hd.x` → takma ad `hd`), sonra şemada bu sütunu tutan tek kaynak, sonra sütunları bilinmeyen tek kaynak; birden fazla aday varsa "belirsiz". `UNION`'da sağ dalın sütunları sola konumla eklenir; özyinelemeli CTE'de sol dal önce yazıldığı için sağ dal CTE'nin kendi sütunlarını görebilir. `SELECT INTO #t` ve `INSERT INTO t` hedefleri "üretilenler" listesine girer; sonraki ifade `#t`'yi okursa kökeni önceki ifadeye bağlanır. Var olan kalıcı tabloya yalnız sabit yazıldıysa (`INSERT … VALUES`, `UPDATE … SET x = NULL`) köken tablonun kendi sütunu kalır, çünkü öteki satırlar durur; tablo bu betikte kurulduysa ya da boşaltıldıysa (`CREATE TABLE`, `TRUNCATE`, WHERE'siz `DELETE`) kalmaz. `COUNT(*)` bir sütundan değil satırlardan gelir; kökende "satır sayımı" olarak görünür.
 - **`rules.js`:** Her kural tek bir blok üzerinde çalışır. Kartezyen kontrolü virgüllü FROM'da bir birleşim-bul (union-find) yapısıyla grupları WHERE eşitlikleriyle birleştirir; sonunda birden çok grup kaldıysa bulgu. Tek satırlık kaynaklar (GROUP BY'sız toplama alt sorgusu, DUAL) ve UNNEST/LATERAL bilerek çarpılır, sayılmaz.
 - **`map.js`:** Katman = kaynaklardan en uzun yol; sonuç hep son katmanda. Katman içindeki sıra komşuların ortalama konumuna göre 4 tur düzenlenir (barycenter), böylece çizgi kesişmeleri azalır. Bir kutuya giren kenarlar kutunun yüksekliğine yayılır; etiketler çakışırsa aşağı kaydırılır.
 - **`project.js` (0.4.0, 0.5.0):** `runProject` önce gömülü dosyaları parçalara açar (`embedded.js`), sonra Jinja'lı dosyaları çözer (`jinja.js`) ve dbt modellerini ref sırasına dizer (derinlik öncelikli arama: bir model, okuduğu modellerden sonra gelir). Bütün `CREATE TABLE`'lar tek şemada toplanır; her dbt modeli okununca çıktı sütunları bu şemaya eklenir, böylece sonraki model `select *` ile okusa bile sütunları bilinir. Dosya başına `columnFacts` üç şey çıkarır: toplama metrikleri (metrik tutarlılığı için), tablo → okunan sütunlar ve yazılan sütun ← kaynak sütunlar (`flows`). `columnImpact` bu `flows` üzerinden halka halka yürür.
@@ -145,6 +146,7 @@ Son satır kuralın asıl zor yeri. `FROM siparis LEFT JOIN musteri` sorgusunda 
 - **`flowmap.js` (0.6.0):** Sabit beş katmanlı, kendi çizdiğimiz SVG (kaynak → yazan → tablo → okuyan → sonraki). Genel bir graf yerleşim kütüphanesi kullanmadık. "Bu tablo nereden gelip nereye gidiyor" sorusunun cevabı zaten katmanlı ve sabit yapı okunması en kolay olanı. Boş katman çizilmez; her katmanda en çok 10 kutu gösterilir, fazlası "+N".
 - **`config.js` (0.6.0):** `.sorgu-haritasi.json` okunur. Kural kapatma ve önem değiştirme bulgu üretildikten sonra uygulanır; kurallar ayardan habersizdir. Bu yüzden web, CLI, MCP ve VS Code'da aynı sonuç çıkar. Dosya desenlerindeki `**` ve `*` düzenli ifadeye çevrilir.
 - **`schemaquery.js` (0.6.0):** Diyalekt başına hazır şema sorgusu. Testte bu sorguların hepsi kendi okuyucumuzla okunur: aracın kendi önerdiği SQL'i okuyamaması utanç verici olurdu.
+- **`ssms/` (0.12.0):** SSMS'in External Tools menüsü bir program ve dosya yolu çalıştırır, çıktısını Output penceresinde gösterir. `ssms.mjs` dosyayı okur, çekirdeği çalıştırır ve bulguları `dosya(satır,sütun): warning kural: metin` biçiminde yazar; Visual Studio bu biçimi tanıdığı için çift tıklama satıra gider. İlk hâli her çalıştırmada haritayı tarayıcıda yeni sekmede açıyordu; denemede işi böldüğü görülünce harita ayrı, isteğe bağlı komut oldu. Harita için `build.mjs` web uygulamasını tek HTML'e toplar (çözümleyici işçi de içinde, çünkü `file://` adresinde ayrı dosya yüklenemez) ve sorgu bu sayfaya gömülür. Neden gerçek eklenti değil? Microsoft SSMS'te üçüncü taraf eklentileri desteklemiyor; menü yolu her sürümde aynı ve kurumda yönetici yetkisi istemiyor. Neden kendi `.exe`'miz değil? İmzasız program Windows uyarısı çıkarır; Node'un imzalı `node.exe`'si çıkarmaz. SSMS 18'de denenince iki şey düzeldi: pencere çıktıyı konsol (857) değil ANSI (1254) kod sayfasıyla okuyor, ve sona kaydığı için özet en sona alındı.
 - **`vscode/` (0.6.0):** `adapter.mjs` vscode API'sinden bağımsızdır (bulgu → tanılama, öneri, yoksay), bu yüzden düz Node testinde sınanır. `extension.mjs` yalnız bağlantı kodudur. esbuild çekirdekle birlikte tek CommonJS dosyası üretir; `vscode` modülü dışarıda kalır.
 - **`app.js`:** Tüm ekran metinleri `esc()` ile kaçışlanır; tablo ve sütun adları kullanıcıdan gelir. CSP satır içi `style` yasakladığı için köken zincirindeki girinti `d0…d8` sınıflarıyla verilir (bunu CSP'li yerel sunucuda yapılan test yakaladı).
 
@@ -181,9 +183,11 @@ Son satır kuralın asıl zor yeri. `FROM siparis LEFT JOIN musteri` sorgusunda 
 | 0.6.0: .pbix'ten yalnız Power Query okunduğunda | Yanlış alarm yok | İlk turda her görsel "olmayan alan" (sütunsuz model) → eksik modelde alan denetimi kapatıldı | ✓ |
 | 0.6.0: Databricks, 82 defter dosyası | Bildirim yalnız gerçekten okunamayan yerde | 156 → 5; ilk ölçümde `CREATE OR REFRESH` sessizce atlanıyordu (az bildirim = iyi sanılmasın) | ✓ |
 | 0.6.0: hazır şema sorguları | Kendi okuyucumuzla hatasız | 8/8 | ✓ |
-| 0.6.0: VS Code eklentisi | Etkinleşir, tanılama ve hızlı düzeltme | Sahte vscode API'siyle ✓; gerçek VS Code'da **[doğrulanacak]** | ◐ |
+| 0.12.0: SSMS menü komutu | Bulgular Output'ta, çift tıklama satıra gider, Türkçe harfler doğru | SSMS 18, Windows 11 ✓ (21 ve 22 **[doğrulanacak]**) | ✓ |
+| 0.6.0: VS Code eklentisi | Etkinleşir, tanılama ve hızlı düzeltme | Sahte vscode API'siyle ve gerçek VS Code motorunda (code-server, 0.10.1) ✓ | ✓ |
 | Gerçek bir iş sorgusunu (SSMS'ten kopyalanmış) Windows'ta yapıştırma | Okunur, harita mantıklı | **[doğrulanacak]** | — |
 | Canlı adres ve güvenlik başlıkları | — | **[yayından sonra]** | — |
+| 0.13.0: dinamik SQL, 7 açık kaynak depo (First Responder Kit, DarlingData, Ola Hallengren, Microsoft tigertoolbox ve örnekleri …), 146 dosyada metin çalıştıran 2.033 EXEC | Okunamayan söylenir, okunanda tablo adı gerçek | Önce 528'i okunuyordu, 634'ü bildiriliyordu, 871'i (`EXEC sys.sp_executesql …`) hiç söylenmeden atlanıyordu. Şimdi 1.035'i tam, 939'u bilinmeyen yeri işaretlenerek okunuyor, 59'u okunamıyor ve bildiriliyor | ✓ |
 
 ## 6. Kullanıcı gözüyle
 
@@ -225,6 +229,7 @@ measure-sieve (tek kaynak)                         sorgu-haritasi
 web/js/core.js   okuma + analyze() ─┐              web/js/ortak/core.js   ← kopya
 web/js/pbix.js   .pbix modeli       ├─ eşitle ──►  web/js/ortak/pbix.js   ← kopya
 web/js/xpress9.js sıkıştırma çözücü ┘              web/js/ortak/xpress9.js ← kopya
+web/js/redact.js  gizli bilgi kalıbı ┘              web/js/ortak/redact.js ← kopya
                                                    web/js/ortak/KAYNAK.json (commit + SHA-256)
 ```
 
@@ -233,6 +238,40 @@ web/js/xpress9.js sıkıştırma çözücü ┘              web/js/ortak/xpress
 - **Neden geç yükleme?** Ortak modül ≈390 KB. Yalnız SQL kullanan kişi bunu indirmesin diye `job.js` Power BI dosyası görünce `ortakYukle()` çağırır; Node tarafı (MCP, CLI, testler) baştan yükler.
 - **Neden eşzamanlı çekirdek?** `runProject` eşzamanlıdır (worker, MCP, CLI, VS Code aynı işlevi çağırır). Measure Sieve'in PBIR okuyucusu dosya okuduğu için eşzamansızdı; Measure Sieve'e metin alan `readPbirTexts` eklendi.
 - **Ders:** Aynı işi yapan iki araç birbirinin bağımsız referansıdır. Karşılaştırma Sorgu Haritası'nda 2, Measure Sieve'de 2 hata buldu. Farkı görünce kimin haklı olduğuna dosyaya bakarak karar verildi, sonra tek kaynağa geçildi.
+
+### Yordam değişkeni mi, sütun mu (28 Aralık 2026 kararı)
+
+Yordamın parametresi ya da değişkeni ile tablonun sütunu aynı adı taşıyabilir: `durum` parametreli yordamda `WHERE durum = 'A'`. Tablo tanımı verildiyse cevap bellidir. Verilmediyse sırayla bakılır:
+
+1. **Betikte sütunun kanıtı:** `s.durum`, `UPDATE … SET durum`, `INSERT … (durum)`. Sütun sayılır, not çıkmaz.
+2. **Değişken olsa anlamsız kalan yazım:** `GROUP BY durum`, `SUM(tutar)`, `durum = f.durum`, `SELECT ad INTO ad`, imlecin seçtiği adın aynı ada `FETCH` edilmesi. Sütun sayılır, not çıkar. `p_`, `v_` gibi önekli adda bu adım atlanır: `GROUP BY p_donem` değişkendir.
+3. **Veritabanının kuralı** (aşağıda). Sütunun kazandığı yerde ad yalnız önekliyse ya da betikte değer atanıyorsa (`:=`, `INTO`, `DEFAULT`, `SET ad = …`, BigQuery'de `SET (a, b) = …`, BigQuery ve Databricks'te `CALL` çıkış değeri, döngü sayacı, imleç parametresi) değişken sayılır. Not çıkar.
+4. **Değer atanan ad da sütun olabilir** (Oracle, Databricks, BigQuery): `VE` ile bağlı koşulda ad yalnız sabitle karşılaştırılıyorsa (`durum := 'B'; … WHERE durum = 'A'`; `IN ('A', 'C')`, `BETWEEN 1 AND 3`, `LIKE 'A%'`, `IS NULL`) sütun sayılır, not çıkar. Değişken olsa koşul bütün satırlarda aynı sonucu verirdi. Şunlar değişken kalır: `VEYA` içi (`durum = 'HEPSI' OR s.durum = durum`), `CASE`, `HAVING`, `IF` ve `WHILE` koşulu, aynı koşulda bir sütunun yanında da geçen ad (`sinir > 0 AND tutar > sinir`), önekli ad, döngü sayacı.
+5. **Yalnız başka adlı bir sütunla karşılaştırılan öneksiz parametre değişkendir** (sütunun kazandığı bütün lehçeler): `year = y`, `s.mid = musteri_no`, `tarih BETWEEN baslangic AND bitis`, `ad LIKE '%' || aranan || '%'`. Veritabanının kuralı ancak tabloda o adda sütun gerçekten varsa işler; betikte izi yoktur. Not çıkar. Aynı sorguda sütun kanıtı (1. ve 2. adım) ya da `VE` ile bağlı sabit karşılaştırması varsa sütun kalır. Değer atanmayan yerel değişken bu adıma girmez: boş bir değişkenle süzülmez, sütundur.
+   *Ölçü:* diskteki gerçek SQL Server yordamlarında (188 yordam, 437 parametre) `@ad` yazımı hangisinin parametre olduğunu gösterir. 54 parametre yalnız başka adlı sütunla karşılaştırılıyor; parametreyle aynı adlı bir sütunun başka sütunla karşılaştırıldığı yordam yok.
+
+| Lehçe | Aynı adda kazanan | Dayanak |
+|---|---|---|
+| PostgreSQL, SQL işlevi | sütun | **denendi** (PostgreSQL 16, `BEGIN ATOMIC` dahil; test her PR'da yineler) · [belge](https://www.postgresql.org/docs/current/xfunc-sql.html) |
+| PostgreSQL, PL/pgSQL | hiçbiri: sorgu "column reference is ambiguous" hatası verir. Çalışan yordamda çakışma yoktur, ad değişkendir. `#variable_conflict use_column` sütunu, `use_variable` değişkeni seçer | **denendi** · [belge](https://www.postgresql.org/docs/current/plpgsql-implementation.html) |
+| MySQL | değişken; şema verilse de, `GROUP BY` ve `SUM` içinde de | belge metni okundu; `DECLARE` ile tanımlanan yerel değişken için yazıyor, parametreye de aynısı uygulanıyor · [Local Variable Scope and Resolution](https://dev.mysql.com/doc/refman/8.4/en/local-variable-scope.html) |
+| Oracle | sütun; yerel değişken ile parametre ayrılmaz | belge metni okundu · [Column Name Precedence](https://docs.oracle.com/en/database/oracle/oracle-database/19/lnpls/column-name-precedence.html) |
+| Databricks | sütun | belge metni okundu, örnekle gösteriyor · [Name resolution](https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-name-resolution) |
+| BigQuery | sütun. Tam sıra: sütun, takma ad, dış sorgunun sütunu, işlev argümanı, betik değişkeni | belge metni okundu · [betik değişkeni](https://docs.cloud.google.com/bigquery/docs/multi-statement-queries) · [tam sıra](https://docs.cloud.google.com/bigquery/docs/column-aliases) |
+| Snowflake, SQL işlevi | belgede kural yok: değişken sayılır, not çıkar. Yordamda değişken `:ad` yazılır, çıplak ad sütundur | SQL işlevleri, işlevlerde sorun giderme ve Snowflake Scripting değişkenleri sayfaları okundu: üçünde de aynı adda hangisinin kazandığı yazmıyor |
+| SQL Server, SQLite | çakışma olmaz: değişken `@ad`, `:ad` yazılır | söz dizimi |
+
+*denendi:* veritabanında koşuldu. *belge metni okundu:* resmî sayfa 28 Aralık 2026'da okundu, veritabanında çalıştırılmadı. Yalnız PostgreSQL denendi; MySQL, Oracle, Databricks, BigQuery ve Snowflake'te hiçbir sorgu çalıştırılmadı.
+
+**Şemasız bilinemeyen, bilerek bırakılan:**
+
+- İki gerçek sütun karşılaştırılıyor ve yordamın parametresi bunlardan birinin adını taşıyorsa (`sevk_miktar < siparis_miktar`, parametre de `siparis_miktar`) ad değişken sayılır (5. adım); veritabanı sütunu okur. Not çıkar, şema yapıştırılınca düzelir.
+- Öneksiz parametre karşılaştırmada değil de hesapta ya da seçim listesinde geçiyorsa (`s.tutar * oran`, `SET ad = yeni_ad`) sütun sayılır. Not çıkar.
+- Değer atanan ad sorguyu açıp kapatmak için kullanılıyorsa (`WHERE calistir = 1`, UNION kollarında `kaynak = 'A'` ve `kaynak = 'B'`) o da sütun sayılır. Bu yazım `WHERE durum = 'A'` ile birebir aynıdır; ayıracak iz yoktur. Not çıkar.
+
+Emin olunamayan karar ekranda, belgede, MCP yanıtlarında, proje taramasının özetinde ve raporunda yazılır (TR, EN). Komut satırı ve Excel yazmaz. Kod: `parser.js` → `AYNI_AD`, `ayniAd()`, `atananlar()`; `analyze.js` → `degiskenMi()`, `sutunKaniti()`.
+
+> 💡 Neden "değişken say, geç" demedik? Yanlış tahminden kötüsü söylenmeyen tahmindir: gerçek sütun haritadan düşer, kimse aramaz.
 
 ### Şunu değiştirmek istersem
 
@@ -254,6 +293,7 @@ web/js/xpress9.js sıkıştırma çözücü ┘              web/js/ortak/xpress
 | Belirti | Olası neden | Ne yap |
 |---|---|---|
 | "Okunan kısımda risk yok, N parça okunamadı" | Dinamik SQL ya da tanınmayan yazım | Aşağıdaki "Okunamayan parçalar" kutusuna bak; dinamik metni ayrı yapıştır |
+| "Parça parça kurulan dinamik SQL: bilinen kısmı haritaya eklendi" | Metnin bir kısmı (tablo adı, koşul) yordam çalışırken belli oluyor | Haritada `{@tablo}` yazan yer o kısımdır. O sorguda risk aranmadı; "risk yok" demek değildir |
 | Sütun "belirsiz" | Şema verilmedi | Hazır şema sorgusunu çalıştırıp sonucu "Şema" kutusuna yapıştır |
 | Bulgu bizde bilerek var | Ekip alışkanlığı | Satıra `-- sorgu-haritasi: yoksay kural_adi` ya da ekip ayarı |
 | Diyalekt yanlış | Kısa sorguda ipucu yok | Listeden elle seç |
@@ -261,8 +301,9 @@ web/js/xpress9.js sıkıştırma çözücü ┘              web/js/ortak/xpress
 
 ## 7. Bilinen sınırlar ve sonraki adımlar
 
-- Prosedürel akış (IF/WHILE dalları) çizilmez; içindeki her sorgu ayrı ifade olarak okunur.
-- **Değişkenle kurulan** dinamik SQL (`N'SELECT … FROM ' + @tablo`) okunamaz; bildirilir. Sabit metinli olan 0.3.0'dan beri okunur.
+- Prosedürel akış (IF/WHILE dalları) çizilmez; içindeki her sorgu ayrı ifade olarak okunur. IF/WHILE koşulundaki ve `SET`/`DECLARE` atamasındaki alt sorgu da ayrı ifadedir (çıktı sütunu yoktur, yalnız okuduğu tablolar görünür).
+- **Parça parça kurulan** dinamik SQL (`SET @sql += N' WHERE …'`) 0.13.0'dan beri çalıştırılmadan yeniden kurulur ve okunur (yalnız SQL Server). Çalışırken belli olan ad `{@tablo}` diye işaretlenir, tahmin edilmez. Metnin tamamı bir parametreden, tablodan ya da imleçten geliyorsa okunamaz; bildirilir.
+- Şema yokken yordam değişkeni ile sütun her yazımda ayrılamaz: Oracle, Databricks, BigQuery ve PostgreSQL SQL işlevinde `s.tutar * oran` yazımındaki öneksiz parametre sütun, `sevk_miktar < siparis_miktar` yazımında parametreyle aynı adlı sütun değişken görünür. Notu çıkar, şema verilince düzelir. Ayrıntı: "Yordam değişkeni mi, sütun mu".
 - `INSERT … EXEC yordam`: yordamın içi bilinmez; sütun listesi yazıldıysa hedef sütunları yordama bağlanır.
 - Dinamik pivot (`IN (ANY)`, `IN (SELECT …)`) çıktı sütunları bilinmez; bildirilir.
 - ~~PIVOT çıktı sütunları, `$$` gövdeleri, Oracle sözde sütunları~~ 0.3.0'da kapatıldı.
@@ -279,6 +320,20 @@ web/js/xpress9.js sıkıştırma çözücü ┘              web/js/ortak/xpress
 - ~~VS Code eklentisi gerçek pencerede denenmedi~~ 4 ve 7 Aralık'ta Windows'ta denendi (0.7.1 ve 0.7.2). Pazar yerine yayın için yayıncı hesabı gerekir **[kullanıcı]**.
 - Güvenilmeyen (kısıtlı mod) klasörde VS Code, Türkçe harfleri ve `·` işaretini raporda kutu içinde gösterir (`editor.unicodeHighlight` varsayılanı). Hata değil; klasöre güvenince kalkar.
 - Eklenti komutları yalnız komut paletinden (Ctrl+Shift+P) açılıyor; menü ve kısayol yok **[eklenebilir]**.
+
+### Tek zincir nasıl çalışıyor (0.13.0)
+
+Rapordaki sayı yanlışsa soru şudur: hangi durakta bozuldu? Zincir ileri değil **geriye** yürür.
+
+1. `mquery.js` Power Query metnini çalıştırmadan okur. Her `Table.*` işlevi "bu ad bir önceki adımda hangi addı?" sorusuna cevap veren küçük bir işlev döndürür; sütun sorulduğunda işlevler içten dışa açılır. Bütün sütunları önceden hesaplamaya gerek kalmaz, `SELECT *` gibi listesi bilinmeyen kaynakta da çalışır.
+2. `project.js` sütun akışını adım adım tutar: geçici tablo, yordamın döndürdüğü sütun, `INSERT … EXEC` ve SSIS eşlemesi ayrı duraktır. Aynı adlı `#t` dosyalar arasında karışmasın diye anahtarına dosya sırası eklenir.
+3. `zincir.js` görselden başlayıp kaynağa yürür, sonra aynı tablonun sütunlarını tek durakta toplar.
+
+**Neden "izlenemedi" ayrı bir durum?** Tabloyu dolduran bir dosya var ama sütun okunamıyorsa zincir orada "kaynak" diyemez; derse kullanıcı aramayı yanlış yerde bitirir.
+
+**Nasıl sınandı?** Microsoft'un Wide World Importers örneği (422 dosya: kaynak veritabanı, SSIS, ambar, iki PBIX). Zincirin ulaştığı sütunlardan veritabanı betiğinde tanımı olan 800'ünün hepsi gerçekten vardı (`CREATE TABLE` ayrı bir okuyucuyla okundu). Bu sınama sütunun varlığını gösterir; doğru sütun olduğunu testlerdeki cevabı bilinen küçük projeler gösterir. Ayrıca 26 PBIP ve 88 PBIX açıldı.
+
+**Bilinen sınır:** Adı çalışırken belli olan tablo (dinamik SQL), Power BI Dataflow ve başka bir Power BI modeline bağlanan rapor orada biter; ekranda söylenir. Bir durakta o sorgunun satır sayısını etkileyen bütün uyarıları görünür, yalnız değeri bozanlar (sıfıra bölme, çift sayım) sütuna göre ayıklanır.
 
 ## 8. Mülakat soruları
 
@@ -321,7 +376,7 @@ Biçim: **Durum → Ne yaptım → Sonuç → Ne öğrendim.** Kodu Claude yazd�
 
 **"Okuyucunun gerçek dünyada çalıştığını nasıl gösterdin?"** Üç katmanda: önce elle yazılmış 43 sorgu, sonra 103 TPC-DS kıyaslama sorgusu, en son Microsoft'un WideWorldImporters SSDT projesi dahil 395 açık kaynak iş SQL dosyası. Gerçek dosyalarda ~925 "okunamadı" bildirimi çıktı; her birini kök nedenine göre grupladım. En büyük grup bir yanlış varsayımdı: bir UPDATE'in değiştirdiği iki sütunu tablonun tüm sütunları saymışım, bir sonraki ifadenin WHERE'i "çözülemedi" çıkıyordu (120+ bildirim). Bir başkası SSDT dosyalarının başındaki görünmez BOM karakteriydi. Kalan 63 bildirimin hepsi gerçekten okunamayan yerler; biri kaynaktaki gerçek bir yazım hatası (`FROM FROM`).
 
-**"Dinamik SQL'i nasıl okuyorsun, neden hepsini değil?"** Metin sabitse (`EXEC('…')` ya da önce sabitle doldurulan değişken) metni ayrı bir ayrıştırıcıyla okuyup konumları dış metne kaydırıyorum. Metin bir değişkenle birleştiriliyorsa (`' + @tablo`) çalışma anında ne olacağı bilinemez; tahmin etmek yerine "dinamik SQL" bildiriyorum. İç metin hatalı okunursa da yarım sonuç göstermiyorum, bildirime dönüyorum: yanlış harita, eksik haritadan kötüdür.
+**"Dinamik SQL'i nasıl okuyorsun, neden hepsini değil?"** SQL'i çalıştırmıyorum, metnin nasıl kurulduğunu izliyorum (`web/js/dinamik.js`). Değişkene yapılan bütün atamaları sırayla topluyorum (`=`, `+=`, `CONCAT`, `QUOTENAME`, `REPLACE`, `CASE`), EXEC anındaki metni kuruyorum ve ayrı bir ayrıştırıcıyla okuyorum. Bilinmeyen parça tablo adı yerindeyse `{@tablo}` işareti konur, değer yerindeyse değişken kalır, koşul yerindeyse boş bırakılır ve söylenir. IF dalları ayrı ayrı kurulur; EXEC hangi daldaysa yalnız o dalın metni kullanılır. **Neden bu yol:** iki kolay yol yanlıştı. Hiç okumamak gerçek yordamların yarısından fazlasını görünmez bırakıyordu; boşluğu tahmin etmek yanlış harita çizerdi. **Kararın sonucu:** metnin bir kısmı bilinmiyorsa risk kuralı çalışmaz. `DELETE FROM Log ` + `@kosul` için "WHERE yok" demek bilinmeyeni yok saymaktır. **Nasıl sınandı:** 2.000 rastgele yordam üretilip küçük bir yorumlayıcıyla gerçekten çalıştırıldı, kurulan metin harfi harfine karşılaştırıldı; ayrıca açık kaynak depolardaki metin çalıştıran EXEC'ler sayıldı (sınama tablosunda).
 
 **"Düzeltme önerisinin sorguyu bozmadığından nasıl eminsin?"** Önce yanlış bir ölçüt kullanmıştım: "öneri uygulanınca sorgu okunuyor ve bulgu kalkıyor mu?" 18 önerinin 18'i geçiyordu ama `COUNT(telefon)` → `COUNT(*)` sonucu değiştiriyordu. Şimdi (0.8.0) ölçüt sonucun kendisi: test, sorgunun önceki ve sonraki hâlini SQLite'ta küçük veriyle çalıştırıp satırları karşılaştırıyor. Sonucu değiştirmeyen üç yazım (paydaya `NULLIF`, `ORDER BY 2` → ad, türü şemada tarih olan sütunda `YEAR(x) = 2026` → aralık) tek düğmeyle uygulanıyor; ötekiler yalnız gösteriliyor. Tek tek doğru iki öneri birlikte sorguyu bozabildiği için (SELECT'teki ifade değişir, ORDER BY eskisi kalır) düğme, önerileri birlikte uygulanmış hâliyle yeniden çözümlüyor; yeni bulgu çıkarsa yalnız sınavı geçenleri yazıyor. SQLite bu bozuk sorguyu kabul ettiğinden aynı test PostgreSQL'de de koşuyor. Öneri, kuralın verdiği konumda birebir duruyorsa yazılıyor; aynı metnin başka yerdeki kopyasına dokunmuyor.
 
@@ -386,13 +441,14 @@ Biçim: **Durum → Ne yaptım → Sonuç → Ne öğrendim.** Kodu Claude yazd�
 | CTE | Sorgunun başında adı konmuş ara adım (`WITH … AS`) |
 | Sütun kökeni | Rapordaki sütunun kaynak tabloya kadar geri izi |
 | Çift sayım (fan-out) | Bire-çok join yüzünden tutarın satır sayısı kadar toplanması |
-| Dinamik SQL | Çalışırken metin olarak kurulan sorgu; önceden okunamaz |
+| Dinamik SQL | Çalışırken metin olarak kurulan sorgu; metnin görünen parçaları okunur, görünmeyeni söylenir |
 | Kontrol sorgusu | Bulgunun kaç satırı etkilediğini veride gösteren küçük sorgu |
 | Yanlış alarm | Doğru sorguya verilen uyarı; çoğalınca kimse uyarıya bakmaz |
 | CI | Her değişiklikte testleri GitHub'da çalıştıran düzen |
 
 ## 11. Değişiklik günlüğü
 
+- **28 Aralık 2026 · 0.9.0:** Yordam parametresi ve değişken sütun sanılmaz; aynı adda veritabanının kendi kuralı uygulanır (bölüm: "Yordam değişkeni mi, sütun mu"). Sürekli kontrol kuruldu: her PR ana dalla altın sorularda yarışır. Ders: veritabanının kuralı yalnız o adda sütun gerçekten varsa işler; şema yoksa karar söylenir.
 - **27 Aralık 2026 · 0.8.6:** Lehçe bazında yeniden ölçüm (sqlfluff 1.643 dosya, sqlglot karşılaştırması): tablo düşüren dokuz yazım düzeldi, dinamik PIVOT'un okuduğu tablo haritaya girdi. Ders: bildirim çıkması yetmez; "şu ad çözülemedi" bildirimi tablonun düştüğünü söylemiyor.
 - **24 Aralık 2026 · 0.8.5:** SQH-07: UPDATE/DELETE cümlesinde takma ad yerine tablo adı; MERGE'de ikinci kez yazılan sütun "Adet (INSERT)"; okunamayan sorgudan sonra "aşağıdaki harita" şeridi kalmaz (eski çizim koşulu `markStale`'e hiç varmadan dönüyordu); şema kutusunun etiketi var.
 - **24 Aralık 2026 · 0.8.4:** LEFT JOIN + COUNT(\*) kuralı, yüksek riskte puan tavanı, okunamayan parçada dürüst cümle. Belge `PROJE_REHBERI.md` adından `PROJE.md`'ye geçti; veri modeli, değişiklik haritası, sorun giderme ve sözlük eklendi.

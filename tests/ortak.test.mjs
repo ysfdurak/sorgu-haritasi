@@ -109,3 +109,15 @@ test('ORT-04 Kullanılmayan kararı Measure Sieve motorundan: hiyerarşi düzeyi
   assert.deepEqual(g.unusedColumns.map(c => c.name).sort(), ['Gereksiz', 'Tutar']);
   assert.ok(g.unusedMeasures[0].file, 'dosya ve satır bilgisi korunur');
 });
+
+test('ORT-05 Model tam okunamadıysa (birleştirme çakışması) boş liste "temiz" gibi görünmez: okunamayan yer yazılır', async () => {
+  const { ortakYukle } = await import('../web/js/pbiusage.js'); await ortakYukle();
+  const tablo = bozuk => `table Satis\n\tmeasure Magazalar = DISTINCTCOUNT(Satis[Magaza])\n${bozuk ? '<<<<<<< HEAD\n' : ''}\tmeasure Eski = 1\n\tcolumn Magaza\n\t\tsourceColumn: Magaza\n`;
+  const layout = JSON.stringify({ sections: [{ displayName: 'S', visualContainers: [{ config: JSON.stringify({ name: 'v', singleVisual: { visualType: 'card', prototypeQuery: { From: [{ Name: 's', Entity: 'Satis' }], Select: [{ Measure: { Expression: { SourceRef: { Source: 's' } }, Property: 'Magazalar' }, Name: 'Satis.Magazalar' }] } } }) }] }] });
+  const kos = bozuk => runProject([{ name: 'R.SemanticModel/definition/tables/Satis.tmdl', sql: tablo(bozuk) }, { name: 'R.Report/report.json', sql: layout }], { dialect: 'tsql' }).powerbi[0];
+  const saglam = kos(false), cakisma = kos(true);
+  assert.deepEqual(saglam.unusedMeasures.map(m => m.name), ['Eski']);
+  assert.deepEqual(saglam.unreadParts, []);
+  assert.deepEqual(cakisma.unusedMeasures, []);
+  assert.match(cakisma.unreadParts.join(' '), /Satis\.tmdl:3/);
+});
