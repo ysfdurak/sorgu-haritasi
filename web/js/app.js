@@ -2,7 +2,7 @@
 // yeniden çizilir. Çözümleme Web Worker'da yapılır; sonuç hydrate() ile Map'li yapıya döner.
 // Ekrana yazılan her metin esc() ile kaçışlanır: tablo ve sütun adları kullanıcının sorgusundan gelir.
 import { t, findingText, DICT, ruleLabel, RULE_LABELS, checkSql, diffText, diffSummary, diffHasText, DIFF_GROUPS } from './i18n.js';
-import { hydrate, traceUp, traceDown, outputsOf, mainStatement, applyFixes, safeFix } from './core.js';
+import { hydrate, traceUp, traceDown, outputsOf, mainStatement, applyFixes, applyRisky, fixText, safeFix } from './core.js';
 import { LIMITS } from './parser.js';
 import { impactOf, projectMarkdown, powerbiItemImpact } from './project.js';
 import { chainPanel } from './zincir-ekran.js';
@@ -308,9 +308,9 @@ function riskPanel() {
     const fi = d.findings.indexOf(f);
     h += `<article class="risk ${f.sev}"><header><span class="sev ${f.sev}">${esc(L('sev.' + f.sev))}</span>${sevNote(f)}<h3>${esc(ft.title)}</h3></header>
       <p class="meta muted fs13">${S.riskAll ? esc(L('risk.stmt', { n: f.stmt + 1 })) + ' · ' : ''}<button type="button" class="link" data-goline="${f.line}" data-gostmt="${f.stmt}">${esc(L('risk.line', { n: f.line }))}</button>${f.node && d.nodes.get(f.node) ? ` · <button type="button" class="link" data-shownode="${esc(f.node)}" data-gostmt="${f.stmt}">${esc(L('tab.map'))}: ${esc(nodeName(d.nodes.get(f.node)))}</button>` : ''}</p>
-      <p>${esc(ft.why)}</p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p>${fx ? `<div class="fixsql"><div class="fixhead"><b>${esc(L('fix.title'))}</b><button type="button" class="btn ghost sm" data-copyfix="${esc(fx.to)}">${esc(L('fix.copy'))}</button></div><pre class="was" aria-label="${esc(L('fix.was'))}">${esc(fx.from)}</pre><pre class="now" aria-label="${esc(L('fix.now'))}">${esc(fx.to)}</pre>${fx.safe ? '' : `<p class="muted fs13 m0">${esc(L('fix.changes'))}</p>`}</div>` : ''}
+      <p>${esc(ft.why)}</p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p>${fx ? `<div class="fixsql"><div class="fixhead"><b>${esc(L('fix.title'))}</b>${fx.del ? '' : `<button type="button" class="btn ghost sm" data-copyfix="${esc(fx.to)}">${esc(L('fix.copy'))}</button>`}</div><pre class="was" aria-label="${esc(L('fix.was'))}">${esc(fx.from)}</pre><pre class="now" aria-label="${esc(L('fix.now'))}">${esc(fixText(fx, S.lang))}</pre>${fx.safe ? '' : `<p class="muted fs13 m0">${esc(L('fix.changes'))}</p>`}</div>` : ''}
       ${f.params && f.params.check ? `<details class="chk"><summary>${esc(L('chk.title'))}</summary><p class="muted fs13">${esc(L('chk.hint'))}</p><pre>${esc(checkSql(f.params.check, S.lang))}</pre><button type="button" class="btn ghost sm" data-copyfix="${esc(checkSql(f.params.check, S.lang))}">${esc(L('fix.copy'))}</button></details>` : ''}
-      <div class="ract">${fx && fx.safe ? `<button type="button" class="btn sm" data-applyone="${fi}">${esc(L('fix.one'))}</button>` : ''}<button type="button" class="btn ghost sm" data-ignore="${fi}" title="${esc(L('risk.ignoreTitle', { r: f.rule }))}">${esc(L('risk.ignore'))}</button></div></article>`;
+      <div class="ract">${fx && fx.safe ? `<button type="button" class="btn sm" data-applyone="${fi}">${esc(L('fix.one'))}</button>` : fx ? `<button type="button" class="btn ghost sm" data-applyone="${fi}">${esc(L('fix.risky'))}</button>` : ''}<button type="button" class="btn ghost sm" data-ignore="${fi}" title="${esc(L('risk.ignoreTitle', { r: f.rule }))}">${esc(L('risk.ignore'))}</button></div></article>`;
   }
   return h + '</div>';
 }
@@ -585,7 +585,7 @@ function queryXlsx() {
   const d = S.data, tr = S.lang === 'tr';
   const sev = { high: tr ? 'yüksek' : 'high', mid: tr ? 'orta' : 'medium', info: tr ? 'bilgi' : 'info' };
   const b = [[tr ? 'İfade' : 'Statement', tr ? 'Satır' : 'Line', tr ? 'Önem' : 'Severity', tr ? 'Başlık' : 'Title', tr ? 'Neden' : 'Why', tr ? 'Öneri' : 'Suggestion', tr ? 'Önerilen yazım' : 'Suggested rewrite', tr ? 'Kontrol sorgusu' : 'Check query']];
-  for (const f of d.findings) { const ft = findingText(f, S.lang); b.push([f.stmt + 1, f.line, sev[f.sev], ft.title, ft.why, ft.fix, f.params.fix ? f.params.fix.to : '', f.params.check ? checkSql(f.params.check, S.lang) : '']); }
+  for (const f of d.findings) { const ft = findingText(f, S.lang); b.push([f.stmt + 1, f.line, sev[f.sev], ft.title, ft.why, ft.fix, f.params.fix ? fixText(f.params.fix, S.lang) : '', f.params.check ? checkSql(f.params.check, S.lang) : '']); }
   const k = [[tr ? 'İfade' : 'Statement', tr ? 'Çıktı sütunu' : 'Output column', tr ? 'Tür' : 'Kind', tr ? 'İfade metni' : 'Expression', tr ? 'Kaynak sütunlar' : 'Source columns']];
   const t = [[tr ? 'İfade' : 'Statement', tr ? 'Tablo' : 'Table', tr ? 'Satır' : 'Line']];
   for (const st of d.stats.filter(x => x.mappable)) {
@@ -636,7 +636,8 @@ document.addEventListener('click', (ev) => {
     }
     if (pe.dataset.applyone != null && S.data) {
       const f = S.data.findings[+pe.dataset.applyone]; if (!f) return;
-      const r = applyFixes(S.sqlText, [f], fixOpts()); if (!r.applied) return;
+      const r = safeFix(f) ? applyFixes(S.sqlText, [f], fixOpts()) : { sql: applyRisky(S.sqlText, f, fixOpts()) };
+      if (r.applied === 0 || r.sql == null) { pe.disabled = true; pe.textContent = L('fix.cant'); return; }
       S.undo = S.sqlText; $('sql').value = r.sql; S.fixMsg = L('fix.applied', { n: 1, s: '' }); S.keepTab = 'risks'; analyzeNow(); return;
     }
     if (pe.dataset.ignore != null && S.data) {

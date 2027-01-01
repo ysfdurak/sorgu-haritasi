@@ -10,7 +10,7 @@ import { promises as fs } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
-import { run, outputsOf, mainStatement, traceUp, traceDown, applyFixes } from '../web/js/core.js';
+import { run, outputsOf, mainStatement, traceUp, traceDown, applyFixes, fixText } from '../web/js/core.js';
 import { readProjectFile, PROJECT_EXT, BINARY_EXT, cozMetin } from '../web/js/readers.js';
 import { SCHEMA_QUERIES } from '../web/js/schemaquery.js';
 import { t, findingText, ruleLabel, checkSql, diffText, diffSummary, diffHasText, DIFF_GROUPS } from '../web/js/i18n.js';
@@ -187,7 +187,7 @@ server.registerTool('belge_kaydet', {
 // --- 0.4.0: düzeltilmiş SQL ve proje taraması ---
 server.registerTool('duzeltilmis_sql', {
   title: 'Apply fix suggestions',
-  description: 'Applies to the query only the fix suggestions that do not change its result and returns the new SQL text: divide-by-zero guard with NULLIF, ORDER BY 2 → column name, YEAR(x) = 2026 → date range when the schema says the column is a date. Suggestions that can change the result (= NULL → IS NULL, COUNT(x) → COUNT(*), concatenation with ISNULL, AND/OR parentheses, BETWEEN end of day…) are not applied but listed. Does not write to a file. Returns finding counts and quality score before and after. Read only. Use after riskleri_listele when the user asks for corrected SQL.',
+  description: 'Applies to the query only the fix suggestions that do not change its result and returns the new SQL text: divide-by-zero guard with NULLIF, ORDER BY 2 → column name, YEAR(x) = 2026 → date range when the schema says the column is a date, unused CTE or redundant DISTINCT removed, unused LEFT JOIN removed when the join covers a key, SELECT * and INSERT column lists filled in from the schema. Suggestions that can change the result (= NULL → IS NULL, COUNT(x) → COUNT(*), concatenation with ISNULL, AND/OR parentheses, BETWEEN end of day…) are not applied but listed. Does not write to a file. Returns finding counts and quality score before and after. Read only. Use after riskleri_listele when the user asks for corrected SQL.',
   inputSchema: kati({ ...SRC, ifade: z.number().int().min(1).optional().describe('All statements when empty') }),
   annotations: { readOnlyHint: true, openWorldHint: false }
 }, async a => {
@@ -195,7 +195,7 @@ server.registerTool('duzeltilmis_sql', {
   const list = res.findings.filter(f => a.ifade == null || f.stmt === a.ifade - 1);
   const r = applyFixes(sql, list, { dialect: res.dialect, schema: a.sema || '' });
   // Sonucu değiştirebilen öneriler uygulanmaz, listelenir: kararı kullanıcı verir
-  const elle = list.filter(f => f.params.fix && !f.params.fix.safe).map(f => `- ${t(lang, 'risk.line', { n: f.line })} · ${ruleLabel(f.rule, lang)}: \`${f.params.fix.from}\` → \`${f.params.fix.to}\``);
+  const elle = list.filter(f => f.params.fix && !f.params.fix.safe).map(f => `- ${t(lang, 'risk.line', { n: f.line })} · ${ruleLabel(f.rule, lang)}: \`${f.params.fix.from}\` → \`${fixText(f.params.fix, lang)}\``);
   const elleMetin = elle.length ? ['', t(lang, 'fix.manual', { n: elle.length }), ...elle] : [];
   if (!r.applied) return text([lang === 'tr' ? 'Sonucu değiştirmeden uygulanabilecek öneri yok.' : 'No suggestion can be applied without changing the result.', ...elleMetin].join('\n'));
   const after = run(r.sql, { dialect: res.dialect, schema: a.sema || '' });

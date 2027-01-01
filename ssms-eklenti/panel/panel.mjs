@@ -1,7 +1,7 @@
 // SSMS paneli. Eklenti (C#) açık sorgunun metnini gönderir; çözümleme burada, web ile aynı çekirdekte yapılır.
 //   eklenti → panel: {tip:'sorgu', sql, ad, surum, koyu} · {tip:'bos', koyu} · {tip:'imlec', satir} · {tip:'hata'} · {tip:'sonuc', ok}
 //   panel → eklenti: {tip:'hazir'} · {tip:'git', satir} · {tip:'degistir', surum, sql} · {tip:'kopyala', metin}
-import { hydrate, mainStatement, outputsOf, safeFix, applyFixes } from '../../web/js/core.js';
+import { hydrate, mainStatement, outputsOf, safeFix, applyFixes, fixText } from '../../web/js/core.js';
 import { t, findingText, checkSql, ruleLabel } from '../../web/js/i18n.js';
 import { layoutStmt, mapSvg, MAP_MAX } from '../../web/js/map.js';
 import { ignoreEdit } from '../../vscode/src/adapter.mjs';
@@ -107,7 +107,7 @@ function ayrintiCiz(hepsi) {
   const yer = hepsi.findIndex(x => kimlik(x.f) === S.acik), k = $('ayrinti'); k.hidden = yer < 0; if (yer < 0) { k.innerHTML = ''; return; }
   const { f, i } = hepsi[yer], ft = findingText(f, S.dil), fx = f.params && f.params.fix, ck = f.params && f.params.check;
   k.innerHTML = `<div class="gez"><b>${esc(ft.title)}</b><span class="sol">${yer + 1}/${hepsi.length}</span><button type="button" class="bag" data-adim="-1"${yer ? '' : ' disabled'} aria-label="${esc(L('Önceki bulgu', 'Previous finding'))}">▲</button><button type="button" class="bag" data-adim="1"${yer < hepsi.length - 1 ? '' : ' disabled'} aria-label="${esc(L('Sonraki bulgu', 'Next finding'))}">▼</button></div>
-<div class="ic"><p>${esc(ft.why)}</p><p><b>${esc(L('Öneri', 'Suggestion'))}:</b> ${esc(ft.fix)}</p>${fx ? `<pre>${esc(fx.to)}</pre>${yeri(fx) != null && !fx.safe ? `<p class="sol">${esc(L('Bu düzeltme sorgunun sonucunu değiştirir.', 'This fix changes the result of the query.'))}</p>` : ''}` : ''}<div class="dug">${fx && (fx.safe || yeri(fx) != null) ? `<button type="button" class="dg ana" data-uygula="${i}">${esc(L('Sorguda düzelt', 'Fix in query'))}</button>` : ''}${ck ? `<button type="button" class="dg" data-kontrol="${i}">${esc(L('Kontrol sorgusunu kopyala', 'Copy check query'))}</button>` : ''}<button type="button" class="dg" data-yoksay="${i}" title="${esc(ruleLabel(f.rule, S.dil))}">${esc(L('Bunu yoksay', 'Ignore this'))}</button></div></div>`;
+<div class="ic"><p>${esc(ft.why)}</p><p><b>${esc(L('Öneri', 'Suggestion'))}:</b> ${esc(ft.fix)}</p>${fx ? `<pre>${esc(fixText(fx, S.dil))}</pre>${yeri(fx) != null && !fx.safe ? `<p class="sol">${esc(L('Bu düzeltme sorgunun sonucunu değiştirir.', 'This fix changes the result of the query.'))}</p>` : ''}` : ''}<div class="dug">${fx && (fx.safe || yeri(fx) != null) ? `<button type="button" class="dg ana" data-uygula="${i}">${esc(L('Sorguda düzelt', 'Fix in query'))}</button>` : ''}${ck ? `<button type="button" class="dg" data-kontrol="${i}">${esc(L('Kontrol sorgusunu kopyala', 'Copy check query'))}</button>` : ''}<button type="button" class="dg" data-yoksay="${i}" title="${esc(ruleLabel(f.rule, S.dil))}">${esc(L('Bunu yoksay', 'Ignore this'))}</button></div></div>`;
 }
 /** Listede bir satıra geçer: ayrıntı değişir, sorguda o satıra gidilir; liste yerinde kalır. */
 function sec(x, odak) {

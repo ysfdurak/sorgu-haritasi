@@ -42,8 +42,8 @@ test('her düzeltme önerisi uygulanınca sorgu okunur ve bulgu kalkar', () => {
 });
 
 test('öneri yalnız güvenli durumda verilir', () => {
-  // YEAR(x) > 2026 gibi eşitlik dışı karşılaştırmada otomatik yazım yok (anlam karışır), açıklama yeter
-  const r = run('SELECT x FROM s WHERE YEAR(s.t) > 2026', { dialect: 'tsql' });
+  // YEAR(x) = @yil: sınır gün hesaplanamaz, yazım verilmez
+  const r = run('SELECT x FROM s WHERE YEAR(s.t) = @yil', { dialect: 'tsql' });
   const f = r.findings.find((x) => x.rule === 'nonSargable');
   assert.ok(f && !f.params.fix);
 });

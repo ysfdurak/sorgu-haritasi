@@ -3,7 +3,7 @@
 // < ve | kaçışlanır, kod parçaları ters tırnak sayısı ayarlanarak yazılır.
 import { TR_FOLD, trFold } from './fold.js';
 import { t, findingText, checkSql } from './i18n.js';
-import { traceUp, outputsOf, MAPPABLE } from './core.js';
+import { traceUp, outputsOf, MAPPABLE, fixText } from './core.js';
 import { yerelGun } from './ortak-zaman.js';
 import { findDescription } from './describe.js';
 
@@ -111,7 +111,7 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
       L.push(`- **${t(lang, 'sev.' + f.sev)}** · ${t(lang, 'risk.line', { n: f.line })} · ${text(ft.title)}  `, `  ${text(ft.why)}  `, `  _${t(lang, 'risk.fix')}:_ ${text(ft.fix)}`);
       // SQL kod bloğu: "<etiket" dizileri "< etiket" yapılır; SQL'de anlam aynıdır, Markdown görüntüleyicide etiket oluşmaz
       const safeSql = x => String(x).replace(/<(?=[A-Za-z\/!?])/g, '< ').replace(/```/g, "'''");
-      if (f.params && f.params.fix) L.push('', '  ```sql', '  -- ' + t(lang, 'fix.title') + (f.params.fix.safe ? '' : ' (' + t(lang, 'fix.mayChange') + ')'), ...safeSql(f.params.fix.to).split('\n').map(x => '  ' + x), '  ```');
+      if (f.params && f.params.fix) L.push('', '  ```sql', '  -- ' + t(lang, 'fix.title') + (f.params.fix.safe ? '' : ' (' + t(lang, 'fix.mayChange') + ')'), ...safeSql(fixText(f.params.fix, lang)).split('\n').map(x => '  ' + x), '  ```');
       if (f.params && f.params.check) L.push('', '  ```sql', '  -- ' + t(lang, 'chk.title'), ...safeSql(checkSql(f.params.check, lang)).split('\n').map(x => '  ' + x), '  ```');
     }
     L.push('');

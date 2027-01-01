@@ -58,9 +58,10 @@ export function analyze(sql, opts = {}) {
     if (!expr || expr.k !== 'col' || !expr.ref || !expr.ref.keys || expr.ref.keys.length !== 1) return null;
     const b = baseOf(expr.ref.keys[0]); return b && b.n.schemaKeys ? { node: b.n.id, col: low(b.c.name), keys: b.n.schemaKeys } : null;
   };
+  const tableOf = parts => schema.lookup(parts) || null;
   const hasTypes = [...schema.full.values()].some(e => e.types && [...e.types.values()].some(t => t.type || t.notNull !== null));
   return {
-    dialect, tahmin: !(opts.dialect && opts.dialect !== 'auto'), detected: det, sql, colType: hasTypes ? colType : null, colNullable: hasTypes ? colNullable : null, colKeysOf,
+    dialect, tahmin: !(opts.dialect && opts.dialect !== 'auto'), detected: det, sql, colType: hasTypes ? colType : null, colNullable: hasTypes ? colNullable : null, colKeysOf, tableOf,
     statements: A.stmts, nodes: A.nodes, cols: A.cols, edges: A.edges, blocks: A.blocks,
     condUses: A.condUses, unusedCtes: A.unusedCtes, unionDistinct: A.unionDistinct, setOrders: A.setOrders, setOps: A.setOps, ambiguous: A.ambiguous, issues: [...parsed.issues, ...A.issues], assumed: A.assumed, schema: schema.summary(), parsed
   };
@@ -632,7 +633,7 @@ class Analyzer {
       const right = rAt();
       for (const s of right) s.joinKind = j.kind;
       if (j.using) for (const c of j.using) { const k = low(c); scope.birlesik ||= new Map(); if (!scope.birlesik.has(k) || j.kind === 'RIGHT') scope.birlesik.set(k, j.kind === 'FULL' ? null : j.kind === 'RIGHT' ? right : left); }
-      if (block) block.joins.push({ kind: j.kind, natural: j.natural, on: j.on, using: j.using, left, right, line: j.line, s: j.s, end: j.end });
+      if (block) block.joins.push({ kind: j.kind, natural: j.natural, on: j.on, using: j.using, left, right, line: j.line, s: j.s, end: j.end, solSon: j.left && j.left.end });
       return null;
     };
     leaf(item, label, null);

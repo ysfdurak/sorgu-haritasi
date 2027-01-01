@@ -34,6 +34,8 @@ const SONEK = new Set(['::', '(', '[', '.', '!']), ONEK = new Set(['NOT', 'BINAR
 const ASSIGN_OPS = new Set(['=', ':=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=']);
 const READ_KINDS = new Set(['select', 'select_into', 'insert', 'update', 'delete', 'merge', 'ctas', 'view']);
 
+/** Ad olarak yalın yazılamayan sözcük mü? (öneri metni yazılırken) */
+export const adSaklimi = ad => RESERVED.has(ad.toUpperCase()) || STMT_START.has(ad.toUpperCase()) || /^(USER|TYPE|DATE|TIME|TIMESTAMP|INDEX|KEY|COLUMN|DEFAULT|CHECK|PRIMARY|FOREIGN|REFERENCES|TRAN|PLAN|RULE|FILE|OPEN|CLOSE|PUBLIC|PROC|FUNCTION|VIEW|TRIGGER|SCHEMA|DATABASE|ANY|SOME|ALL|RANGE|ROWS|ROW|NUMBER|LEVEL|COMMENT|SIZE|MODE|SESSION|CURRENT|END|CASE|PERCENT|EXTERNAL|GROUPS|RANK|SYSTEM|WINDOW|LATERAL|ARRAY|INTERVAL|LEADING|TRAILING|BOTH|ANALYSE|ANALYZE|COLLATE|CAST|CREATE|DO|ELSE|FALSE|TRUE|NULL|NOT|GRANT|INITIALLY|OFFSET|PLACING|TABLE|THEN|TO|UNIQUE|USING|VARIADIC|WHEN)$/i.test(ad);
 export const LIMITS = { chars: 10_000_000, chain: 1500, kol: 10_000 };
 
 export function parse(sql, dialect = 'tsql') {
@@ -1354,7 +1356,7 @@ class Parser {
     const st = this.peek(), w0 = this.namedOvers.length, icte = this.d === 'tsql' && this.i > 0 && this.k[this.i - 1].v === '(';
     const q = { type: 'query', ctes: [], body: null, orderBy: [], limit: null, recursive: false };
     if (this.atW('WITH')) {
-      this.next();
+      const w0 = this.next();
       if (this.eatW('RECURSIVE')) q.recursive = true;
       // T-SQL: WITH XMLNAMESPACES ('…' AS n) [, cte AS (…)] SELECT …
       if (this.d === 'tsql' && this.atW('XMLNAMESPACES') && this.atOp('(', 1)) { this.next(); this.skipBalanced(); q.xmlns = true; }
@@ -1385,6 +1387,8 @@ class Parser {
         while (this.atW('SEARCH', 'CYCLE')) { while (!this.eof() && !this.atOp(',') && !this.atW('SELECT', 'INSERT', 'UPDATE', 'DELETE')) this.next(); }
         q.ctes.push(this.span({ name, columns, query: cq, recursive: q.recursive }, c0));
       } while (this.eatOp(','));
+      // Kullanılmayan CTE silinirse hangi parça çıkar: tekse WITH ile birlikte, ilkse sonrakine kadar, değilse önceki virgülden
+      if (!q.xmlns && !q.recursive && this.peek() && q.ctes.every(c => c.query && !c.query.returning)) q.ctes.forEach((c, i) => { c.kes = q.ctes.length === 1 ? { s: w0.s, end: this.peek().s } : i ? { s: q.ctes[i - 1].end, end: c.end } : { s: c.s, end: q.ctes[1].s }; });
       if (!this.atW('SELECT') && !this.atOp('(') && !this.atW('VALUES') && !this.tableCmd(0)) {
         // CTE'den sonra INSERT/UPDATE/DELETE gelebilir (T-SQL); çağıran ele alır
         q.body = null; q.trailing = this.peek() ? this.peek().u : null;
@@ -1481,7 +1485,7 @@ class Parser {
     const sel = { type: 'select', id: ++this.ids, distinct: false, distinctOn: null, top: null, items: [], from: [], where: null, groupBy: [], having: null, qualify: null, hier: null, into: null };
     for (let g = 0; g < 6; g++) {
       if (this.eatW('ALL')) continue;
-      if (this.atW('DISTINCT', 'DISTINCTROW', 'UNIQUE')) { this.next(); sel.distinct = true; if (this.atW('ON') && this.atOp('(', 1)) { this.next(); this.next(); sel.distinctOn = this.exprList(); this.expectOp(')'); } continue; }
+      if (this.atW('DISTINCT', 'DISTINCTROW', 'UNIQUE')) { const d0 = this.next(); sel.distinct = true; sel.distinctAt = { s: d0.s, end: this.peek() ? this.peek().s : d0.e }; if (this.atW('ON') && this.atOp('(', 1)) { this.next(); this.next(); sel.distinctOn = this.exprList(); this.expectOp(')'); } continue; }
       if (this.atW('TOP') && !this.topAd(this.peek())) {
         const t0 = this.next();
         if (this.atOp('(') && this.isW(this.peek(1), 'SELECT', 'WITH')) { const s0 = this.next(), q = this.query(); this.expectOp(')'); (sel.hier = sel.hier || []).push(this.span({ k: 'subq', query: q }, s0)); } // TOP (SELECT sayi FROM #ayar)

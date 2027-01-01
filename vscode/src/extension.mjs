@@ -1,7 +1,7 @@
 // Sorgu Haritası VS Code eklentisi: SQL yazarken bulgular (tanılama), hızlı düzeltme ve yoksay,
 // sütun kökeni ve belge komutları, çalışma alanı taraması. Web ve MCP ile aynı çekirdek; ağa çıkmaz, sorgu çalıştırmaz.
 import * as vscode from 'vscode';
-import { SQL_LANGS, toDiagnostics, ignoreEdit, applyOne, analyze, lineageMarkdown } from './adapter.mjs';
+import { SQL_LANGS, toDiagnostics, ignoreEdit, applyOne, applyAnyway, analyze, lineageMarkdown } from './adapter.mjs';
 import { docMarkdown } from '../../web/js/docgen.js';
 import { serialize, hydrate } from '../../web/js/core.js';
 import { runProject, projectMarkdown } from '../../web/js/project.js';
@@ -61,10 +61,10 @@ class Actions {
     for (const diag of ctx.diagnostics.filter(d => d.source === SOURCE)) {
       const d = st.ds.find(x => x.line === diag.range.start.line && x.rule === diag.code); if (!d) continue;
       if (d.fix) {
-        const fixed = applyOne(doc.getText(), d.finding, { dialect: st.res.dialect });
-        if (fixed != null) { const a = new vscode.CodeAction(T(`Öneriyi uygula: ${d.fix.to}`, `Apply suggestion: ${d.fix.to}`).slice(0, 120), vscode.CodeActionKind.QuickFix); a.diagnostics = [diag]; a.isPreferred = true; a.edit = new vscode.WorkspaceEdit(); a.edit.replace(doc.uri, new vscode.Range(0, 0, doc.lineCount, 0), fixed); out.push(a); }
+        const adi = d.fix.del ? T(`sil: ${d.fix.from.trim()}`, `remove: ${d.fix.from.trim()}`).replace(/\s+/g, ' ') : d.fix.to, fixed = applyOne(doc.getText(), d.finding, { dialect: st.res.dialect });
+        if (fixed != null) { const a = new vscode.CodeAction(T(`Öneriyi uygula: ${adi}`, `Apply suggestion: ${adi}`).slice(0, 120), vscode.CodeActionKind.QuickFix); a.diagnostics = [diag]; a.isPreferred = true; a.edit = new vscode.WorkspaceEdit(); a.edit.replace(doc.uri, new vscode.Range(0, 0, doc.lineCount, 0), fixed); out.push(a); }
         // Sonucu değiştirebilen öneri kendiliğinden yazılmaz; metni panoya kopyalanır, kararı yazan verir
-        else if (!d.fix.safe) { const a = new vscode.CodeAction(T(`Önerilen yazımı kopyala (sonucu değiştirebilir): ${d.fix.to}`, `Copy the suggested rewrite (may change the result): ${d.fix.to}`).slice(0, 140), vscode.CodeActionKind.QuickFix); a.diagnostics = [diag]; a.command = { command: 'queryMap.copyText', title: '', arguments: [d.fix.to, true] }; out.push(a); }
+        else if (!d.fix.safe) { const y = applyAnyway(doc.getText(), d.finding, { dialect: st.res.dialect }); if (y != null) { const a = new vscode.CodeAction(T(`Yine de uygula (sonucu değiştirebilir): ${adi}`, `Apply anyway (may change the result): ${adi}`).slice(0, 140), vscode.CodeActionKind.QuickFix); a.diagnostics = [diag]; a.edit = new vscode.WorkspaceEdit(); a.edit.replace(doc.uri, new vscode.Range(0, 0, doc.lineCount, 0), y); out.push(a); } }
       }
       const ig = ignoreEdit(doc.getText(), d.line, d.rule, lang());
       const a2 = new vscode.CodeAction(T(`Bu satırda yoksay (${ruleLabel(d.rule, lang())})`, `Ignore on this line (${ruleLabel(d.rule, lang())})`), vscode.CodeActionKind.QuickFix);

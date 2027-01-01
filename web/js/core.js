@@ -107,13 +107,22 @@ export function applyFixes(sql, findings, opts = null) {
   const manual = findings.filter(f => f.params && f.params.fix && !f.params.fix.safe).length;
   return { sql: r.out, applied: r.done.length, skipped: miss.length + cands.length - r.done.length, manual };
 }
+/** Sonucu değiştirebilen tek öneri, kullanıcı açıkça isterse yazılır: yeri tutmalı ve sorgu okunur kalmalıdır. Uygulanamazsa null. */
+export function applyRisky(sql, f, opts = {}) {
+  const fx = f && f.params && f.params.fix, at = fx && (fx.at || [])[0]; if (at == null || sql.slice(at, at + fx.from.length) !== fx.from) return null;
+  const y = sql.slice(0, at) + fx.to + sql.slice(at + fx.from.length);
+  return run(y, opts).issues.length <= run(sql, opts).issues.length ? y : null;
+}
+/** Önerinin ekranda yazılan hâli; silinen parçada boş kutu yerine ne olacağı söylenir */
+export const fixText = (fx, lang) => (fx.del ? `-- ${lang === 'tr' ? 'bu parça silinir' : 'this part is removed'}` : fx.to);
 // Önerinin bozmaması gerekenler: ifade sayısı, çıktı adları, okunamayan parça; yeni bulgu çıkmamalı
 function shape(sql, opts) {
   const r = run(sql, opts), rules = new Map();
   for (const f of r.findings) { const k = f.stmt + '|' + f.rule; rules.set(k, (rules.get(k) || 0) + 1); }
   return { rules, issues: r.issues.length, outs: r.stats.map(s => s.kind + outputsOf(r, s.index).map(o => o.name).join()).join('|') };
 }
-const same = (a, b) => a.outs === b.outs && b.issues <= a.issues && [...b.rules].every(([k, n]) => n <= (a.rules.get(k) || 0));
+// SELECT * açılınca geriye daha hafif olan "sütun listesi yok" kalabilir: yeni bulgu sayılmaz
+const same = (a, b) => a.outs === b.outs && b.issues <= a.issues && [...b.rules].every(([k, n]) => { const y = k.replace('|insertNoColumns', '|selectStarInsert'); return n <= (a.rules.get(k) || 0) + (y !== k ? (a.rules.get(y) || 0) - (b.rules.get(y) || 0) : 0); });
 
 // 0.5.0: satır içi yoksayma. Ekip bilinçli bir kalıbı (ör. raporlama kopyasında NOLOCK) her taramada görmek istemez.
 //   -- sorgu-haritasi: yoksay nolock, countColumn      → o satırdaki ve bir alt satırdaki bulgular
