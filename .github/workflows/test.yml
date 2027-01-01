@@ -54,6 +54,7 @@ jobs:
           python3 tests/ekran/zincir_testi.py --adres http://localhost:8080/   # görselden kaynağa zincir: örnek proje, iki dil, geniş ve dar ekran
           python3 tests/ekran/kayma_testi.py http://localhost:8080/   # açılışta düzen kayması (yavaş ağ, telefon)
           python3 tests/ekran/motor_yok_testi.py http://localhost:8080/   # ortak motor yüklenemezse "hesaplanamadı" (19 Aralık 2026 kararı)
+          python3 tests/ekran/yan_yana_testi.py http://localhost:8080/   # geniş ekranda ilk bulgu kaydırmadan görünür, yapıştırınca okunur
           bash ssms/paketle.sh "$RUNNER_TEMP/ssms.zip"   # yayındaki paketin aynısı; node.exe özetiyle doğrulanır
           python3 tests/ekran/ssms_testi.py   # SSMS menüsünden açılan tek dosyalık harita ve kurulum sayfası, file:// adresinden
           mkdir -p node_modules && ln -sfn ../ssms/node_modules/esbuild node_modules/esbuild && ln -sfn ../ssms/node_modules/@esbuild node_modules/@esbuild
