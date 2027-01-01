@@ -63,7 +63,7 @@ class Actions {
       if (d.fix) {
         const adi = d.fix.del ? T(`sil: ${d.fix.from.trim()}`, `remove: ${d.fix.from.trim()}`).replace(/\s+/g, ' ') : d.fix.to, fixed = applyOne(doc.getText(), d.finding, { dialect: st.res.dialect });
         if (fixed != null) { const a = new vscode.CodeAction(T(`Öneriyi uygula: ${adi}`, `Apply suggestion: ${adi}`).slice(0, 120), vscode.CodeActionKind.QuickFix); a.diagnostics = [diag]; a.isPreferred = true; a.edit = new vscode.WorkspaceEdit(); a.edit.replace(doc.uri, new vscode.Range(0, 0, doc.lineCount, 0), fixed); out.push(a); }
-        // Sonucu değiştirebilen öneri kendiliğinden yazılmaz; metni panoya kopyalanır, kararı yazan verir
+        // Sonucu değiştirebilen öneri ayrı adla sunulur ve tercih edilen işaretini almaz; kararı yazan verir
         else if (!d.fix.safe) { const y = applyAnyway(doc.getText(), d.finding, { dialect: st.res.dialect }); if (y != null) { const a = new vscode.CodeAction(T(`Yine de uygula (sonucu değiştirebilir): ${adi}`, `Apply anyway (may change the result): ${adi}`).slice(0, 140), vscode.CodeActionKind.QuickFix); a.diagnostics = [diag]; a.edit = new vscode.WorkspaceEdit(); a.edit.replace(doc.uri, new vscode.Range(0, 0, doc.lineCount, 0), y); out.push(a); } }
       }
       const ig = ignoreEdit(doc.getText(), d.line, d.rule, lang());

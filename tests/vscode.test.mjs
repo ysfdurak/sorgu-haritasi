@@ -51,7 +51,7 @@ test('Paketlenmiş eklenti: etkinleşir, açık SQL belgesine tanılama yazar, h
     assert.ok(ds && ds.length >= 3, 'tanılama yazıldı');
     const eq = ds.find(d => d.code === 'eqNull'); assert.equal(eq.severity, 0); assert.equal(eq.range.start.line, 2);
     const acts = provider.provideCodeActions(doc, eq.range, { diagnostics: [eq] });
-    assert.ok(!acts.some(a => /Öneriyi uygula/.test(a.title))); assert.ok(acts.some(a => /sonucu değiştirebilir/.test(a.title) && a.command?.arguments[0] === 'tel IS NULL')); assert.ok(acts.some(a => /Yine de uygula/.test(a.title) && a.edit?.ops[0][1].includes('tel IS NULL') && !a.isPreferred), 'sonucu değiştirebilecek öneri ayrı adla ve tercih edilmeden sunulur');
+    assert.ok(!acts.some(a => /Öneriyi uygula/.test(a.title))); assert.ok(acts.some(a => /Yine de uygula/.test(a.title) && a.edit?.ops[0][1].includes('tel IS NULL') && !a.isPreferred), 'sonucu değiştirebilecek öneri ayrı adla ve tercih edilmeden sunulur');
     const dz = ds.find(d => d.code === 'divZero'); assert.ok(provider.provideCodeActions(doc, dz.range, { diagnostics: [dz] }).some(a => /Öneriyi uygula/.test(a.title) && a.edit.ops[0][1].includes('NULLIF(SUM(a), 0)')));
     assert.ok(acts.some(a => /yoksay/.test(a.title) && a.edit.ops[0][2].includes('-- sorgu-haritasi: yoksay eqNull')));
     assert.deepEqual([...cmds.keys()].sort(), ['queryMap.copyText', 'queryMap.document', 'queryMap.lineage', 'queryMap.scanWorkspace']);
