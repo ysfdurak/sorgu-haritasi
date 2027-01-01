@@ -5,6 +5,17 @@
 - **Düzeltme: `YEAR(bitis) = 9999` önerisi sorguyu bozmuyor.** Açık uçlu geçerlilik koşuluna `< '10000-01-01'` yazılıyordu; böyle bir tarih olmadığı için SQL Server hata verir. Artık yalnız `>= '9999-01-01'` önerilir. `BETWEEN … AND '9999-12-31'` ve `smalldatetime` sütununda 2079 için de aynı.
 - **English.** The "safe" suggestion for `YEAR(end_date) = 9999` no longer writes the non-existent date 10000-01-01.
 
+## 0.13.1 · 1 Ocak 2027
+
+**Power BI tarafı Measure Sieve 1.9.0 ile eşitlendi.**
+
+- **Görselden tabloya zincirde yıl uyarısı.** Görselin sayfası ya da raporu süzgeç bölmesinde eski bir yıla sabitlenmişse görselin yanında yazar. Sayı doğru formülle geçen yılı gösteriyor olabilir.
+- **Değişen kaynak adresi** yalnız web adresinde değil, dosya, klasör ve OData kaynağında da bulunur.
+
+T-SQL kuralları, SSMS paneli ve VS Code eklentisi 0.13.0 ile aynıdır.
+
+- **English.** The Power BI part now matches Measure Sieve 1.9.0. In the chain from a visual to its tables you now see when the page or report filter is held to a past year: the formula can be right and still show last year. Changing source addresses are also found for files, folders and OData. T-SQL rules, the SSMS panel and the VS Code extension are the same as in 0.13.0.
+
 ## 0.13.0 · 31 Aralık 2026
 
 **SSMS'in içinde panel.** Bulgular, harita ve sütunların kaynağı sorgunun yanında durur, yazmayı bırakınca kendiliğinden yenilenir. Kaydetmek ya da tarayıcıya geçmek gerekmez.

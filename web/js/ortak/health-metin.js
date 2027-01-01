@@ -110,8 +110,8 @@ export const HEALTH_TEXT = {
    "Raporu açabilen ya da .pbix dosyasını alan herkes Power Query'de okur. Anahtarı değiştir; bilgiyi veri kaynağı ayarlarındaki kimlik bilgisine taşı."
   ],
   "dynSource": [
-   "Adresi satırdan ya da işlevden gelen Web.Contents",
-   "Desktop'ta çalışır ama Power BI hizmeti kaynağı önceden göremediği için yenilemeyi reddeder. Sabit adresi ilk değer yap, değişen kısmı RelativePath ve Query ile ver."
+   "Adresi ya da yolu satırdan ya da işlevden gelen kaynak",
+   "Desktop'ta çalışır ama Power BI hizmeti kaynağı önceden göremediği için yenilemeyi reddedebilir. Web adresinde sabit kısmı ilk değer yap, değişen kısmı RelativePath ve Query ile ver. Dosyada yolu bir parametreden al."
   ],
   "scriptQuery": [
    "Python ya da R çalıştıran sorgu",
@@ -136,6 +136,10 @@ export const HEALTH_TEXT = {
   "devSource": [
    "Yerel ya da deneme sunucusuna bağlı sorgu",
    "Sunucu adı \".\", localhost, test ya da dev. Rapor gerçek veriyi göstermiyor olabilir. Sunucu adını parametre yap ve canlıya çevir."
+  ],
+  "privacyOff": [
+   "Gizlilik düzeyleri yok sayılıyor",
+   "Bu ayar yalnız bilgisayarındaki yenilemede geçer, Power BI hizmeti uymaz. Masaüstünde çalışan yenileme yayından sonra hata verebilir. Kaynakların gizlilik düzeyini hizmette ayarla."
   ],
   "unusedQuery": [
    "Hiçbir tablonun kullanmadığı Power Query sorgusu",
@@ -241,6 +245,30 @@ export const HEALTH_TEXT = {
    "DirectQuery işlem tablosu, özet tablosu yok",
    "Her görsel ayrıntı satırlarına sorgu atar. Tablo çok büyükse özet (aggregation) tablosu ekle; küçükse sorun yok."
   ],
+  "deadButton": [
+   "Basınca bir yere gitmeyen düğme",
+   "Düğmenin eylemi açık ama hedefi boş ya da silinmiş. Biçim → Eylem bölümünden hedefi seç, gerekmiyorsa eylemi kapat."
+  ],
+  "deadBookmark": [
+   "Silinmiş sayfayı ya da görselleri arayan yer imi",
+   "Yer imi açılınca beklenen görünüm gelmez. Yer imini güncelle ya da sil."
+  ],
+  "openPage": [
+   "Rapor gizli ya da silinmiş bir sayfayla açılıyor",
+   "Rapor en son hangi sayfadayken kaydedildiyse onunla açılır. Okuyucunun görmesi gereken sayfaya geçip yeniden kaydet."
+  ],
+  "pinnedYear": [
+   "Yılı elle sabitlenmiş süzgeç",
+   "Yeni yıl başlayınca rapor eski yılda kalır. Göreli tarih süzgeci ya da takvimde \"bu yıl\" sütunu kullan. Yıl bilerek seçildiyse sorun yok."
+  ],
+  "emptyVisual": [
+   "Alanı olmayan görsel",
+   "Okuyucu boş bir çerçeve görür. Alan ekle ya da görseli sil."
+  ],
+  "cutVisual": [
+   "Sayfanın kenarından taşan görsel",
+   "Taşan kısım okuyucuya görünmez. Görseli sayfanın içine al ya da küçült."
+  ],
   "manyVisuals": [
    "20'den çok görselli sayfa",
    "Her görsel ayrı sorgu gönderir ve sayfa geç açılır. Ayrıntıları ikinci sayfaya ya da araç ipucuna taşı. Metin kutusu, resim ve düğme sayılmadı."
@@ -308,6 +336,10 @@ export const HEALTH_TEXT = {
   "noDesc": [
    "Açıklaması olmayan ölçü",
    "Raporu devralan kişi ve Copilot açıklamadan yararlanır. Önce en çok kullanılanlara yaz."
+  ],
+  "noAlt": [
+   "Alternatif metni olmayan görsel",
+   "Ekran okuyucu kullanan kişi görselin ne anlattığını bu metinden öğrenir. Biçim → Genel → Alternatif metin bölümüne bir cümle yaz."
   ]
  },
  "en": {
@@ -420,8 +452,8 @@ export const HEALTH_TEXT = {
    "Anyone who can open the report or gets the .pbix file can read it in Power Query. Change the key and move it to the credentials in the data source settings."
   ],
   "dynSource": [
-   "Web.Contents address that comes from a row or a function",
-   "It works in Desktop, but the Power BI service cannot see the source in advance and refuses to refresh. Keep the fixed address as the first value and pass the changing part with RelativePath and Query."
+   "Source whose address or path comes from a row or a function",
+   "It works in Desktop, but the Power BI service cannot see the source in advance and may refuse to refresh. For a web address keep the fixed part as the first value and pass the rest with RelativePath and Query. For a file take the path from a parameter."
   ],
   "scriptQuery": [
    "Query that runs Python or R",
@@ -446,6 +478,10 @@ export const HEALTH_TEXT = {
   "devSource": [
    "Query connected to a local or test server",
    "The server is \".\", localhost, test or dev, so the report may not show real data. Make the server a parameter and point it to production."
+  ],
+  "privacyOff": [
+   "Privacy levels are ignored",
+   "The setting only applies to refreshes on your computer; the Power BI service does not follow it. A refresh that works in Desktop can fail after publishing. Set the privacy levels of the sources in the service."
   ],
   "unusedQuery": [
    "Power Query query no table uses",
@@ -551,6 +587,30 @@ export const HEALTH_TEXT = {
    "DirectQuery transaction table without a summary table",
    "Every visual queries the detail rows. Add an aggregation table if the table is very large; it is fine if it is small."
   ],
+  "deadButton": [
+   "Button that goes nowhere",
+   "The button action is on but its destination is empty or deleted. Pick a destination under Format → Action, or turn the action off."
+  ],
+  "deadBookmark": [
+   "Bookmark that looks for a deleted page or visuals",
+   "Opening the bookmark does not show the expected view. Update the bookmark or delete it."
+  ],
+  "openPage": [
+   "Report opens on a hidden or deleted page",
+   "A report opens on the page that was active when it was saved. Go to the page readers should see first and save again."
+  ],
+  "pinnedYear": [
+   "Filter with a year picked by hand",
+   "When a new year starts the report stays on the old one. Use a relative date filter or a \"this year\" column in the calendar. It is fine if the year was chosen on purpose."
+  ],
+  "emptyVisual": [
+   "Visual with no fields",
+   "Readers see an empty frame. Add a field or delete the visual."
+  ],
+  "cutVisual": [
+   "Visual running over the page edge",
+   "Readers cannot see the part outside the page. Move the visual inside or make it smaller."
+  ],
   "manyVisuals": [
    "Page with more than 20 visuals",
    "Each visual sends its own query and the page opens slowly. Move details to a second page or a tooltip. Text boxes, images and buttons are not counted."
@@ -618,6 +678,10 @@ export const HEALTH_TEXT = {
   "noDesc": [
    "Measure without a description",
    "Descriptions help whoever takes over the report, and Copilot. Start with the most used ones."
+  ],
+  "noAlt": [
+   "Visual without alternative text",
+   "People who use a screen reader learn what the visual shows from this text. Write one sentence under Format → General → Alt text."
   ]
  }
 };
