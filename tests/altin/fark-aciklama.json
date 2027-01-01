@@ -313,9 +313,10 @@
  },
  {
   "tur": "klasör: totals",
-  "sayi": 1,
-  "ozet": "4e3500d917f9",
-  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar."
+  "sayi": 54,
+  "ozet": "6376c10a60bb",
+  "neden": "İçinde sorgu olmayan dosya \"temiz\" sayılmaz, \"sorgu yok\" diye ayrı sayılır (proje taraması, komut satırı, MCP, Excel).",
+  "eski_neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar."
  },
  {
   "tur": "klasör: değişen dosya etkisi",
@@ -325,9 +326,10 @@
  },
  {
   "tur": "MCP proje_tara",
-  "sayi": 1,
-  "ozet": "bf8ec3487ae2",
-  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar."
+  "sayi": 2,
+  "ozet": "0a378701f2fa",
+  "neden": "İçinde sorgu olmayan dosya \"temiz\" sayılmaz, \"sorgu yok\" diye ayrı sayılır (proje taraması, komut satırı, MCP, Excel).",
+  "eski_neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar."
  },
  {
   "tur": "MCP tablo_etkisi",
@@ -711,5 +713,35 @@
   "sayi": 86,
   "ozet": "098d89e9bca6",
   "neden": "Açıklama önerinin kendisinden kurulur: eşitlik dışındaki koşulda (> , <=) eskiden yanlış aralık yazıyordu, 9999'da 10000-01-01 yazıyordu."
+ },
+ {
+  "tur": "komut satırı: ekran",
+  "sayi": 6,
+  "ozet": "d32e9bbd5079",
+  "neden": "İçinde sorgu olmayan dosya \"temiz\" sayılmaz, \"sorgu yok\" diye ayrı sayılır (proje taraması, komut satırı, MCP, Excel)."
+ },
+ {
+  "tur": "komut satırı: JSON totals",
+  "sayi": 6,
+  "ozet": "96e22dcd04a8",
+  "neden": "İçinde sorgu olmayan dosya \"temiz\" sayılmaz, \"sorgu yok\" diye ayrı sayılır (proje taraması, komut satırı, MCP, Excel)."
+ },
+ {
+  "tur": "komut satırı: Markdown",
+  "sayi": 6,
+  "ozet": "134298d3d482",
+  "neden": "İçinde sorgu olmayan dosya \"temiz\" sayılmaz, \"sorgu yok\" diye ayrı sayılır (proje taraması, komut satırı, MCP, Excel)."
+ },
+ {
+  "tur": "komut satırı: Excel TR: Özet",
+  "sayi": 5,
+  "ozet": "5a6dcf503604",
+  "neden": "İçinde sorgu olmayan dosya \"temiz\" sayılmaz, \"sorgu yok\" diye ayrı sayılır (proje taraması, komut satırı, MCP, Excel)."
+ },
+ {
+  "tur": "komut satırı: Excel EN: Summary",
+  "sayi": 4,
+  "ozet": "e04c99980a02",
+  "neden": "İçinde sorgu olmayan dosya \"temiz\" sayılmaz, \"sorgu yok\" diye ayrı sayılır (proje taraması, komut satırı, MCP, Excel)."
  }
 ]
