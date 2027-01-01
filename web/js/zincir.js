@@ -57,7 +57,7 @@ export function traceBack(P, start) {
 
   while (queue.length) {
     const n = queue.shift(), d = n.depth + 1, o = n.o; delete n.o;
-    if (n.kind === 'visual') { for (const f of o.fields) link(n, field(f, d)); pbiWarn(n, w => w.visual && w.page === o.page && w.visual === (o.title || o.type) && w.file === o.file); }
+    if (n.kind === 'visual') { for (const f of o.fields) link(n, field(f, d)); pbiWarn(n, w => w.visual && w.page === o.page && w.visual === (o.title || o.type) && w.file === o.file); health(n, it => it.kind === 'page' && (!it.page || it.page === o.page)); }
     else if (n.kind === 'measure' && o) {
       Object.assign(n, { expr: o.expr, file: o.file, line: o.line });
       for (const r of o.refs) link(n, field(r, d));
