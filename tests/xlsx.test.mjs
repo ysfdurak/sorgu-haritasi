@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { xlsx, projectXlsx } from '../web/js/xlsx.js';
-import { runProject } from '../web/js/project.js';
+import { runProject, projectMarkdown } from '../web/js/project.js';
 
 const dec = new TextDecoder();
 function unzip(b) { // yalnız store ZIP okur; CRC'yi de doğrular
@@ -34,4 +34,23 @@ test('proje Excel: 6 sayfa ve bulgu satırları', () => {
   assert.equal(Object.keys(z).filter((n) => n.startsWith('xl/worksheets/')).length, 6);
   assert.match(z['xl/workbook.xml'], /Özet.*Dosyalar.*Bulgular.*Tablolar.*Metrikler.*Besleme/);
   assert.match(z['xl/worksheets/sheet3.xml'], /a\.sql.*yüksek.*eqNull/s);
+});
+
+test('tabloyu okuyan 1.200 dosya: liste adın ortasından kesilmez, dışarıda kalan sayı yazar (1 Ocak 2027)', () => {
+  const adlar = Array.from({ length: 1200 }, (_, i) => `raporlama/yordamlar/dbo.usp_Rapor_${i}.sql`);
+  const p = runProject(adlar.map(name => ({ name, sql: 'SELECT x FROM dbo.Ortak' })), { dialect: 'tsql' });
+  for (const [dil, re] of [['tr', / … ve (\d+) dosya daha<\/t>/], ['en', / … and (\d+) more files<\/t>/]]) {
+    const hucre = unzip(projectXlsx(p, dil))['xl/worksheets/sheet4.xml'].match(/preserve">(raporlama[^<]*<\/t>)/)[1];
+    const yazan = hucre.replace(re, '').split(', ');
+    assert.ok(yazan.every(a => adlar.includes(a)), yazan.at(-1)); assert.equal(new Set(yazan).size + Number(re.exec(hucre)[1]), 1200); assert.ok(hucre.length < 32767);
+  }
+  const az = unzip(projectXlsx(runProject([{ name: 'a.sql', sql: 'SELECT x FROM dbo.Ortak' }], { dialect: 'tsql' }), 'tr'))['xl/worksheets/sheet4.xml'];
+  assert.ok(az.includes('>a.sql<') && !az.includes('dosya daha'));
+});
+
+test('sorgusu olmayan dosya temiz sayılmaz, ayrı yazılır (1 Ocak 2027)', () => {
+  const p = runProject([{ name: 'bos1.sql', sql: '' }, { name: 'bos2.sql', sql: '-- yalnız not\n' }, { name: 'iyi.sql', sql: 'SELECT a.x FROM dbo.t a' }], { dialect: 'tsql' });
+  assert.deepEqual([p.totals.filesClean, p.totals.filesEmpty, p.totals.files], [1, 2, 3]);
+  assert.match(projectMarkdown(p, 'tr'), /1 dosya temiz, 2 dosyada sorgu yok\./); assert.match(projectMarkdown(p, 'en'), /1 clean, 2 without a query\./);
+  assert.doesNotMatch(projectMarkdown(runProject([{ name: 'iyi.sql', sql: 'SELECT a.x FROM dbo.t a' }], { dialect: 'tsql' }), 'tr'), /sorgu yok/);
 });
