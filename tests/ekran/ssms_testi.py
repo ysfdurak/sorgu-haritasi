@@ -3,7 +3,7 @@
 SSM-01  Harita sayfası gömülü sorguyu çözer; örnek sorgu değil, dosyanın adı başlıkta.
 SSM-02  Hiçbir ağ isteği çıkmaz, konsol hatası yoktur; büyük betikte sayfa işçiyle çalışır.
 SSM-03  İngilizcede görünen metinde Türkçe kalmaz.
-SSM-04  Kurulum sayfası klasörün yerini doğru yazar (boşluklu ve Türkçe harfli yolda da).
+SSM-04  Kurulum sayfası klasörün yerini doğru yazar (boşluklu ve Türkçe harfli yolda da); betiği CSP özetiyle çalışır, Kopyala yanıt verir.
 """
 import os
 import shutil
@@ -60,12 +60,20 @@ with sync_playwright() as p:
             kontrol('SSM-03 İngilizcede Türkçe metin yok', not any(k in metin for k in ('Sorgu Haritası ·', 'sütun', 'tablo ', 'ifade', 'Diyalekt')), [k + ': ' + metin[max(0, metin.find(k) - 60):metin.find(k) + 40] for k in ('Sorgu Haritası ·', 'sütun', 'tablo ', 'ifade', 'Diyalekt') if k in metin])
         s.close()
     s = b.new_page(locale='tr-TR')
+    kur_hata = []
+    s.on('pageerror', lambda e: kur_hata.append(str(e)))
+    s.on('console', lambda m: kur_hata.append(m.text) if m.type == 'error' else None)  # CSP engeli konsola hata yazar
     s.goto((paket / 'KURULUM.html').as_uri())
     beklenen = str(paket).replace('/', '\\')
     kontrol('SSM-04 komut yolu doğru', s.inner_text('#a2') == beklenen + '\\node.exe', s.inner_text('#a2'))
     kontrol('SSM-04 bağımsız değişken doğru', s.inner_text('#a3') == f'"{beklenen}\\ssms.cjs" "$(ItemPath)" --dil tr', s.inner_text('#a3'))
+    kontrol('SSM-04 betik çalıştı (CSP özeti doğru)', s.inner_text('[data-k="a2"]') == 'Kopyala', s.inner_text('[data-k="a2"]'))
+    s.click('[data-k="a2"]')
+    s.locator('#mesaj').filter(has_text='Kopya').wait_for(timeout=5000)
+    kontrol('SSM-04 Kopyala yanıt verir', s.inner_text('#mesaj').startswith(('Kopyalandı', 'Kopyalanamadı')), s.inner_text('#mesaj'))
     s.click('#dil')
     kontrol('SSM-04 İngilizceye geçer', '--lang en' in s.inner_text('#a3') and not any(h in s.inner_text('ol') for h in 'ığşİ'))
+    kontrol('SSM-04 kurulum sayfasında hata yok (CSP engeli dahil)', not kur_hata, kur_hata[:3])
     s.set_viewport_size({'width': 900, 'height': 1000})
     s.screenshot(path='/tmp/kur.png')
     b.close()
