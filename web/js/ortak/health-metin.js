@@ -340,6 +340,30 @@ export const HEALTH_TEXT = {
   "noAlt": [
    "Alternatif metni olmayan görsel",
    "Ekran okuyucu kullanan kişi görselin ne anlattığını bu metinden öğrenir. Biçim → Genel → Alternatif metin bölümüne bir cümle yaz."
+  ],
+  "manyPages": [
+   "10'dan çok sayfalı rapor",
+   "Okuyucu aradığını bulmakta zorlanır ve rapor birden çok işe bölünmüş demektir. Konularına göre ayrı raporlara böl ya da ayrıntıları detaya inme sayfasına taşı. Gizli sayfalar sayılmadı."
+  ],
+  "crowdedVisual": [
+   "6'dan çok alanlı grafik",
+   "Çok alan grafiği okunmaz yapar ve sorguyu ağırlaştırır. Alanları iki görsele böl ya da araç ipucuna taşı. Tablo ve matris sayılmadı."
+  ],
+  "manyTopN": [
+   "Dörtten çok görselde ilk N süzgeci olan sayfa",
+   "İlk N süzgeci her görselde ek sorgu çalıştırır. Sıralamayı bir ölçüde yap ya da görsel sayısını azalt."
+  ],
+  "manyAdvanced": [
+   "Dörtten çok görselde gelişmiş süzgeç olan sayfa",
+   "Aynı koşul her görselde ayrı yazılıysa biri değişince ötekiler eskide kalır. Ortak koşulu sayfa süzgecine taşı."
+  ],
+  "tallPage": [
+   "Ekrana sığmayan yüksek sayfa",
+   "Alttaki görseller ilk bakışta görünmez ya da sayfa küçülüp okunmaz. Sayfayı ikiye böl."
+  ],
+  "ownColor": [
+   "Tema yerine elle yazılmış renk",
+   "Tema değişince bu görseller eski renginde kalır. Biçim bölümünde tema renklerinden birini seç."
   ]
  },
  "en": {
@@ -682,6 +706,30 @@ export const HEALTH_TEXT = {
   "noAlt": [
    "Visual without alternative text",
    "People who use a screen reader learn what the visual shows from this text. Write one sentence under Format → General → Alt text."
+  ],
+  "manyPages": [
+   "Report with more than 10 pages",
+   "Readers struggle to find what they need, and the report is probably doing several jobs. Split it by topic or move details to a drill-through page. Hidden pages are not counted."
+  ],
+  "crowdedVisual": [
+   "Chart with more than 6 fields",
+   "Many fields make a chart hard to read and its query heavier. Split it into two visuals or move fields to the tooltip. Tables and matrices are not counted."
+  ],
+  "manyTopN": [
+   "Page with a Top N filter on more than four visuals",
+   "A Top N filter runs an extra query for each visual. Rank in a measure or use fewer visuals."
+  ],
+  "manyAdvanced": [
+   "Page with an advanced filter on more than four visuals",
+   "When the same condition is written on each visual, changing one leaves the others behind. Move the shared condition to the page filter."
+  ],
+  "tallPage": [
+   "Tall page that does not fit the screen",
+   "Visuals at the bottom are missed at first sight, or the page shrinks and becomes hard to read. Split the page in two."
+  ],
+  "ownColor": [
+   "Colour typed by hand instead of the theme",
+   "When the theme changes, these visuals keep the old colour. Pick one of the theme colours in the Format pane."
   ]
  }
 };

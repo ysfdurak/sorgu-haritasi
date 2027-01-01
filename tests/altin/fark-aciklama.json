@@ -1,9 +1,351 @@
 [
  {
+  "tur": "bulgu − ambiguousCol",
+  "sayi": 10,
+  "ozet": "e7d87dfe7576",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): SET a = DEFAULT sütun okuması değildir."
+ },
+ {
   "tur": "bulgu − cartesianJoin",
-  "sayi": 78,
-  "ozet": "c6493d53c706",
-  "neden": "İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs)."
+  "sayi": 8,
+  "ozet": "1ae4e451828b",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): INSERT ALL her hedefi kendi sorgusu ve WHEN koşuluyla okur."
+ },
+ {
+  "tur": "bulgu + selectStarInsert",
+  "sayi": 6,
+  "ozet": "eb86d5d1ea56",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu − unusedCte",
+  "sayi": 5,
+  "ozet": "7bb0570c073b",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): aynı adlı iç içe CTE dıştakini okur."
+ },
+ {
+  "tur": "bulgu + typeNoLength",
+  "sayi": 4,
+  "ozet": "36023399f274",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): CREATE TABLE sütununda uzunluksuz varchar kuralı genişledi."
+ },
+ {
+  "tur": "bulgu + crossDbTran",
+  "sayi": 11,
+  "ozet": "1ab8f061e9e7",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): aynı işlemde iki veritabanına yazma kuralı (yeni)."
+ },
+ {
+  "tur": "bulgu − topNoOrder",
+  "sayi": 2,
+  "ozet": "93890e020e6a",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu + groupByMissing",
+  "sayi": 1,
+  "ozet": "f2ea562b2485",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu + cartesianJoin",
+  "sayi": 1,
+  "ozet": "f48b56f77299",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu + unusedJoin",
+  "sayi": 1,
+  "ozet": "8380fecde1b5",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu + unusedCte",
+  "sayi": 1,
+  "ozet": "eb5d0ccb4e71",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu + topNoOrder",
+  "sayi": 1,
+  "ozet": "72e53cb74568",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu + joinFunc",
+  "sayi": 1,
+  "ozet": "25c53cd259f1",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "köken",
+  "sayi": 331,
+  "ozet": "81c614e391b0",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar; BY NAME / CORRESPONDING sütunları ada göre eşler; ON/BY listesi ve INNER hangi sütunun döneceğini belirler; nesne yazımı, yapı alanı ve beş parçalı ad okunur; Spark: AS yazılmamış WITH okunur."
+ },
+ {
+  "tur": "birleşim",
+  "sayi": 275,
+  "ozet": "42b088832bba",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar; BY NAME / CORRESPONDING sütunları ada göre eşler; ON/BY listesi ve INNER hangi sütunun döneceğini belirler; Spark: AS yazılmamış WITH okunur; INSERT ALL her hedefi kendi sorgusu ve WHEN koşuluyla okur."
+ },
+ {
+  "tur": "tablolar",
+  "sayi": 274,
+  "ozet": "7fcf87efb22d",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar; Spark: AS yazılmamış WITH okunur; BY NAME / CORRESPONDING sütunları ada göre eşler; ON/BY listesi ve INNER hangi sütunun döneceğini belirler; INSERT ALL her hedefi kendi sorgusu ve WHEN koşuluyla okur."
+ },
+ {
+  "tur": "ifadeler",
+  "sayi": 248,
+  "ozet": "f6858a2f2ef5",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar; BY NAME / CORRESPONDING sütunları ada göre eşler; ON/BY listesi ve INNER hangi sütunun döneceğini belirler; INSERT ALL her hedefi kendi sorgusu ve WHEN koşuluyla okur; nesne yazımı, yapı alanı ve beş parçalı ad okunur."
+ },
+ {
+  "tur": "bildirim − unexpected",
+  "sayi": 165,
+  "ozet": "4e5ba931b791",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; nesne yazımı, yapı alanı ve beş parçalı ad okunur; BY NAME / CORRESPONDING sütunları ada göre eşler; ON/BY listesi ve INNER hangi sütunun döneceğini belirler."
+ },
+ {
+  "tur": "bildirim − unknownAlias",
+  "sayi": 138,
+  "ozet": "d21a09e72ef0",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bildirim − unresolved",
+  "sayi": 29,
+  "ozet": "98e040bd47b3",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; nesne yazımı, yapı alanı ve beş parçalı ad okunur; Spark: AS yazılmamış WITH okunur."
+ },
+ {
+  "tur": "bildirim − expected",
+  "sayi": 19,
+  "ozet": "e2f70046af39",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Spark: AS yazılmamış WITH okunur; BY NAME / CORRESPONDING sütunları ada göre eşler; ON/BY listesi ve INNER hangi sütunun döneceğini belirler; Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu satırı divZero",
+  "sayi": 10,
+  "ozet": "c6718ed0ec6c",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bildirim + unresolved",
+  "sayi": 5,
+  "ozet": "84dae701a04f",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Spark: AS yazılmamış WITH okunur."
+ },
+ {
+  "tur": "bulgu satırı ambiguousCol",
+  "sayi": 5,
+  "ozet": "b232d6ccfb3a",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar."
+ },
+ {
+  "tur": "bulgu satırı topNoOrder",
+  "sayi": 4,
+  "ozet": "81a72afe62a7",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu satırı nonSargable",
+  "sayi": 3,
+  "ozet": "fa735dc0fe95",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu satırı leadingWildcard",
+  "sayi": 3,
+  "ozet": "10cd6d9d7067",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu satırı notInNull",
+  "sayi": 2,
+  "ozet": "896448650cec",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu satırı unionDistinct",
+  "sayi": 2,
+  "ozet": "3cf64e9dac42",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bildirim + expected",
+  "sayi": 2,
+  "ozet": "f1fe20003fc8",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): BY NAME / CORRESPONDING sütunları ada göre eşler; ON/BY listesi ve INNER hangi sütunun döneceğini belirler."
+ },
+ {
+  "tur": "bulgu satırı orderByOrdinal",
+  "sayi": 2,
+  "ozet": "8e44e2f49e5c",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu satırı eqNull",
+  "sayi": 1,
+  "ozet": "09ebb192983f",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu satırı cartesianJoin",
+  "sayi": 1,
+  "ozet": "2edf6fe7ea37",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar."
+ },
+ {
+  "tur": "bulgu satırı caseUnreachable",
+  "sayi": 1,
+  "ozet": "fd9ed4cb6bf9",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu satırı colCount",
+  "sayi": 1,
+  "ozet": "2aaf4b1cd58a",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu satırı intDivision",
+  "sayi": 1,
+  "ozet": "45e0f4b00b2f",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu satırı cartesianComma",
+  "sayi": 1,
+  "ozet": "be378f7004b0",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu satırı distinctGroupBy",
+  "sayi": 1,
+  "ozet": "5ab2f44e3122",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "bulgu satırı nullConcat",
+  "sayi": 1,
+  "ozet": "8bb7495dabcd",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur."
+ },
+ {
+  "tur": "sayaçlar",
+  "sayi": 285,
+  "ozet": "1199986eafd5",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar; BY NAME / CORRESPONDING sütunları ada göre eşler; ON/BY listesi ve INNER hangi sütunun döneceğini belirler; Spark: AS yazılmamış WITH okunur; nesne yazımı, yapı alanı ve beş parçalı ad okunur."
+ },
+ {
+  "tur": "haritadaki satır",
+  "sayi": 274,
+  "ozet": "01b2c33ba230",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar; Spark: AS yazılmamış WITH okunur; BY NAME / CORRESPONDING sütunları ada göre eşler; ON/BY listesi ve INNER hangi sütunun döneceğini belirler; INSERT ALL her hedefi kendi sorgusu ve WHEN koşuluyla okur."
+ },
+ {
+  "tur": "sütun türü",
+  "sayi": 273,
+  "ozet": "64d76d45da24",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar; BY NAME / CORRESPONDING sütunları ada göre eşler; ON/BY listesi ve INNER hangi sütunun döneceğini belirler; nesne yazımı, yapı alanı ve beş parçalı ad okunur; SET a = DEFAULT sütun okuması değildir."
+ },
+ {
+  "tur": "sütun sırası",
+  "sayi": 268,
+  "ozet": "36623aa24b6d",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar; BY NAME / CORRESPONDING sütunları ada göre eşler; ON/BY listesi ve INNER hangi sütunun döneceğini belirler; INSERT ALL her hedefi kendi sorgusu ve WHEN koşuluyla okur; nesne yazımı, yapı alanı ve beş parçalı ad okunur."
+ },
+ {
+  "tur": "sütun ifadesi",
+  "sayi": 259,
+  "ozet": "51f10faaa984",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar; BY NAME / CORRESPONDING sütunları ada göre eşler; ON/BY listesi ve INNER hangi sütunun döneceğini belirler; nesne yazımı, yapı alanı ve beş parçalı ad okunur; INSERT ALL her hedefi kendi sorgusu ve WHEN koşuluyla okur."
+ },
+ {
+  "tur": "ifade sırası",
+  "sayi": 248,
+  "ozet": "5949fc92789a",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar; BY NAME / CORRESPONDING sütunları ada göre eşler; ON/BY listesi ve INNER hangi sütunun döneceğini belirler; INSERT ALL her hedefi kendi sorgusu ve WHEN koşuluyla okur; nesne yazımı, yapı alanı ve beş parçalı ad okunur."
+ },
+ {
+  "tur": "puan",
+  "sayi": 235,
+  "ozet": "0b79ce170b5a",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar; BY NAME / CORRESPONDING sütunları ada göre eşler; ON/BY listesi ve INNER hangi sütunun döneceğini belirler; SET a = DEFAULT sütun okuması değildir; nesne yazımı, yapı alanı ve beş parçalı ad okunur. Yeni crossDbTran kuralının soruları da sayıma girer."
+ },
+ {
+  "tur": "koşulda kullanım",
+  "sayi": 153,
+  "ozet": "7d01c0e99f33",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; SET a = DEFAULT sütun okuması değildir; COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar; INSERT ALL her hedefi kendi sorgusu ve WHEN koşuluyla okur; nesne yazımı, yapı alanı ve beş parçalı ad okunur."
+ },
+ {
+  "tur": "bulgu önem sırası",
+  "sayi": 50,
+  "ozet": "d7bf21d562a5",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): Redshift #geçici tablosu tek ad olarak okunur; SET a = DEFAULT sütun okuması değildir; INSERT ALL her hedefi kendi sorgusu ve WHEN koşuluyla okur; aynı adlı iç içe CTE dıştakini okur; CREATE TABLE sütununda uzunluksuz varchar kuralı genişledi. Yeni crossDbTran kuralının soruları da sayıma girer."
+ },
+ {
+  "tur": "klasör: files",
+  "sayi": 2,
+  "ozet": "c78aa3cc6dbb",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar."
+ },
+ {
+  "tur": "klasör: tables",
+  "sayi": 2,
+  "ozet": "e76eefce84b0",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar."
+ },
+ {
+  "tur": "klasör: tablo etkisi",
+  "sayi": 2,
+  "ozet": "cecb5738722f",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar."
+ },
+ {
+  "tur": "klasör: feeds",
+  "sayi": 1,
+  "ozet": "c8c21b92be86",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar."
+ },
+ {
+  "tur": "klasör: totals",
+  "sayi": 1,
+  "ozet": "4e3500d917f9",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar."
+ },
+ {
+  "tur": "klasör: değişen dosya etkisi",
+  "sayi": 1,
+  "ozet": "511676dbc4be",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar."
+ },
+ {
+  "tur": "MCP proje_tara",
+  "sayi": 1,
+  "ozet": "bf8ec3487ae2",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar."
+ },
+ {
+  "tur": "MCP tablo_etkisi",
+  "sayi": 1,
+  "ozet": "1a22cabbfb8b",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar."
+ },
+ {
+  "tur": "sorgu belgesi EN",
+  "sayi": 1,
+  "ozet": "10424018ed65",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar."
+ },
+ {
+  "tur": "sorgu belgesi TR",
+  "sayi": 1,
+  "ozet": "1cbeda5b93c9",
+  "neden": "0.13.2, rakip köken sınavları (tests/rakip-kokeni.test.mjs): COPY, BULK INSERT, UNLOAD ve tablo taşıma (RENAME, SWAP, SWITCH, EXCHANGE) artık kaynağı hedefe bağlar."
  },
  {
   "tur": "bulgu − unusedJoin",
@@ -25,12 +367,6 @@
   "eski_neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan. 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kuralların ve örneklerin sayıma yansıması."
  },
  {
-  "tur": "bulgu − unusedCte",
-  "sayi": 58,
-  "ozet": "de30ecc422b7",
-  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; ifadenin bir parçası okunamıyorsa ve ad başka yerde geçiyorsa söylenmez. TOP (SELECT …) de artık okunuyor."
- },
- {
   "tur": "bulgu − unknownColumn",
   "sayi": 51,
   "ozet": "a88ee270f1bb",
@@ -41,12 +377,6 @@
   "sayi": 36,
   "ozet": "002fc34f4317",
   "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
- },
- {
-  "tur": "bulgu − topNoOrder",
-  "sayi": 30,
-  "ozet": "69736a4ed1ed",
-  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; TOP (0), hepsi sabit satır ve sayı üretimi: hangi satırın geldiği önemsiz."
  },
  {
   "tur": "bulgu + existsAggregate",
@@ -251,12 +581,6 @@
   "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; INNER JOIN süzgeç olarak da yazılır, bu yüzden bilgi; LEFT JOIN orta kalır. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs). 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kuralların ve örneklerin sayıma yansıması."
  },
  {
-  "tur": "köken",
-  "sayi": 90,
-  "ozet": "d5550595c571",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs)."
- },
- {
   "tur": "bulgu düzeyi distinctJoin",
   "sayi": 68,
   "ozet": "1a54ffadf7cf",
@@ -279,36 +603,6 @@
   "sayi": 26,
   "ozet": "72269a087413",
   "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; boşaltıp yeniden doldurma, sütunu kendi değerinden düzeltme, sıfırlayıp yeniden işaretleme: bilgi."
- },
- {
-  "tur": "ifadeler",
-  "sayi": 14,
-  "ozet": "2c3c9dface9c",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): UPDATE hedefi FROM'daki tablonun şemalı adına bağlanır."
- },
- {
-  "tur": "tablolar",
-  "sayi": 14,
-  "ozet": "0e6b598ef640",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): UPDATE hedefi FROM'daki tablonun şemalı adına bağlanır."
- },
- {
-  "tur": "birleşim",
-  "sayi": 14,
-  "ozet": "d2d7f84c97c4",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): UPDATE hedefi FROM'daki tablonun şemalı adına bağlanır."
- },
- {
-  "tur": "bildirim − expected",
-  "sayi": 10,
-  "ozet": "a4e86de2b87e",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
- },
- {
-  "tur": "bildirim − unexpected",
-  "sayi": 10,
-  "ozet": "aa9dbcac902a",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
  },
  {
   "tur": "bulgu düzeyi cartesianJoin",
@@ -341,89 +635,9 @@
   "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; yalnız sistem görünümleri; bilgi."
  },
  {
-  "tur": "bildirim + unresolved",
-  "sayi": 2,
-  "ozet": "0b2702540c55",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
- },
- {
-  "tur": "bildirim − unknownAlias",
-  "sayi": 1,
-  "ozet": "6980478572d9",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
- },
- {
-  "tur": "bulgu önem sırası",
-  "sayi": 4237,
-  "ozet": "24b35ec1a321",
-  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs). 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kuralların ve örneklerin sayıma yansıması. Dört yeni kuralın altın soruları da sayıya girer.",
-  "eski_neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs). 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kuralların ve örneklerin sayıma yansıması."
- },
- {
-  "tur": "puan",
-  "sayi": 2068,
-  "ozet": "1ebd75405e04",
-  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs). 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kuralların ve örneklerin sayıma yansıması. Dört yeni kuralın altın soruları da sayıya girer.",
-  "eski_neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs). 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kuralların ve örneklerin sayıma yansıması."
- },
- {
-  "tur": "koşulda kullanım",
-  "sayi": 97,
-  "ozet": "7eb898a88954",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs). 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): UPDATE hedefi FROM'daki tablonun şemalı adına bağlanır."
- },
- {
-  "tur": "sayaçlar",
-  "sayi": 21,
-  "ozet": "78dd962a8293",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs). 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): UPDATE hedefi FROM'daki tablonun şemalı adına bağlanır."
- },
- {
-  "tur": "sütun sırası",
-  "sayi": 17,
-  "ozet": "b96bbbbba448",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs)."
- },
- {
-  "tur": "sütun türü",
-  "sayi": 17,
-  "ozet": "16ce2ad1e009",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs)."
- },
- {
-  "tur": "sütun ifadesi",
-  "sayi": 17,
-  "ozet": "fa993b3cc040",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs)."
- },
- {
-  "tur": "haritadaki satır",
-  "sayi": 14,
-  "ozet": "74c4e52ff5e0",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): UPDATE hedefi FROM'daki tablonun şemalı adına bağlanır."
- },
- {
   "tur": "sürüm farkı",
   "sayi": 13,
   "ozet": "df670ed6f1a6",
-  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması."
- },
- {
-  "tur": "klasör: totals",
-  "sayi": 11,
-  "ozet": "c1db01d7f615",
-  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs)."
- },
- {
-  "tur": "ifade sırası",
-  "sayi": 10,
-  "ozet": "a85fbed16bdb",
-  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
- },
- {
-  "tur": "klasör: files",
-  "sayi": 9,
-  "ozet": "aaf5f0505516",
   "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması."
  },
  {
@@ -431,12 +645,6 @@
   "sayi": 5,
   "ozet": "58d8a23d9188",
   "neden": "Yeni T-SQL kurallarının sayım, sıra ve puana yansıması."
- },
- {
-  "tur": "MCP proje_tara",
-  "sayi": 5,
-  "ozet": "c7d0b4e36c3f",
-  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs)."
  },
  {
   "tur": "kontrol sorgusu dmlNoWhere",
