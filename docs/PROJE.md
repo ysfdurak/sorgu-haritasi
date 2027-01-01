@@ -229,6 +229,7 @@ measure-sieve (tek kaynak)                         sorgu-haritasi
 web/js/core.js   okuma + analyze() ─┐              web/js/ortak/core.js   ← kopya
 web/js/pbix.js   .pbix modeli       ├─ eşitle ──►  web/js/ortak/pbix.js   ← kopya
 web/js/xpress9.js sıkıştırma çözücü ┘              web/js/ortak/xpress9.js ← kopya
+web/js/redact.js  gizli bilgi kalıbı ┘              web/js/ortak/redact.js ← kopya
                                                    web/js/ortak/KAYNAK.json (commit + SHA-256)
 ```
 

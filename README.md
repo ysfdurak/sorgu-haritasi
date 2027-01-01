@@ -82,7 +82,7 @@ web/                 Tarayıcı sürümü (Cloudflare'de sorgu-haritasi.ysfdurak
   js/dbtyml.js       dbt schema.yml ve {% docs %} (küçük YAML okuyucu)
   js/pbix.js         .pbit / .pbix (ZIP) içinden model ve Power Query; sıkıştırılmış .pbix modeli ortak okuyucuyla
   js/pbiusage.js     Power BI "kullanılıyor mu" kararı (Measure Sieve motoru; Power BI dosyası varsa yüklenir)
-  js/ortak/          Measure Sieve'den kopya: core.js, health.js, health-metin.js, pbix.js, xpress9.js + KAYNAK.json (elle değiştirilmez)
+  js/ortak/          Measure Sieve'den kopya: core.js, health.js, health-metin.js, redact.js, pbix.js, xpress9.js + KAYNAK.json (elle değiştirilmez)
   js/readers.js      Web, MCP ve CLI'nin ortak dosya okuma kuralı
   js/powerbi.js      Power BI modeli, DAX başvuruları, rapor görselleri, kullanılmayanlar, model kuralları
   js/mquery.js       Power Query (M) izleyicisi: sütun hangi kaynağın hangi sütunundan geliyor

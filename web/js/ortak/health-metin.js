@@ -69,6 +69,58 @@ export const HEALTH_TEXT = {
    "Güvenlik kuralına yazılmış e-posta adresi",
    "Kişi ayrılınca ya da adresi değişince kural sessizce yanlış çalışır. Adresleri bir tabloda tut, USERPRINCIPALNAME ile eşleştir."
   ],
+  "oneMinus": [
+   "1 - DIVIDE: veri yokken %100 çıkar",
+   "Pay ve payda boşken DIVIDE boş döner, 1 - boş ise 1 olur; satışı olmayan ürün ya da ay %100 görünür. DIVIDE(payda - pay, payda) yaz."
+  ],
+  "dateMark": [
+   "Takvim tablosu işaretlenmemiş, ilişki de tarih sütunundan değil",
+   "Tarih işlevi öteki takvim sütunlarındaki (yıl, ay) süzgeci kaldırmaz; yıla göre süzülmüş raporda geçen yıl boş ya da yanlış çıkar. Takvim tablosunda Tablo araçları → Tarih tablosu olarak işaretle."
+  ],
+  "deadSlicer": [
+   "Hiçbir şeyi değiştirmeyen dilimleyici",
+   "Tablo başka tabloya bağlı değil ve hiçbir ölçü onu okumuyor. Okuyucu seçim yapar, sayılar değişmez. İlişki kur ya da dilimleyiciyi kaldır."
+  ],
+  "mapCategory": [
+   "Haritada kullanılan yer adının türü belirtilmemiş",
+   "Harita yeri tahmin eder: aynı adlı şehir başka ülkede gösterilebilir. Sütun araçları → Veri kategorisi'nden ülke, şehir ya da il seç."
+  ],
+  "missingKey": [
+   "Karşı tabloda bulunmayan kod",
+   "İşlem tablosundaki bazı kodlar bu tabloda yok; o satırların tutarı raporda \"(Boş)\" satırında toplanır. Eksik kodları tabloya ekle ya da kaynağı düzelt."
+  ],
+  "m2mRls": [
+   "Satır güvenliği olan tabloda çoktan çoğa ilişki",
+   "Güvenlik süzgeci bu ilişkiden geçerken beklenmeyen satırları açabilir ya da gizleyebilir. Araya her değerin bir kez geçtiği bir tablo koy ve \"Şu rol olarak görüntüle\" ile dene."
+  ],
+  "sortDistinct": [
+   "Sıralayıp tekrarları silen sorgu yanlış satırı tutabilir",
+   "Power Query tekrarları silerken önceki sıralamayı korumayabilir: \"en son kayıt kalsın\" beklerken eskisi kalabilir. Sıralamayı Table.Buffer( … ) içine al, sonra tekrarları sil."
+  ],
+  "refreshRange": [
+   "Artımlı yenilemede sınır iki kez ya da hiç alınmıyor",
+   "İki uç da dahilse sınırdaki kayıt iki bölüme birden girer ve iki kez toplanır; iki uç da hariçse hiç girmez. Biri dahil, biri hariç olmalı: [Tarih] >= RangeStart and [Tarih] < RangeEnd."
+  ],
+  "fixedDate": [
+   "Sorguda sabit bitiş tarihi",
+   "O tarihten sonraki kayıtlar rapora hiç girmez ve toplam sessizce eksik kalır. Bitişi bir parametreye ya da bugünün tarihine bağla."
+  ],
+  "mSecret": [
+   "Sorguya yazılmış parola ya da anahtar",
+   "Raporu açabilen ya da .pbix dosyasını alan herkes Power Query'de okur. Anahtarı değiştir; bilgiyi veri kaynağı ayarlarındaki kimlik bilgisine taşı."
+  ],
+  "dynSource": [
+   "Adresi satırdan ya da işlevden gelen Web.Contents",
+   "Desktop'ta çalışır ama Power BI hizmeti kaynağı önceden göremediği için yenilemeyi reddeder. Sabit adresi ilk değer yap, değişen kısmı RelativePath ve Query ile ver."
+  ],
+  "scriptQuery": [
+   "Python ya da R çalıştıran sorgu",
+   "Power BI hizmetinde yalnız kişisel ağ geçidiyle yenilenir; o bilgisayar kapalıysa durur. Aynı işi Power Query adımlarıyla yapabiliyorsan betiği kaldır."
+  ],
+  "oldExcel": [
+   "Eski Excel dosyası (.xls)",
+   "Bu biçim ayrı bir sürücü ister; sürücüsü olmayan bilgisayarda ve hizmette yenileme hata verir. Dosyayı .xlsx olarak kaydet."
+  ],
   "firstN": [
    "Sorguda \"ilk n satır\" adımı",
    "Geliştirirken konan satır sınırı kalmış olabilir; öyleyse rapor verinin yalnız bir kısmını toplar. Bilerek konmadıysa Power Query'de adımı sil."
@@ -78,8 +130,8 @@ export const HEALTH_TEXT = {
    "Okunamayan satırlar iz bırakmadan silinir ve toplam eksik kalır. Hatanın nedenini düzelt ya da atılan satırları ayrı bir sorguda say."
   ],
   "localPath": [
-   "Bir kişinin bilgisayarındaki dosya",
-   "Kaynak C:\\Users altında. O bilgisayar kapalıysa ya da rapor devredilirse yenileme durur. Dosyayı SharePoint'e ya da ortak klasöre taşı."
+   "Bir bilgisayarın diskindeki dosya",
+   "Kaynak sürücü harfiyle yazılmış (C:\\ gibi). O bilgisayar kapalıysa ya da rapor devredilirse yenileme durur. Dosyayı SharePoint'e ya da ortak klasöre taşı."
   ],
   "devSource": [
    "Yerel ya da deneme sunucusuna bağlı sorgu",
@@ -88,6 +140,10 @@ export const HEALTH_TEXT = {
   "unusedQuery": [
    "Hiçbir tablonun kullanmadığı Power Query sorgusu",
    "Sorgu, parametre ya da işlev hiçbir yerde anılmıyor. Yer kaplamaz ama okuyanı yanıltır; Power Query'de silinebilir."
+  ],
+  "pivotMonths": [
+   "Aylar ayrı sütunlarda",
+   "Yıla ya da çeyreğe göre toplamak için her ay ayrı yazılmak zorunda kalır, yeni ay gelince formüller eksik kalır. Power Query'de bu sütunları seçip \"Sütunların özetini çöz\" uygula."
   ],
   "divide": [
    "\"/\" ile bölme",
@@ -105,6 +161,14 @@ export const HEALTH_TEXT = {
    "Tek sütun için bütün tabloyu süzen FILTER",
    "Tablonun her satırı ve sütunu işleme girer. Koşulu doğrudan yaz: CALCULATE([Ciro], Ürün[Renk] = \"Kırmızı\"). Bu yazım o sütundaki seçimin yerine geçer; seçim korunsun istersen KEEPFILTERS ekle."
   ],
+  "filterMeasure": [
+   "Bütün işlem tablosunu satır satır süzen FILTER",
+   "Koşuldaki ölçü tablonun her satırı için ayrı hesaplanır; büyük tabloda yavaştır, sonuç da satır düzeyinde çıkar. Koşul müşteri ya da ürün içinse FILTER(VALUES(müşteri sütunu), …) yaz."
+  ],
+  "intersectRel": [
+   "INTERSECT ile süzgeç aktarma",
+   "Aynı sonucu TREATAS daha az işle verir: CALCULATE([ölçü], TREATAS(VALUES(kaynak), hedef))."
+  ],
   "summarizeExt": [
    "SUMMARIZE içinde hesap",
    "Microsoft bu kullanımı önermiyor; bazı süzgeçlerde beklenmeyen sonuç verebilir. SUMMARIZECOLUMNS ya da ADDCOLUMNS(SUMMARIZE(…), …) kullan."
@@ -117,17 +181,17 @@ export const HEALTH_TEXT = {
    "FORMAT ile metne çevrilen ölçü",
    "Sonuç artık sayı değil: grafikte çizilmez, sıralama 100 < 20 olur. Ölçünün biçim ayarını ya da dinamik biçimi kullan."
   ],
-  "plusZero": [
-   "Sonuna \"+ 0\" eklenmiş ölçü",
-   "Boş yerine sıfır döner; veri olmayan ürün ve müşteriler de tabloya dolar, görsel yavaşlar. Yalnız kart için gerekiyorsa ayrı ölçü yap."
-  ],
-  "wrapper": [
-   "Yalnız başka ölçüyü tekrarlayan ölçü",
-   "Aynı sayının iki adı olur. Bilerek farklı ad ya da biçim verilmediyse birini bırak."
-  ],
   "evalLog": [
    "EVALUATEANDLOG kalmış",
    "Hata ayıklama işlevidir; yayımlanan modelde kalmamalı."
+  ],
+  "rlsText": [
+   "Satır güvenliğinde metin işlevi",
+   "Koşul her sorguda çalışır; LOWER, LEFT gibi işlevler büyük tabloda her görseli yavaşlatır. DAX büyük küçük harf ayırmaz, LOWER gereksizdir. Ayrıştırma gerekiyorsa Power Query'de sütun yap."
+  ],
+  "dqTime": [
+   "DirectQuery tablosunda tarih işlevi",
+   "Her görselde kaynağa uzun ve yavaş sorgular gider. Takvim tablosunun depolama kipini Çift (Dual) ya da İçeri Aktarma yap."
   ],
   "autoDate": [
    "Otomatik tarih tabloları açık",
@@ -141,9 +205,41 @@ export const HEALTH_TEXT = {
    "Ölçü kullanan hesaplanmış sütun",
    "Ölçü her satır için bir kez hesaplanıp saklanır; dilimleyici değişince değişmez ve yenilemeyi uzatır. Dilimleyiciye göre değişmesi gerekiyorsa ölçü yap."
   ],
-  "doubleCol": [
-   "Yaklaşık ondalık (double) sütun",
-   "Yaklaşık saklanır; toplamda kuruş farkı çıkabilir ve daha çok yer tutar. Para tutarında \"Sabit ondalık sayı\" kullan. Oran ve ölçüm değerinde sorun değildir."
+  "sameColumn": [
+   "İki bağlı tabloda da kullanılan aynı bilgi",
+   "Raporun bir yerinde biri, başka yerinde öteki kullanılıyor; biri süzülünce öteki listede kalan değerler farklı olabilir. Yalnız boyut tablosundaki sütunu kullan, öbürünü sil."
+  ],
+  "bidiLarge": [
+   "Çok değerli sütunda iki yönlü ilişki",
+   "Süzgeç her seçimde bu kadar değer için ters yönde taşınır; rapor yavaşlar. Tek yöne çevir, gereken ölçüde CROSSFILTER kullan."
+  ],
+  "longText": [
+   "Çok sayıda uzun metin",
+   "Her satırda başka bir uzun metin sıkıştırılamaz ve dosyayı büyütür. Raporda gerekmiyorsa Power Query'de kaldır."
+  ],
+  "dateAndTime": [
+   "Saatiyle saklanan tarih",
+   "Her saniye ayrı değer sayılır, sütun büyür ve takvimle eşleşmez. Power Query'de tarih ve saat diye iki sütuna ayır."
+  ],
+  "wildDate": [
+   "Tarih sütununda çok uzak bir tarih var",
+   "Otomatik tarih tablosu en erken ve en geç tarih arasındaki her gün için satır üretir; 1015 ya da 9999 gibi bir tarih onu şişirir. Hatalı tarihi düzelt ya da otomatik tarihi kapat."
+  ],
+  "bigTable": [
+   "Tek parça hâlinde yenilenen çok büyük tablo",
+   "Her yenilemede bütün satırlar baştan okunur. Artımlı yenileme ayarlarsan yalnız son dönem yenilenir."
+  ],
+  "textKey": [
+   "Metin sütunuyla kurulan büyük ilişki",
+   "Metin anahtar daha çok yer tutar ve büyük tabloda süzmeyi yavaşlatır. Mümkünse sayı anahtar kullan."
+  ],
+  "manyCalcCols": [
+   "Çok sayıda hesaplanmış sütun",
+   "Hesaplanmış sütun yenilemeyi uzatır ve kaynaktan gelen sütundan daha az sıkışır. Mümkün olanları Power Query'ye ya da kaynağa taşı."
+  ],
+  "dqNoAgg": [
+   "DirectQuery işlem tablosu, özet tablosu yok",
+   "Her görsel ayrıntı satırlarına sorgu atar. Tablo çok büyükse özet (aggregation) tablosu ekle; küçükse sorun yok."
   ],
   "manyVisuals": [
    "20'den çok görselli sayfa",
@@ -153,9 +249,61 @@ export const HEALTH_TEXT = {
    "Sayfanın dışında kalan görsel",
    "Okuyucu görmez ama rapor onu yükler. Yedek olarak bırakıldıysa sil."
   ],
+  "popupPage": [
+   "Sekmelerde görünen ipucu ya da detay sayfası",
+   "Okuyucu sekmeden açarsa süzgeçsiz, bütün verinin sonucunu görür. Sayfaya sağ tıklayıp gizle. Bilerek ayrı sayfa olarak da kullanılıyorsa sorun yok."
+  ],
+  "noData": [
+   "\"Verisi olmayan öğeleri göster\" açık görsel",
+   "Boş satırlar için de hesap yapılır; görsel yavaşlar ve uzar. Boş ayı ya da ürünü bilerek göstermiyorsan alanın menüsünden kapat."
+  ],
+  "unusedVisual": [
+   "Raporda kullanılmayan özel görsel",
+   "Hiçbir sayfada yok ama dosyayla birlikte yükleniyor. Görselleştirmeler bölmesinde simgesine sağ tıklayıp kaldır."
+  ],
+  "noFormat": [
+   "Biçimi olmayan oran ya da ortalama",
+   "Görselde 0,1834527 gibi çıkar. Ölçüyü seçip Ölçü araçları'ndan yüzde ya da ondalık basamak ver."
+  ],
+  "noCalendar": [
+   "Tarih kullanılıyor ama takvim tablosu yok",
+   "Geçen yıl, yıl başından bugüne gibi hesaplar yapılamaz ve işlem olmayan günler görünmez. Bir takvim tablosu ekleyip bu sütuna bağla."
+  ],
+  "doubleCol": [
+   "Yaklaşık ondalık (double) sütun",
+   "Yaklaşık saklanır; toplamda kuruş farkı çıkabilir ve daha çok yer tutar. Para tutarında \"Sabit ondalık sayı\" kullan. Oran ve ölçüm değerinde sorun değildir."
+  ],
+  "wrapper": [
+   "Yalnız başka ölçüyü tekrarlayan ölçü",
+   "Aynı sayının iki adı olur. Bilerek farklı ad ya da biçim verilmediyse birini bırak."
+  ],
+  "plusZero": [
+   "Sonuna \"+ 0\" eklenmiş ölçü",
+   "Boş yerine sıfır döner; veri olmayan ürün ve müşteriler de tabloya dolar, görsel yavaşlar. Yalnız kart için gerekiyorsa ayrı ölçü yap."
+  ],
   "visibleKey": [
    "Alan listesinde görünen bağlantı sütunu",
    "Raporu yapan kişi bu sütunu sürüklerse öbür tabloda satışı olmayanlar görünmez, süzgeç de öbür tablolara geçmez. Gizle, karşı tablodaki sütun kullanılsın."
+  ],
+  "hiddenSpace": [
+   "Adın başında ya da sonunda görünmeyen boşluk",
+   "Aynı adlı iki öğe varmış gibi görünür; formülde ve kaynak eşleştirmede ad tutmaz. Adı yeniden yaz."
+  ],
+  "sameFormula": [
+   "Formülü ve biçimi birebir aynı ölçüler",
+   "Biri değişip öteki unutulunca aynı ad iki farklı sayı gösterir. Birini tut, ötekini kullananları ona bağla."
+  ],
+  "extCase": [
+   "Uzantıya bakan süzgeç büyük harfi atlar",
+   "Power Query büyük küçük harf ayırır: \".csv\" yazınca RAPOR.CSV okunmaz ve uyarı çıkmaz. Text.Lower([Extension]) = \".csv\" yaz."
+  ],
+  "snowflake": [
+   "Basamaklı bağlanan tablo",
+   "Süzgeç iki ilişkiden geçer, alan listesi dağılır. Küçük tabloyu bağlı olduğu tabloyla Power Query'de birleştirebilirsin."
+  ],
+  "emptyCalcGroup": [
+   "Öğesi olmayan hesaplama grubu",
+   "Hiçbir işe yaramaz ama ölçülerin otomatik toplanmasını kapatır. Öğe ekle ya da sil."
   ],
   "noDesc": [
    "Açıklaması olmayan ölçü",
@@ -231,6 +379,58 @@ export const HEALTH_TEXT = {
    "Email address typed into a security rule",
    "When the person leaves or the address changes, the rule silently stops working as intended. Keep addresses in a table and match them with USERPRINCIPALNAME."
   ],
+  "oneMinus": [
+   "1 - DIVIDE: shows 100% when there is no data",
+   "When both parts are blank, DIVIDE returns blank and 1 - blank is 1, so a product or month without sales shows 100%. Write DIVIDE(total - part, total)."
+  ],
+  "dateMark": [
+   "Calendar table is not marked and its relationship is not on the date column",
+   "The date function does not clear filters on other calendar columns (year, month), so last year comes out blank or wrong when the report is filtered by year. Use Table tools → Mark as date table on the calendar."
+  ],
+  "deadSlicer": [
+   "Slicer that changes nothing",
+   "The table is not related to any other table and no measure reads it. Readers make a choice and the numbers stay the same. Add a relationship or remove the slicer."
+  ],
+  "mapCategory": [
+   "Place name used on a map has no data category",
+   "The map guesses the place: a city can be drawn in another country with the same city name. Set country, city or state under Column tools → Data category."
+  ],
+  "missingKey": [
+   "Codes missing from the related table",
+   "Some codes in the transaction table do not exist here; their amounts are added up under \"(Blank)\" in the report. Add the missing codes or fix the source."
+  ],
+  "m2mRls": [
+   "Many-to-many relationship on a table with row-level security",
+   "The security filter can reveal or hide unexpected rows when it passes through this relationship. Put a table with unique values in between and test with \"View as role\"."
+  ],
+  "sortDistinct": [
+   "Query that sorts and then removes duplicates may keep the wrong row",
+   "Power Query may not keep the earlier sort when it removes duplicates: you expect the latest record but an older one can stay. Wrap the sort in Table.Buffer( … ), then remove duplicates."
+  ],
+  "refreshRange": [
+   "Incremental refresh takes the boundary twice or not at all",
+   "If both ends are included, a record on the boundary goes into two partitions and is added twice; if both are excluded, it goes into none. Include one end only: [Date] >= RangeStart and [Date] < RangeEnd."
+  ],
+  "fixedDate": [
+   "Fixed end date in a query",
+   "Records after that date never reach the report and the total is silently too low. Tie the end to a parameter or to today."
+  ],
+  "mSecret": [
+   "Password or key written in a query",
+   "Anyone who can open the report or gets the .pbix file can read it in Power Query. Change the key and move it to the credentials in the data source settings."
+  ],
+  "dynSource": [
+   "Web.Contents address that comes from a row or a function",
+   "It works in Desktop, but the Power BI service cannot see the source in advance and refuses to refresh. Keep the fixed address as the first value and pass the changing part with RelativePath and Query."
+  ],
+  "scriptQuery": [
+   "Query that runs Python or R",
+   "In the Power BI service it refreshes only through a personal gateway and stops when that computer is off. If Power Query steps can do the same work, remove the script."
+  ],
+  "oldExcel": [
+   "Old Excel file (.xls)",
+   "This format needs a separate driver; refresh fails on computers without it and in the service. Save the file as .xlsx."
+  ],
   "firstN": [
    "\"Keep first rows\" step in a query",
    "A row limit used during development may have been left in. If so, the report totals only part of the data. Delete the step in Power Query unless it is intended."
@@ -240,8 +440,8 @@ export const HEALTH_TEXT = {
    "Unreadable rows disappear without a trace and the total is too low. Fix the cause, or count the dropped rows in a separate query."
   ],
   "localPath": [
-   "File on one person's computer",
-   "The source is under C:\\Users. Refresh stops if that computer is off or the report is handed over. Move the file to SharePoint or a shared folder."
+   "File on one computer's disk",
+   "The source is written with a drive letter (such as C:\\). Refresh stops if that computer is off or the report is handed over. Move the file to SharePoint or a shared folder."
   ],
   "devSource": [
    "Query connected to a local or test server",
@@ -250,6 +450,10 @@ export const HEALTH_TEXT = {
   "unusedQuery": [
    "Power Query query no table uses",
    "The query, parameter or function is mentioned nowhere. It takes no space but misleads the reader; it can be deleted in Power Query."
+  ],
+  "pivotMonths": [
+   "Months are in separate columns",
+   "Every month has to be written out to add up a year or quarter, and formulas miss the next month. Select these columns in Power Query and use Unpivot columns."
   ],
   "divide": [
    "Division with \"/\"",
@@ -267,6 +471,14 @@ export const HEALTH_TEXT = {
    "FILTER over a whole table for a column condition",
    "Every row and column of the table is processed. Write the condition directly: CALCULATE([Sales], Product[Color] = \"Red\"). That form replaces the selection on the column; add KEEPFILTERS to keep it."
   ],
+  "filterMeasure": [
+   "FILTER that goes through the whole transaction table row by row",
+   "The measure in the condition is calculated for every row; it is slow on a large table and the result is per row. If the condition is about customers or products, write FILTER(VALUES(customer column), …)."
+  ],
+  "intersectRel": [
+   "Passing a filter with INTERSECT",
+   "TREATAS gives the same result with less work: CALCULATE([measure], TREATAS(VALUES(source), target))."
+  ],
   "summarizeExt": [
    "Calculation inside SUMMARIZE",
    "Microsoft advises against it; it can return unexpected results under some filters. Use SUMMARIZECOLUMNS or ADDCOLUMNS(SUMMARIZE(…), …)."
@@ -279,17 +491,17 @@ export const HEALTH_TEXT = {
    "Measure turned into text with FORMAT",
    "The result is no longer a number: charts cannot plot it and 100 sorts before 20. Use the measure's format setting or a dynamic format string."
   ],
-  "plusZero": [
-   "Measure ending with \"+ 0\"",
-   "It returns zero instead of blank, so items without data fill the table and the visual slows down. If only a card needs it, make a separate measure."
-  ],
-  "wrapper": [
-   "Measure that only repeats another measure",
-   "The same number gets two names. Keep one, unless the other name or format is intentional."
-  ],
   "evalLog": [
    "EVALUATEANDLOG left behind",
    "It is a debugging function and should not stay in a published model."
+  ],
+  "rlsText": [
+   "Text function in row-level security",
+   "The condition runs in every query; functions such as LOWER or LEFT slow every visual on a large table. DAX ignores letter case, so LOWER is not needed. If you must split text, make a column in Power Query."
+  ],
+  "dqTime": [
+   "Date function on a DirectQuery table",
+   "Every visual sends long, slow queries to the source. Set the storage mode of the calendar table to Dual or Import."
   ],
   "autoDate": [
    "Auto date/time is on",
@@ -303,9 +515,41 @@ export const HEALTH_TEXT = {
    "Calculated column that uses a measure",
    "The measure is computed once per row and stored; it does not react to slicers and makes refresh longer. Make it a measure if it must follow slicers."
   ],
-  "doubleCol": [
-   "Approximate decimal (double) column",
-   "Values are stored approximately; totals can be off by cents and take more space. Use \"Fixed decimal number\" for money. It is fine for ratios and measurements."
+  "sameColumn": [
+   "The same information is used from two related tables",
+   "One place in the report uses one column and another place uses the other; when one is filtered, the values left in the other can differ. Use only the column in the dimension table and remove the other."
+  ],
+  "bidiLarge": [
+   "Both-way relationship on a column with many values",
+   "Each selection carries this many values backwards, which slows the report. Make it single direction and use CROSSFILTER in the measure that needs it."
+  ],
+  "longText": [
+   "Many long texts",
+   "A different long text in every row cannot be compressed and makes the file large. Remove it in Power Query if the report does not need it."
+  ],
+  "dateAndTime": [
+   "Date stored with its time",
+   "Every second counts as a separate value, so the column grows and does not match the calendar. Split it into a date and a time column in Power Query."
+  ],
+  "wildDate": [
+   "The date column contains a far-off date",
+   "The auto date table creates a row for every day between the earliest and latest date; a date such as 1015 or 9999 inflates it. Fix the date or turn auto date off."
+  ],
+  "bigTable": [
+   "Very large table refreshed in one piece",
+   "Every refresh reads all rows again. With incremental refresh only the latest period is refreshed."
+  ],
+  "textKey": [
+   "Large relationship on a text column",
+   "Text keys take more space and slow filtering on a large table. Use a numeric key if you can."
+  ],
+  "manyCalcCols": [
+   "Many calculated columns",
+   "Calculated columns lengthen the refresh and compress less than columns from the source. Move what you can to Power Query or the source."
+  ],
+  "dqNoAgg": [
+   "DirectQuery transaction table without a summary table",
+   "Every visual queries the detail rows. Add an aggregation table if the table is very large; it is fine if it is small."
   ],
   "manyVisuals": [
    "Page with more than 20 visuals",
@@ -315,9 +559,61 @@ export const HEALTH_TEXT = {
    "Visual outside the page",
    "Readers cannot see it but the report still loads it. Delete it if it was kept as a spare."
   ],
+  "popupPage": [
+   "Tooltip or drillthrough page visible in the tabs",
+   "A reader who opens it from the tab sees unfiltered results for all data. Right-click the page and hide it. It is fine if the page is also meant to be opened on its own."
+  ],
+  "noData": [
+   "Visual with \"Show items with no data\" on",
+   "Empty rows are calculated too, which makes the visual slower and longer. Turn it off in the field menu unless you want to show empty months or products."
+  ],
+  "unusedVisual": [
+   "Custom visual that is not used in the report",
+   "It is on no page but still loads with the file. Right-click its icon in the Visualizations pane and remove it."
+  ],
+  "noFormat": [
+   "Ratio or average without a format",
+   "It appears as 0.1834527 on the visual. Select the measure and set a percentage or decimal places under Measure tools."
+  ],
+  "noCalendar": [
+   "Dates are used but there is no calendar table",
+   "Last-year and year-to-date results are not possible and days without transactions do not appear. Add a calendar table and relate it to this column."
+  ],
+  "doubleCol": [
+   "Approximate decimal (double) column",
+   "Values are stored approximately; totals can be off by cents and take more space. Use \"Fixed decimal number\" for money. It is fine for ratios and measurements."
+  ],
+  "wrapper": [
+   "Measure that only repeats another measure",
+   "The same number gets two names. Keep one, unless the other name or format is intentional."
+  ],
+  "plusZero": [
+   "Measure ending with \"+ 0\"",
+   "It returns zero instead of blank, so items without data fill the table and the visual slows down. If only a card needs it, make a separate measure."
+  ],
   "visibleKey": [
    "Key column visible in the field list",
    "If a report author drags this column, items without transactions are missing and the filter does not reach other tables. Hide it so the column of the other table is used."
+  ],
+  "hiddenSpace": [
+   "Invisible space at the start or end of the name",
+   "It looks like two items have the same name, and the name does not match in formulas or source mapping. Type the name again."
+  ],
+  "sameFormula": [
+   "Measures with exactly the same formula and format",
+   "When one is changed and the other forgotten, the same name shows two different numbers. Keep one and point the users of the others to it."
+  ],
+  "extCase": [
+   "Filter on the extension skips capital letters",
+   "Power Query is case sensitive: with \".csv\", REPORT.CSV is not read and there is no warning. Write Text.Lower([Extension]) = \".csv\"."
+  ],
+  "snowflake": [
+   "Table linked in steps",
+   "The filter passes through two relationships and the field list is scattered. You can merge the small table into the one it is linked to in Power Query."
+  ],
+  "emptyCalcGroup": [
+   "Calculation group without items",
+   "It does nothing, yet it turns off automatic totals for columns. Add an item or delete it."
   ],
   "noDesc": [
    "Measure without a description",

@@ -1,5 +1,5 @@
 // Ortak Power BI okuyucu: Measure Sieve'den kopyalanır, burada ELLE DEĞİŞTİRİLMEZ.
-// Kaynak: github.com/ysfdurak/measure-sieve → web/js/core.js (okuma + kullanım kararı), health.js (sağlık kuralları), pbix.js, xpress9.js; kural metinleri i18n.js'ten health-metin.js'e süzülür
+// Kaynak: github.com/ysfdurak/measure-sieve → web/js/core.js (okuma + kullanım kararı), health.js (sağlık kuralları), redact.js (gizli bilgi kalıbı), pbix.js, xpress9.js; kural metinleri i18n.js'ten health-metin.js'e süzülür
 // Kullanım:
 //   node tools/ortak-esitle.mjs ../measure-sieve     → yerel kopyadan al, KAYNAK.json'u yaz
 //   node tools/ortak-esitle.mjs --denetle ../measure-sieve → fark varsa 1 ile çıkar (CI)
@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { execSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join, resolve } from 'node:path';
-const DOSYALAR = ['core.js', 'health.js', 'pbix.js', 'xpress9.js'];
+const DOSYALAR = ['core.js', 'health.js', 'redact.js', 'pbix.js', 'xpress9.js'];
 const hedef = fileURLToPath(new URL('../web/js/ortak/', import.meta.url));
 const args = process.argv.slice(2); const denetle = args[0] === '--denetle'; const ms = denetle ? args[1] : args[0];
 if (!ms) { console.error('Measure Sieve klasörünün yolunu ver.'); process.exit(2); }
