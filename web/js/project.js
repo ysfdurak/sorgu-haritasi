@@ -12,7 +12,7 @@ import { parse } from './parser.js';
 import { tokenize, detectDialect } from './lexer.js';
 import { extractEmbedded, modelQueries, EMBED_EXT } from './embedded.js';
 import { dbtJinja, JINJA_RE, dbtModelName, isSelectBody } from './jinja.js';
-import { descriptions } from './describe.js';
+import { descriptions, addDescription, findDescription } from './describe.js';
 import { parseConfig, applyConfig, isIgnored, CONFIG_NAME } from './config.js';
 import { msUsage } from './pbiusage.js';
 import { dbtDocs } from './dbtyml.js';
@@ -378,7 +378,7 @@ export function runProject(files, opts = {}) {
 
   // 0.5.0: iş sözlüğü — MS_Description / COMMENT açıklamaları ve sütunun kaç dosyada okunduğu
   const gl = descriptions(opts.schema || '');
-  for (const f of files) for (const [k, v] of descriptions(f.original || f.sql)) if (!gl.has(k)) gl.set(k, v);
+  for (const f of files) for (const v of descriptions(f.original || f.sql).values()) addDescription(gl, v);
   for (const d of dbtMeta.descriptions) { const k = d.table.split('.').pop().toLowerCase().replace(TR_FOLD, trFold) + (d.column ? '.' + d.column.toLowerCase().replace(TR_FOLD, trFold) : ''); if (!gl.has(k)) gl.set(k, { table: d.table.split('.').pop(), column: d.column, text: d.text, how: d.how }); }
   const base = n => String(n).split('.').pop().toLowerCase().replace(TR_FOLD, trFold);
   // 0.6.0: açıklama mirası (dbt Catalog'daki gibi): değiştirilmeden taşınan sütun kaynağın açıklamasını alır
@@ -387,18 +387,19 @@ export function runProject(files, opts = {}) {
     let changed = false;
     for (const f of out) for (const fl of f.flows || []) {
       if (!fl.direct || !fl.from.length) continue;
-      const to = fl.to, fr = fl.from[0]; const tk = `${base(to.slice(0, to.lastIndexOf('.')))}.${to.slice(to.lastIndexOf('.') + 1)}`, fk = `${base(fr.slice(0, fr.lastIndexOf('.')))}.${fr.slice(fr.lastIndexOf('.') + 1)}`;
-      if (gl.has(tk) || !gl.has(fk)) continue;
-      const src = gl.get(fk); gl.set(tk, { table: to.slice(0, to.lastIndexOf('.')).split('.').pop(), column: to.slice(to.lastIndexOf('.') + 1), text: src.text, how: 'miras', from: fr }); inherited++; changed = true;
+      const to = fl.to, fr = fl.from[0], tablo = c => c.slice(0, c.lastIndexOf('.')), sutun = c => c.slice(c.lastIndexOf('.') + 1);
+      const src = findDescription(gl, tablo(fr), sutun(fr)); if (!src || findDescription(gl, tablo(to), sutun(to))) continue;
+      const p = tablo(to).split('.'), schema = p.length > 1 ? p[p.length - 2].toLowerCase().replace(TR_FOLD, trFold) : null;
+      if (addDescription(gl, { table: p[p.length - 1], column: sutun(to), text: src.text, how: 'miras', from: fr, ...(schema ? { schema } : {}) })) { inherited++; changed = true; }
     }
     if (!changed) break;
   }
   const glossary = [...gl.values()].map(e => {
     const tb = e.table.toLowerCase().replace(TR_FOLD, trFold), cl = e.column && e.column.toLowerCase().replace(TR_FOLD, trFold);
-    const used = out.filter(f => f.colReads && Object.entries(f.colReads).some(([t, cols]) => base(t) === tb && (!cl || cols.some(c => c.toLowerCase().replace(TR_FOLD, trFold) === cl)))).length;
-    return { table: e.table, column: e.column, text: e.text, how: e.how, used, ...(e.from ? { from: e.from } : {}) };
+    const used = out.filter(f => f.colReads && Object.entries(f.colReads).some(([t, cols]) => base(t) === tb && (!e.cakis || findDescription(gl, t, e.column) === e) && (!cl || cols.some(c => c.toLowerCase().replace(TR_FOLD, trFold) === cl)))).length;
+    return { table: e.cakis ? `${e.schema}.${e.table}` : e.table, column: e.column, text: e.text, how: e.how, used, ...(e.schema ? { schema: e.schema } : {}), ...(e.from ? { from: e.from } : {}) };
   }).sort((a, b) => b.used - a.used || a.table.localeCompare(b.table) || String(a.column || '').localeCompare(String(b.column || '')));
-  for (const t of tables.values()) { const d = gl.get(base(t.name)); if (d) t.description = d.text; }
+  for (const t of tables.values()) { const d = findDescription(gl, t.name); if (d) t.description = d.text; }
 
   // Power BI sütunu → Power Query adımları → SQL çıktısı → "tablo.sütun". info: { sql, steps, unsure, other }
   function linkColumns(f) {
@@ -606,7 +607,8 @@ export function columnImpact(proj, key) {
     frontier = next;
   }
   const writers = []; proj.files.forEach((f, fi) => { for (const fl of f.flows || []) if (fl.to === start) writers.push({ file: fi, lines: [fl.line], how: ['←' + (fl.from.join(', ') || '?')] }); });
-  const g = (proj.glossary || []).find(x => x.column && x.table.toLowerCase().replace(TR_FOLD, trFold) === t.name.split('.').pop().toLowerCase().replace(TR_FOLD, trFold) && x.column.toLowerCase().replace(TR_FOLD, trFold) === cname.toLowerCase().replace(TR_FOLD, trFold));
+  const gl = new Map(); for (const x of proj.glossary || []) if (x.column) addDescription(gl, x);
+  const g = findDescription(gl, t.name, cname);
   return { table: start, column: true, description: g ? g.text : null, writers, readers: direct, chain, derived, powerbi: pbiImpacts(proj, new Set([start, ...derived.map(d => d.col)])) };
 }
 

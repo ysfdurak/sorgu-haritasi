@@ -5,6 +5,7 @@ import { TR_FOLD, trFold } from './fold.js';
 import { t, findingText, checkSql } from './i18n.js';
 import { traceUp, outputsOf, MAPPABLE } from './core.js';
 import { yerelGun } from './ortak-zaman.js';
+import { findDescription } from './describe.js';
 
 const cell = s => String(s ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/</g, '&lt;').replace(/\r?\n/g, ' ');
 const text = s => String(s ?? '').replace(/</g, '&lt;').replace(/\r?\n/g, ' ');
@@ -92,8 +93,7 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
     const outs = outputsOf(data, s.index);
     if (outs.length) {
       // 0.5.0: kaynak sütunun açıklaması (MS_Description / COMMENT) varsa ayrı sütunda
-      const D = data.descriptions || {};
-      const descOf = o => [...new Set([s.target && D[`${String(s.target).split('.').pop().replace(/[\[\]"`]/g, '').toLowerCase().replace(TR_FOLD, trFold)}.${String(o.name).toLowerCase().replace(TR_FOLD, trFold)}`], ...o.sources.filter(x => x.column).map(x => D[`${String(x.table).split('.').pop().replace(/[\[\]"`]/g, '').toLowerCase().replace(TR_FOLD, trFold)}.${String(x.column).toLowerCase().replace(TR_FOLD, trFold)}`])].filter(Boolean).map(e => e.text))].join(' / ');
+      const D = data.descriptions, descOf = o => [...new Set([s.target && findDescription(D, s.target, o.name), ...o.sources.filter(x => x.column).map(x => findDescription(D, x.table, x.column))].filter(Boolean).map(e => e.text))].join(' / ');
       const withDesc = outs.some(o => descOf(o));
       L.push(`${h} ${t(lang, 'doc.h.outputs')}`, '', `| ${t(lang, 'lin.colhead')} | ${t(lang, 'lin.kindhead')} | ${t(lang, 'lin.expr')} | ${t(lang, 'lin.leaves')} |${withDesc ? ` ${t(lang, 'lin.desc')} |` : ''}`, withDesc ? '|---|---|---|---|---|' : '|---|---|---|---|');
       for (const o of outs) {

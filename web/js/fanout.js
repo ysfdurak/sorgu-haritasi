@@ -52,7 +52,7 @@ function detailByName(res, xs, xcol, ys) {
 }
 // Tablo adının tekil biçimleri: orders → order, categories → category, siparisler → siparis; dim_/stg_ öneki atılır
 const stems = n => { const b = n.replace(/^(dim|fact|fct|stg|src|int|raw)_/, ''); return [...new Set([b, b.replace(/ies$/, 'y'), b.replace(/es$/, ''), b.replace(/s$/, ''), b.replace(/l[ae]r[iı]?$/, '')])].filter(x => x.length >= 3 || x === n); };
-const ownId = (table, col) => stems(table).some(x => ['id', '_id', 'key', '_key', '_sk', 'no', '_no', 'kodu', '_kodu', '_kod'].some(e => col === x + e));
+const ownId = (table, col) => stems(table).some(x => ['id', '_id', 'key', '_key', 'sk', '_sk', 'no', '_no', 'kodu', '_kodu', '_kod'].some(e => col === x + e));
 // Şema yokken X'in bu sütunla tek satır verdiği adından anlaşılıyor mu? (musteri.id, customers.customer_id)
 export const keyByName = (res, xs, xcol) => { const b = tableName(res, xs); const rn = low(xcol.parts[xcol.parts.length - 1]); return !!b && (rn === 'id' || ownId(b, rn)); };
 

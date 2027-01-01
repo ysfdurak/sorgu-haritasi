@@ -613,6 +613,76 @@
 "another session"
 ]
 ],
+"noKey": [
+[
+"iki kez eklenmesini"
+],
+[],
+[
+"added twice"
+],
+[],
+[
+"iki kez eklenmesini",
+"added twice"
+]
+],
+"insertOrder": [
+[
+"ekleme sırasıyla saklamaz"
+],
+[],
+[
+"does not keep rows in insert order"
+],
+[],
+[
+"ekleme sırasıyla saklamaz",
+"does not keep rows in insert order"
+]
+],
+"constFunc": [
+[
+"satır satır"
+],
+[],
+[
+"row by row"
+],
+[],
+[
+"satır satır",
+"row by row"
+]
+],
+"cursorOptions": [
+[
+"güncellemeye açık"
+],
+[],
+[
+"updatable"
+],
+[],
+[
+"güncellemeye açık",
+"updatable"
+]
+],
+"settingOff": [
+[
+"nesneyle birlikte saklanır"
+],
+[],
+[
+"stored with the object"
+],
+[],
+[
+"nesneyle birlikte saklanır",
+"stored with the object"
+]
+],
 "procCall": [
 [
 "hata verir"
@@ -779,6 +849,62 @@
 [
 "dil sayfasına",
 "code page"
+]
+],
+"existsAggregate": [
+[
+"bulmasa da bir satır döndürür"
+],
+[],
+[
+"returns one row even when nothing matches"
+],
+[],
+[
+"bulmasa da bir satır döndürür",
+"returns one row even when nothing matches"
+]
+],
+"noEffect": [
+[
+"hiçbir şeyi değiştirmez"
+],
+[],
+[
+"changes nothing"
+],
+[],
+[
+"hiçbir şeyi değiştirmez",
+"changes nothing"
+]
+],
+"weakHash": [
+[
+"aynı özeti veren iki farklı metin"
+],
+[],
+[
+"Two different texts with the same"
+],
+[],
+[
+"aynı özeti veren iki farklı metin",
+"Two different texts with the same"
+]
+],
+"tempConstraint": [
+[
+"tempdb'de tektir"
+],
+[],
+[
+"unique in tempdb"
+],
+[],
+[
+"tempdb'de tektir",
+"unique in tempdb"
 ]
 ],
 "typeNoLength": [

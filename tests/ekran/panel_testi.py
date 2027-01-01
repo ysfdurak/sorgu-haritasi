@@ -5,7 +5,7 @@ PNL-03 "Sorguda düzelt" ve "Bunu yoksay" metni doğru değiştirir (satır sonl
 PNL-05 imleç başka ifadeye geçince harita da geçer · PNL-06 İngilizcede Türkçe kalmaz · PNL-07 dar ve koyu panelde taşma yok
 PNL-08 hızlı ve yarım yazımda, büyük betikte çökmez; hep son metin gösterilir
 PNL-11 dev haritada donmaz · PNL-12 büyük dosyada yazarken eski işler birikmez · PNL-13 tekrarlanan bulgular toplanır, eski dosyanın bulgusu durmaz · PNL-09 ağ isteği ve konsol hatası yok
-PNL-10 SSMS'in varsayılan dar panelinde sekmeler yer değiştirmez, harita okunur (31 Aralık 2026, gerçek SSMS 18'de görüldü)
+PNL-14 liste düzeni: ayrıntı ayrı yerde, liste kaymaz; sıralama, önem süzgeci, ok tuşu, düzeltince sıradaki · PNL-10 SSMS'in varsayılan dar panelinde sekmeler yer değiştirmez, harita okunur (31 Aralık 2026, gerçek SSMS 18'de görüldü)
 """
 import functools, http.server, sys, threading, time
 from pathlib import Path
@@ -61,7 +61,7 @@ with sync_playwright() as p:
     k = s.locator('.bul', has_text='LEFT JOIN fiilen').first; k.locator('.bas').click()
     kontrol('PNL-02 bulgu satıra gider', s.evaluate('sahte.giden.at(-1)') == {'tip': 'git', 'satir': 5}, s.evaluate('sahte.giden.at(-1)'))
     s.screenshot(path='/tmp/panel2.png')
-    n = s.locator('.bul', has_text='NULL').filter(has_text='satır 5').filter(has_not_text='LEFT').first; n.locator('.bas').click()
+    n = s.locator('.bul', has_text='NULL').filter(has=s.locator('[aria-label="satır 5"]')).filter(has_not_text='LEFT').first; n.locator('.bas').click()
     s.get_by_role('button', name='Sorguda düzelt').click(); bekle(s, "sahte.metin.includes('IS NULL')")
     m = s.evaluate('sahte.metin')
     kontrol('PNL-03 düzeltme yalnız o yeri değiştirir', m == SQL.replace('d.kapanis = NULL', 'd.kapanis IS NULL'), m)
@@ -73,6 +73,18 @@ with sync_playwright() as p:
     s.locator('.bul', has_text='LEFT JOIN fiilen').first.locator('.bas').click()
     s.evaluate('sahte.surum++'); s.get_by_role('button', name='Bunu yoksay').click()
     kontrol('PNL-04 sorgu değiştiyse uygulanmaz ve söylenir', 'yeniden deneyin' in s.inner_text('#mesaj') and s.evaluate('sahte.metin') == m)
+    # PNL-14: Power BI penceresindeki liste düzeninin aynısı (31 Aralık 2026)
+    yaz(SQL + ''.join(f"\r\nGO\r\nSELECT TOP 5 a{i} FROM dbo.k{i} WHERE b = {i};" for i in range(30))); s.wait_for_timeout(500)
+    boy = s.locator('.bul').first.bounding_box()['height']; s.locator('.bas').nth(3).click(); y0 = s.locator('.bas').nth(5).bounding_box()['y']; s.locator('.bas').nth(4).click()
+    kontrol('PNL-14 satır seçilince liste kaymaz, ayrıntı listenin altında', abs(s.locator('.bas').nth(5).bounding_box()['y'] - y0) < 1 and s.locator('#ayrinti').bounding_box()['y'] >= s.locator('#govde').bounding_box()['y'] + 200 and boy < 32, [boy, y0])
+    gor = s.evaluate("[...document.querySelectorAll('.bas')].filter(x => x.getBoundingClientRect().bottom <= document.querySelector('#ayrinti').getBoundingClientRect().top).length")
+    kontrol('PNL-14 ayrıntı açıkken en az 10 bulgu görünür', gor >= 10, gor); s.screenshot(path='/tmp/panel5.png')
+    s.keyboard.press('ArrowDown'); kontrol('PNL-14 ok tuşu sıradakine geçer ve sorguda gider', s.locator('.bas').nth(5).get_attribute('aria-current') == 'true' and s.evaluate('sahte.giden.at(-1).tip') == 'git')
+    s.click('[data-sira=satir]'); st = [int(x) for x in s.locator('.bas .st').all_inner_texts()]; kontrol('PNL-14 satıra göre sıralanır', st == sorted(st) and len(st) > 30, st[:12]); s.click('[data-sira=onem]')
+    s.click('[data-suz=mid]'); kontrol('PNL-14 önem gizlenir', 'Orta' not in s.locator('.bas .et').all_inner_texts() and s.locator('.bas').count() > 0); s.click('[data-suz=mid]')
+    yaz(SQL); s.wait_for_timeout(300); once = s.locator('.bul').count(); s.locator('.bas').first.click(); s.get_by_role('button', name='Bunu yoksay').click(); bekle(s, f"document.querySelectorAll('.bul').length < {once}")
+    kontrol('PNL-14 yoksayınca sıradaki seçili kalır', s.locator('.bas').first.get_attribute('aria-current') == 'true')
+    s.set_viewport_size({'width': 1000, 'height': 260}); kontrol('PNL-14 geniş panelde ayrıntı sağda', s.locator('#ayrinti').bounding_box()['x'] > 400); s.screenshot(path='/tmp/panel6.png'); s.set_viewport_size({'width': 420, 'height': 800})
     yaz(SQL); s.click('[data-sekme=harita]'); s.locator('.qmap').wait_for()
     kontrol('PNL-02 kutu sorgudaki yerine gider', (s.locator('.node', has_text='hedef').first.click(), s.evaluate('sahte.giden.at(-1)'))[1] == {'tip': 'git', 'satir': 4}, s.evaluate('sahte.giden.at(-1)'))
     kontrol('PNL-02 kutunun bağları yazar', 'h.depo_id' in s.inner_text('.det'))

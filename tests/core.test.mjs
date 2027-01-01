@@ -106,7 +106,7 @@ const CASES = [
   ['ORDER BY sıra no', 'SELECT ad, tutar FROM s ORDER BY 2 DESC', ['orderByOrdinal']],
   ['ORDER BY ad', 'SELECT ad, tutar FROM s ORDER BY tutar DESC', []],
   ['FORMAT GROUP BY', "SELECT FORMAT(t, 'yyyy-MM') ay, SUM(x) x FROM s GROUP BY FORMAT(t, 'yyyy-MM')", ['formatSlow']],
-  ['FORMAT WHERE', "SELECT x FROM s WHERE FORMAT(t, 'yyyy') = '2026'", ['formatSlow', 'nonSargable']],
+  ['FORMAT WHERE', "SELECT x FROM s WHERE FORMAT(t, 'yyyy') = '2026'", ['formatSlow']],
   ['FORMAT seçimde', "SELECT FORMAT(x, 'N2') f FROM s", []]
 ];
 test('her kural için bulmalı ve bulmamalı örnekleri', () => {

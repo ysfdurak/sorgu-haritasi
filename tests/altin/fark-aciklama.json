@@ -1,170 +1,477 @@
 [
  {
+  "tur": "bulgu − cartesianJoin",
+  "sayi": 78,
+  "ozet": "c6493d53c706",
+  "neden": "İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs)."
+ },
+ {
+  "tur": "bulgu − unusedJoin",
+  "sayi": 77,
+  "ozet": "202bf5742983",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; LEFT JOIN #t ON 1 = 1 toplu işleme kipi kalıbıdır. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs)."
+ },
+ {
+  "tur": "bulgu + noKey",
+  "sayi": 74,
+  "ozet": "a0656e772bf9",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
+ },
+ {
   "tur": "bulgu + unusedDecl",
-  "sayi": 126,
-  "ozet": "11420eb008f9",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
+  "sayi": 69,
+  "ozet": "3c5dc8f707c0",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan. 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kuralların ve örneklerin sayıma yansıması. Dört yeni kuralın altın soruları da sayıya girer.",
+  "eski_neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan. 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kuralların ve örneklerin sayıma yansıması."
  },
  {
-  "tur": "bulgu − selectStarInsert",
-  "sayi": 40,
-  "ozet": "e4afca1cdbec",
-  "neden": "CREATE TABLE … AS SELECT * hedef tabloyu bu sorgudan kurar; sütunlar kayamaz. INSERT INTO … SELECT * söylenmeye devam eder."
+  "tur": "bulgu − unusedCte",
+  "sayi": 58,
+  "ozet": "de30ecc422b7",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; ifadenin bir parçası okunamıyorsa ve ad başka yerde geçiyorsa söylenmez. TOP (SELECT …) de artık okunuyor."
  },
  {
-  "tur": "bulgu − nonSargable",
-  "sayi": 30,
-  "ozet": "c21ac9a9255e",
-  "neden": "Dizinin zaten kullanılamayacağı yerler: <> koşulu, iki tablonun sütunu aynı işlevde, sistem görünümü, geçici tablo, inserted/deleted."
+  "tur": "bulgu − unknownColumn",
+  "sayi": 51,
+  "ozet": "a88ee270f1bb",
+  "neden": "İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs)."
  },
  {
-  "tur": "bulgu + procCall",
-  "sayi": 29,
-  "ozet": "98ac9990712b",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
- },
- {
-  "tur": "bulgu + deprecatedSyntax",
-  "sayi": 23,
-  "ozet": "1c0de2745387",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
- },
- {
-  "tur": "bulgu + cursorState",
-  "sayi": 20,
-  "ozet": "104da37b0b19",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
- },
- {
-  "tur": "bulgu + removedSyntax",
-  "sayi": 15,
-  "ozet": "bbc39ad13f33",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
- },
- {
-  "tur": "bulgu + triggerResult",
-  "sayi": 13,
-  "ozet": "5cb8d5290142",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
- },
- {
-  "tur": "bulgu + addNotNull",
-  "sayi": 13,
-  "ozet": "703e577b0f0b",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
- },
- {
-  "tur": "bulgu + noCheck",
-  "sayi": 12,
-  "ozet": "ee89251ba7ad",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
- },
- {
-  "tur": "bulgu + isNumeric",
-  "sayi": 12,
-  "ozet": "7247004d1fe9",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
+  "tur": "bulgu + cursorOptions",
+  "sayi": 36,
+  "ozet": "002fc34f4317",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
  },
  {
   "tur": "bulgu − topNoOrder",
+  "sayi": 30,
+  "ozet": "69736a4ed1ed",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; TOP (0), hepsi sabit satır ve sayı üretimi: hangi satırın geldiği önemsiz."
+ },
+ {
+  "tur": "bulgu + existsAggregate",
+  "sayi": 27,
+  "ozet": "fa3a157574ed",
+  "neden": "1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kural; GROUP BY'sız toplama hep satır döndürür, EXISTS hep doğrudur. Dört yeni kuralın altın soruları da sayıya girer.",
+  "eski_neden": "1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kural; GROUP BY'sız toplama hep satır döndürür, EXISTS hep doğrudur."
+ },
+ {
+  "tur": "bulgu − nonSargable",
+  "sayi": 27,
+  "ozet": "9ece8b9c0aba",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; baştan % ile LIKE, pencere işlevi ve FORMAT (formatSlow söylüyor): işlevi kaldırmak dizini kullandırmaz ya da aynı yer iki kez söyleniyordu."
+ },
+ {
+  "tur": "bulgu + noEffect",
+  "sayi": 23,
+  "ozet": "1b9ab1a7d6d6",
+  "neden": "1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kural; SET @x = @x, NOT NOT ve geçici tabloda yabancı anahtar. Dört yeni kuralın altın soruları da sayıya girer.",
+  "eski_neden": "1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kural; SET @x = @x, NOT NOT ve geçici tabloda yabancı anahtar."
+ },
+ {
+  "tur": "bulgu + insertOrder",
+  "sayi": 21,
+  "ozet": "a0124914bde4",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
+ },
+ {
+  "tur": "bulgu + settingOff",
+  "sayi": 19,
+  "ozet": "8c4c9acd3725",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan. 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kuralların ve örneklerin sayıma yansıması."
+ },
+ {
+  "tur": "bulgu + sqlInjection",
+  "sayi": 16,
+  "ozet": "5ec451514f84",
+  "neden": "1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): parametre CONCAT, UPPER, ara değişken, DECLARE = ve REPLACE yoluyla da izlenir."
+ },
+ {
+  "tur": "bulgu + tempConstraint",
+  "sayi": 15,
+  "ozet": "b8ab2c6127c2",
+  "neden": "1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kural; geçici tabloda adlı kısıt aynı anda ikinci oturumda hata verir. Dört yeni kuralın altın soruları da sayıya girer.",
+  "eski_neden": "1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kural; geçici tabloda adlı kısıt aynı anda ikinci oturumda hata verir."
+ },
+ {
+  "tur": "bulgu + nonSargable",
+  "sayi": 15,
+  "ozet": "223f9c5b520b",
+  "neden": "1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): hesap içindeki sütun (tutar * 500 > 5000) bilgi düzeyinde söylenir."
+ },
+ {
+  "tur": "bulgu + weakHash",
   "sayi": 12,
-  "ozet": "d48ae1c0cdd8",
-  "neden": "Sınır olmayan TOP (2147483647), sayı ya da örnek veri üretimi, geçici listeyi döngüyle tüketen TOP 1 @x."
+  "ozet": "95e04dbc373c",
+  "neden": "1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni bilgi düzeyi kuralı; MD5 ve SHA1. Dört yeni kuralın altın soruları da sayıya girer.",
+  "eski_neden": "1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni bilgi düzeyi kuralı; MD5 ve SHA1."
  },
  {
-  "tur": "bulgu + xpCmdshell",
-  "sayi": 11,
-  "ozet": "b66989c9fce5",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
+  "tur": "bulgu + deprecatedSyntax",
+  "sayi": 12,
+  "ozet": "e79166df33a4",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
  },
  {
-  "tur": "bulgu + rollbackNoBegin",
-  "sayi": 11,
-  "ozet": "0237be2a4069",
-  "neden": "31 Aralık 2026'da eklenen T-SQL üçüncü grup kuralı; yaygın bir denetim aracının kural listesinde olup bizde olmayan, çalışırken hata veren ya da veriyi etkileyen yazım."
+  "tur": "bulgu + constFunc",
+  "sayi": 9,
+  "ozet": "a5a13f2fe70e",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
+ },
+ {
+  "tur": "bulgu − sqlInjection",
+  "sayi": 8,
+  "ozet": "42e0c7c0d64b",
+  "neden": "1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): aynı ifadede uyarı artık bütün parametreleri tek satırda yazar; eski metnin yerine yenisi gelir."
+ },
+ {
+  "tur": "bulgu − assignManyRows",
+  "sayi": 7,
+  "ozet": "5c0583678c73",
+  "neden": "31 Aralık 2026 gürültü ölçümü: sistem görünümü ve CTE kaynağı tek satır olabilir."
+ },
+ {
+  "tur": "bulgu − existsUncorrelated",
+  "sayi": 7,
+  "ozet": "633e508b36ae",
+  "neden": "İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs)."
+ },
+ {
+  "tur": "bulgu + hardPassword",
+  "sayi": 6,
+  "ozet": "0099ace97d53",
+  "neden": "1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): parola, değişkene atanan metinde de aranır."
  },
  {
   "tur": "bulgu − nolock",
+  "sayi": 6,
+  "ozet": "1ecd7fa7fd23",
+  "neden": "Sorgu başına tek uyarı; tabloların hepsi aynı iletide yazılır."
+ },
+ {
+  "tur": "bulgu − notInNull",
   "sayi": 5,
-  "ozet": "024e32d40535",
-  "neden": "Sistem görünümünde ve yalnız bu bağlantının gördüğü geçici tabloda NOLOCK bir şey bozmaz."
+  "ozet": "06442310dba0",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; sistem görünümünün ad ve kimlik sütunu NULL olamaz."
  },
  {
   "tur": "bulgu − fanOut",
   "sayi": 5,
-  "ozet": "4c7f1d0b7062",
-  "neden": "Kaynak başka bir tablodan kendi kimliğiyle bağlanmışsa tek satır gelir; satırları çoğaltmaz."
+  "ozet": "5725b230b0b6",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; Dim_X.XSK sütunu tablonun kendi anahtarıdır, satırı çoğaltmaz."
  },
  {
-  "tur": "bulgu − andOrPrecedence",
+  "tur": "bulgu + procCall",
   "sayi": 4,
-  "ozet": "8a6b20aa304a",
-  "neden": "a <> b OR a IS NULL AND b IS NOT NULL yaygın 'değişti mi' kalıbıdır; AND önceliği istenen anlamdır."
+  "ozet": "c0fa24834f67",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
+ },
+ {
+  "tur": "bulgu + selfCompare",
+  "sayi": 4,
+  "ozet": "6f680aa6f363",
+  "neden": "1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): değişkenin kendisiyle karşılaştırılması da söylenir."
+ },
+ {
+  "tur": "bulgu − joinFunc",
+  "sayi": 4,
+  "ozet": "e47f7fdc2026",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; SQL Server CAST(tarihsaat AS date) = gun koşulunda dizini kullanır."
+ },
+ {
+  "tur": "bulgu − ansiNullsOff",
+  "sayi": 4,
+  "ozet": "73bcd2a99494",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; ALTER DATABASE … SET ANSI_NULLS OFF betik üreticinin yazdığı varsayılandır, oturumu etkilemez."
+ },
+ {
+  "tur": "bulgu − countColumn",
+  "sayi": 4,
+  "ozet": "2abffaa15f65",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; WHERE sütun <> 0 NULL satırı zaten eler."
+ },
+ {
+  "tur": "bulgu − ageByYear",
+  "sayi": 4,
+  "ozet": "e089c603bc6a",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; DATEADD ile düzeltilen yaş hesabı doğrudur."
+ },
+ {
+  "tur": "bulgu − formatSlow",
+  "sayi": 4,
+  "ozet": "b71df4ea5396",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; yalnız değişkene uygulanan FORMAT satır başına çalışmaz."
+ },
+ {
+  "tur": "bulgu − cartesianComma",
+  "sayi": 4,
+  "ozet": "fcdbe60efc23",
+  "neden": "1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): UPDATE uye … FROM dbo.uye d yazımında hedef ikinci tablo sayılmaz."
+ },
+ {
+  "tur": "bulgu − scalarManyRows",
+  "sayi": 3,
+  "ozet": "1585ef377907",
+  "neden": "31 Aralık 2026 gürültü ölçümü: JSON_ARRAYAGG tek satır döndürür; kaynağı CTE olan alt sorgunun kaç satır verdiği adından anlaşılmaz."
+ },
+ {
+  "tur": "bulgu − avgInt",
+  "sayi": 3,
+  "ozet": "b88413ad66cb",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; CAST(AVG(x) AS INT): tamsayı isteniyor."
+ },
+ {
+  "tur": "bulgu + scalarManyRows",
+  "sayi": 3,
+  "ozet": "579a3ee74032",
+  "neden": "Anahtar biliniyorsa: alt sorgunun bağlandığı sütun tablonun tek satırını belirlemiyor, ikinci eşleşmede sorgu durur."
+ },
+ {
+  "tur": "bulgu + triggerResult",
+  "sayi": 3,
+  "ozet": "d3712638f94e",
+  "neden": "31 Aralık 2026'da eklenen bilgi düzeyi T-SQL kuralı; karşılaştırılan denetim listesinde olup bizde eksik kalanlardan."
+ },
+ {
+  "tur": "bulgu − intDivision",
+  "sayi": 3,
+  "ozet": "0d82a71cc5d4",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; (LEN − LEN(REPLACE)) / LEN bölümü hep tam çıkar."
+ },
+ {
+  "tur": "bulgu + selectStar",
+  "sayi": 1,
+  "ozet": "346aa8eb96f2",
+  "neden": "TOP (SELECT …) okununca sarmalanan sorgunun içi de denetleniyor."
  },
  {
   "tur": "bulgu düzeyi unusedJoin",
-  "sayi": 48,
-  "ozet": "7b69e0519eff",
-  "neden": "INNER JOIN ile geçici tabloya ya da CTE'ye bağlanmak çoğunlukla süzmedir; bilgi düzeyine indi."
+  "sayi": 3457,
+  "ozet": "0c5b75486c93",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; INNER JOIN süzgeç olarak da yazılır, bu yüzden bilgi; LEFT JOIN orta kalır. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs). 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kuralların ve örneklerin sayıma yansıması."
  },
  {
-  "tur": "bulgu düzeyi cartesianComma",
+  "tur": "köken",
+  "sayi": 90,
+  "ozet": "d5550595c571",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs)."
+ },
+ {
+  "tur": "bulgu düzeyi distinctJoin",
+  "sayi": 68,
+  "ozet": "1a54ffadf7cf",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; 27 örneğin hiçbiri hata değildi; bilgi düzeyi."
+ },
+ {
+  "tur": "bulgu düzeyi joinFunc",
+  "sayi": 36,
+  "ozet": "e0d42aa46459",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; bağlanan tablonun sütunu yalınsa dizini kullanılır; bilgi."
+ },
+ {
+  "tur": "bulgu düzeyi selectStarInsert",
+  "sayi": 34,
+  "ozet": "59794e236206",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; geçici tablo, OPENJSON / OPENROWSET ve sütunları iç sorguda yazılı kaynak: bilgi. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs)."
+ },
+ {
+  "tur": "bulgu düzeyi dmlNoWhere",
+  "sayi": 26,
+  "ozet": "72269a087413",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; boşaltıp yeniden doldurma, sütunu kendi değerinden düzeltme, sıfırlayıp yeniden işaretleme: bilgi."
+ },
+ {
+  "tur": "ifadeler",
+  "sayi": 14,
+  "ozet": "2c3c9dface9c",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): UPDATE hedefi FROM'daki tablonun şemalı adına bağlanır."
+ },
+ {
+  "tur": "tablolar",
+  "sayi": 14,
+  "ozet": "0e6b598ef640",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): UPDATE hedefi FROM'daki tablonun şemalı adına bağlanır."
+ },
+ {
+  "tur": "birleşim",
+  "sayi": 14,
+  "ozet": "d2d7f84c97c4",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): UPDATE hedefi FROM'daki tablonun şemalı adına bağlanır."
+ },
+ {
+  "tur": "bildirim − expected",
+  "sayi": 10,
+  "ozet": "a4e86de2b87e",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+ },
+ {
+  "tur": "bildirim − unexpected",
+  "sayi": 10,
+  "ozet": "aa9dbcac902a",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+ },
+ {
+  "tur": "bulgu düzeyi cartesianJoin",
   "sayi": 9,
-  "ozet": "12830181b515",
-  "neden": "Her tablodan kimliği elle yazılmış kayıt seçiliyor; bağlayıcı kayıt eklemek için yazılır, bilgi düzeyine indi."
+  "ozet": "04044662a47e",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; tek kaydı koduyla seçen bağ ve yalnız sol tabloya koşullu dış birleşim: bilgi."
  },
  {
-  "tur": "bulgu düzeyi topNoOrder",
-  "sayi": 4,
-  "ozet": "6a241c28a32b",
-  "neden": "SELECT TOP 10 * FROM tablo ve sistem görünümünden TOP göz atma sorgusudur; bilgi düzeyine indi."
+  "tur": "bulgu düzeyi countColumn",
+  "sayi": 5,
+  "ozet": "dbbfb9b79d55",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; kimlik sütununu saymak satırı saymaktır; bilgi."
+ },
+ {
+  "tur": "bulgu düzeyi joinOr",
+  "sayi": 5,
+  "ozet": "bfeeefed12d7",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; sistem görünümü ve geçici tablo küçüktür; bilgi."
+ },
+ {
+  "tur": "bulgu düzeyi nonSargable",
+  "sayi": 5,
+  "ozet": "6a41cebc0287",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; LEN için dizine uygun yazım yoktur; bilgi."
+ },
+ {
+  "tur": "bulgu düzeyi fanOut",
+  "sayi": 3,
+  "ozet": "1d33ffbd9d70",
+  "neden": "31 Aralık 2026 gürültü ölçümü: daha önce bakılmamış depolardan uyarılar tek tek okundu; yalnız sistem görünümleri; bilgi."
+ },
+ {
+  "tur": "bildirim + unresolved",
+  "sayi": 2,
+  "ozet": "0b2702540c55",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+ },
+ {
+  "tur": "bildirim − unknownAlias",
+  "sayi": 1,
+  "ozet": "6980478572d9",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
  },
  {
   "tur": "bulgu önem sırası",
-  "sayi": 436,
-  "ozet": "4ab652a322c3",
-  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
+  "sayi": 4237,
+  "ozet": "24b35ec1a321",
+  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs). 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kuralların ve örneklerin sayıma yansıması. Dört yeni kuralın altın soruları da sayıya girer.",
+  "eski_neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs). 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kuralların ve örneklerin sayıma yansıması."
  },
  {
   "tur": "puan",
-  "sayi": 371,
-  "ozet": "86ceefe82b57",
-  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
+  "sayi": 2068,
+  "ozet": "1ebd75405e04",
+  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs). 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kuralların ve örneklerin sayıma yansıması. Dört yeni kuralın altın soruları da sayıya girer.",
+  "eski_neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs). 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): yeni kuralların ve örneklerin sayıma yansıması."
  },
  {
-  "tur": "klasör: files",
-  "sayi": 2,
-  "ozet": "b69a6081939d",
-  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
+  "tur": "koşulda kullanım",
+  "sayi": 97,
+  "ozet": "7eb898a88954",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs). 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): UPDATE hedefi FROM'daki tablonun şemalı adına bağlanır."
+ },
+ {
+  "tur": "sayaçlar",
+  "sayi": 21,
+  "ozet": "78dd962a8293",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs). 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): UPDATE hedefi FROM'daki tablonun şemalı adına bağlanır."
+ },
+ {
+  "tur": "sütun sırası",
+  "sayi": 17,
+  "ozet": "b96bbbbba448",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs)."
+ },
+ {
+  "tur": "sütun türü",
+  "sayi": 17,
+  "ozet": "16ce2ad1e009",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs)."
+ },
+ {
+  "tur": "sütun ifadesi",
+  "sayi": 17,
+  "ozet": "fa993b3cc040",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs)."
+ },
+ {
+  "tur": "haritadaki satır",
+  "sayi": 14,
+  "ozet": "74c4e52ff5e0",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor. 1 Ocak 2027, başka bir aracın kendi test dosyalarıyla sınama (tests/rakip-dosyalari.test.mjs): UPDATE hedefi FROM'daki tablonun şemalı adına bağlanır."
+ },
+ {
+  "tur": "sürüm farkı",
+  "sayi": 13,
+  "ozet": "df670ed6f1a6",
+  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması."
  },
  {
   "tur": "klasör: totals",
-  "sayi": 2,
-  "ozet": "8f7dcefb62af",
-  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
+  "sayi": 11,
+  "ozet": "c1db01d7f615",
+  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs)."
+ },
+ {
+  "tur": "ifade sırası",
+  "sayi": 10,
+  "ozet": "a85fbed16bdb",
+  "neden": "TOP (SELECT …) artık okunuyor (31 Aralık 2026): alt sorgunun tablosu haritaya giriyor, ifade üçe bölünmüyor."
+ },
+ {
+  "tur": "klasör: files",
+  "sayi": 9,
+  "ozet": "aaf5f0505516",
+  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması."
  },
  {
   "tur": "klasör: ruleCounts",
-  "sayi": 2,
-  "ozet": "45c19d9da16f",
-  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
- },
- {
-  "tur": "klasör: score",
-  "sayi": 2,
-  "ozet": "2187a0947d2b",
-  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
- },
- {
-  "tur": "MCP surum_karsilastir",
-  "sayi": 1,
-  "ozet": "dcdcf00c716f",
-  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
+  "sayi": 5,
+  "ozet": "58d8a23d9188",
+  "neden": "Yeni T-SQL kurallarının sayım, sıra ve puana yansıması."
  },
  {
   "tur": "MCP proje_tara",
+  "sayi": 5,
+  "ozet": "c7d0b4e36c3f",
+  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması. İki şemada aynı adlı tablo (satis.Siparis, arsiv.Siparis) takma adsız yazılınca sütun ilk yazılana bağlanıyordu; artık yazılan şemaya gider (tests/ayni-adli-tablo.test.mjs)."
+ },
+ {
+  "tur": "kontrol sorgusu dmlNoWhere",
+  "sayi": 4,
+  "ozet": "fc4a45feaa4e",
+  "neden": "31 Aralık 2026 gürültü ölçümü: dbo.##tablo geçici sayılır: iletisi ve önemi geçici tablonunki, kontrol sorgusu önerilmez."
+ },
+ {
+  "tur": "klasör: powerbi",
+  "sayi": 4,
+  "ozet": "d4b54399bda7",
+  "neden": "Ortak Power BI motoru Measure Sieve 1.8.0'a eşitlendi: sütun kaydına dataCategory ve distinct alanları eklendi, kullanım kararı aynı kaldı."
+ },
+ {
+  "tur": "klasör: glossary",
+  "sayi": 2,
+  "ozet": "0c5d6fa85f98",
+  "neden": "İki şemadaki aynı adlı tabloların açıklamaları ayrı tutulur; sözlükte şema önekiyle görünür."
+ },
+ {
+  "tur": "klasör: score",
   "sayi": 1,
-  "ozet": "9e9dae488c3a",
-  "neden": "Yukarıdaki kural ve düzey değişikliklerinin sayım, sıra ve puana yansıması."
+  "ozet": "74a59d505593",
+  "neden": "Yukarıdaki düzey ve kural değişikliklerinin sıra, sayım ve puana yansıması."
+ },
+ {
+  "tur": "bulgu metni TR dmlNoWhere",
+  "sayi": 4,
+  "ozet": "2567a917a9c5",
+  "neden": "31 Aralık 2026 gürültü ölçümü: dbo.##tablo geçici sayılır: iletisi ve önemi geçici tablonunki, kontrol sorgusu önerilmez."
+ },
+ {
+  "tur": "bulgu metni EN dmlNoWhere",
+  "sayi": 4,
+  "ozet": "c8ccade5e995",
+  "neden": "31 Aralık 2026 gürültü ölçümü: dbo.##tablo geçici sayılır: iletisi ve önemi geçici tablonunki, kontrol sorgusu önerilmez."
  }
 ]

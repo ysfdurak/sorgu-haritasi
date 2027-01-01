@@ -32,7 +32,7 @@ KURAL2 = [
  ("cartesianComma", "-", "oracle", "SELECT s.id, m.ad\nFROM satis s, musteri m\nWHERE m.id = s.musteri_id AND s.gun < SYSDATE", []),
  ("unusedJoin", "-", "postgres mysql", "SELECT s.id\nFROM satis s\nCROSS JOIN musteri m", []),
  ("unusedJoin", "-", "tsql postgres", "SELECT *\nFROM satis s\nJOIN musteri m ON m.id = s.musteri_id", []),
- ("unusedJoin", "+", "tsql postgres", "SELECT s.id\nFROM satis s\nJOIN musteri m ON m.id = s.musteri_id", [("unusedJoin", "mid", 3)]),
+ ("unusedJoin", "+", "tsql postgres", "SELECT s.id\nFROM satis s\nJOIN musteri m ON m.id = s.musteri_id", [("unusedJoin", "info", 3)]),
  ("distinctJoin", "-", "tsql postgres", "SELECT DISTINCT s.a, m.b\nFROM satis s\nCROSS JOIN musteri m", []),
  # süzme dalları
  ("nonSargable", "+", "tsql postgres mysql", S + "'AB' = UPPER(s.kod)", [("nonSargable", "mid", 3)]),
@@ -94,7 +94,7 @@ KURAL2 = [
  ("implicitConv", "+", "tsql", S + "5 = s.kod", [("implicitConv", "mid", 3)], {"sema": SEMA}),
  ("implicitConv", "-", "tsql postgres", "SELECT CASE WHEN s.kod = 5 THEN 1 END AS x\nFROM satis s", [], {"sema": SEMA}),
  ("implicitConv", "-", "tsql postgres", S + "s.kod = 5", []),
- ("formatSlow", "+", "tsql", J + "JOIN musteri m ON FORMAT(s.gun, 'yyyy') = m.yil", [("formatSlow", "mid", 3), ("joinFunc", "mid", 3)]),
+ ("formatSlow", "+", "tsql", J + "JOIN musteri m ON FORMAT(s.gun, 'yyyy') = m.yil", [("formatSlow", "mid", 3), ("joinFunc", "info", 3)]),
  ("nolock", "+", "tsql", "SELECT s.id, m.ad\nFROM satis s\nJOIN musteri m WITH (READUNCOMMITTED) ON m.id = s.mid", [("nolock", "mid", 3)]),
  # şema
  ("unknownColumn", "-", "oracle", "SELECT s.id, s.ROWID AS r\nFROM satis s\nWHERE ROWNUM < 5\nORDER BY s.id", None, {"sema": SEMA}),

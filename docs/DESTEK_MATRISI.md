@@ -136,7 +136,7 @@ Sınırlar: kalan uyarıların hepsi elle okunmadı, her lehçe ve kural için r
 
 ## Yayımlanmış kural listesiyle karşılaştırma ve gereksiz uyarı ölçümü (31 Aralık 2026)
 
-- **Kural listesi:** Yaygın bir SQL Server denetim aracının herkese açık 128 kuralının her biri için kendi yazdığımız bir hatalı, bir doğru örnek denendi. 0.12.0 19'unu söylüyordu; 11 yeni kuralla 60'ını söylüyor. Kalanların çoğu yazım, adlandırma ya da bilerek yazılan ipuçları (`OPTION`, `INDEX`, `WAITFOR`); bunları almadık. Aracın kendisi çalıştırılmadı, sayı onun başarısını göstermez.
+- **Kural listesi:** Yaygın bir SQL Server denetim aracının herkese açık 128 kuralının her biri için kendi yazdığımız bir hatalı, bir doğru örnek denendi. 0.12.0 19'unu söylüyordu; 16 yeni kuralla 72'sini söylüyor (kalanlar: [kural karşılaştırması](KURAL_KARSILASTIRMASI.md)). Kalanların çoğu yazım, adlandırma ya da bilerek yazılan ipuçları (`OPTION`, `INDEX`, `WAITFOR`); bunları almadık. Aracın kendisi çalıştırılmadı, sayı onun başarısını göstermez.
 - **Gereksiz uyarı:** 110 gerçek SQL Server dosyasında orta ve yüksek düzeyde 233 uyarının yaklaşık 103'ü (%44) okununca işe yaramaz çıktı (sistem görünümünde `NOLOCK` 53, `CREATE TABLE … AS SELECT *` 13, sayı üreten `TOP`). Düzeltmeden sonra 109 uyarı kaldı.
 - **Düzeltirken bakılmamış 150 dosyada:** 256 uyarı 136'ya indi. Bu dosyalar okununca iki kalıp daha bulundu (`inserted` tablosu, geçici listeyi tüketen `TOP 1 @x`) ve 116'ya indi.
 - **2.525 T-SQL dosyasında** yeni "yüksek" kurallardan (yordam çağrısı, imleç, kaldırılmış yazım) hiç uyarı çıkmadı: çalışan kodda boşuna söylemiyorlar.

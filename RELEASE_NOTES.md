@@ -1,5 +1,25 @@
 # Sürüm notları
 
+## 0.13.0 · 31 Aralık 2026
+
+**SSMS'in içinde panel.** Bulgular, harita ve sütunların kaynağı sorgunun yanında durur, yazmayı bırakınca kendiliğinden yenilenir. Kaydetmek ya da tarayıcıya geçmek gerekmez.
+
+- **Liste düzeni.** Her bulgu tek satır; önem, ad ya da satıra göre sıralanır, düzeyler gizlenebilir. Seçilenin ayrıntısı ayrı yerde açılır, liste kaymaz. Ok tuşlarıyla gezilir; düzeltince sıradakine geçer.
+- **SQL enjeksiyonunda kaçak kapandı.** Parametre artık `CONCAT`, `UPPER`, ara değişken, `DECLARE @sql … =` ya da `REPLACE` yoluyla çalıştırılan metne ulaşsa da bulunur. Yaygın bir aracın kendi 10 örneğinde 5'ten 9'a çıktı; `QUOTENAME` ile sarılan yine söylenmez.
+- **Yaygın bir aracın kendi test dosyalarından dört kural daha.** Hep doğru çıkan `EXISTS (SELECT COUNT(*) …)`, geçici tabloda adlı kısıt (aynı anda ikinci oturum hata alır), etkisi olmayan yazım (`SET @x = @x`, `NOT NOT`), zayıf özet (`MD5`, `SHA1`). Koda yazılmış parola değişkende de aranır.
+- **16 yeni T-SQL kuralı (bu sürümle toplam 94).** Yordam çağrısında eksik, fazla ya da yanlış parametre, tanımsız ya da açılmamış imleç, varsayılansız zorunlu sütun, kaldırılmış yazım, kullanılmayan değişken, başkasının işlemini geri alma, anahtarsız tablo ve ötekiler.
+- **Gereksiz uyarılar azaldı.** 425 açık kaynak depo tarandı, 400 uyarı tek tek okundu. Orta ve yüksek uyarılarda gereksiz olanların payı, hiç bakılmamış dosyalarda %45'ten %13'e indi (son ölçüm: 95 depo, 40 örnek). Boşaltıp yeniden doldurma, `TOP (0)`, süzgeç olarak yazılan `INNER JOIN`, sistem görünümleri ve benzerleri artık söylenmez ya da bilgi düzeyindedir.
+- **İki şemada aynı adlı tablo.** `satis.Siparis` ile `arsiv.Siparis` takma ad verilmeden birleştirilince sütun yanlış tabloya bağlanıyor, sağlam sorguya "yüksek" uyarı çıkıyordu. Sütun açıklamaları da artık karışmaz.
+- **Son seçtiğin dosya açılır.** Büyük dosya okunurken başka dosya seçilirse eskisi geç gelip ekranı ezmez.
+- **`TOP (SELECT …)` okunur.** Eskiden aynı ifadedeki CTE'lere yanlışlıkla "kullanılmıyor" deniyordu.
+- **GitHub eylemi.** `uses: ysfdurak/sorgu-haritasi@v0.13.0` bulguyu PR'da satırın yanında gösterir. Alt klasör taranınca satır notunun yanlış dosyayı göstermesi düzeltildi. SARIF çıktısı eklendi.
+- **Görselden tabloya zincir.** Power BI görselindeki sayının geçtiği ölçü, görünüm ve tablolar tek ekranda.
+- Neyimiz eksik: [kural karşılaştırması](docs/KURAL_KARSILASTIRMASI.md).
+
+SSMS 21 ve 22: `sorgu-haritasi-0.13.0-ssms-panel.zip` içindeki `.vsix`. SSMS 18, 19, 20: aynı zip'teki klasörde `kur.ps1`. SSMS 18 ve 22'de denendi; 19, 20 ve 21'de henüz denenmedi. Microsoft üçüncü taraf SSMS eklentilerini desteklemez ama engellemez.
+
+- **English.** A panel inside SSMS shows findings, the query map and column sources next to your query and refreshes when you stop typing; no saving, no browser. Findings are one line each, sortable, with details in a separate area. 16 new T-SQL rules (90 in total), including wrong or missing procedure parameters, undeclared or unopened cursors, required columns without a default and removed syntax. Fewer unhelpful warnings: we scanned 425 open-source repositories and read 400 warnings one by one, and on files we had never looked at the share of unhelpful medium and high warnings fell from 45% to 13% (last check: 95 repositories, 40 samples). `TOP (SELECT …)` is now read. New GitHub Action (`ysfdurak/sorgu-haritasi@v0.13.0`) and SARIF output. Package: `sorgu-haritasi-0.13.0-ssms-panel.zip` (`.vsix` for SSMS 21/22, folder with `kur.ps1` for 18-20). Tested in SSMS 18 and 22.
+
 ## 0.12.0 · 30 Aralık 2026
 
 **SQL Server Management Studio (SSMS) menüsünden çalışır.** Sorguyu kaydedin, Tools menüsünden "Sorgu Haritası"nı seçin: bulgular Output penceresinde satır numarasıyla çıkar, çift tıklayınca o satıra gider. Haritayı tarayıcıda açan ikinci komut isteğe bağlıdır.
