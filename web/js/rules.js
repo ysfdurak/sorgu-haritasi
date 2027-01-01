@@ -46,6 +46,14 @@ const family = t => /char|text|string|clob/i.test(t) ? 'text' : /int|numeric|dec
 
 const COUNT_FNS = new Set(['COUNT', 'COUNT_BIG', 'COUNTIF']);
 // Saat dilimi taşımayan tarih türleri: YEAR(x) = 2026 ile aralık koşulu aynı satırları seçer
+/** YEAR(sütun) = yıl yerine aralık. Üst sınır tarih türünün son yılında yazılmaz: 10000-01-01 diye bir tarih yoktur, sorgu dönüştürme hatası verir
+ *  (açık uçlu geçerlilik: YEAR(bitis) = 9999). Türün hiç tutamayacağı yılda öneri yoktur. */
+const YIL_SINIRI = { smalldatetime: [1900, 2079], datetime: [1753, 9999] };
+function yilAraligi(col, yr, type) {
+  const [ilk, son] = YIL_SINIRI[String(type || '').toLowerCase().trim()] || [1000, 9999];
+  if (yr < ilk || yr > son) return null;
+  return `${col} >= '${yr}-01-01'` + (yr < son ? ` AND ${col} < '${yr + 1}-01-01'` : '');
+}
 const PLAIN_DATE = /^(date|datetime|datetime2|smalldatetime)$/i;
 const isIntLit = e => e && e.k === 'lit' && e.lt === 'num' && /^-?\d+$/.test(String(e.v));
 const isStrLit = e => e && e.k === 'lit' && e.lt === 'str';
@@ -109,7 +117,7 @@ export function runRules(res) {
   const fromText = (sel) => { if (!sel || !sel.from || !sel.from.length) return null; const a = sel.from[0], z = sel.from[sel.from.length - 1]; return a.s != null && z.end != null ? sql.slice(a.s, z.end) : null; };
   const srcRef = s => s && s.kind === 'table' ? (s.alias && s.alias !== String(s.name).split('.').pop() ? `${s.name} ${s.alias}` : s.name) : null;
   const onText = e => e.k === 'bin' && e.op === 'OR' && !e.paren ? `(${src(e)})` : src(e);
-  const nextDay = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); if (!m) return null; const x = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + 1)); return x.toISOString().slice(0, 10); };
+  const nextDay = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); if (!m) return null; const x = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + 1)); return x.getUTCFullYear() > 9999 ? null : x.toISOString().slice(0, 10); /* 10000-01-01 diye bir tarih yok */ };
 
   // İfadenin yapısal anahtarı: takma ad ve boşluk farkını eler, metin sabitlerine dokunmaz (GROUP BY eşleştirmesi)
   const exprKey = (e) => {
@@ -419,7 +427,8 @@ export function runRules(res) {
           if (new Set(colsOf(s).map(x => x.ref && x.ref.src)).size > 1 || colsOf(s).some(x => x.ref && x.ref.outer)) return false; // iki tablonun sütunu aynı işlevde: tek sütunun dizini zaten kullanılamaz
           if (dialect === 'tsql' && inner.every(x => sistemTablosu(x.ref.src) || geciciTablo(x.ref.src) || /^(inserted|deleted)$/i.test(x.ref.src.name || ''))) return false;
           const yr = s.k === 'fn' && s.u === 'YEAR' && c.k === 'bin' && c.op === '=' && rest[0] && rest[0].k === 'lit' && /^\d{4}$/.test(String(rest[0].v)) ? +rest[0].v : null;
-          add('nonSargable', s.k === 'fn' && /^(LEN|LENGTH|DATALENGTH|CHAR_LENGTH)$/.test(s.u) ? 'info' : 'mid', { ...at, line: c.line, s: c.s }, fx({ cond: snip(c), fn: s.k === 'fn' ? s.u : 'CAST', col: inner[0].parts.join('.'), year: s.k === 'fn' && s.u === 'YEAR' && others[0] && others[0].k === 'lit' ? others[0].v : null }, yr ? src(c) : null, yr ? `${src(inner[0])} >= '${yr}-01-01' AND ${src(inner[0])} < '${yr + 1}-01-01'` : null, c, !!yr && !!res.colType && s.args.length === 1 && s.args[0] === inner[0] && PLAIN_DATE.test(res.colType(inner[0]) || '')));
+          const aralik = yr ? yilAraligi(src(inner[0]), yr, res.colType ? res.colType(inner[0]) : '') : null;
+          add('nonSargable', s.k === 'fn' && /^(LEN|LENGTH|DATALENGTH|CHAR_LENGTH)$/.test(s.u) ? 'info' : 'mid', { ...at, line: c.line, s: c.s }, fx({ cond: snip(c), fn: s.k === 'fn' ? s.u : 'CAST', col: inner[0].parts.join('.'), year: s.k === 'fn' && s.u === 'YEAR' && others[0] && others[0].k === 'lit' ? others[0].v : null /* bulgunun kimliğine girer (cli.mjs key): adı ve değeri değişmez */ }, aralik ? src(c) : null, aralik, c, !!yr && !!res.colType && s.args.length === 1 && s.args[0] === inner[0] && PLAIN_DATE.test(res.colType(inner[0]) || '')));
           return true;
         };
         // tutar * 500 > 5000: sütun hesabın içinde kaldığı için dizini kullanılamaz

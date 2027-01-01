@@ -681,5 +681,35 @@
   "sayi": 2,
   "ozet": "6f5513db432d",
   "neden": "Yeni pinnedYear uyarısı: sayfa süzgeci geçen yıla sabitlenmiş iki test projesinde bulgu eklendi, başka alan değişmedi (tests/zincir.test.mjs)."
+ },
+ {
+  "tur": "öneri nonSargable",
+  "sayi": 62,
+  "ozet": "6d348ca9b216",
+  "neden": "YEAR(sütun) = yıl önerisi tarih türünün sınırını aşmaz: 9999'da yalnız alt sınır yazılır, türün tutamadığı yılda (ör. datetime için 1752) öneri çıkmaz (tests/tarih-siniri.test.mjs)."
+ },
+ {
+  "tur": "öneri betweenDate",
+  "sayi": 7,
+  "ozet": "50cb0395c28e",
+  "neden": "BETWEEN … AND '9999-12-31' için var olmayan '+010000-01' tarihi önerilmez (tests/tarih-siniri.test.mjs)."
+ },
+ {
+  "tur": "kontrol sorgusu betweenDate",
+  "sayi": 7,
+  "ozet": "a8b8761ee73b",
+  "neden": "Öneriyle aynı neden: 9999-12-31'den sonraki gün yok, kontrol sorgusu da yazılmaz."
+ },
+ {
+  "tur": "bulgu metni TR nonSargable",
+  "sayi": 86,
+  "ozet": "7e8728e79753",
+  "neden": "Açıklama önerinin kendisinden kurulur: eşitlik dışındaki koşulda (> , <=) eskiden yanlış aralık yazıyordu, 9999'da 10000-01-01 yazıyordu."
+ },
+ {
+  "tur": "bulgu metni EN nonSargable",
+  "sayi": 86,
+  "ozet": "098d89e9bca6",
+  "neden": "Açıklama önerinin kendisinden kurulur: eşitlik dışındaki koşulda (> , <=) eskiden yanlış aralık yazıyordu, 9999'da 10000-01-01 yazıyordu."
  }
 ]

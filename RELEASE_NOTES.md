@@ -1,5 +1,10 @@
 # Sürüm notları
 
+## Yayınlanmadı
+
+- **Düzeltme: `YEAR(bitis) = 9999` önerisi sorguyu bozmuyor.** Açık uçlu geçerlilik koşuluna `< '10000-01-01'` yazılıyordu; böyle bir tarih olmadığı için SQL Server hata verir. Artık yalnız `>= '9999-01-01'` önerilir. `BETWEEN … AND '9999-12-31'` ve `smalldatetime` sütununda 2079 için de aynı.
+- **English.** The "safe" suggestion for `YEAR(end_date) = 9999` no longer writes the non-existent date 10000-01-01.
+
 ## 0.13.2 · 1 Ocak 2027
 
 **Sütunun nereden geldiği daha doğru. Köken çıkaran üç açık kaynak aracın kendi sınavları ilk kez koşuldu; çıkan hatalar kapatıldı.**
