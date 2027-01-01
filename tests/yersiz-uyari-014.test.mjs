@@ -2,9 +2,10 @@
 // Her satırda iki sorgu var: ilkinde uyarı çıkmaz (ya da bilgi notudur), benzeri olan ikincide hâlâ çıkar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { YAVAS, dizinler } from './dizinli.mjs';
 import { run } from '../web/js/core.js';
 
-const sev = (q, kural, dialect) => { const f = run(q, { dialect }).findings.find(x => x.rule === kural); return f ? f.sev : ''; };
+const sev = (q, kural, dialect) => { const f = run(q, YAVAS.test(kural) ? { dialect, schema: 'CREATE TABLE dbo.zz (a int);\n' + dizinler(q) } : { dialect }).findings.find(x => x.rule === kural); return f ? f.sev : ''; };
 const CIFT = [
   // [lehçe, kural, yersiz sorgu, beklenen, gerçek sorgu, beklenen]
   ['mysql', 'cartesianJoin', 'DELETE t1, t2 FROM t1 INNER JOIN t2 ON t1.id = t2.id WHERE t1.x = 0', '', 'SELECT t1.a, t2.b FROM t1 INNER JOIN t2 ON t1.id = t1.ust WHERE t1.x = 0', 'high'],
@@ -26,7 +27,7 @@ const CIFT = [
   ['mysql', 'fanOut', 'SELECT a.artist_id, COUNT(a.artist_id) AS n FROM track t JOIN album b ON b.album_id = t.album_id JOIN artist a ON a.artist_id = b.artist_id GROUP BY a.artist_id', '', 'SELECT a.ulke, COUNT(a.artist_id) AS n FROM track t JOIN album b ON b.album_id = t.album_id JOIN artist a ON a.artist_id = b.artist_id GROUP BY a.ulke', 'mid'],
   ['bigquery', 'cartesianComma', "SELECT i.x = u.x AS e FROM v i, v u WHERE i.ulke = 'IND' AND u.ulke = 'ULK'", 'info', "SELECT i.x = u.x AS e FROM v i, w u WHERE i.ulke = 'IND'", 'high'],
   ['postgres', 'eqNull', 'SELECT p.a FROM p WHERE p.barkod = {{barkod}}', '', 'SELECT p.a FROM p WHERE p.barkod = NULL', 'high'],
-  ['postgres', 'unusedCte', 'WITH a AS (SELECT id, x FROM t), b AS (UPDATE p SET x = a.x FROM a WHERE p.id = a.id RETURNING p.id) UPDATE q SET y = 1 FROM b WHERE q.id = b.id;', '', 'WITH a AS (SELECT id FROM t) SELECT k.id FROM k', 'mid'],
+  ['postgres', 'unusedCte', 'WITH a AS (SELECT id, x FROM t), b AS (UPDATE p SET x = a.x FROM a WHERE p.id = a.id RETURNING p.id) UPDATE q SET y = 1 FROM b WHERE q.id = b.id;', '', 'WITH a AS (SELECT id FROM t) SELECT k.id FROM k', 'info'],
   ['snowflake', 'groupByMissing', 'CREATE OR REPLACE PROCEDURE p(gun DATE)\nRETURNS STRING\nLANGUAGE SQL\nAS\n$$\nBEGIN\n INSERT INTO d SELECT gun, COUNT(*) AS v FROM q;\n RETURN 1;\nEND;\n$$;', '', 'CREATE OR REPLACE PROCEDURE p(x DATE)\nRETURNS STRING\nLANGUAGE SQL\nAS\n$$\nBEGIN\n INSERT INTO d SELECT gun, COUNT(*) AS v FROM q;\n RETURN 1;\nEND;\n$$;', 'high'],
   ['tsql', 'nonSargable', 'SELECT a FROM dbo.t WHERE ABS(v) = 6', 'info', "SELECT a FROM dbo.t WHERE UPPER(ad) = 'X'", 'mid'],
 ];

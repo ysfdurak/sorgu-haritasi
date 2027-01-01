@@ -35,9 +35,9 @@ KURAL2 = [
  ("unusedJoin", "+", "tsql postgres", "SELECT s.id\nFROM satis s\nJOIN musteri m ON m.id = s.musteri_id", [("unusedJoin", "info", 3)]),
  ("distinctJoin", "-", "tsql postgres", "SELECT DISTINCT s.a, m.b\nFROM satis s\nCROSS JOIN musteri m", []),
  # süzme dalları
- ("nonSargable", "+", "tsql postgres mysql", S + "'AB' = UPPER(s.kod)", [("nonSargable", "mid", 3)]),
- ("nonSargable", "+", "tsql mysql", S + "YEAR(s.gun) BETWEEN 2024 AND 2025", [("nonSargable", "mid", 3)]),
- ("nonSargable", "+", "tsql mysql", S + "YEAR(s.gun) IN (2024, 2025)", [("nonSargable", "mid", 3)]),
+ ("nonSargable", "+", "tsql postgres mysql", S + "'AB' = UPPER(s.kod)", [("nonSargable", "info", 3)]),
+ ("nonSargable", "+", "tsql mysql", S + "YEAR(s.gun) BETWEEN 2024 AND 2025", [("nonSargable", "info", 3)]),
+ ("nonSargable", "+", "tsql mysql", S + "YEAR(s.gun) IN (2024, 2025)", [("nonSargable", "info", 3)]),
  ("nonSargable", "-", "tsql postgres", S + "UPPER(s.a) = s.b", []),
  ("nonSargable", "-", "tsql mysql", "SELECT YEAR(s.gun) AS y, COUNT(*) AS n\nFROM satis s\nGROUP BY YEAR(s.gun)\nHAVING YEAR(s.gun) > 2020", []),
  ("leadingWildcard", "+", "tsql postgres", S + "s.ad LIKE '_n%'", [("leadingWildcard", "info", 3)]),
@@ -117,7 +117,7 @@ KURAL2 = [
  ("countStarOuter", "+", "tsql postgres", "SELECT m.id, COUNT(*) AS n\nFROM satis s\nRIGHT JOIN musteri m ON s.musteri_id = m.id\nGROUP BY m.id", [("countStarOuter", "mid", 1)]),
  ("countStarOuter", "-", "tsql postgres", "SELECT s.id, COUNT(*) AS n\nFROM satis s\nLEFT JOIN musteri m ON m.id = s.musteri_id\nGROUP BY s.id", None),
  ("ambiguousCol", "+", "postgres tsql", "SELECT s.id\nFROM satis s\nJOIN musteri m ON m.id = s.mid\nWHERE m.a = 1 AND durum = 2", [("ambiguousCol", "info", 4)]),
- ("unusedCte", "+", "postgres tsql", "WITH a AS (SELECT t.x FROM t), b AS (SELECT a.x FROM a)\nSELECT u.y\nFROM u", [("unusedCte", "mid", 1)]),
+ ("unusedCte", "+", "postgres tsql", "WITH a AS (SELECT t.x FROM t), b AS (SELECT a.x FROM a)\nSELECT u.y\nFROM u", [("unusedCte", "info", 1)]),
  ("mergeDeleteBySource", "-", "tsql", "MERGE INTO hedef h\nUSING kaynak k ON h.id = k.id\nWHEN MATCHED THEN DELETE;", []),
 ]
 # None: tam liste yerine yalnız bu kuralın varlığı/yokluğu sorulur (öteki bulgular ayrı satırların konusu)

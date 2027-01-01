@@ -7,7 +7,7 @@ import json, random
 from bi import bi_model, bi_dosya
 
 Q = "WITH q AS (\n  SELECT s.durum, s.tutar, s.adet, s.tur FROM dbo.satis s WHERE s.tur = 1\n)\nSELECT q.durum, SUM(q.tutar) AS ciro\nFROM q\nJOIN dbo.musteri m ON m.kod = q.adet\nWHERE m.aktif > 1\nGROUP BY q.durum\nHAVING MAX(q.adet) > 2\nORDER BY q.durum"
-KARISIK = "SELECT s.a / s.b AS x\nFROM t s\nWHERE s.a = NULL AND s.c LIKE '%x' AND UPPER(s.d) = 'A'"  # 1 yüksek, 1 orta, 2 bilgi
+KARISIK = "SELECT s.a / s.b AS x\nFROM t s\nWHERE s.a = NULL AND s.c LIKE '%x' AND (s.c = 'B' OR s.d = 'A' AND s.b = 2)"  # 1 yüksek, 1 orta, 2 bilgi
 IKI = "SELECT s.a FROM t s;\nSELECT TOP 5 s.b FROM u s;"
 AKIS = {"a.sql": "INSERT INTO dbo.ara (id, tutar) SELECT s.id, s.tutar FROM dbo.ham s", "b.sql": "INSERT INTO dbo.son (id, ciro) SELECT x.id, SUM(x.tutar) FROM dbo.ara x GROUP BY x.id", "alt/c.sql": "SELECT TOP 5 z.id FROM dbo.son z", "d.sql": "SELECT s.id FROM dbo.ham s WHERE s.durum = NULL"}
 SEMA = "CREATE TABLE satis (id int NOT NULL PRIMARY KEY, gun date, tutar decimal(9,2))"
@@ -127,7 +127,7 @@ MCP = [
  ("zinciri_izle: desen dışındaki dosya zincire girmez", "zinciri_izle", {"klasor": "{k}", "desen": "tmdl$", "oge": "S[Top]", **ts}, {"ambar": (r"dbo\.ozet", V), "okunmayan dosya": (r"dbo\.ham", Y)}, {"dosyalar": "ZINCIR"}),
  ("zinciri_izle: olmayan sütun", "zinciri_izle", {"klasor": "{k}", "sutun": "dbo.yok.x", **ts}, {"durak": (r"dbo\.(ara|ham)", Y)}, {"dosyalar": AKIS}),
 ]
-YUK, ORT, BIL, TEM = {"x.sql": "SELECT s.a\nFROM t s\nWHERE s.b = NULL"}, {"x.sql": "SELECT s.a\nFROM t s\nWHERE UPPER(s.b) = 'A'"}, {"x.sql": "SELECT s.a\nFROM t s\nWHERE s.b LIKE '%a'"}, {"x.sql": "SELECT s.a\nFROM t s"}
+YUK, ORT, BIL, TEM = {"x.sql": "SELECT s.a\nFROM t s\nWHERE s.b = NULL"}, {"x.sql": "SELECT s.a\nFROM t s\nWHERE s.b = 1 OR s.c = 2 AND s.d = 3"}, {"x.sql": "SELECT s.a\nFROM t s\nWHERE s.b LIKE '%a'"}, {"x.sql": "SELECT s.a\nFROM t s"}
 def kapi(d, e): return ["--diyalekt", d, *(["--esik", e] if e else [])]
 KOMUT = [
  *[(f"eşik {e or 'yazılmamış'}, {ad} bulgu", f, kapi("tsql", e), kod, {"satır": (r"x\.sql:3\b", ad != "hiç")})

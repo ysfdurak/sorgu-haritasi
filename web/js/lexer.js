@@ -302,7 +302,7 @@ export function tokenize(sql, dialect = 'tsql') {
 
 // Diyalekt tahmini: metindeki ayırt edici izleri puanlar. Kesin değildir; kullanıcı değiştirebilir.
 const HINTS = {
-  tsql: [/\[[A-Za-z_][^\]\n]*\]/g, /\bTOP\s*\(?\s*\d/gi, /\bGETDATE\s*\(/gi, /\bNOLOCK\b/gi, /^\s*GO\s*$/gim, /\bISNULL\s*\(/gi, /\bDATEADD\s*\(/gi, /\bDATEDIFF\s*\(\s*(day|month|year|dd|mm|yy)/gi, /\bCROSS\s+APPLY\b/gi, /\bOUTER\s+APPLY\b/gi, /(?<![\w.+-])@\w+/g /* kim@ornek.com değişken değildir */, /\bNVARCHAR\b/gi, /#\w+/g, /\bCONVERT\s*\(\s*(n?varchar|int|date)/gi],
+  tsql: [/\[[A-Za-z_][^\]\n]*\]/g, /\bTOP\s*\(?\s*\d/gi, /\bGETDATE\s*\(/gi, /\bNOLOCK\b/gi, /^\s*GO\s*$/gim, /\bISNULL\s*\(/gi, /\bDATEADD\s*\(/gi, /\bDATEDIFF\s*\(\s*(day|month|year|dd|mm|yy)/gi, /\bCROSS\s+APPLY\b/gi, /\bOUTER\s+APPLY\b/gi, /(?<![\w.+-])@\w+/g /* kim@ornek.com değişken değildir */, /\bNVARCHAR\b/gi, /\bdbo\s*\.\s*[\w\[]/gi, /\bCREATE\s+PROC(?:EDURE)?\s+[\w.]+\s+AS\s+(?:INSERT|SELECT|UPDATE|DELETE|SET|EXEC|IF|WITH)\b/gi, /\b(?:FROM|JOIN|INTO|TABLE|UPDATE)\s+#\w+/gi /* #5. Soru: açıklama satırıdır */, /\bCONVERT\s*\(\s*(n?varchar|int|date)/gi],
   postgres: [/::\s*[a-z]/gi, /\bILIKE\b/gi, /->>/g, /\bDISTINCT\s+ON\b/gi, /\$\$/g, /\bDATE_TRUNC\s*\(\s*'/gi, /\bGENERATE_SERIES\b/gi, /\bINTERVAL\s+'/gi, /\bSERIAL\b/gi, /\bLATERAL\b/gi, /\b(?:timestamp|time)\s+with(?:out)?\s+time\s+zone\b/gi, /\bcharacter\s+varying\b/gi, /\bON\s+CONFLICT\b/gi, /\bOWNER\s+TO\b/gi, /\bjsonb?_\w+\s*\(/gi, /\b(?:bytea|jsonb|bigserial)\b/gi, /\bGRANT\s+ALL\b[^;]*\bON\s+DATABASE\b/gi, /\bLANGUAGE\s+'?plpgsql/gi],
   mysql: [/`[^`.]+`/g, /\bIFNULL\s*\(/gi, /\bDATE_FORMAT\s*\(/gi, /\bNOW\s*\(\s*\)/gi, /\bGROUP_CONCAT\s*\(/gi, /\bSTRAIGHT_JOIN\b/gi, /\bLIMIT\s+\d+\s*,\s*\d+/gi, /\bDATE_SUB\s*\(/gi, /\bAUTO_INCREMENT\b/gi, /\bENGINE\s*=\s*\w+/gi, /\b_?utf8(?:mb4)?\b/gi],
   oracle: [/\bNVL2?\s*\(/gi, /\bSYSDATE\b/gi, /\bROWNUM\b/gi, /\bFROM\s+DUAL\b/gi, /\(\s*\+\s*\)/g, /\bCONNECT\s+BY\b/gi, /\bDECODE\s*\(/gi, /\bTO_CHAR\s*\(/gi, /\bVARCHAR2\b/gi, /\bMINUS\b/gi, /\bTRUNC\s*\(\s*\w+\s*\)/gi, /&&?\d\b/g, /^\s*set\s+(?:feedback|verify|pagesize|linesize|echo|heading|lines|pages)\b/gim],
@@ -313,7 +313,7 @@ const HINTS = {
 };
 
 // Yalnız MySQL'de olan yazımlar: biri bile yeter
-const KESIN_MYSQL = /^\s*DELIMITER\s+\S+\s*$|\/\*!\d{5}|\bSET\s+NAMES\s+['"]?utf8|\bSET\s+@\w+\s*:=|\bEND\s+WHILE\s*;|\bWHILE\b[^;\n]*\bDO\s*$/im;
+const KESIN_MYSQL = /^\s*DELIMITER\s+\S+\s*$|\/\*!\d{5}|\bSET\s+NAMES\s+['"]?utf8|\bSET\s+@\w+\s*:=|\bEND\s+WHILE\s*;|\bMODIFY\s+COLUMN\s+`?\w+`?\s+\w|\bADD\s+(?:COLUMN\s+)?`?\w+`?\s+\w+(?:\s*\(\d+\))?[^,;\n]*\bAFTER\s+`?\w|\bWHILE\b[^;\n]*\bDO\s*$/im;
 const KESIN_SNOW = /\bSNOWFLAKE\.(?:ACCOUNT_USAGE|CORTEX|INFORMATION_SCHEMA|ML)\b|\bWAREHOUSE_SIZE\s*=|\b(?:USE|CREATE|ALTER)\s+(?:OR\s+REPLACE\s+)?WAREHOUSE\b|\bLATERAL\s+FLATTEN\s*\(|\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:DYNAMIC\s+TABLE|FILE\s+FORMAT|STREAMLIT|SNOWPIPE)\b|\bTRY_TO_(?:DATE|NUMBER|TIMESTAMP\w*)\s*\(|\bINFORMATION_SCHEMA\.(?:QUERY_HISTORY|TASK_HISTORY|COPY_HISTORY)\b|\bDATEADD\s*\(\s*'/i;
 export function detectDialect(sql) {
   const text = sql.slice(0, 200000);
