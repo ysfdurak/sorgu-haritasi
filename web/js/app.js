@@ -2,6 +2,7 @@
 // yeniden çizilir. Çözümleme Web Worker'da yapılır; sonuç hydrate() ile Map'li yapıya döner.
 // Ekrana yazılan her metin esc() ile kaçışlanır: tablo ve sütun adları kullanıcının sorgusundan gelir.
 import { t, findingText, DICT, ruleLabel, RULE_LABELS, checkSql, diffText, diffSummary, diffHasText, DIFF_GROUPS } from './i18n.js';
+import { EK, EK_GRUP, EK_GRUP_AD, EK_ADLAR } from './ek-kural.js';
 import { hydrate, traceUp, traceDown, outputsOf, mainStatement, applyFixes, applyRisky, fixText, safeFix } from './core.js';
 import { LIMITS } from './parser.js';
 import { impactOf, projectMarkdown, powerbiItemImpact } from './project.js';
@@ -295,13 +296,14 @@ function downView() {
 // Riskler
 function riskPanel() {
   const d = S.data;
-  const list = S.riskAll ? d.findings : d.findings.filter(f => f.stmt === S.stmt);
+  const asil = d.findings.filter(f => !f.ek), ekler = d.findings.filter(f => f.ek);
+  const list = S.riskAll ? asil : asil.filter(f => f.stmt === S.stmt);
   let h = '';
-  if (d.statements.length > 1) h += `<div class="seg" role="group"><button type="button" class="segb" data-rscope="this" aria-pressed="${!S.riskAll}">${esc(L('risk.this'))}</button><button type="button" class="segb" data-rscope="all" aria-pressed="${S.riskAll}">${esc(L('risk.all'))} (${d.findings.length})</button></div>`;
+  if (d.statements.length > 1) h += `<div class="seg" role="group"><button type="button" class="segb" data-rscope="this" aria-pressed="${!S.riskAll}">${esc(L('risk.this'))}</button><button type="button" class="segb" data-rscope="all" aria-pressed="${S.riskAll}">${esc(L('risk.all'))} (${asil.length})</button></div>`;
   if (S.fixMsg) h += `<p class="fixmsg" role="status">${esc(S.fixMsg)} ${S.undo != null ? `<button type="button" class="btn ghost" data-undo="1">${esc(L('fix.undo'))}</button>` : ''}</p>`;
   const sup = (d.suppressed || []).filter(x => S.riskAll || d.statements.some(st => st.index === S.stmt && x.line >= st.line && x.line <= lineOf(st.end || 0)));
   if (sup.length) h += `<p class="muted fs13 m0">${esc(L('risk.suppressed', { n: sup.length }))}</p>`;
-  if (!list.length) { const k = issueList(S.data, S.lang).length; return h + `<p class="muted">${esc(k ? L('sum.risk0Part', { n: k }) : L('risk.none'))}</p>`; }
+  if (!list.length) { const k = issueList(S.data, S.lang).length; return h + `<p class="muted">${esc(k ? L('sum.risk0Part', { n: k }) : L('risk.none'))}</p>` + ekPanel(ekler); }
   const nfix = list.filter(safeFix).length, nman = list.filter(f => f.params && f.params.fix).length - nfix;
   if (nfix) h += `<div class="btns"><button type="button" class="btn" data-applyfix="1">${esc(L('fix.applyAll', { n: nfix }))}</button><span class="muted fs13">${esc(L('fix.note'))}</span></div>`;
   if (nman) h += `<p class="muted fs13 m0" id="fixManual">${esc(L('fix.manual', { n: nman }))}</p>`;
@@ -316,7 +318,16 @@ function riskPanel() {
       ${f.params && f.params.check ? `<details class="chk"><summary>${esc(L('chk.title'))}</summary><p class="muted fs13">${esc(L('chk.hint'))}</p><pre>${esc(checkSql(f.params.check, S.lang))}</pre><button type="button" class="btn ghost sm" data-copyfix="${esc(checkSql(f.params.check, S.lang))}">${esc(L('fix.copy'))}</button></details>` : ''}
       <div class="ract">${fx && fx.safe ? `<button type="button" class="btn sm" data-applyone="${fi}">${esc(L('fix.one'))}</button>` : fx && !fx.dinamik ? `<button type="button" class="btn ghost sm" data-applyone="${fi}">${esc(L('fix.risky'))}</button>` : ''}<button type="button" class="btn ghost sm" data-ignore="${fi}" title="${esc(L('risk.ignoreTitle', { r: f.rule }))}">${esc(L('risk.ignore'))}</button></div></article>`;
   }
-  return h + '</div>';
+  return h + '</div>' + ekPanel(ekler);
+}
+// Ekip kuralları: hata değil yazım kararıdır; risklerin altında, gruplu ve kısa durur
+function ekPanel(ekler) {
+  if (!ekler.length) return '';
+  const nf = ekler.filter(safeFix).length, d = S.data;
+  let h = `<section class="ekler"><h3>${esc(L('ek.title'))} (${ekler.length})</h3><p class="muted fs13 m0">${esc(L('ek.note'))}</p>${nf ? `<p class="btns"><button type="button" class="btn sm" data-applyek="1">${esc(L('ek.apply', { n: nf }))}</button></p>` : ''}`;
+  for (const g of EK_GRUP) { const l = ekler.filter(f => f.ek === g); if (!l.length) continue;
+    h += `<h4>${esc(EK_GRUP_AD[S.lang][g])}</h4>` + l.map(f => { const ft = findingText(f, S.lang), fi = d.findings.indexOf(f); return `<details class="ek"><summary>${esc(ft.title)}</summary><p>${esc(ft.why)}</p><p class="fix"><b>${esc(L('risk.fix'))}:</b> ${esc(ft.fix)}</p><div class="ract"><button type="button" class="btn ghost sm" data-goline="${f.line}" data-gostmt="${f.stmt}">${esc(L('risk.line', { n: f.line }))}</button>${safeFix(f) ? `<button type="button" class="btn sm" data-applyone="${fi}">${esc(L('ek.fixAll', { n: f.params.fix.cok.length }))}</button>` : ''}<button type="button" class="btn ghost sm" data-ekkapat="${f.rule}">${esc(L('ek.off'))}</button></div></details>`; }).join(''); }
+  return h + '</section>';
 }
 
 function diffPanel() {
@@ -610,7 +621,7 @@ function renderIssues() {
 
 // --- olaylar ---
 document.addEventListener('click', (ev) => {
-  const pe = ev.target.closest('[data-zc],[data-zcref],[data-zccol],[data-pbi],[data-prtab],[data-propen],[data-prtable],[data-prdl],[data-copyfix],[data-applyfix],[data-undo],[data-applyone],[data-ignore],[data-prmore]');
+  const pe = ev.target.closest('[data-zc],[data-zcref],[data-zccol],[data-pbi],[data-prtab],[data-propen],[data-prtable],[data-prdl],[data-copyfix],[data-applyfix],[data-applyek],[data-ekkapat],[data-undo],[data-applyone],[data-ignore],[data-prmore]');
   if (pe) {
     if (pe.dataset.zc != null || pe.dataset.zcref || pe.dataset.zccol) {
       S.zc = pe.dataset.zc != null ? { group: pe.dataset.zcg, visual: +pe.dataset.zc } : pe.dataset.zcref ? { group: pe.dataset.zcg, ref: pe.dataset.zcref } : { col: pe.dataset.zccol };
@@ -631,13 +642,18 @@ document.addEventListener('click', (ev) => {
     }
     if (pe.dataset.copyfix != null) { navigator.clipboard && navigator.clipboard.writeText(pe.dataset.copyfix).then(() => { pe.textContent = L('fix.copied'); }, () => {}); return; }
     if (pe.dataset.applyfix && S.data) {
-      const list = S.riskAll ? S.data.findings : S.data.findings.filter(f => f.stmt === S.stmt);
+      const list = S.data.findings.filter(f => !f.ek && (S.riskAll || f.stmt === S.stmt));
       const r = applyFixes(S.sqlText, list, fixOpts());
       if (!r.applied) return;
       S.undo = S.sqlText; $('sql').value = r.sql;
       S.fixMsg = L('fix.applied', { n: r.applied, s: r.skipped ? L('fix.skipped', { n: r.skipped }) : '' }); S.keepTab = 'risks';
       analyzeNow(); return;
     }
+    if (pe.dataset.applyek && S.data) {
+      const r = applyFixes(S.sqlText, S.data.findings.filter(f => f.ek), fixOpts()); if (!r.applied) { pe.disabled = true; pe.textContent = L('fix.cant'); return; }
+      S.undo = S.sqlText; $('sql').value = r.sql; S.fixMsg = L('fix.applied', { n: r.applied, s: r.skipped ? L('fix.skipped', { n: r.skipped }) : '' }); S.keepTab = 'risks'; analyzeNow(); return;
+    }
+    if (pe.dataset.ekkapat) { const k = uiRules(); k[pe.dataset.ekkapat] = 'kapali'; store.set('sh.rules', JSON.stringify(k)); renderRuleBox(); S.keepTab = 'risks'; analyzeNow(); return; }
     if (pe.dataset.applyone != null && S.data) {
       const f = S.data.findings[+pe.dataset.applyone]; if (!f) return;
       const r = safeFix(f) ? applyFixes(S.sqlText, [f], fixOpts()) : { sql: applyRisky(S.sqlText, f, fixOpts()) };
@@ -764,23 +780,26 @@ document.addEventListener('keydown', ev => {
 // ---------- 0.6.0: kural ayarları ve hazır şema sorgusu ----------
 // Ayar tarayıcıda (localStorage) kalır; "Ayar dosyasını indir" aynı ayarı .sorgu-haritasi.json olarak verir (CI ve ekip için)
 function uiRules() { try { return JSON.parse(store.get('sh.rules') || '{}') || {}; } catch { return {}; } }
-function uiConfig() { const r = uiRules(); return Object.keys(r).length ? { kurallar: r } : null; }
+function uiEk() { try { return [].concat(JSON.parse(store.get('sh.ek') || '[]')).filter(g => EK_GRUP.includes(g)); } catch { return []; } }
+function uiConfig() { const r = uiRules(), e = uiEk(); return Object.keys(r).length || e.length ? { kurallar: r, ...(e.length ? { ek: e } : {}) } : null; }
 // Ekip ayarı önemi değiştirdiyse bulgunun yanında söylenir (kodun verdiği önem gizlenmez)
 function sevNote(f) { return f.sevFrom ? ` <span class="muted fs13" title="${esc(L('cfg.changedTitle'))}">${esc(L('cfg.changed', { s: L('sev.' + f.sevFrom) }))}</span>` : ''; }
 function renderRuleBox() {
-  const r = uiRules(); const labels = RULE_LABELS[S.lang] || RULE_LABELS.tr;
+  const r = uiRules(), acikG = uiEk(); const labels = { ...(RULE_LABELS[S.lang] || RULE_LABELS.tr), ...Object.fromEntries(Object.entries(EK_ADLAR[S.lang]).filter(([k]) => acikG.includes(EK[k][0]) || r[k])) };
+  $('ekList').innerHTML = EK_GRUP.map(g => `<label><input type="checkbox" data-ekgrup="${g}"${acikG.includes(g) ? ' checked' : ''}> ${esc(EK_GRUP_AD[S.lang][g])} <span class="muted">(${Object.values(EK).filter(x => x[0] === g).length})</span></label>`).join('');
   const opts = [['', L('cfg.default')], ['kapali', L('cfg.off')], ['yuksek', L('sev.high')], ['orta', L('sev.mid')], ['bilgi', L('sev.info')]];
   $('ruleList').innerHTML = Object.keys(labels).sort((a, b) => labels[a].localeCompare(labels[b], S.lang)).map(k => `<label class="rule"><span>${esc(labels[k])}</span><select data-rule="${esc(k)}">${opts.map(([v, t]) => `<option value="${v}"${(r[k] || '') === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`).join('');
-  const n = Object.keys(r).length; $('ruleCount').textContent = n ? L('cfg.count', { n }) : '';
+  const n = Object.keys(r).length + acikG.length; $('ruleCount').textContent = n ? L('cfg.count', { n }) : '';
 }
 document.addEventListener('change', ev => {
+  if (ev.target.dataset && ev.target.dataset.ekgrup) { const g = ev.target.dataset.ekgrup, e = uiEk().filter(x => x !== g); if (ev.target.checked) e.push(g); store.set('sh.ek', JSON.stringify(e)); renderRuleBox(); document.querySelector(`[data-ekgrup="${g}"]`).focus(); if (S.data && $('sql').value.trim()) { S.keepTab = e.length ? 'risks' : S.tab; analyzeNow(); } return; }
   const k = ev.target.dataset && ev.target.dataset.rule; if (!k) return;
   const r = uiRules(); if (ev.target.value) r[k] = ev.target.value; else delete r[k];
   store.set('sh.rules', JSON.stringify(r)); renderRuleBox(); if (S.data && $('sql').value.trim()) analyzeNow();
 });
-$('cfgReset').addEventListener('click', () => { store.set('sh.rules', '{}'); renderRuleBox(); if (S.data && $('sql').value.trim()) analyzeNow(); });
+$('cfgReset').addEventListener('click', () => { store.set('sh.rules', '{}'); store.set('sh.ek', '[]'); renderRuleBox(); if (S.data && $('sql').value.trim()) analyzeNow(); });
 $('cfgDownload').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify({ kurallar: uiRules(), yoksay: [] }, null, 2) + '\n'], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ ...(uiEk().length ? { ek: uiEk() } : {}), kurallar: uiRules(), yoksay: [] }, null, 2) + '\n'], { type: 'application/json' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'sorgu-haritasi.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 });
 function renderSchemaQuery() { const d = $('dialect').value === 'auto' ? (S.data && S.data.dialect) || 'tsql' : $('dialect').value; $('schemaQueryText').textContent = schemaQuery(d); return d; }

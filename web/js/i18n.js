@@ -1,4 +1,5 @@
 // Sorgu Haritası: arayüz metinleri (TR/EN) ve bulgu açıklamaları.
+import { EK, EK_ADLAR, ekMetin } from './ek-kural.js';
 export const DICT = {
   tr: {
     'brand.tag': 'SQL sorgusunun haritası, sütun kökeni ve riskleri',
@@ -40,6 +41,7 @@ export const DICT = {
     'foot.about': 'Kural tabanlıdır; yapay zekâ ve sunucu kullanmaz.', 'foot.license': 'Lisans', 'foot.source': 'Kaynak kod', 'foot.mcp': 'Claude ile kullan (MCP)', 'foot.links': 'Bağlantılar',
     'lang.switch': 'English',
     // 0.4.0: düzeltme önerisi, puan, proje taraması
+    'ek.title': 'Ekip kuralları', 'ek.note': 'Bunlar hata değil; hız, tasarım, ad ve biçim tercihleridir. Puana girmez.', 'ek.apply': 'Biçim düzeltmelerini uygula ({n} kural)', 'ek.fixAll': '{n} yeri düzelt', 'ek.off': 'Bu kuralı kapat', 'ek.pick': 'Ekip kuralları (kendiliğinden kapalı; puanı etkilemez):',
     'fix.title': 'Önerilen yazım', 'fix.copy': 'Kopyala', 'fix.copied': 'Kopyalandı', 'fix.applyAll': 'Güvenli önerileri SQL\'e uygula ({n})', 'fix.applied': '{n} öneri uygulandı{s}. Harita yeniden çıkarıldı.', 'fix.skipped': ', {n} tanesi çakıştığı için atlandı', 'fix.undo': 'Geri al', 'fix.note': 'Yalnız sonucu değiştirmeyen yazımlar uygulanır; sıfıra bölmede hata yerine NULL gelir.', 'fix.manual': 'Sonucu değiştirebilen {n} öneri topluca uygulanmaz; tek tek okuyup karar ver.', 'fix.changes': 'Bu yazım sonucu değiştirebilir. Doğruysa uygula; "Geri al" ile dönebilirsin.', 'fix.mayChange': 'sonucu değiştirebilir', 'fix.was': 'önce', 'fix.now': 'sonra',
     'score.label': 'Kalite puanı {n}/100', 'score.help': 'Puan = 100 − 20 × yüksek − 7 × orta − 2 × bilgi düzeyinde bulgu (dosyada okunamayan her parça −2). Yüksek riskli bulgu varken 50\'yi geçmez.',
     'in.lost': 'Yazdığın sorgu kutudan çıktı.', 'in.restore': 'Geri getir', 'in.stale': 'SQL değişti. Aşağıdaki harita, puan ve belge önceki sorguya ait; güncellemek için "Haritayı çıkar"a bas.',
@@ -106,6 +108,7 @@ export const DICT = {
     'busy': 'Analysing…', 'done': '{ms} ms',
     'foot.about': 'Rule-based; uses no AI and no server.', 'foot.license': 'License', 'foot.source': 'Source code', 'foot.mcp': 'Use with Claude (MCP)', 'foot.links': 'Links',
     'lang.switch': 'Türkçe',
+    'ek.title': 'Team rules', 'ek.note': 'These are not errors but choices on speed, design, naming and style. They do not affect the score.', 'ek.apply': 'Apply the style fixes ({n} rules)', 'ek.fixAll': 'Fix {n} places', 'ek.off': 'Turn this rule off', 'ek.pick': 'Team rules (off by default; they do not affect the score):',
     'fix.title': 'Suggested rewrite', 'fix.copy': 'Copy', 'fix.copied': 'Copied', 'fix.applyAll': 'Apply safe suggestions to the SQL ({n})', 'fix.applied': '{n} suggestions applied{s}. The map was rebuilt.', 'fix.skipped': ', {n} skipped because they overlap', 'fix.undo': 'Undo', 'fix.note': 'Only rewrites that do not change the result are applied; a division by zero returns NULL instead of an error.', 'fix.manual': 'Suggestions that may change the result are not applied in bulk ({n}); read them one by one and decide.', 'fix.changes': 'This rewrite may change the result. If it is right, apply it; "Undo" takes you back.', 'fix.mayChange': 'may change the result', 'fix.was': 'before', 'fix.now': 'after',
     'score.label': 'Quality score {n}/100', 'score.help': 'Score = 100 − 20 × high − 7 × medium − 2 × info findings (−2 per unreadable part in a file). Never above 50 with a high risk finding.',
     'in.lost': 'Your query was removed from the box.', 'in.restore': 'Bring it back', 'in.stale': 'The SQL has changed. The map, score and document below belong to the previous query; press "Build the map" to update them.',
@@ -261,6 +264,10 @@ const F = {
     noCheck: p => ({ title: `Kısıt eski satırlar denetlenmeden ekleniyor: ${p.name || p.table}`, why: `WITH NOCHECK yüzünden ${p.table} tablosundaki eski satırlar kurala uymasa da kalır. SQL Server kısıta güvenmez ve sorguları hızlandırmak için kullanmaz.`, fix: `ALTER TABLE ${p.table} WITH CHECK CHECK CONSTRAINT ${p.name || 'ALL'}; ile eski satırları da denetlet.` }),
     existsAggregate: p => ({ title: `EXISTS (SELECT ${p.fn}(…)) hep ${p.not ? 'yanlış' : 'doğru'}`, why: `GROUP BY olmayan ${p.fn} hiç kayıt bulmasa da bir satır döndürür. EXISTS satırın içine değil varlığına bakar: koşul aradığın kayıt olmasa da ${p.not ? 'hiç sağlanmaz' : 'sağlanır'}.`, fix: 'EXISTS (SELECT 1 FROM …) yaz.' }),
     noEffect: p => p.kind === 'assign' ? ({ title: `Değişken kendisine atanıyor: ${p.expr}`, why: 'Satır hiçbir şeyi değiştirmez. Çoğunlukla sağdaki ad yanlış yazılmıştır.', fix: 'Atanmak istenen değeri yaz ya da satırı sil.' }) : p.kind === 'not' ? ({ title: 'Art arda iki NOT', why: 'İki NOT birbirini götürür: koşul NOT hiç yazılmamış gibi çalışır.', fix: 'Tersini istiyorsan tek NOT bırak, istemiyorsan ikisini de sil.' }) : ({ title: `Geçici tabloda yabancı anahtar: ${p.table}`, why: 'SQL Server geçici tabloda yabancı anahtarı kurmaz, yalnız bir bilgi iletisi yazar. Eşleşmeyen satır girebilir.', fix: 'REFERENCES bölümünü sil; denetim gerekiyorsa ekledikten sonra NOT EXISTS ile bak.' }),
+    raiserrorLog: p => ({ title: `RAISERROR ${p.level} düzeyi WITH LOG istiyor`, why: '19 ve üstü düzeyde WITH LOG zorunludur. Yazılmadığında kendi iletin değil, SQL Server\'ın 2754 numaralı hatası görünür.', fix: 'Düzeyi 16 yap. Gerçekten günlüğe yazılacaksa WITH LOG ekle; sunucu yöneticisi yetkisi ister.' }),
+    grantInProc: p => ({ title: `GRANT yordamın içinde kalmış: ${p.name}`, why: 'Yordam ile GRANT arasında GO yok. GRANT gövdenin parçası olur: yetki kurulumda verilmez, yordam her çalıştığında verilmeye çalışılır.', fix: 'GRANT satırından önce GO yaz.' }),
+    dbOption: p => ({ title: `Veritabanı ayarı: ${p.opt}`, why: p.kind === 'AUTO_SHRINK' ? 'Dosya sürekli küçülüp yeniden büyür; dizinler parçalanır ve sunucu beklenmedik anda yavaşlar.' : p.kind === 'AUTO_CLOSE' ? 'Son bağlantı kapanınca veritabanı kapanır; sonraki kullanıcı açılmasını bekler ve önbellek boşalır.' : 'Diskte bozulan sayfa okunurken fark edilmez; bozuk veri yedeğe de geçer.', fix: p.kind === 'PAGE_VERIFY' ? 'PAGE_VERIFY CHECKSUM yaz.' : `${p.kind} OFF yaz.` }),
+    dupIndex: p => ({ title: `Aynı dizin iki kez: ${p.a} ve ${p.b}`, why: `${p.table} tablosunda ikisi de (${p.cols}) üzerine kurulu. İkincisi hiçbir okumayı hızlandırmaz, her yazmayı yavaşlatır.`, fix: 'Birini sil.' }),
     weakHash: p => ({ title: `Zayıf özet: ${p.alg}`, why: `${p.alg} için aynı özeti veren iki farklı metin üretilebiliyor; SQL Server 2016'dan beri kullanımdan kalkmış sayılır. Yalnız değişen satırı bulmak için kullanılıyorsa sorun küçüktür.`, fix: "HASHBYTES('SHA2_256', …) kullan; saklanan özetin sütununu 32 bayta çıkar." }),
     tempConstraint: p => ({ title: `Geçici tabloda adlı kısıt: ${p.name}`, why: `Tablo adı her oturumda ayrıdır ama kısıt adı tempdb'de tektir. Yordam aynı anda ikinci kez çalışırsa ${p.table} kurulurken "there is already an object named" hatası verir.`, fix: `CONSTRAINT ${p.name} bölümünü sil; SQL Server kendisi tekil ad verir.` }),
     rollbackNoBegin: p => ({ title: 'Yordam kendi açmadığı işlemi geri alıyor', why: 'ROLLBACK var ama yordam BEGIN TRANSACTION yazmıyor. Açık işlem varsa çağıranın bütün değişikliklerini geri alır, yoksa hata verir.', fix: 'IF @@TRANCOUNT > 0 ile denetle ya da işlemi yordamın içinde aç; hatayı THROW ile çağırana bırak.' }),
@@ -397,6 +404,10 @@ const F = {
     noCheck: p => ({ title: `Constraint added without checking existing rows: ${p.name || p.table}`, why: `Because of WITH NOCHECK, old rows in ${p.table} stay even if they break the rule. SQL Server does not trust the constraint and will not use it to speed up queries.`, fix: `Have the old rows checked too: ALTER TABLE ${p.table} WITH CHECK CHECK CONSTRAINT ${p.name || 'ALL'};` }),
     existsAggregate: p => ({ title: `EXISTS (SELECT ${p.fn}(…)) is always ${p.not ? 'false' : 'true'}`, why: `${p.fn} without GROUP BY returns one row even when nothing matches. EXISTS checks that a row is there, not what it holds: the condition ${p.not ? 'is never met' : 'is met even when the record does not exist'}.`, fix: 'Write EXISTS (SELECT 1 FROM …).' }),
     noEffect: p => p.kind === 'assign' ? ({ title: `Variable assigned to itself: ${p.expr}`, why: 'The line changes nothing. Usually the name on the right is mistyped.', fix: 'Write the value you meant to assign, or delete the line.' }) : p.kind === 'not' ? ({ title: 'NOT written twice', why: 'The two NOTs cancel out: the condition works as if there were none.', fix: 'Keep one NOT to negate, or delete both.' }) : ({ title: `Foreign key on a temp table: ${p.table}`, why: 'SQL Server does not create foreign keys on temp tables, it only prints an information message. Rows without a match can get in.', fix: 'Delete the REFERENCES part; if you need the check, look with NOT EXISTS after loading.' }),
+    raiserrorLog: p => ({ title: `RAISERROR at level ${p.level} needs WITH LOG`, why: 'WITH LOG is required from level 19 up. Without it SQL Server raises its own error 2754 instead of your message.', fix: 'Use level 16. If it must go to the log, add WITH LOG; that needs sysadmin rights.' }),
+    grantInProc: p => ({ title: `GRANT left inside the procedure: ${p.name}`, why: 'There is no GO between the procedure and GRANT. GRANT becomes part of the body: the right is not given at install, and the procedure tries to give it on every run.', fix: 'Write GO before the GRANT line.' }),
+    dbOption: p => ({ title: `Database option: ${p.opt}`, why: p.kind === 'AUTO_SHRINK' ? 'The file keeps shrinking and growing again; indexes fragment and the server slows down at odd moments.' : p.kind === 'AUTO_CLOSE' ? 'The database closes when the last connection ends; the next user waits for it to open and the cache is lost.' : 'A page damaged on disk is not noticed when it is read, and the damage reaches the backups.', fix: p.kind === 'PAGE_VERIFY' ? 'Write PAGE_VERIFY CHECKSUM.' : `Write ${p.kind} OFF.` }),
+    dupIndex: p => ({ title: `Same index twice: ${p.a} and ${p.b}`, why: `Both are built on (${p.cols}) of ${p.table}. The second speeds up no read and slows every write.`, fix: 'Drop one of them.' }),
     weakHash: p => ({ title: `Weak hash: ${p.alg}`, why: `Two different texts with the same ${p.alg} hash can be produced; it has been deprecated since SQL Server 2016. If it only finds changed rows, the risk is small.`, fix: "Use HASHBYTES('SHA2_256', …); widen the column that stores the hash to 32 bytes." }),
     tempConstraint: p => ({ title: `Named constraint on a temp table: ${p.name}`, why: `The table name is separate for every session, but the constraint name is unique in tempdb. If the procedure runs twice at the same time, creating ${p.table} fails with "there is already an object named".`, fix: `Delete CONSTRAINT ${p.name}; SQL Server gives it a unique name.` }),
     rollbackNoBegin: p => ({ title: 'The procedure rolls back a transaction it did not start', why: 'There is a ROLLBACK but no BEGIN TRANSACTION in the procedure. If a transaction is open it undoes all of the caller\'s changes; if not, it fails.', fix: 'Check IF @@TRANCOUNT > 0, or start the transaction inside the procedure; pass the error to the caller with THROW.' }),
@@ -442,6 +453,7 @@ const F = {
   }
 };
 export function findingText(f, lang = 'tr') {
+  if (EK[f.rule]) return ekMetin(f, lang);
   const fn = (F[lang] || F.tr)[f.rule] || F.tr[f.rule];
   return fn ? fn(f.params || {}) : { title: f.rule, why: '', fix: '' };
 }
@@ -533,6 +545,10 @@ export const RULE_LABELS = {
   "noCheck": "Denetlenmeyen kısıt",
   "existsAggregate": "EXISTS içinde COUNT",
   "noEffect": "Etkisi olmayan yazım",
+  "raiserrorLog": "WITH LOG yazılmamış RAISERROR",
+  "grantInProc": "Yordamın içinde kalan GRANT",
+  "dbOption": "Zararlı veritabanı ayarı",
+  "dupIndex": "Yinelenen dizin",
   "weakHash": "Zayıf özet işlevi",
   "tempConstraint": "Geçici tabloda adlı kısıt",
   "rollbackNoBegin": "Başkasının işlemini geri alma",
@@ -645,6 +661,10 @@ export const RULE_LABELS = {
   "noCheck": "Unchecked constraint",
   "existsAggregate": "COUNT inside EXISTS",
   "noEffect": "Code with no effect",
+  "raiserrorLog": "RAISERROR without WITH LOG",
+  "grantInProc": "GRANT inside a procedure",
+  "dbOption": "Harmful database option",
+  "dupIndex": "Duplicate index",
   "weakHash": "Weak hash function",
   "tempConstraint": "Named constraint on a temp table",
   "rollbackNoBegin": "Rollback of the caller's transaction",
@@ -673,4 +693,4 @@ export const RULE_LABELS = {
   "colCount": "Column count mismatch"
  }
 };
-export const ruleLabel = (rule, lang = 'tr') => (RULE_LABELS[lang] && RULE_LABELS[lang][rule]) || rule;
+export const ruleLabel = (rule, lang = 'tr') => (RULE_LABELS[lang] && RULE_LABELS[lang][rule]) || (EK_ADLAR[lang] && EK_ADLAR[lang][rule]) || rule;

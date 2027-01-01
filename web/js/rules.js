@@ -1577,6 +1577,13 @@ function tsqlRules3(res, add, h) {
       if (soz_(t, 'GROUP') && soz_(n, 'BY') && soz_(tk[i + 2], 'ALL')) eski('GROUP BY ALL', 'GROUP BY');
       if (soz_(t, 'SETUSER') && (!o || imL(o, ';') || satirda(o, t))) eski('SETUSER', 'EXECUTE AS');
       if (soz_(t, 'READTEXT', 'WRITETEXT', 'UPDATETEXT') && adBu(n)) eski(t.u, soz_(t, 'READTEXT') ? 'SUBSTRING' : 'UPDATE … .WRITE()');
+      // 0.14.0: RAISERROR düzeyi 18'i aşıyorsa WITH LOG zorunludur, yoksa ileti yerine 2754 hatası çıkar
+      if (soz_(t, 'RAISERROR') && imL(n, '(')) { let d = 0, k = i + 1, vir = 0, duzey = null; for (; k < tk.length; k++) { const x = tk[k]; if (imL(x, '(')) d++; else if (imL(x, ')')) { if (!--d) break; } else if (imL(x, ',') && d === 1) { if (++vir === 1 && tk[k + 1] && tk[k + 1].t === 'num' && imL(tk[k + 2], ',')) duzey = Number(tk[k + 1].v); } } if (duzey > 18 && !tk.slice(k, k + 8).some(x => soz_(x, 'LOG'))) add('raiserrorLog', 'high', at(t), { level: duzey }); }
+      // Yordamın gövdesinden sonra GRANT … ON yordamın kendisi: arada GO yok, yetki her çağrıda yeniden verilir
+      if (soz_(t, 'GRANT') && ilk('grant' + i)) { const c = tk.findIndex((x, q) => q < i && soz_(x, 'PROC', 'PROCEDURE') && soz_(tk[q - 1], 'CREATE', 'ALTER', 'ALTER')); if (c >= 0) { const y = adOku(tk, c + 1).parca, on = tk.findIndex((x, q) => q > i && q < i + 12 && soz_(x, 'ON', 'TO')); if (y.length && on > 0 && (soz_(tk[on], 'TO') || adOku(tk, imL(tk[on + 2], '::') ? on + 3 : on + 1).parca.slice(-1)[0] === y[y.length - 1])) add('grantInProc', 'mid', at(t), { name: y[y.length - 1] }); } }
+      if (soz_(t, 'AUTO_SHRINK', 'AUTO_CLOSE') && soz_(n, 'ON') && ilk('db' + u)) add('dbOption', 'mid', at(t), { opt: u, kind: u });
+      if (soz_(t, 'PAGE_VERIFY') && soz_(n, 'NONE') && ilk('dbpv')) add('dbOption', 'mid', at(t), { opt: 'PAGE_VERIFY NONE', kind: 'PAGE_VERIFY' });
+      if (soz_(t, 'FILEGROUP') && soz_(o, 'MODIFY') && soz_(tk[i + 2], 'READONLY', 'READWRITE')) eski('MODIFY FILEGROUP … ' + tk[i + 2].u, tk[i + 2].u === 'READONLY' ? 'READ_ONLY' : 'READ_WRITE');
       if (soz_(t, 'TORN_PAGE_DETECTION') && soz_(n, 'ON')) eski('TORN_PAGE_DETECTION', 'PAGE_VERIFY CHECKSUM');
       if (soz_(t, 'GRANT') && soz_(n, 'ALL')) eski('GRANT ALL', 'GRANT SELECT, INSERT, …');
       if (soz_(t, 'DROP') && soz_(n, 'INDEX')) { const { parca, son } = adOku(tk, soz_(tk[i + 2], 'IF') ? i + 4 : i + 2); if (parca.length > 1 && !soz_(tk[son], 'ON')) eski('DROP INDEX ' + parca.slice(-2).join('.'), `DROP INDEX ${parca[parca.length - 1]} ON ${parca.slice(0, -1).join('.')}`); }
@@ -1602,6 +1609,15 @@ function tsqlDosya(res, add, h) {
     if (!soz_(t, 'FUNCTION') || !soz_(tk[i - 1], 'CREATE', 'ALTER')) return; let j = i + 1; const p = []; while (adBu(tk[j]) || imL(tk[j], '.')) { if (adBu(tk[j])) p.push(tk[j]); j++; if (soz_(tk[j], 'RETURNS')) break; }
     if (!imL(tk[j], '(') || !imL(tk[j + 1], ')')) return; const r = tk.findIndex((x, q) => q > j && soz_(x, 'RETURN')); if (r < 0 || r > j + 14 || !tk[r + 1] || !['num', 'str'].includes(tk[r + 1].t)) return;
     const s = tk[r + 2]; if (!s || !(imL(s, ';') || soz_(s, 'END'))) return; const son = p[p.length - 1]; if (son) add('constFunc', 'info', at(son), { name: son.v, val: h.kisa(sql.slice(tk[r + 1].s, tk[r + 1].e)) });
+  });
+  // Aynı tabloya aynı sütunlarla iki dizin. Arada silinen, süzgeçli, tekil ya da INCLUDE'u farklı olan sayılmaz
+  const dz = new Map();
+  tk.forEach((t, i) => {
+    if (soz_(t, 'INDEX') && soz_(tk[i - 1], 'DROP') || soz_(t, 'TABLE') && soz_(tk[i - 1], 'DROP')) { dz.clear(); return; }
+    if (!soz_(t, 'INDEX') || !(soz_(tk[i - 1], 'CREATE') || (soz_(tk[i - 1], 'NONCLUSTERED') && soz_(tk[i - 2], 'CREATE'))) || !adBu(tk[i + 1]) || !soz_(tk[i + 2], 'ON')) return;
+    let j = i + 3; const p = []; while (adBu(tk[j]) || imL(tk[j], '.')) { if (adBu(tk[j])) p.push(ad(tk[j])); j++; } if (!imL(tk[j], '(')) return;
+    const yaz = []; let k = j + 1; for (; tk[k] && !imL(tk[k], ')'); k++) if (!soz_(tk[k], 'ASC')) yaz.push(kucuk(tk[k].v)); if (soz_(tk[k + 1], 'INCLUDE', 'WHERE') || !tk[k]) return;
+    const a = p[p.length - 1] + '(' + yaz.join(' ') + ')', e = dz.get(a), ben = ad(tk[i + 1]); if (e && e !== ben) add('dupIndex', 'mid', at(t), { a: e, b: ben, table: p[p.length - 1], cols: yaz.join(' ').replace(/ , /g, ', ') }); else dz.set(a, ben);
   });
   // INSERT … SELECT … ORDER BY: tablo sıralı saklanmaz. TOP/OFFSET ya da IDENTITY sırası için yazılmış olabilir
   for (const st of res.statements) {

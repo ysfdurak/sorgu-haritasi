@@ -120,6 +120,21 @@
           ],
           "description": "%set.dialect%"
         },
+        "queryMap.teamRules": {
+          "type": "array",
+          "default": [],
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "performance",
+              "design",
+              "naming",
+              "style"
+            ]
+          },
+          "description": "%set.teamRules%"
+        },
         "queryMap.schemaFile": {
           "type": "string",
           "default": "",

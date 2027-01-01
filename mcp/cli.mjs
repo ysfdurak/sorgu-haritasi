@@ -10,6 +10,7 @@
 //     --sarif <dosya>       GitHub "Code scanning" biçimi
 //     --md <dosya> --xlsx <dosya>   Markdown / Excel rapor
 //     --ayar <dosya>        ekip kural ayarı (yoksa klasör kökündeki .sorgu-haritasi.json)
+//     --ek <hepsi|hiz,tasarim,ad,bicim>   ekip kuralları da (hata değildir, puana girmez; ayar dosyasında "ek" ile aynı)
 //     --degisen a.sql,b.sql değişen dosyaların aşağı akış etkisi (PR yorumu için); @liste.txt de olur
 //     --pr-yorum <dosya>    yalnız etki bölümünü Markdown olarak yazar (gh pr comment --body-file)
 //     --dil tr|en
@@ -30,7 +31,7 @@ const opt = {}; const inputs = [];
 for (let i = 0; i < args.length; i++) { const a = args[i]; if (a.startsWith('--')) { opt[a.slice(2)] = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : true; } else inputs.push(a); }
 const lang = opt.dil === 'en' ? 'en' : 'tr';
 const say = (tr, en) => console.log(lang === 'tr' ? tr : en);
-if (!inputs.length || opt.yardim || opt.help) { say('Kullanım: node cli.mjs <klasör|dosya>... [--esik yuksek|orta|bilgi|yok] [--temel onceki.json] [--json sonuc.json] [--md rapor.md] [--xlsx rapor.xlsx] [--sema sema.sql] [--ayar .sorgu-haritasi.json] [--degisen a.sql,b.sql] [--diyalekt tsql] [--dil tr|en]', 'Usage: node cli.mjs <folder|file>... [--esik yuksek|orta|bilgi|yok] [--temel previous.json] [--json result.json] [--md report.md] [--xlsx report.xlsx] [--sema schema.sql] [--ayar .sorgu-haritasi.json] [--degisen a.sql,b.sql] [--diyalekt tsql] [--dil tr|en]'); process.exit(inputs.length ? 0 : 2); }
+if (!inputs.length || opt.yardim || opt.help) { say('Kullanım: node cli.mjs <klasör|dosya>... [--esik yuksek|orta|bilgi|yok] [--temel onceki.json] [--json sonuc.json] [--md rapor.md] [--xlsx rapor.xlsx] [--sema sema.sql] [--ayar .sorgu-haritasi.json] [--ek hepsi|hiz,tasarim,ad,bicim] [--degisen a.sql,b.sql] [--diyalekt tsql] [--dil tr|en]', 'Usage: node cli.mjs <folder|file>... [--esik yuksek|orta|bilgi|yok] [--temel previous.json] [--json result.json] [--md report.md] [--xlsx report.xlsx] [--sema schema.sql] [--ayar .sorgu-haritasi.json] [--ek hepsi|hiz,tasarim,ad,bicim] [--degisen a.sql,b.sql] [--diyalekt tsql] [--dil tr|en]'); process.exit(inputs.length ? 0 : 2); }
 
 async function readSql(p) {
   return cozMetin(await fs.readFile(p));
@@ -50,12 +51,13 @@ const schema = opt.sema ? await readSql(opt.sema) : '';
 let config = null, cfgPath = opt.ayar || null;
 if (!cfgPath) for (const inp of inputs) { const c = path.join(path.resolve(inp), '.sorgu-haritasi.json'); if (await fs.stat(c).then(s => s.isFile(), () => false)) { cfgPath = c; break; } }
 if (cfgPath) { try { config = await fs.readFile(cfgPath, 'utf8'); const pc = parseConfig(config); if (pc.error) { say(`Ayar dosyası okunamadı (geçersiz JSON): ${cfgPath}`, `Settings file is not valid JSON: ${cfgPath}`); process.exit(2); } if (!opt.esik && pc.threshold) opt.esik = pc.threshold; } catch { say(`Ayar dosyası bulunamadı: ${cfgPath}`, `Settings file not found: ${cfgPath}`); process.exit(2); } }
+if (opt.ek) { const j = config ? JSON.parse(config.replace(/^\uFEFF/, '')) : {}; j.ek = opt.ek === true ? true : String(opt.ek).split(','); config = JSON.stringify(j); }
 const P = runProject(files, { dialect: opt.diyalekt || 'auto', schema, config });
 const T = P.totals;
 
 // Bulgu anahtarı satır numarasından bağımsızdır: dosyaya satır eklemek eski bulguyu "yeni" yapmasın
-const key = (file, f) => `${file}|${f.rule}|${JSON.stringify(Object.fromEntries(Object.entries(f.params || {}).filter(([k]) => !['fix', 'check'].includes(k))))}`;
-const all = []; P.files.forEach(f => (f.findings || []).forEach(x => all.push({ file: f.name, line: x.line, sev: x.sev, rule: x.rule, title: findingText(x, lang).title, key: key(f.name, x) })));
+const key = (file, f) => f.ek ? `${file}|${f.rule}` : `${file}|${f.rule}|${JSON.stringify(Object.fromEntries(Object.entries(f.params || {}).filter(([k]) => !['fix', 'check'].includes(k))))}`;
+const all = []; P.files.forEach(f => (f.findings || []).forEach(x => all.push({ file: f.name, line: x.line, sev: x.sev, ...(x.ek ? { ek: x.ek } : {}), rule: x.rule, title: findingText(x, lang).title, key: key(f.name, x) })));
 // Power BI modeli ve rapor bulguları (kırık başvuru, görselde olmayan alan, "/" ile bölme…)
 for (const g of P.powerbi || []) for (const x of g.findings) { const file = (x.where.file || g.name).replace(/ › .*$/, ''); all.push({ file, line: x.where.line || 1, sev: x.sev, rule: x.rule, title: findingText(x, lang).title, key: key(file, x) }); }
 const result = { tool: 'sorgu-haritasi', date: new Date().toISOString(), dialect: P.dialect, totals: T, score: P.score, metrics: (P.metrics || []).filter(m => m.type === 'formula').map(m => ({ name: m.name, variants: m.variants.map(v => v.expr) })), findings: all };

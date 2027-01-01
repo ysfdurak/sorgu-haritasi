@@ -11,11 +11,13 @@ export function parseConfig(input) {
   let j = input;
   if (typeof input === 'string') { try { j = JSON.parse(input.replace(/^﻿/, '')); } catch { return { error: 'json', rules: new Map(), ignore: [] }; } }
   if (!j || typeof j !== 'object') return { rules: new Map(), ignore: [] };
-  const rules = new Map(); const errors = [];
-  for (const [k, v] of Object.entries(j.kurallar || j.rules || {})) { const s = SEV[String(v).toLowerCase().replace(TR_FOLD, trFold)]; if (s && s !== 'on') rules.set(k, s); else if (!s) errors.push(k); }
+  const rules = new Map(), acik = new Set(); const errors = [];
+  for (const [k, v] of Object.entries(j.kurallar || j.rules || {})) { const s = SEV[String(v).toLowerCase().replace(TR_FOLD, trFold)]; if (s === 'on') acik.add(k); else if (s) rules.set(k, s); else errors.push(k); }
   const ignore = [].concat(j.yoksay || j.ignore || []).map(String).filter(Boolean);
   const th = j.esik || j.threshold; const dialect = j.diyalekt || j.dialect;
-  return { rules, ignore, threshold: th ? String(th) : null, dialect: dialect ? String(dialect) : null, errors };
+  const ek = j.ek === undefined ? j.extra : j.ek; // ekip kuralları: true, "hepsi" ya da ["hiz", "tasarim", "ad", "bicim", kural adı]
+  const EN = { performance: 'hiz', design: 'tasarim', naming: 'ad', style: 'bicim' };
+  return { ek: ek === true || ek === 'true' ? true : [].concat(ek || []).map(x => EN[x] || String(x)), acik, rules, ignore, threshold: th ? String(th) : null, dialect: dialect ? String(dialect) : null, errors };
 }
 
 export function configToJson(cfg, extra = {}) {

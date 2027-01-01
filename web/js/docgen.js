@@ -28,7 +28,7 @@ export function summaryText(data, i, lang) {
   return out;
 }
 export function riskText(data, i, lang) {
-  const s = i == null ? data.findings.reduce((a, f) => (a[f.sev]++, a), { high: 0, mid: 0, info: 0 }) : data.stats[i];
+  const s = i == null ? data.findings.filter(f => !f.ek).reduce((a, f) => (a[f.sev]++, a), { high: 0, mid: 0, info: 0 }) : data.stats[i];
   const unk = i == null ? data.stats.some(x => x.fanUnknown) : s.fanUnknown;
   // Okunamayan parça varken "Risk bulunmadı" denmez: atlanan yerde DROP bile olabilir (SQH-04)
   const n = issueList(data, lang).length, clean = !s.high && !s.mid && !s.info;
@@ -115,7 +115,7 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
       }
       L.push('');
     }
-    const fs = data.findings.filter(f => f.stmt === s.index);
+    const fs = data.findings.filter(f => f.stmt === s.index && !f.ek);
     L.push(`${h} ${t(lang, 'doc.h.risks')}`, '');
     if (!fs.length) { const k = issueList(data, lang).length; L.push(text(k ? t(lang, 'sum.risk0Part', { n: k }) : t(lang, 'risk.none')), ''); }
     const av = assumedText(data, s.index, lang); if (av) L.push(text(av), '');
@@ -123,7 +123,7 @@ export function docMarkdown(data, lang = 'tr', opts = {}) {
     L.push('');
   }
   // Haritası çıkmayan ifadelerin (CREATE INDEX, ALTER TABLE…) bulguları: başta sayılıp aşağıda hiç yazılmıyordu
-  const haritali = new Set(mapped.map(s => s.index)), kalan = data.findings.filter(f => !haritali.has(f.stmt));
+  const haritali = new Set(mapped.map(s => s.index)), kalan = data.findings.filter(f => !haritali.has(f.stmt) && !f.ek);
   if (kalan.length) { L.push(`## ${t(lang, 'doc.h.risks')}`, ''); bulgulariYaz(kalan); L.push(''); }
   const issues = issueList(data, lang);
   if (issues.length) {

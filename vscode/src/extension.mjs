@@ -27,6 +27,8 @@ async function configFor(doc) {
   const uri = vscode.Uri.joinPath(ws.uri, CONFIG_NAME); const k = uri.toString();
   try { const st = await vscode.workspace.fs.stat(uri); const c = configCache.get(k); if (c && c.mtime === st.mtime) return c.cfg; const txt = new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)); const cfg = parseConfig(txt); configCache.set(k, { mtime: st.mtime, cfg: cfg.error ? null : cfg }); return cfg.error ? null : cfg; } catch { return null; }
 }
+// Kullanıcı ayarı queryMap.teamRules: çalışma alanında ayar dosyası "ek" yazmadıysa bu gruplar açılır
+function ekle(cfg, doc) { const g = [].concat(settings(doc).get('teamRules', []) || []); if (!g.length || (cfg && (cfg.ek === true || (cfg.ek || []).length))) return cfg; const c = cfg || parseConfig({}); return { ...c, ek: parseConfig({ ek: g }).ek }; }
 // Ayar: sorguHaritasi.semaDosyasi (çalışma alanına göre yol): CREATE TABLE ya da şema sorgusu çıktısı
 async function schemaFor(doc) {
   const p = settings(doc).get('schemaFile'); if (!p) return '';
@@ -37,7 +39,7 @@ async function schemaFor(doc) {
 async function lint(doc) {
   if (!isSql(doc) || !settings(doc).get('enabled', true)) return;
   const text = doc.getText(); if (text.length > 2_000_000) { collection.delete(doc.uri); lastFindings.delete(doc.uri.toString()); if (vscode.window.activeTextEditor && vscode.window.activeTextEditor.document === doc) { status.text = '$(map) –'; status.tooltip = T('Sorgu Haritası: dosya 2 MB\'tan büyük, yazarken denetlenmiyor. Web sürümü 10 MB\'a kadar okur.', 'Query Map: the file is over 2 MB, so it is not checked while typing. The web version reads up to 10 MB.'); status.show(); } return; }
-  const { res, score } = analyze(text, { dialect: settings(doc).get('dialect', 'auto'), schema: await schemaFor(doc), config: await configFor(doc) });
+  const { res, score } = analyze(text, { dialect: settings(doc).get('dialect', 'auto'), schema: await schemaFor(doc), config: ekle(await configFor(doc), doc) });
   const ds = toDiagnostics(text, res, lang());
   const S = SEV();
   collection.set(doc.uri, ds.map(d => { const x = new vscode.Diagnostic(new vscode.Range(d.line, d.startCol, d.line, d.endCol), d.message, S[d.sev]); x.source = SOURCE; x.code = d.rule; return x; }));
