@@ -109,7 +109,7 @@ export function applyFixes(sql, findings, opts = null) {
 }
 /** Sonucu değiştirebilen tek öneri, kullanıcı açıkça isterse yazılır: yeri tutmalı ve sorgu okunur kalmalıdır. Uygulanamazsa null. */
 export function applyRisky(sql, f, opts = {}) {
-  const fx = f && f.params && f.params.fix, at = fx && (fx.at || [])[0]; if (at == null || sql.slice(at, at + fx.from.length) !== fx.from) return null;
+  const fx = f && f.params && f.params.fix, at = fx && (fx.at || [])[0]; if (at == null || fx.dinamik /* tırnak içindeki SQL'de yeni metin dış tırnağı kapatabilir */ || sql.slice(at, at + fx.from.length) !== fx.from) return null;
   const y = sql.slice(0, at) + fx.to + sql.slice(at + fx.from.length);
   return run(y, opts).issues.length <= run(sql, opts).issues.length ? y : null;
 }

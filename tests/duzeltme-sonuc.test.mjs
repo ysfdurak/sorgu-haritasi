@@ -29,8 +29,8 @@ const Q = [ // [kural, sorgu]
   ['unusedJoin', 'SELECT s.id, s.tutar FROM siparis s LEFT JOIN musteri m ON m.id = s.musteri_id'],
   ['unusedJoin', 'SELECT s.id, m.ad FROM siparis s LEFT JOIN musteri m ON m.id = s.musteri_id LEFT JOIN bolge b ON b.id = m.bolge_id AND b.ad = \'Ege\' WHERE s.tutar > 0'],
   ['unusedJoin', 'SELECT s.durum, SUM(s.tutar) AS n FROM siparis s LEFT JOIN musteri m ON s.musteri_id = m.id GROUP BY s.durum'],
-  ['selectStar', 'SELECT x.id, x.tutar FROM (SELECT * FROM siparis) x'],
-  ['selectStar', 'WITH x AS (SELECT s.*, m.ad AS musteri FROM siparis s JOIN musteri m ON m.id = s.musteri_id) SELECT id, musteri FROM x'],
+  ['selectStar', 'SELECT * FROM (SELECT * FROM siparis) x'],
+  ['selectStar', 'WITH x AS (SELECT s.*, m.ad AS musteri FROM siparis s JOIN musteri m ON m.id = s.musteri_id) SELECT * FROM x'],
   ['nonSargable', 'SELECT s.id FROM siparis s WHERE YEAR(s.tarih) = 2026'],
   ['nonSargable', 'SELECT s.id FROM siparis s WHERE YEAR(s.tarih) >= 2026'],
   ['nonSargable', 'SELECT s.id FROM siparis s WHERE YEAR(s.tarih) > 2025'],
@@ -103,10 +103,10 @@ test('gösterilen düzeltmeler okunur ve bulguyu kaldırır', () => {
 });
 test('adı olmayan ya da yinelenen sütunda yıldız açılmaz; saklı ad lehçesine göre yazılır', () => {
   const f = (q, dialect) => { const x = run(q, { dialect }).findings.find(y => y.rule === 'selectStar' && y.params.fix); return x ? x.params.fix.to : null; };
-  assert.equal(f('SELECT q.a FROM (SELECT * FROM (SELECT a, COUNT(*) FROM t GROUP BY a) x) q', 'postgres'), null);
-  assert.equal(f('SELECT q.a FROM (SELECT * FROM (SELECT a, b + 1 FROM t) x) q', 'tsql'), null);
-  assert.equal(f('SELECT q.a FROM (SELECT * FROM (SELECT a, [order], [iki ad] FROM t) x) q', 'tsql'), 'a, [order], [iki ad]');
-  assert.equal(f('SELECT q.a FROM (SELECT * FROM (SELECT a, "Iki Ad" FROM t) x) q', 'postgres'), null);
+  assert.equal(f('SELECT * FROM (SELECT * FROM (SELECT a, COUNT(*) FROM t GROUP BY a) x) q', 'postgres'), null);
+  assert.equal(f('SELECT * FROM (SELECT * FROM (SELECT a, b + 1 FROM t) x) q', 'tsql'), null);
+  assert.equal(f('SELECT * FROM (SELECT * FROM (SELECT a, [order], [iki ad] FROM t) x) q', 'tsql'), 'a, [order], [iki ad]');
+  assert.equal(f('SELECT * FROM (SELECT * FROM (SELECT a, "Iki Ad" FROM t) x) q', 'postgres'), null);
 });
 test('"Yine de uygula": tek öneri yazılır, yeri tutmuyorsa ya da sorgu bozulacaksa yazılmaz', () => {
   const q = "SELECT id FROM t WHERE a = NULL", f = run(q, { dialect: 'tsql' }).findings.find(x => x.rule === 'eqNull');

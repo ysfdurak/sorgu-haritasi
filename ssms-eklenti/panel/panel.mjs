@@ -82,7 +82,7 @@ function ciz() {
   $('govde').innerHTML = S.sekme === 'bulgu' ? bulguCiz() : !cizilir.some(s => s.index === S.ifade) ? `<p class="sol">${esc(L('Bu betikte haritası çizilecek bir sorgu yok.', 'There is no query to map in this script.'))}</p>` : S.sekme === 'harita' ? haritaCiz() : sutunCiz();
 }
 // Sonucu değiştiren öneri: eski metin sorguda tam o yerde duruyorsa yazılabilir; karar kullanıcının, Ctrl+Z geri alır
-const yeri = fx => (fx.at || []).find(a => S.sql.startsWith(fx.from, a)) ?? null;
+const yeri = fx => fx.dinamik ? null : (fx.at || []).find(a => S.sql.startsWith(fx.from, a)) ?? null;
 function bulguCiz() {
   let h = ''; const hepsi = gorunen(), grup = f => f.sev + '|' + f.rule, say = new Map(), basili = new Map();
   for (const { f } of hepsi) say.set(grup(f), (say.get(grup(f)) || 0) + 1);

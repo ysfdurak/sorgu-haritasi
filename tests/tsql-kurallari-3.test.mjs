@@ -73,7 +73,7 @@ const GURULTU = [
   ['topNoOrder', 'SELECT TOP (1000) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n FROM sys.all_objects a CROSS JOIN sys.all_objects b', '', 'SELECT TOP (10) ROW_NUMBER() OVER (ORDER BY s.tarih) AS n, s.id FROM dbo.siparis s', 'mid'],
   ['topNoOrder', 'SELECT TOP 10 * FROM dbo.siparis', 'info', "SELECT TOP 10 * FROM dbo.siparis s WHERE s.durum = 'A'", 'mid'],
   ['topNoOrder', 'WHILE EXISTS (SELECT 1 FROM #is WHERE bitti = 0)\nBEGIN\n  SELECT TOP 1 @ad = [name] FROM #is WHERE bitti = 0;\nEND', '', 'SELECT TOP 1 @ad = m.ad FROM dbo.musteri m WHERE m.bolge = 3', 'mid'],
-  ['nonSargable', 'CREATE TRIGGER t ON dbo.a AFTER INSERT AS\nBEGIN\n  INSERT INTO dbo.k (id) SELECT i.id FROM inserted i WHERE ISJSON(i.veri) = 1;\nEND', '', 'SELECT a.id FROM dbo.a a WHERE ISJSON(a.veri) = 1', 'mid'],
+  ['nonSargable', 'CREATE TRIGGER t ON dbo.a AFTER INSERT AS\nBEGIN\n  INSERT INTO dbo.k (id) SELECT i.id FROM inserted i WHERE ISJSON(i.veri) = 1;\nEND', '', "SELECT a.id FROM dbo.a a WHERE RTRIM(a.veri) = 'A'", 'mid'],
   ['andOrPrecedence', 'SELECT s.id FROM dbo.a s JOIN dbo.b t ON t.id = s.id WHERE s.v <> t.v OR s.v IS NULL AND t.v IS NOT NULL OR s.v IS NOT NULL AND t.v IS NULL', '', "SELECT s.id FROM dbo.a s WHERE s.v = 1 OR s.v = 2 AND s.k = 3", 'mid'],
   ['unusedJoin', 'SELECT s.id FROM dbo.siparis s INNER JOIN #secilen f ON f.id = s.id', 'info', 'SELECT s.id FROM dbo.siparis s LEFT JOIN dbo.kampanya k ON k.sid = s.id', 'mid'],
   ['unusedJoin', 'SELECT s.id FROM dbo.siparis s INNER JOIN #secilen f ON f.id = s.id', 'info', 'SELECT s.id FROM dbo.siparis s LEFT JOIN #secilen f ON f.id = s.id', 'mid'],

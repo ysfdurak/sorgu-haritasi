@@ -184,6 +184,7 @@ function tabloAdlari(o, ad, gor = new WeakSet()) {
 class Parser {
   constructor(toks, dialect, sql, miras) {
     this.k = toks; for (let i = 0; i < toks.length; i++) toks[i].i = i; this.i = 0; this.d = dialect; this.sql = sql; this.issues = []; this.lastEnd = 0; this.ids = 0; this.guard = 0; this.pre = []; this.post = []; this.namedOvers = []; this.subDepth = 0; this.plVars = new Set(); this.scriptVars = new Set(); this.fetchler = new Set();
+    if (dialect === 'mysql' || dialect === 'tsql') for (const t of toks) if (t.t === 'word' && RESERVED.has(t.u) && this.noktali(t)) { t.t = 'qid'; t.noktali = true; }
     this.alanlar = degiskenAlanlari(toks, dialect); this.miras = miras || null; if (this.alanlar.length || this.miras) { this.atanan = atananlar(toks, dialect); this.fetchler = this.atanan.fetch; }
   }
   // Aynı adda hangisi kazanır. PostgreSQL: SQL işlevinde sütun; PL/pgSQL'de #variable_conflict ne diyorsa o, yoksa sorgu "belirsiz" hatası verir (çalışan yordamda ad çakışmıyordur)
@@ -224,6 +225,8 @@ class Parser {
     if (n.t === 'op') return n.v !== '(' && n.v !== '[' && n.v !== '{' && n.v !== ':';
     return n.t === 'word' && ['FROM', 'AS', 'IS', 'IN', 'LIKE', 'BETWEEN', 'AND', 'OR', 'NOT', 'ASC', 'DESC', 'THEN', 'ELSE', 'END'].includes(n.u);
   }
+  /** MySQL: FROM `order` … ON order.id = …: ayrılmış sözcüğe bitişik nokta ve ad gelirse sözcük addır */
+  noktali(t) { const o = this.k[t.i + 1], n = this.k[t.i + 2]; return !!o && !!n && o.t === 'op' && o.v === '.' && o.s === t.e && n.s === o.e && (n.t === 'word' || n.t === 'qid'); }
   isIdent(t) { return !!t && (t.t === 'qid' || (t.t === 'word' && (!RESERVED.has(t.u) || this.softName(t) || (t.u === 'TOP' && this.topAd(t)) || (t.u === 'START' && !this.isW(this.k[t.i + 1], 'WITH'))))); }
   // "top" yalnız SQL Server'da ayrılmıştır; başka lehçede SELECT TOP 10 biçiminde değilse sıradan addır: FROM (…) top WHERE top.id = 1
   topAd(t) { if (this.d === 'tsql') return false; const n = this.k[t.i + 1]; return !n || !(n.t === 'num' || n.t === 'param' || (n.t === 'op' && n.v === '(')); }
@@ -615,7 +618,7 @@ class Parser {
   notAlias(t) {
     if (t.t !== 'word') return false;
     const n = this.k[t.i + 1], n2 = this.k[t.i + 2];
-    if (t.u === 'ASOF' || t.u === 'DIRECTED' || t.u === 'SEMI' || t.u === 'ANTI') return this.isW(n, 'JOIN');
+    if (t.u === 'ARRAY' || t.u === 'ASOF' || t.u === 'DIRECTED' || t.u === 'SEMI' || t.u === 'ANTI') return this.isW(n, 'JOIN');
     if (t.u === 'FORCE' || t.u === 'IGNORE') return this.isW(n, 'INDEX', 'KEY') && !!n2 && (n2.v === '(' || n2.u === 'FOR');
     if (t.u === 'INDEXED') return this.d === 'sqlite' && this.isW(n, 'BY');
     if (t.u === 'AT' || t.u === 'BEFORE' || t.u === 'CHANGES') return this.d === 'snowflake' && !!n && n.v === '(';
@@ -964,6 +967,9 @@ class Parser {
     const raw = this.sql.slice(tok.s, tok.e);
     const prefix = tok.dollar ? raw.indexOf('$', 1) + 1 : (/^[Nn]'/.test(raw) ? 2 : 1);
     const base = tok.s + prefix, lineBase = tok.line - 1;
+    // Metnin içinde ''a'' iki harf yer tutar, okunan metinde bir: konum, önündeki çift tırnak sayısı kadar ileridedir
+    const cift = []; if (!tok.dollar && tok.v.includes("'")) for (let n = 0, j = prefix; n < tok.v.length; n++) { if (tok.v[n] === "'" && raw[j + 1] === "'") { cift.push(n); j += 2; } else j++; }
+    const yer = n => { let a = 0, b = cift.length; while (a < b) { const m = (a + b) >> 1; if (cift[m] < n) a = m + 1; else b = m; } return base + n + a; };
     // Çalışırken kurulan metin (EXECUTE '…') yordamın adlarını görmez; oradaki çıplak ad sütundur
     const acik = opts.strict ? [] : this.alanlar.filter(x => x.bas <= tok.i && tok.i <= x.son), miras = opts.strict ? null : this.miras;
     const sub = new Parser(tokenize(tok.v, this.d), this.d, tok.v, acik.length || miras ? new Set([...(miras || []), ...acik.flatMap(x => [...x.adlar])]) : null);
@@ -974,8 +980,8 @@ class Parser {
     const shift = (o) => {
       if (!o || typeof o !== 'object' || seen.has(o)) return; seen.add(o);
       if (Array.isArray(o)) { o.forEach(shift); return; }
-      if (typeof o.s === 'number') o.s += base;
-      if (typeof o.end === 'number') o.end += base;
+      if (typeof o.s === 'number') o.s = yer(o.s);
+      if (typeof o.end === 'number') o.end = yer(o.end);
       if (typeof o.line === 'number') o.line += lineBase;
       for (const k in o) if (k !== 's' && k !== 'end' && k !== 'line') shift(o[k]);
     };
@@ -1630,6 +1636,10 @@ class Parser {
         if (this.eatW('AS')) { src.colAliases = []; do { const c = this.ident(); if (c) src.colAliases.push(c); } while (this.eatOp(',')); }
         left = this.span({ type: 'join', kind: 'CROSS', natural: false, left, right: this.span(src, f0), on: null, using: null }, st);
         left.s = left.left.s; left.line = st.line; continue;
+      }
+      // ClickHouse: FROM t [LEFT] ARRAY JOIN dizi AS x, dizi2 AS y — aynı satırın dizisi açılır, başka tablo değildir
+      if ((this.atW('ARRAY') && this.isW(this.peek(1), 'JOIN')) || (this.atW('LEFT') && this.isW(this.peek(1), 'ARRAY') && this.isW(this.peek(2), 'JOIN'))) {
+        this.eatW('LEFT'); this.next(); this.next(); do { this.expr(); if (this.eatW('AS')) this.ident(); } while (this.eatOp(',')); continue;
       }
       const jk = this.joinKind();
       if (!jk) {

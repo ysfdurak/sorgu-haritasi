@@ -251,7 +251,7 @@ test('Spark LATERAL VIEW: sütun açılan diziden gelir, ardındaki WHERE okunur
 });
 test('bulgu sayısı ve puan satır düzenine bağlı değil (sorgu-haritasi-2-07)', () => {
   // elle sayım: iki UNION iki bulgudur; iki ayrı bölme (aynı metin) iki bulgudur
-  for (const [q, kural, n] of [['SELECT tutar FROM siparis\nUNION\nSELECT fiyat FROM kalem\nUNION\nSELECT tutar FROM iade', 'unionDistinct', 2], ['SELECT a / b AS x,\n a / b AS y\nFROM t', 'divZero', 2], ['SELECT id FROM t\nWHERE id IN (SELECT z FROM (SELECT * FROM a) q)\n AND id IN (SELECT z FROM (SELECT * FROM a) q)', 'selectStar', 2]]) {
+  for (const [q, kural, n] of [['SELECT tutar FROM siparis\nUNION\nSELECT fiyat FROM kalem\nUNION\nSELECT tutar FROM iade', 'unionDistinct', 2], ['SELECT a / b AS x,\n a / b AS y\nFROM t', 'divZero', 2], ['SELECT id FROM t\nWHERE id IN (SELECT * FROM (SELECT * FROM a) q)\n AND id IN (SELECT * FROM (SELECT * FROM a) q)', 'selectStar', 2]]) {
     const c = run(q, { dialect: 'postgres' }), t = run(tekSatir(q), { dialect: 'postgres' });
     assert.equal(c.findings.filter(f => f.rule === kural).length, n, kural + ' çok satır'); assert.equal(t.findings.filter(f => f.rule === kural).length, n, kural + ' tek satır');
     assert.deepEqual(t.stats.map(s => s.score), c.stats.map(s => s.score));

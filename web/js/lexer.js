@@ -84,6 +84,7 @@ export function tokenize(sql, dialect = 'tsql') {
     }
     // Hızlı yol: sıradan sözcük (özel öneki olmayan harfle başlar; N'…', q'[…]', GO, PROMPT gibi durumlar aşağıda okunur)
     const cc = sql.charCodeAt(i);
+    if (cc === 0xFFFD && (!WORD_CHAR.test(sql[i + 1] || ' ') || sql[i + 1] === '@')) { i++; continue; } // kodlaması bozuk dosyada bölünmez boşluk: "\uFFFD@Key int"
     if (cc < 128 && HARF[cc] === 1 && sql[i + 1] !== "'" && !(dialect === 'tsql' && (cc === 71 || cc === 103)) && !(dialect === 'oracle' && (cc === 80 || cc === 112 || cc === 82 || cc === 114))) {
       let j = i + 1;
       for (let k; j < n && ((k = sql.charCodeAt(j)) < 128 ? HARF[k] !== 0 : WORD_CHAR.test(sql[j])); ) j++;
@@ -301,9 +302,9 @@ export function tokenize(sql, dialect = 'tsql') {
 // Diyalekt tahmini: metindeki ayırt edici izleri puanlar. Kesin değildir; kullanıcı değiştirebilir.
 const HINTS = {
   tsql: [/\[[A-Za-z_][^\]\n]*\]/g, /\bTOP\s*\(?\s*\d/gi, /\bGETDATE\s*\(/gi, /\bNOLOCK\b/gi, /^\s*GO\s*$/gim, /\bISNULL\s*\(/gi, /\bDATEADD\s*\(/gi, /\bDATEDIFF\s*\(\s*(day|month|year|dd|mm|yy)/gi, /\bCROSS\s+APPLY\b/gi, /\bOUTER\s+APPLY\b/gi, /@\w+/g, /\bNVARCHAR\b/gi, /#\w+/g, /\bCONVERT\s*\(\s*(n?varchar|int|date)/gi],
-  postgres: [/::\s*[a-z]/gi, /\bILIKE\b/gi, /->>/g, /\bDISTINCT\s+ON\b/gi, /\$\$/g, /\bDATE_TRUNC\s*\(\s*'/gi, /\bGENERATE_SERIES\b/gi, /\bINTERVAL\s+'/gi, /\bSERIAL\b/gi, /\bLATERAL\b/gi],
-  mysql: [/`[^`.]+`/g, /\bIFNULL\s*\(/gi, /\bDATE_FORMAT\s*\(/gi, /\bNOW\s*\(\s*\)/gi, /\bGROUP_CONCAT\s*\(/gi, /\bSTRAIGHT_JOIN\b/gi, /\bLIMIT\s+\d+\s*,\s*\d+/gi, /\bDATE_SUB\s*\(/gi, /\bAUTO_INCREMENT\b/gi],
-  oracle: [/\bNVL2?\s*\(/gi, /\bSYSDATE\b/gi, /\bROWNUM\b/gi, /\bFROM\s+DUAL\b/gi, /\(\s*\+\s*\)/g, /\bCONNECT\s+BY\b/gi, /\bDECODE\s*\(/gi, /\bTO_CHAR\s*\(/gi, /\bVARCHAR2\b/gi, /\bMINUS\b/gi, /\bTRUNC\s*\(\s*\w+\s*\)/gi],
+  postgres: [/::\s*[a-z]/gi, /\bILIKE\b/gi, /->>/g, /\bDISTINCT\s+ON\b/gi, /\$\$/g, /\bDATE_TRUNC\s*\(\s*'/gi, /\bGENERATE_SERIES\b/gi, /\bINTERVAL\s+'/gi, /\bSERIAL\b/gi, /\bLATERAL\b/gi, /\b(?:timestamp|time)\s+with(?:out)?\s+time\s+zone\b/gi, /\bcharacter\s+varying\b/gi, /\bON\s+CONFLICT\b/gi, /\bOWNER\s+TO\b/gi, /\bjsonb?_\w+\s*\(/gi, /\b(?:bytea|jsonb|bigserial)\b/gi, /\bGRANT\s+ALL\b[^;]*\bON\s+DATABASE\b/gi, /\bLANGUAGE\s+'?plpgsql/gi],
+  mysql: [/`[^`.]+`/g, /\bIFNULL\s*\(/gi, /\bDATE_FORMAT\s*\(/gi, /\bNOW\s*\(\s*\)/gi, /\bGROUP_CONCAT\s*\(/gi, /\bSTRAIGHT_JOIN\b/gi, /\bLIMIT\s+\d+\s*,\s*\d+/gi, /\bDATE_SUB\s*\(/gi, /\bAUTO_INCREMENT\b/gi, /\bENGINE\s*=\s*\w+/gi, /\butf8(?:mb4)?\b/gi],
+  oracle: [/\bNVL2?\s*\(/gi, /\bSYSDATE\b/gi, /\bROWNUM\b/gi, /\bFROM\s+DUAL\b/gi, /\(\s*\+\s*\)/g, /\bCONNECT\s+BY\b/gi, /\bDECODE\s*\(/gi, /\bTO_CHAR\s*\(/gi, /\bVARCHAR2\b/gi, /\bMINUS\b/gi, /\bTRUNC\s*\(\s*\w+\s*\)/gi, /&&?\d\b/g, /^\s*set\s+(?:feedback|verify|pagesize|linesize|echo|heading|lines|pages)\b/gim],
   bigquery: [/`[\w-]+\.[\w-]+\.[\w-]+`/g, /\bSAFE_CAST\s*\(/gi, /\bUNNEST\s*\(/gi, /\bSAFE_DIVIDE\s*\(/gi, /\bQUALIFY\b/gi, /\bSTRUCT\s*\(/gi, /\bDATE_DIFF\s*\(/gi, /\bEXCEPT\s*\(\s*\w/gi, /\bARRAY_AGG\s*\(/gi],
   snowflake: [/\bFLATTEN\s*\(/gi, /\bIFF\s*\(/gi, /\bTRANSIENT\b/gi, /\bVARIANT\b/gi, /\w:\w+(\.\w+)*::\w/g, /\bCOPY\s+INTO\b/gi, /\bWAREHOUSE\b/gi, /\bOBJECT_CONSTRUCT\s*\(/gi, /\bPARSE_JSON\s*\(/gi, /\bTRY_TO_\w+\s*\(/gi, /\bSNOWFLAKE\.CORTEX\b/gi, /\bQUALIFY\b/gi, /\bARRAY_CONSTRUCT\s*\(/gi, /\bTO_VARCHAR\s*\(/gi],
   databricks: [/^--\s*Databricks notebook source/gim, /^--\s*MAGIC\b/gim, /\bUSING\s+DELTA\b/gi, /\bTBLPROPERTIES\b/gi, /\bCREATE\s+(OR\s+REFRESH\s+)?(STREAMING|MATERIALIZED)\s+(LIVE\s+)?(TABLE|VIEW)\b/gi, /\bSTREAM\s*\(\s*live\./gi, /\blive\.\w/gi, /\bcloud_files\s*\(/gi, /\bread_files\s*\(/gi, /\bZORDER\s+BY\b/gi, /\bLATERAL\s+VIEW\b/gi, /\bexplode\s*\(/gi, /\bEXPECT\s*\(.+\)\s*ON\s+VIOLATION/gi, /\bOPTIMIZE\s+\w/gi, /\bsystem\.(billing|access|compute)\./gi, /\bINSERT\s+OVERWRITE\b/gi],
