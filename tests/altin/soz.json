@@ -613,6 +613,62 @@
 "another session"
 ]
 ],
+"raiserrorLog": [
+[
+"2754"
+],
+[],
+[
+"2754"
+],
+[],
+[
+"WITH LOG zorunludur",
+"WITH LOG is required"
+]
+],
+"grantInProc": [
+[
+"gövdenin parçası"
+],
+[],
+[
+"part of the body"
+],
+[],
+[
+"yetki kurulumda verilmez",
+"not given at install"
+]
+],
+"dbOption": [
+[
+"AUTO_SHRINK OFF"
+],
+[],
+[
+"AUTO_SHRINK OFF"
+],
+[],
+[
+"küçülüp yeniden büyür",
+"shrinking and growing"
+]
+],
+"dupIndex": [
+[
+"Birini sil"
+],
+[],
+[
+"Drop one"
+],
+[],
+[
+"her yazmayı yavaşlatır",
+"slows every write"
+]
+],
 "crossDbTran": [
 [
 "iki taraf uyumsuz kalabilir"

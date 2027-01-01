@@ -15,7 +15,7 @@ Your query is never executed. The extension does not connect to a database and m
 - `status <> 'a' OR status <> 'b'`, which filters nothing
 - Integer division, division by zero, end-of-day `BETWEEN`, missing `GROUP BY` columns
 
-102 SQL rules in total. They look only at the query, not at your data, so a finding means "check this", not "this is certainly wrong".
+106 SQL rules in total. They look only at the query, not at your data, so a finding means "check this", not "this is certainly wrong".
 
 ## Features
 
