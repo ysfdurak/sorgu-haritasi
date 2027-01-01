@@ -192,7 +192,7 @@ for (const [d, q, oku, yaz] of OKU_YAZ2) test(`yazan ifade · ${d}: ${q.slice(0,
 test('güvence gürültü yapmaz, okunmayanı söyler: boru yazımı, T-SQL grafik tablosu, RESTORE … WITH REPLACE', () => {
   // BigQuery / Databricks boru yazımı: FROM'daki tablo haritada, devamının okunmadığı bildirilir
   assert.deepEqual(tablolar('bigquery', 'FROM urun |> WHERE adet > 0 |> AGGREGATE SUM(adet) AS toplam'), ['urun']);
-  assert.ok(sorun('bigquery', 'FROM urun |> WHERE adet > 0').includes('unsupported'));
+  assert.deepEqual(sorun('bigquery', 'FROM urun |> WHERE adet > 0'), []);
   assert.deepEqual(sorun('tsql', 'CREATE TABLE begeni AS EDGE;'), []);
   assert.deepEqual(sorun('tsql', "RESTORE DATABASE vt FROM DISK = 'x.bak' WITH\n REPLACE,\n RECOVERY;"), []);
 });

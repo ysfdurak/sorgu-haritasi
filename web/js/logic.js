@@ -74,6 +74,11 @@ const partOf = x => {
   return null;
 };
 
+const sabitDogru = e => !!e && ((e.k === 'lit' && e.lt === 'bool' && e.v === 'TRUE') || (e.k === 'bin' && e.op === '=' && e.l.k === 'lit' && e.r.k === 'lit' && /^(num|str)$/.test(e.l.lt) && e.l.lt === e.r.lt && String(e.l.v) === String(e.r.v)));
+// İki kez yazılınca iki kez de aynı değeri veren, içinde sütun olan ifade (RANDOM(), NEXTVAL, kullanıcı işlevi değil)
+const KARARLI = /^(UPPER|LOWER|TRIM|LTRIM|RTRIM|CAST|TRY_CAST|CONVERT|COALESCE|ISNULL|IFNULL|NVL|ABS|ROUND|YEAR|MONTH|DAY|DATE|LEFT|RIGHT|SUBSTRING|SUBSTR|LENGTH|LEN|REPLACE)$/;
+const kararli = e => { let sutun = false, kotu = false; walk(e, y => { if (y.k === 'col') sutun = true; else if (y.k === 'fn' && !KARARLI.test(y.u)) kotu = true; else if (/^(exists|query|sub|case|param|other)$/.test(y.k)) kotu = true; }); return sutun && !kotu; };
+
 /**
  * ctx: { sel, exprs: [[rol, ifade]], where, hasSources, key: ifade anahtarı, group: düz GROUP BY listesi, snip, src, sql }
  * Dönüş: [{ rule, sev, e, params, fix? }]; fix: [eski, yeni, düğüm]
@@ -96,6 +101,15 @@ export function logicFindings(ctx) {
         if (o) push('alwaysTrue', 'high', o.e, { a: snip(ne[0].e, 60), b: snip(o.e, 60), col: src(o.col) });
       }
     }
+    // OR 1 = 1: süzgeç tümüyle kapanmış, her satır gelir. AND 1 = 1 (koşul eklemeyi kolaylaştıran kalıp) ve 1 = 0 (yapıyı kopyalama) söylenmez
+    if (role === 'WHERE' || role === 'HAVING' || role === 'QUALIFY') walk(root, x => {
+      if (x.k !== 'bin' || x.op !== 'OR') return;
+      const h = [x.l, x.r].find(e => sabitDogru(e) && !sablon(e)); if (h && !sabitDogru(x.l === h ? x.r : x.l)) push('alwaysTrue', 'high', h, { sabit: true, b: snip(h, 40) });
+    });
+    if (/^(WHERE|JOIN|HAVING|QUALIFY)$/.test(role) && !(role === 'JOIN' && !(root.k === 'bin' && root.op === 'AND'))) walk(root, x => {
+      if (x.k !== 'bin' || !/^(=|<>|!=|<|>)$/.test(x.op) || sablon(x) || x.l.k === 'lit' || !kararli(x.l) || !kararli(x.r)) return;
+      if (key(x.l) === key(x.r) && src(x.l).toLowerCase().replace(/\s/g, '') === src(x.r).toLowerCase().replace(/\s/g, '')) push('selfCompare', 'high', x, { expr: snip(x), ne: x.op !== '=' });
+    });
     walk(root, x => {
       // 44. Uçları ters BETWEEN: BETWEEN 100 AND 10 hiç satır döndürmez
       if (x.k === 'between' && !sablon(x)) {

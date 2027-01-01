@@ -37,7 +37,7 @@ test('QUOTENAME\'den geçen parametre ve çalıştırılmayan ileti metni enjeks
   assert.deepEqual(bul("CREATE PROCEDURE dbo.p @t sysname AS\nBEGIN\n  SET @t = QUOTENAME(@t);\n  EXEC (N'SELECT 1 AS a FROM ' + @t);\nEND"), []);
   assert.deepEqual(bul("CREATE PROCEDURE dbo.p @t sysname AS\nBEGIN\n  DECLARE @m nvarchar(200) = N'no table from ' + @t, @s nvarchar(max) = N'SELECT 1 AS a';\n  EXEC (@s);\nEND"), []);
 });
-test('öteki lehçelerde söylenmez', () => { for (const d of ['postgres', 'mysql', 'oracle', 'bigquery']) for (const [, sql] of ORNEK) assert.deepEqual(bul(sql, d), [], d + ' ' + sql); });
+test('öteki lehçelerde söylenmez', () => { for (const d of ['postgres', 'mysql', 'oracle', 'bigquery']) for (const [k, sql] of ORNEK) if (!k.startsWith('selfCompare')) /* 0.14.0: her lehçede söylenir */ assert.deepEqual(bul(sql, d), [], d + ' ' + sql); });
 test('gerçek depolarda çıkan gereksiz uyarılar susar', () => {
   for (const sql of ['SELECT @id = AppId FROM dbo.uygulama WITH (TABLOCKX)\nWHERE ad = @ad', "IF @debug = 1\n  PRINT @sql;\n  EXEC (@sql);", "SELECT f.a FROM dbo.f f WHERE f.tarih BETWEEN '1/1/2005' AND '1/1/2007'", 'SELECT @bas = GETDATE();\nINSERT INTO dbo.x (a) SELECT y.a FROM dbo.y y', 'CREATE TABLE #q (sort_cost float, est_subtree_cost float)', 'IF @n > 0\n  SET @a = 1;\n\n  SET @b = 2;']) assert.deepEqual(bul(sql).map(f => f.rule), [], sql);
 });
