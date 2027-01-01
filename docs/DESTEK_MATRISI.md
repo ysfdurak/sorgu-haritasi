@@ -249,7 +249,7 @@ Gerçek depolarda sorguların çoğu kısadır; yukarıdaki ortalama zor sorguda
 
 | | 0.15.0 | 0.16.0 |
 |---|---:|---:|
-| Yüksek + orta uyarı | 217 | 146 |
+| Yüksek + orta uyarı | 217 | 144 |
 | Okunamayan parçası olan ifade | 18 | 15 |
 | Yerleştirilen hata: join'in iki yanı aynı tablo (195) | 129 | 193 |
 | Yerleştirilen hata: `IS NULL` yerine `= NULL` (156) | 151 | 154 |

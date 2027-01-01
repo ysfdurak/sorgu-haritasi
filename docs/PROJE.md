@@ -13,7 +13,7 @@ Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod
 | Canlı | https://sorgu-haritasi.ysfdurak.com |
 | Depo | https://github.com/ysfdurak/sorgu-haritasi |
 | Durum | 0.16.0 (1 Ocak 2027); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
-| Kapsam | 116 SQL kuralı, 8 Power BI model kuralı, 8 diyalekt, 10 MCP aracı |
+| Kapsam | 116 SQL kuralı, 8 Power BI model kuralı, 8 diyalekt, 11 MCP aracı |
 
 ## 2. Sorun ve kararlar
 
