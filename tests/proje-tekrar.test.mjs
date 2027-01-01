@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { run } from '../web/js/core.js';
 import { runProject } from '../web/js/project.js';
+import { semaOkuma } from '../web/js/analyze.js';
 import { matris } from '../web/js/matris.js';
 import { tekrarsiz, yerEki } from '../web/js/tekrar.js';
 
@@ -48,4 +49,8 @@ test('PostgreSQL: kapanmayan ve iç içe işlem, silinen sütun, kapalı kalan t
     assert.deepEqual(kural(q).filter(x => x !== 'tableLock/validate'), b.filter(x => x !== 'tableLock/validate'), q);
   assert.deepEqual(kural('ALTER TABLE dbo.satis DISABLE TRIGGER trg;\nSELECT s.id FROM dbo.satis s', 'tsql'), ['triggerOff']);
   assert.deepEqual(kural('DISABLE TRIGGER trg ON dbo.satis;\nSELECT s.id FROM dbo.satis s;\nENABLE TRIGGER trg ON dbo.satis;', 'tsql'), []);
+});
+test('klasör taramasında aynı şema bir kez okunur', () => {
+  const F = [{ name: 'tablo.sql', sql: 'CREATE TABLE dbo.t (id int, ad varchar(20));' }, ...Array.from({ length: 30 }, (_, i) => ({ name: `r${i}.sql`, sql: `SELECT t.id FROM dbo.t t WHERE t.id = ${i}` }))], once = semaOkuma.n;
+  runProject(F, { dialect: 'tsql' }); assert.ok(semaOkuma.n - once <= 2, `${semaOkuma.n - once} kez okundu`);
 });
