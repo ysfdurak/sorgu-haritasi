@@ -16,17 +16,23 @@ function yon(c) {
   const islev = e => e.k === 'fn' || e.k === 'cast';
   return islev(c.l) ? { f: c.l, op: c.op, v: c.r } : islev(c.r) ? { f: c.r, op: TERS[c.op], v: c.l } : null;
 }
+/** Türün tutabildiği ilk ve son gün. Öneri bu sınırın dışına tarih yazmaz: YEAR(bitis) = 9999 için "< '10000-01-01'" dönüştürme hatası verir */
+const TUR_SINIRI = { smalldatetime: ['1900-01-01', '2079-06-06'], datetime: ['1753-01-01', '9999-12-31'] };
 /** YEAR(t) = 2026, DATE(t) >= '2026-01-01', CAST(t AS date) BETWEEN … → sütunu yalın bırakan yarı açık aralık */
-function gunAraligi(y, src) {
+function gunAraligi(y, src, tur) {
   const { f } = y, tek = f.k === 'cast' ? f.e : f.args && f.args.length === 1 ? f.args[0] : null;
   if (!tek || tek.k !== 'col') return null;
   let bas, son; // v'nin ilk günü ve v'den sonraki ilk gün
-  if (f.k === 'fn' && f.u === 'YEAR') { const yil = e => { const n = sayi(e); return n != null && /^\d{4}$/.test(String(n)) && n < 9999 ? n : null; }; const a = yil(y.v), b = y.op === 'BETWEEN' ? yil(y.v2) : a; if (a == null || b == null) return null; bas = `${a}-01-01`; son = `${b + 1}-01-01`; }
+  if (f.k === 'fn' && f.u === 'YEAR') { const yil = e => { const n = sayi(e); return n != null && /^\d{4}$/.test(String(n)) && n >= 1000 ? n : null; }; const a = yil(y.v), b = y.op === 'BETWEEN' ? yil(y.v2) : a; if (a == null || b == null) return null; bas = `${a}-01-01`; son = b === 9999 ? '10000-01-01' : `${b + 1}-01-01`; }
   else if ((f.k === 'fn' && f.u === 'DATE') || (f.k === 'cast' && /^date$/i.test(String((f.type && f.type.name) || f.type).trim()))) {
-    const gun = e => e && e.k === 'lit' && (e.lt === 'str' || e.lt === 'date') ? gecerli(String(e.v)) : null, a = gun(y.v), b = y.op === 'BETWEEN' ? gun(y.v2) : a; if (!a || !b) return null; bas = a; son = gunEkle(b, 1);
+    const gun = e => e && e.k === 'lit' && (e.lt === 'str' || e.lt === 'date') ? gecerli(String(e.v)) : null, a = gun(y.v), b = y.op === 'BETWEEN' ? gun(y.v2) : a; if (!a || !b) return null; bas = a; son = b === '9999-12-31' ? '10000-01-01' : gunEkle(b, 1);
   } else return null;
   const c = src(tek), on = y.v.lt === 'date' ? 'DATE ' : '', q = g => `${on}'${g}'`;
-  return { col: tek, to: { '=': `${c} >= ${q(bas)} AND ${c} < ${q(son)}`, BETWEEN: `${c} >= ${q(bas)} AND ${c} < ${q(son)}`, '>=': `${c} >= ${q(bas)}`, '<': `${c} < ${q(bas)}`, '>': `${c} >= ${q(son)}`, '<=': `${c} < ${q(son)}` }[y.op], tarih: true };
+  const [ilk, enSon] = TUR_SINIRI[(tur(tek) || '').toLowerCase().trim()] || ['1000-01-01', '9999-12-31'];
+  if (bas < ilk || bas > enSon) return null;
+  const acik = son.length > 10 || son > enSon; // üst sınır türün dışında: ondan sonrası zaten yoktur
+  const to = { '=': `${c} >= ${q(bas)}` + (acik ? '' : ` AND ${c} < ${q(son)}`), '>=': `${c} >= ${q(bas)}`, '<': `${c} < ${q(bas)}`, '>': acik ? null : `${c} >= ${q(son)}`, '<=': acik ? null : `${c} < ${q(son)}` };
+  return { col: tek, to: to[y.op === 'BETWEEN' ? '=' : y.op], tarih: true };
 }
 /** ISNULL(a, 0) = 1 → a = 1 · ISNULL(a, 0) = 0 → (a = 0 OR a IS NULL). Yalnız sayılar: metinde kırpma ve harf düzeni sonucu değiştirebilir */
 function bosDeger(y, src) {
@@ -44,7 +50,7 @@ function onEk(y, src, dialect) {
 /** Sütunu işlevden çıkaran yazım. tur(col): şemadaki türü ya da null */
 export function yalinKosul(c, { src, dialect, tur, duzTarih, metinTuru }) {
   const y = yon(c); if (!y || !y.v) return null;
-  const r = gunAraligi(y, src) || bosDeger(y, src) || onEk(y, src, dialect); if (!r || !r.to) return null;
+  const r = gunAraligi(y, src, tur) || bosDeger(y, src) || onEk(y, src, dialect); if (!r || !r.to) return null;
   if (r.tarih && dialect === 'oracle') return null; // Oracle'ın DATE türü saati de tutar, CAST saati atmaz
   const t = tur(r.col) || '';
   if (r.tarih && /char|text|string/i.test(t)) return null; // tarih metin olarak tutuluyor: metin sırası tarih sırası değildir

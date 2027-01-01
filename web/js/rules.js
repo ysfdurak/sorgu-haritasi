@@ -113,7 +113,7 @@ export function runRules(res) {
   const fromText = (sel) => { if (!sel || !sel.from || !sel.from.length) return null; const a = sel.from[0], z = sel.from[sel.from.length - 1]; return a.s != null && z.end != null ? sql.slice(a.s, z.end) : null; };
   const srcRef = s => s && s.kind === 'table' ? (s.alias && s.alias !== String(s.name).split('.').pop() ? `${s.name} ${s.alias}` : s.name) : null;
   const onText = e => e.k === 'bin' && e.op === 'OR' && !e.paren ? `(${src(e)})` : src(e);
-  const nextDay = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); if (!m) return null; const x = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + 1)); return x.toISOString().slice(0, 10); };
+  const nextDay = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d); if (!m) return null; const x = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + 1)); return x.getUTCFullYear() > 9999 ? null : x.toISOString().slice(0, 10); /* 10000-01-01 diye bir tarih yok */ };
 
   // İfadenin yapısal anahtarı: takma ad ve boşluk farkını eler, metin sabitlerine dokunmaz (GROUP BY eşleştirmesi)
   const exprKey = (e) => {

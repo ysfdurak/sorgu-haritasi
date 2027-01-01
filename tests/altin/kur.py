@@ -264,7 +264,7 @@ def risk_grup_eksik(k):
 
 def risk_yildiz(k):
     a = Tablo(k.r.choice(list(TABLO)), "t1"); ic = Sorgu(a, [], [], k.filtre(a), yildiz=True); ic.isaret["blok"] = "r"; c = Cte("hepsi", "h", ic)
-    q = Sorgu(c, [(kol(c, x), x) for x in k.r.sample(a.sutunlar(), 2)], ctes=[("hepsi", ic)])
+    q = Sorgu(c, [], yildiz=True, ctes=[("hepsi", ic)])  # 0.14.0: sütunları adıyla seçen dış sorguda yıldız dışarı çıkmaz, bulgu değildir
     return q, [("selectStar", "info", "r")]
 
 
