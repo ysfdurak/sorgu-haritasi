@@ -115,7 +115,8 @@ async function unpack(name, bytes, opts) {
   if (lay) { try { const raw = await zipRead(b, lay); if (raw) layout = decodeText(raw); } catch { layout = null; } }
   // Yeni biçim (PBIR) .pbix içinde: Report/definition/pages/*/page.json ve visuals/*/visual.json
   const pbir = [];
-  for (const e of ents) if (/^Report\/definition\/.*(page|visual|report)\.json$/i.test(e.name) && pbir.length < 3000) { try { const raw = await zipRead(b, e); if (raw) pbir.push({ name: e.name, sql: decodeText(raw) }); } catch { /* geç */ } }
+  // Yer imi, telefon düzeni ve rapor düzeyi ölçüler (reportExtensions) de alan kullanır: biri okunmazsa "kullanılmıyor" yanlış olur (2 Ocak 2027)
+  for (const e of ents) if (/^Report\/definition\/.*\.json$/i.test(e.name) && pbir.length < 20000) { try { const raw = await zipRead(b, e); if (raw) pbir.push({ name: e.name, sql: decodeText(raw) }); } catch { /* geç */ } }
   if (pbir.length) layout = layout || null;
   const dms = get('DataModelSchema');
   if (dms) { const raw = await zipRead(b, dms); if (raw) return { text: decodeText(raw), layout, pbir }; }

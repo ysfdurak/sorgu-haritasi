@@ -98,7 +98,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: ysfdurak/sorgu-haritasi@v0.16.1
+      - uses: ysfdurak/sorgu-haritasi@v0.16.2
         with: { path: sql, fail-on: high, lang: tr }
 ```
 

@@ -1959,5 +1959,155 @@
   "sayi": 3,
   "ozet": "fbd758f0e8ec",
   "neden": "0.16.1: ortak Power BI okuyucusu Measure Sieve 1.12.0 ile eşitlendi; yeni ölçü yazım uyarısı (refStyle) eklendi, kullanım kararları aynı."
+ },
+ {
+  "tur": "bulgu − notInNull",
+  "sayi": 30,
+  "ozet": "53a9f1345ca6",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): NOT (x NOT IN …) satır kaybettirmez; alt sorgunun WHERE'i sütunu karşılaştırıyorsa NULL satır zaten elenir."
+ },
+ {
+  "tur": "bulgu + eqNull",
+  "sayi": 27,
+  "ozet": "41b9dba4df02",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): yordam koşulundaki (IF, ELSIF, WHILE) = NULL artık söylenir; dal hiç çalışmaz."
+ },
+ {
+  "tur": "bulgu − colCount",
+  "sayi": 13,
+  "ozet": "8f83bf10f7d0",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): VALUES kayıt (Oracle), adı verilmemiş dbt makrosu ve aynı betikte yeniden kurulan tabloda sütun sayısı yanlış hesaplanıyordu."
+ },
+ {
+  "tur": "bulgu + notInNull",
+  "sayi": 5,
+  "ozet": "8f3c7ae5882c",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): <> ALL (alt sorgu) NOT IN ile aynı şeydir, artık denetlenir."
+ },
+ {
+  "tur": "bulgu − groupByMissing",
+  "sayi": 4,
+  "ozet": "1e3d553aeb6c",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): count_distinct ve nunique toplama işlevidir."
+ },
+ {
+  "tur": "bulgu − cartesianComma",
+  "sayi": 4,
+  "ozet": "c601ce16917f",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): tek satırlık CTE'yi okuyan alt sorgu da tek satırdır."
+ },
+ {
+  "tur": "köken",
+  "sayi": 17,
+  "ozet": "484cf1e1da42",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): çift tırnaklı adlarla yapıştırılan şema MySQL, BigQuery ve Databricks'te de okunur; SELECT * açılır."
+ },
+ {
+  "tur": "bulgu düzeyi groupByMissing",
+  "sayi": 4,
+  "ozet": "46c74a2f463c",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): HAVING COUNT(sütun) = 1 ise grupta tek satır vardır (SQLite, MySQL): bilgi notu."
+ },
+ {
+  "tur": "öneri selectStar",
+  "sayi": 3,
+  "ozet": "c44628338329",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): çift tırnaklı adlarla yapıştırılan şema MySQL, BigQuery ve Databricks'te de okunur; SELECT * açılır."
+ },
+ {
+  "tur": "bulgu önem sırası",
+  "sayi": 87,
+  "ozet": "5bdad86c2798",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): yukarıdaki bulgu değişikliklerinin sonucu."
+ },
+ {
+  "tur": "puan",
+  "sayi": 78,
+  "ozet": "e5d8775ed0ef",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): yukarıdaki bulgu değişikliklerinin sonucu."
+ },
+ {
+  "tur": "klasör: files",
+  "sayi": 26,
+  "ozet": "ffc3aa3f2251",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): rapor definition.pbir'in gösterdiği modele bağlanır, her rapor ayrı okunur; .pbir dosyası bağlantıdır, listede dosya sayılmaz."
+ },
+ {
+  "tur": "klasör: totals",
+  "sayi": 26,
+  "ozet": "c57de6547800",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): rapor definition.pbir'in gösterdiği modele bağlanır, her rapor ayrı okunur; .pbir dosyası bağlantıdır, listede dosya sayılmaz."
+ },
+ {
+  "tur": "sütun sırası",
+  "sayi": 17,
+  "ozet": "89c550f1bdaf",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): çift tırnaklı adlarla yapıştırılan şema MySQL, BigQuery ve Databricks'te de okunur; SELECT * açılır."
+ },
+ {
+  "tur": "sütun türü",
+  "sayi": 17,
+  "ozet": "cf2523812001",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): çift tırnaklı adlarla yapıştırılan şema MySQL, BigQuery ve Databricks'te de okunur; SELECT * açılır."
+ },
+ {
+  "tur": "sütun ifadesi",
+  "sayi": 17,
+  "ozet": "b91517b285e7",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): çift tırnaklı adlarla yapıştırılan şema MySQL, BigQuery ve Databricks'te de okunur; SELECT * açılır."
+ },
+ {
+  "tur": "sayaçlar",
+  "sayi": 17,
+  "ozet": "1a2a44caa1c9",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): çift tırnaklı adlarla yapıştırılan şema MySQL, BigQuery ve Databricks'te de okunur; SELECT * açılır."
+ },
+ {
+  "tur": "klasör: değişen dosya etkisi",
+  "sayi": 7,
+  "ozet": "bc1124688895",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): rapor definition.pbir'in gösterdiği modele bağlanır, her rapor ayrı okunur; .pbir dosyası bağlantıdır, listede dosya sayılmaz."
+ },
+ {
+  "tur": "klasör: powerbi",
+  "sayi": 5,
+  "ozet": "93612af63fb8",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): rapor definition.pbir'in gösterdiği modele bağlanır, her rapor ayrı okunur; .pbir dosyası bağlantıdır, listede dosya sayılmaz."
+ },
+ {
+  "tur": "klasör: tablo etkisi",
+  "sayi": 5,
+  "ozet": "6bea29d911bd",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): rapor definition.pbir'in gösterdiği modele bağlanır, her rapor ayrı okunur; .pbir dosyası bağlantıdır, listede dosya sayılmaz."
+ },
+ {
+  "tur": "Power BI: öğe etkisi",
+  "sayi": 5,
+  "ozet": "a8b015078a83",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): rapor definition.pbir'in gösterdiği modele bağlanır, her rapor ayrı okunur; .pbir dosyası bağlantıdır, listede dosya sayılmaz."
+ },
+ {
+  "tur": "MCP powerbi_etkisi",
+  "sayi": 5,
+  "ozet": "1af4fa088412",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): rapor definition.pbir'in gösterdiği modele bağlanır, her rapor ayrı okunur; .pbir dosyası bağlantıdır, listede dosya sayılmaz."
+ },
+ {
+  "tur": "MCP tablo_etkisi",
+  "sayi": 3,
+  "ozet": "92b6639da4b0",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): rapor definition.pbir'in gösterdiği modele bağlanır, her rapor ayrı okunur; .pbir dosyası bağlantıdır, listede dosya sayılmaz."
+ },
+ {
+  "tur": "MCP proje_tara",
+  "sayi": 2,
+  "ozet": "20a7d1af180d",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): rapor definition.pbir'in gösterdiği modele bağlanır, her rapor ayrı okunur; .pbir dosyası bağlantıdır, listede dosya sayılmaz."
+ },
+ {
+  "tur": "klasör: ruleCounts",
+  "sayi": 1,
+  "ozet": "42400a1ee643",
+  "neden": "0.16.2 (tests/rakip-verisi-3.test.mjs, tests/iki-urun-ayni.test.mjs): rapor definition.pbir'in gösterdiği modele bağlanır, her rapor ayrı okunur; .pbir dosyası bağlantıdır, listede dosya sayılmaz."
  }
 ]

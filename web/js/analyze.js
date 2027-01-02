@@ -36,7 +36,7 @@ export function analyze(sql, opts = {}) {
   const parsed = parse(sql, dialect);
   const schema = new Schema();
   if (opts.schema && opts.schema.trim()) schema.addText(opts.schema, dialect);
-  for (const st of parsed.statements) if (st.kind === 'create_table' && st.defs && !st.defs.benzer && st.target) { schema.add(st.target.parts, st.defs, 'script', st.meta, st.keys); for (const m of sql.slice(st.s, st.end).matchAll(IC_DIZIN)) schema.dizin(st.target.name, yalin(m[1])); }
+  for (const st of parsed.statements) if (st.kind === 'create_table' && st.defs && !st.defs.benzer && st.target) { schema.add(st.target.parts, st.defs, 'script', st.meta, st.keys, st.s); for (const m of sql.slice(st.s, st.end).matchAll(IC_DIZIN)) schema.dizin(st.target.name, yalin(m[1])); }
   for (const d of dizinOku(sql)) schema.dizin(...d);
   const A = new Analyzer(sql, parsed, schema, dialect);
   A.run();
@@ -94,18 +94,25 @@ export const dizinOku = text => { if (!/\b(?:INDEX|KEY|UNIQUE)\b/i.test(text)) r
 class Schema {
   dizin(ad, sutun) { const k = low(ad).split('.').pop(); if (!this.diz) this.diz = new Map(); if (!this.diz.has(k)) this.diz.set(k, new Set()); this.diz.get(k).add(low(sutun)); }
   constructor() { this.full = new Map(); this.last = new Map(); this.adas = new Map(); this.count = 0; }
-  add(parts, columns, from, meta, keys) {
+  add(parts, columns, from, meta, keys, yer) {
     const clean = parts.filter(Boolean);
     const full = low(clean.join('.')), last = low(clean[clean.length - 1]);
     // 0.4.0: sütun türü, NULL olabilirlik ve anahtarlar (CREATE TABLE ya da INFORMATION_SCHEMA'dan)
     const types = new Map();
     for (const m of meta || []) types.set(low(m.name), { type: m.type || null, notNull: m.notNull === undefined ? null : !!m.notNull });
     const entry = { name: clean.join('.'), columns: [...new Set(columns)], from, types, keys: (keys || []).map(k => ({ ...k, orig: k.cols, cols: k.cols.map(low) })) };
+    // Aynı betikte DROP + CREATE ile başka sütunlarla yeniden kurulan tablo: sorgu, kendisinden önceki son tanımı görür
+    if (yer != null) { const o = this.full.get(full); entry.yer = yer; if (o && o.yer != null) entry.onceki = o; }
     this.full.set(full, entry);
     const l = this.last.get(last); this.last.set(last, l && l !== entry ? 'ambiguous' : entry); if (!this.adas.has(last)) this.adas.set(last, new Set()); this.adas.get(last).add(entry); // aynı adlı tablolar (başka şemalarda)
     this.count++;
   }
-  lookup(parts) {
+  lookup(parts, yer) {
+    let e = this.bul(parts);
+    if (e && e.onceki && yer != null) while (e.yer > yer && e.onceki) e = e.onceki;
+    return e;
+  }
+  bul(parts) {
     const clean = parts.filter(Boolean);
     for (let k = 0; k < clean.length; k++) { const e = this.full.get(low(clean.slice(k).join('.'))); if (e) return e; }
     const l = this.last.get(low(clean[clean.length - 1]));
@@ -120,6 +127,8 @@ class Schema {
   }
   metniOku(text, dialect) {
     semaOkuma.n++;
+    // MySQL, BigQuery, Databricks: çift tırnak bu lehçelerde metindir; başka bir araçtan yapıştırılan şemadaki "ad" yine addır
+    if (['mysql', 'bigquery', 'databricks'].includes(dialect) && /\bTABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:\w+\.)?"|[(,]\s*"[^"\n]+"\s+[a-z]/i.test(text)) text = text.replace(/"([^"`\n]{1,128})"/g, '`$1`');
     if (/\bCREATE\s+(OR\s+REPLACE\s+)?(TEMP\w*\s+)?TABLE\b/i.test(text)) {
       for (const st of parse(text, dialect).statements) if (st.kind === 'create_table' && st.defs && !st.defs.benzer) { this.add(st.target.parts, st.defs, 'schema', st.meta, st.keys); for (const m of text.slice(st.s, st.end).matchAll(IC_DIZIN)) this.dizin(st.target.name, yalin(m[1])); }
       for (const d of dizinOku(text)) this.dizin(...d);
@@ -196,7 +205,7 @@ class Analyzer {
     const key = low(name);
     const ex = this.cur.tables.get(key);
     if (ex) { ex.uses++; return ex; }
-    const sch = this.schema.lookup(parts);
+    const sch = this.schema.lookup(parts, at && at.s);
     const prod = (!(at && at.eskiHal) && this.produced.get(key)) || null;
     const n = this.node(stmt, 'table', name, at, { schema: sch ? sch.columns : null, producedBy: prod || null, uses: 1, schemaTypes: sch ? sch.types : null, schemaKeys: sch ? sch.keys : null, inUserSchema: !!(sch && sch.from === 'schema' && !prod && sameObject(low(sch.name), key)) });
     if (prod) {
@@ -276,7 +285,7 @@ class Analyzer {
         const kind = st.kind === 'view' ? 'view' : 'target';
         const out = this.node(st.index, kind, st.target.name, st.target, { op: st.islem ? st.islem : st.kind === 'insert' ? 'INSERT' : st.kind === 'ctas' ? 'CREATE TABLE AS' : 'VIEW' });
         // Sütun listesiz INSERT: hedefin şeması biliniyorsa (CREATE TABLE, DECLARE @t TABLE, yapıştırılan şema) sütunlar sırayla eşlenir
-        const tsch = st.kind === 'insert' && !st.columns ? this.schema.lookup(st.target.parts || [st.target.name]) : null;
+        const tsch = st.kind === 'insert' && !st.columns ? this.schema.lookup(st.target.parts || [st.target.name], st.target.s) : null;
         const names = st.columns || (tsch ? tsch.columns : null);
         if (st.query) this.query(st.query, env, out, null, st.kind === 'view' ? 'view' : 'insert', names);
         else if (st.execProc) {

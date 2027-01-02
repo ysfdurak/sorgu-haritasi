@@ -28,10 +28,13 @@ export function msUsage(raw, name) {
   else if (raw.bim.length) model = modelFromBim(parseJson(raw.bim[0]));
   else if (raw.tmdl.length) model = modelFromTmdl(raw.tmdl);
   if (!model || !model.tables || !model.tables.length) return null;
+  if (raw.copilot && ortak.copilotFromTexts) ortak.copilotFromTexts(model, raw.copilot);
   const reports = [];
   // Okunamayan düzen atlanmaz: içinde kullanılan öğe bilinmediği için analiz hiçbir şeyi aday yapmaz (ortak motor `unread`)
   raw.layouts.forEach((t, i) => { let j = null; try { j = parseJson(t); } catch { j = null; } if (j && j.sections) reports.push(readLegacyReport(j, name)); else reports.push({ name, refs: [], ext: [], pages: 0, visuals: 0, modelRef: null, pageOrder: [], unread: [raw.layouts.length > 1 ? `Report/Layout #${i + 1}` : 'Report/Layout'] }); });
-  if (raw.pbir.length) reports.push(readPbirTexts(raw.pbir, name));
+  // Bir modele bağlı her rapor ayrı okunur: birlikte okununca yalnız bir report.json'un rapor süzgeci sayılıyordu (2 Ocak 2027)
+  const rapor = new Map(); for (const f of raw.pbir) { const m = /^(.*?)(?:^|\/)definition\//i.exec(f.path), k = m ? m[1] : ''; if (!rapor.has(k)) rapor.set(k, []); rapor.get(k).push(f); }
+  for (const [k, fs] of rapor) reports.push(readPbirTexts(fs, rapor.size > 1 && k ? k.split('/').pop().replace(/\.Report$/i, '') : name));
   const res = analyze({ label: name, model, reports }), health = healthOf(res);
   if (!reports.length) return { health };
   const pick = kind => res.items.filter(n => n.kind === kind && CANDIDATE(n.status)).map(n => ({ table: n.table, name: n.name, status: n.status, reason: n.reason, hidden: !!n.hidden, calculated: !!n.calculated }));
