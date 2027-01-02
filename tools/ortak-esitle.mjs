@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { execSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join, resolve } from 'node:path';
-const DOSYALAR = ['core.js', 'health.js', 'redact.js', 'pbix.js', 'xpress9.js'];
+const DOSYALAR = ['core.js', 'health.js', 'redact.js', 'pbix.js', 'xpress9.js', 'okunurluk.js', 'is-hatasi.js', 'formul-riski.js'];
 const hedef = fileURLToPath(new URL('../web/js/ortak/', import.meta.url));
 const args = process.argv.slice(2); const denetle = args[0] === '--denetle'; const ms = denetle ? args[1] : args[0];
 if (!ms) { console.error('Measure Sieve klasörünün yolunu ver.'); process.exit(2); }
