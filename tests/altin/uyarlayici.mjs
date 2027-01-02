@@ -178,7 +178,7 @@ function belge(v, P, dil, sablonlu) {
   return { puan: h[1] === '—' ? null : say(1), bulgu_sayisi: `yüksek ${say(2)}, orta ${say(3)}, bilgi ${say(4)}`, okunamayan_sayisi: say(5), ...(sablonlu ? {} : { yazilan: tekil((h[6] ?? '').split(', ').map(kucuk).filter(Boolean)) }) };
 }
 function kuralAdlari(v) {
-  const kaynak = readFileSync(join(v.kok, 'web', 'js', 'i18n.js'), 'utf8'), kod = tekil([...['rules.js', 'goc.js', 'logic.js'].map(f => { try { return readFileSync(join(v.kok, 'web', 'js', f), 'utf8'); } catch { return ''; } /* goc.js 0.14.0'da geldi */ }).join('\n').matchAll(/\b(?:add|push)\('(\w+)'/g)].map(m => m[1]).concat([...kaynak.matchAll(/"(pbi\w+)":/g)].map(m => m[1])));
+  const kaynak = readFileSync(join(v.kok, 'web', 'js', 'i18n.js'), 'utf8'), kod = tekil([...['rules.js', 'goc.js', 'logic.js', 'kosul-null.js'].map(f => { try { return readFileSync(join(v.kok, 'web', 'js', f), 'utf8'); } catch { return ''; } /* goc.js 0.14.0'da geldi */ }).join('\n').matchAll(/\b(?:add|push)\('(\w+)'/g)].map(m => m[1]).concat([...kaynak.matchAll(/"(pbi\w+)":/g)].map(m => m[1])));
   return Object.fromEntries(['tr', 'en'].map(dil => [dil, new Map(kod.map(k => [v.i18n.ruleLabel(k, dil), k]))]));
 }
 
