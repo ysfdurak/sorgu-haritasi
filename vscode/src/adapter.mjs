@@ -3,6 +3,7 @@
 import { run, applyFixes, applyRisky, outputsOf, traceUp } from '../../web/js/core.js';
 import { findingText, ruleLabel, checkSql } from '../../web/js/i18n.js';
 import { fileScore } from '../../web/js/score.js';
+import { tekrarsiz, yerEki } from '../../web/js/tekrar.js';
 
 export const SQL_LANGS = ['sql', 'tsql', 'mssql', 'postgres', 'pgsql', 'plsql', 'oraclesql', 'mysql', 'bigquery', 'snowflake-sql', 'databricks', 'sparksql', 'jinja-sql'];
 
@@ -14,13 +15,21 @@ export function aralik(text, lines, line, f) {
   const parca = String(p.cond || p.expr || '').split('…')[0].trim(); if (parca.length < 3) return butun;
   const m = new RegExp(parca.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')).exec(raw); return m ? { startCol: m.index, endLine: line, endCol: m.index + m[0].length } : butun;
 }
+// VS Code dosya başına 1.000 bulgu gösterir. Aynı tabloya sütun adı yazılmamış INSERT'ler tek bulguda toplanır (veri yükleme betiğinde
+// binlerce satır aynı nottur); yine sınırı aşıyorsa öteki tekrarlar da toplanır. Yüksek önemdeki bulgu hiç toplanmaz
+export const EN_COK = 1000;
+export function toplu(findings) {
+  const ilk = new Map(), out = [];
+  for (const f of findings) { const k = f.rule === 'insertNoColumns' && f.sev !== 'high' ? String(f.params && f.params.table).toLowerCase() : null; if (k == null) { out.push(f); continue; } if (!ilk.has(k)) { ilk.set(k, out.length); out.push(f); continue; } const i = ilk.get(k); if (!out[i].yer) out[i] = { ...out[i], yer: [], asil: out[i] }; out[i].yer.push({ line: f.line, stmt: f.stmt }); }
+  return out.length > EN_COK ? tekrarsiz(out) : out;
+}
 // Bulgu → { line (0 tabanlı), startCol, endCol, severity, message, code, fix? }
-export function toDiagnostics(text, res, lang = 'tr') {
+export function toDiagnostics(text, res, lang = 'tr', { topla = false } = {}) {
   const lines = text.split('\n');
-  return res.findings.map(f => {
-    const ft = findingText(f, lang);
+  return (topla ? toplu(res.findings) : res.findings).map(f => {
+    const ft = findingText(f, lang); ft.title += yerEki(f, lang);
     const line = Math.max(0, Math.min(lines.length - 1, (f.line || 1) - 1));
-    return { line, ...aralik(text, lines, line, f), sev: f.sev, rule: f.rule, message: `${ft.title}\n${ft.why}\n${lang === 'tr' ? 'Öneri' : 'Suggestion'}: ${ft.fix}`, short: ft.title, fix: f.params && f.params.fix ? f.params.fix : null, check: f.params && f.params.check ? checkSql(f.params.check, lang) : null, finding: f };
+    return { line, ...aralik(text, lines, line, f), sev: f.sev, rule: f.rule, message: `${ft.title}\n${ft.why}\n${lang === 'tr' ? 'Öneri' : 'Suggestion'}: ${ft.fix}`, short: ft.title, fix: f.params && f.params.fix ? f.params.fix : null, check: f.params && f.params.check ? checkSql(f.params.check, lang) : null, finding: f.asil || f };
   });
 }
 

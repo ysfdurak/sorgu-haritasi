@@ -1,5 +1,17 @@
 # Sürüm notları
 
+## 0.16.1 · 2 Ocak 2027
+
+**VS Code eklentisi büyük dosyada ve büyük klasörde sınandı, bulunan eksikler giderildi.**
+
+- **Büyük klasör taranır.** VS Code'da ve komut satırında sınır 2.000 dosyadan 20.000'e çıktı; önceden tarama açıklama yapmadan duruyordu. Tarama artık arka planda yürür, kaçıncı dosyada olduğunu yazar ve iptal edilebilir. Sınır yine aşılırsa dosya sayısı ve ne yapılacağı söylenir. Web uygulamasında sınır 2.000 dosyadır.
+- **Dosya açılınca bir kez denetlenir.** Aynı dosya açılışta iki kez hesaplanıyordu; 41 bin satırlık bir betikte puan ikinci hesabı bekliyordu. Açık dosyaya dönünce yeniden hesaplanmaz. Uzun süren denetimde durum çubuğunda "denetleniyor" yazar.
+- **2–10 MB dosyalar da denetlenir.** Açınca ve kaydedince; yazarken denetlenmediği durum çubuğunda yazar. 10 MB üstü dosyada denetim yapılmadığı açıkça söylenir, bulgusuz dosya temiz sanılmaz.
+- **Veri yükleme betiğinde liste okunur kaldı.** Aynı tabloya sütun adı yazılmamış `INSERT`'ler tek bulguda toplanır, öteki satırlar yanında yazar (Northwind betiğinde 2.374 bulgu 27'ye indi). Yüksek önemdeki bulgular toplanmaz.
+- **Üç yersiz "yüksek" uyarı düştü.** Sistem görünümünden adıyla seçilen sayaç satırı bilgi notudur. Aynı tablonun sabitle süzülüp ikinci kez eklenmesi (toplam satırı) ve aynı betikte `GROUP BY` ile doldurulmuş tabloyla birleşim orta önemdedir. Unutulmuş join koşulu yine yüksektir.
+
+- **English.** The VS Code extension and the command line now scan up to 20,000 files (2,000 before, where the scan stopped without an explanation). The scan runs in the background, shows progress and can be cancelled. A file is checked once when it opens instead of twice, and not again when you return to its tab. Files of 2–10 MB are checked on open and save; over 10 MB the extension says that the file was not checked. Repeated `INSERT` statements without a column list are grouped into one note per table. Three needless high warnings are lower: a counter row picked by name from a system view, a table joined to itself with only a constant filter, and a join to a table that the same script fills with `GROUP BY`.
+
 ## 0.16.0 · 1 Ocak 2027
 
 **Uyarının önemi artık sonuca etkisine göre. Her kuralın örnekli sayfası var. VS Code eklentisi günlük kullanıma hazırlandı.**

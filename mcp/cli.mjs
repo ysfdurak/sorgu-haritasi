@@ -19,7 +19,7 @@ import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { ortakYukle } from '../web/js/pbiusage.js';
 await ortakYukle();
-import { runProject, projectMarkdown , changeImpact, changeImpactMarkdown } from '../web/js/project.js';
+import { runProject, projectMarkdown, DESKTOP_MAX_FILES, DESKTOP_MAX_CHARS, changeImpact, changeImpactMarkdown } from '../web/js/project.js';
 import { parseConfig } from '../web/js/config.js';
 import { yerEki } from '../web/js/tekrar.js';
 import { readProjectFile, PROJECT_EXT, BINARY_EXT, cozMetin } from '../web/js/readers.js';
@@ -53,7 +53,8 @@ let config = null, cfgPath = opt.ayar || null;
 if (!cfgPath) for (const inp of inputs) { const c = path.join(path.resolve(inp), '.sorgu-haritasi.json'); if (await fs.stat(c).then(s => s.isFile(), () => false)) { cfgPath = c; break; } }
 if (cfgPath) { try { config = await fs.readFile(cfgPath, 'utf8'); const pc = parseConfig(config); if (pc.error) { say(`Ayar dosyası okunamadı (geçersiz JSON): ${cfgPath}`, `Settings file is not valid JSON: ${cfgPath}`); process.exit(2); } if (!opt.esik && pc.threshold) opt.esik = pc.threshold; } catch { say(`Ayar dosyası bulunamadı: ${cfgPath}`, `Settings file not found: ${cfgPath}`); process.exit(2); } }
 if (opt.ek) { const j = config ? JSON.parse(config.replace(/^\uFEFF/, '')) : {}; j.ek = opt.ek === true ? true : String(opt.ek).split(','); config = JSON.stringify(j); }
-const P = runProject(files, { dialect: opt.diyalekt || 'auto', schema, config });
+let P; try { P = runProject(files, { dialect: opt.diyalekt || 'auto', schema, config, maxFiles: DESKTOP_MAX_FILES, maxChars: DESKTOP_MAX_CHARS }); }
+catch (e) { if (!/^(tooManyFiles|tooLarge)$/.test(e.code)) throw e; say(`Klasör tek tarama için çok büyük (${files.length} dosya; en çok ${DESKTOP_MAX_FILES} dosya ve ${DESKTOP_MAX_CHARS / 1e6} MB). Alt klasörleri ayrı ayrı ver.`, `The folder is too large for one scan (${files.length} files; at most ${DESKTOP_MAX_FILES} files and ${DESKTOP_MAX_CHARS / 1e6} MB). Scan its subfolders separately.`); process.exit(2); }
 const T = P.totals;
 
 // Bulgu anahtarı satır numarasından bağımsızdır: dosyaya satır eklemek eski bulguyu "yeni" yapmasın

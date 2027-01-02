@@ -4,8 +4,9 @@ import * as vscode from 'vscode';
 import { SQL_LANGS, toDiagnostics, ignoreEdit, applyOne, applyAnyway, analyze, lineageMarkdown } from './adapter.mjs';
 import { docMarkdown } from '../../web/js/docgen.js';
 import { serialize, hydrate } from '../../web/js/core.js';
-import { runProject, projectMarkdown } from '../../web/js/project.js';
-import { ortakYukle } from '../../web/js/pbiusage.js';
+import { DESKTOP_MAX_FILES } from '../../web/js/project.js';
+import { Worker } from 'node:worker_threads';
+import path from 'node:path';
 import { readProjectFile, PROJECT_EXT } from '../../web/js/readers.js';
 import { parseConfig, CONFIG_NAME } from '../../web/js/config.js';
 import { ruleLabel, ruleUrl, SITE } from '../../web/js/i18n.js';
@@ -38,15 +39,36 @@ async function schemaFor(doc) {
   try { const st = await vscode.workspace.fs.stat(uri); const key = uri.toString() + st.mtime; if (schemaCache.key !== key) schemaCache = { key, text: new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)) }; return schemaCache.text; } catch { const k = uri.toString(); if (!soylenen.has(k)) { soylenen.add(k); vscode.window.showWarningMessage(T(`Şema dosyası bulunamadı: ${p}. Türe ve anahtara dayanan kurallar şemasız çalışıyor.`, `Schema file not found: ${p}. Rules that depend on types and keys run without a schema.`)); } return ''; }
 }
 
+// Yazarken denetlenen en büyük dosya ve açınca/kaydedince denetlenen en büyük dosya (karakter)
+const YAZARKEN = 2_000_000, EN_BUYUK = 10_000_000, BUYUK = 300_000;
+const gorunen = doc => !!(vscode.window.activeTextEditor && vscode.window.activeTextEditor.document === doc);
+const durum = (text, tip) => { status.text = text; status.tooltip = tip; status.show(); };
+// Aynı metin aynı ayarla bir kez denetlenir: dosya açılınca iki olay (açıldı, etkin oldu) gelir, sekmeye her dönüş de bir olaydır
+const ayniMi = (o, n) => !!o && o.text === n.text && o.cfg === n.cfg && o.schema === n.schema && o.ayar === n.ayar;
 async function lint(doc) {
   if (!isSql(doc) || !settings(doc).get('enabled', true)) return;
-  const text = doc.getText(); if (text.length > 2_000_000) { collection.delete(doc.uri); lastFindings.delete(doc.uri.toString()); if (vscode.window.activeTextEditor && vscode.window.activeTextEditor.document === doc) { status.text = '$(map) –'; status.tooltip = T('Sorgu Haritası: dosya 2 MB\'tan büyük, yazarken denetlenmiyor. Web sürümü 10 MB\'a kadar okur.', 'Query Map: the file is over 2 MB, so it is not checked while typing. The web version reads up to 10 MB.'); status.show(); } return; }
-  const secenek = { schema: await schemaFor(doc), config: ekle(await configFor(doc), doc) }, t0 = Date.now(), { res, score } = analyze(text, { dialect: settings(doc).get('dialect', 'auto'), ...secenek }); sure.set(doc.uri.toString(), Date.now() - t0);
-  const enAz = SIRA[settings(doc).get('minSeverity', 'info')] || 0, ds = toDiagnostics(text, res, lang()).filter(d => SIRA[d.sev] >= enAz);
+  const k = doc.uri.toString(), text = doc.getText();
+  if (text.length > EN_BUYUK) {
+    collection.delete(doc.uri); lastFindings.delete(k);
+    if (gorunen(doc)) { const m = T('Query Map: dosya 10 MB\'tan büyük, denetlenmedi. Bulgu görünmemesi temiz olduğu anlamına gelmez.', 'Query Map: the file is over 10 MB and was not checked. No findings here does not mean it is clean.'); durum(T('$(warning) Query Map: denetlenmedi', '$(warning) Query Map: not checked'), m); if (!soylenen.has('buyuk' + k)) { soylenen.add('buyuk' + k); vscode.window.showWarningMessage(m); } }
+    return;
+  }
+  const buyuk = text.length > BUYUK;
+  if (buyuk) { // uzun sürecek: önce durum çubuğuna yazılır, sonra hesaplanır; bu arada gelen ikinci olay aynı işi tekrarlamaz
+    const o = lastFindings.get(k); if (gorunen(doc) && !(o && o.text === text)) durum(T('$(sync~spin) Query Map: denetleniyor', '$(sync~spin) Query Map: checking'), T('Büyük dosya: birkaç saniye sürebilir.', 'Large file: this can take a few seconds.'));
+    await new Promise(r => setTimeout(r, 60));
+  }
+  const cfg = await configFor(doc), schema = await schemaFor(doc), ayar = JSON.stringify([settings(doc).get('dialect', 'auto'), settings(doc).get('minSeverity', 'info'), settings(doc).get('teamRules', []), lang()]);
+  const yeni = { text, cfg, schema, ayar }, eski = lastFindings.get(k);
+  if (doc.isClosed) return;
+  if (ayniMi(eski, yeni)) { if (gorunen(doc)) showStatus(eski.score, eski.ds.length); return; }
+  if (doc.getText() !== text) return; // beklerken yazıldı: yeni metin kendi olayıyla denetlenir
+  const t0 = Date.now(), { res, score } = analyze(text, { dialect: settings(doc).get('dialect', 'auto'), schema, config: ekle(cfg, doc) }); sure.set(k, Date.now() - t0);
+  const enAz = SIRA[settings(doc).get('minSeverity', 'info')] || 0, ds = toDiagnostics(text, res, lang(), { topla: true }).filter(d => SIRA[d.sev] >= enAz);
   const S = SEV();
   collection.set(doc.uri, ds.map(d => { const x = new vscode.Diagnostic(new vscode.Range(d.line, d.startCol, d.endLine, d.endCol), d.message, S[d.sev]); x.source = SOURCE; const u = ruleUrl(d.rule, lang(), SITE); x.code = u ? { value: d.rule, target: vscode.Uri.parse(u) } : d.rule; return x; }));
-  lastFindings.set(doc.uri.toString(), { ds, res });
-  if (vscode.window.activeTextEditor && vscode.window.activeTextEditor.document === doc) showStatus(score, ds.length);
+  lastFindings.set(k, { ds, res, score, ...yeni });
+  if (gorunen(doc)) showStatus(score, ds.length);
 }
 function showStatus(score, n) {
   if (score == null) { status.hide(); return; }
@@ -54,6 +76,7 @@ function showStatus(score, n) {
 }
 function schedule(doc) {
   const k = doc.uri.toString(); clearTimeout(timers.get(k));
+  if (isSql(doc) && settings(doc).get('enabled', true) && doc.getText().length > YAZARKEN) { if (gorunen(doc) && doc.isDirty !== false) durum(T('$(map) kaydedince denetlenir', '$(map) checked on save'), T('Query Map: 2 MB\'tan büyük dosya yazarken değil, kaydedilince denetlenir. Gösterilen bulgular son denetimden.', 'Query Map: a file over 2 MB is checked when it is saved, not while you type. The findings shown are from the last check.')); return; }
   timers.set(k, setTimeout(() => { timers.delete(k); lint(doc); }, Math.max(settings(doc).get('delay', 500), Math.min(4000, 1.5 * (sure.get(k) || 0))))); // büyük dosyada denetim ne kadar sürüyorsa bekleme de o kadar uzar: yazarken takılmaz
 }
 
@@ -83,7 +106,42 @@ class Actions {
   }
 }
 
-async function openMarkdown(content) { const d = await vscode.workspace.openTextDocument({ language: 'markdown', content }); await vscode.window.showTextDocument(d, { preview: false }); try { await vscode.commands.executeCommand('markdown.showPreview', d.uri); } catch { /* Markdown önizlemesi kapalıysa metin açık kalır */ } }
+async function openMarkdown(content) { const d = await vscode.workspace.openTextDocument({ language: 'markdown', content }); await vscode.window.showTextDocument(d, { preview: false }); if (content.length < 1_000_000) try { await vscode.commands.executeCommand('markdown.showPreview', d.uri); } catch { /* Markdown önizlemesi kapalıysa metin açık kalır */ } }
+
+// Çalışma alanı taraması ayrı iş parçacığında: uzun sürse de editör ve öteki eklentiler takılmaz, iptal edilebilir
+const binli = n => n.toLocaleString(lang() === 'tr' ? 'tr-TR' : 'en-US');
+function taraIsci(veri, token, onProgress) {
+  return new Promise((ok, hata) => {
+    const w = new Worker(path.join(__dirname, 'tara.cjs'), { workerData: veri, resourceLimits: { maxOldGenerationSizeMb: 4096 } });
+    const iptal = token && token.onCancellationRequested ? token.onCancellationRequested(() => { ok(null); w.terminate(); }) : null;
+    w.on('message', m => { if (m.i != null) onProgress(m.i, m.n); else { ok(m.md); w.terminate(); } });
+    w.on('error', hata); w.on('exit', c => { if (iptal) iptal.dispose(); if (c) hata(new Error('exit ' + c)); });
+  });
+}
+async function scanWorkspace() {
+  const TARA = '**/*.{sql,tmdl,bim,pbit,pbix,dtsx,rdl,rdlc,yml,yaml,md,json}', HARIC = '**/{node_modules,.git,target,dbt_packages}/**';
+  const uris = (await vscode.workspace.findFiles(TARA, HARIC)).filter(u => PROJECT_EXT.test(u.path) || u.path.endsWith(CONFIG_NAME));
+  if (uris.length > DESKTOP_MAX_FILES) { vscode.window.showWarningMessage(T(`Query Map: klasörde ${binli(uris.length)} dosya var, tek taramada en çok ${binli(DESKTOP_MAX_FILES)} dosya okunur. Tarama yapılmadı; bir alt klasörü açıp tara.`, `Query Map: the folder has ${binli(uris.length)} files and one scan reads at most ${binli(DESKTOP_MAX_FILES)}. Nothing was scanned; open a subfolder and scan it.`)); return; }
+  try {
+    const md = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, cancellable: true, title: T('Query Map: proje taranıyor', 'Query Map: scanning the project') }, async (progress, token) => {
+      const de = message => { if (progress && progress.report) progress.report({ message }); }, files = [];
+      for (let i = 0; i < uris.length; i++) {
+        if (token && token.isCancellationRequested) return null;
+        if (i % 200 === 0) de(T(`okunuyor ${binli(i)} / ${binli(uris.length)}`, `reading ${binli(i)} / ${binli(uris.length)}`));
+        const r = await readProjectFile(vscode.workspace.asRelativePath(uris[i]), await vscode.workspace.fs.readFile(uris[i])); if (r) files.push(r);
+      }
+      if (!files.length) { vscode.window.showWarningMessage(T('Query Map: bu klasörde SQL, dbt ya da Power BI dosyası bulunamadı.', 'Query Map: no SQL, dbt or Power BI files were found in this folder.')); return null; }
+      const ws = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0];
+      let config = null; if (ws) { try { config = new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(ws.uri, CONFIG_NAME))); } catch { config = null; } }
+      de(T('tablolar tanınıyor', 'learning the tables'));
+      return taraIsci({ files, dialect: settings().get('dialect', 'auto'), config, lang: lang() }, token, (i, n) => de(i < n ? T(`${binli(i)} / ${binli(n)} dosya`, `${binli(i)} / ${binli(n)} files`) : T('tablolar ve bağlar çıkarılıyor', 'linking tables')));
+    });
+    if (md) await openMarkdown(md);
+  } catch (e) {
+    const kod = String((e && (e.code || e.message)) || e);
+    vscode.window.showErrorMessage(/tooLarge/.test(kod + (e && e.message)) ? T('Query Map: klasördeki SQL toplamı tek tarama için çok büyük. Bir alt klasörü açıp tara.', 'Query Map: the SQL in this folder is too large for one scan. Open a subfolder and scan it.') : /OUT_OF_MEMORY/.test(kod) ? T('Query Map: tarama için bellek yetmedi. Bir alt klasörü açıp tara.', 'Query Map: the scan ran out of memory. Open a subfolder and scan it.') : T(`Query Map: tarama tamamlanamadı (${kod}).`, `Query Map: the scan did not finish (${kod}).`));
+  }
+}
 
 // İlk kullanım: beş gerçek hata içeren küçük sorgu
 const ORNEK = l => l === 'tr' ? `-- Ctrl+. ile önerileri aç. Sorgu çalıştırılmaz.
@@ -141,18 +199,7 @@ export function activate(context) {
       const { res } = analyze(ed.document.getText(), { dialect: settings(ed.document).get('dialect', 'auto'), schema: await schemaFor(ed.document) });
       await openMarkdown(lineageMarkdown(res, lang()));
     }),
-    vscode.commands.registerCommand('queryMap.scanWorkspace', async () => {
-      const uris = await vscode.workspace.findFiles('**/*.{sql,tmdl,bim,pbit,pbix,dtsx,rdl,rdlc,yml,yaml,md,json}', '**/{node_modules,.git,target,dbt_packages}/**', 5000);
-      await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: T('Sorgu Haritası: proje taranıyor', 'Query Map: scanning the project') }, async () => {
-        const files = [];
-        for (const u of uris) { if (!PROJECT_EXT.test(u.path) && !u.path.endsWith(CONFIG_NAME)) continue; const r = await readProjectFile(vscode.workspace.asRelativePath(u), await vscode.workspace.fs.readFile(u)); if (r) files.push(r); }
-        const ws = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders[0];
-        let config = null; if (ws) { try { config = new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(ws.uri, CONFIG_NAME))); } catch { config = null; } }
-        await ortakYukle();
-        const p = runProject(files, { dialect: settings().get('dialect', 'auto'), config });
-        await openMarkdown(projectMarkdown(p, lang(), r => ruleLabel(r, lang())));
-      });
-    })
+    vscode.commands.registerCommand('queryMap.scanWorkspace', scanWorkspace)
   );
   // Ayar değişince (dil, diyalekt, şema) açık dosyalar yeniden denetlenir; yeni dil hemen görünür.
   context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('queryMap')) for (const d of vscode.workspace.textDocuments) lint(d); }));
