@@ -11,7 +11,7 @@ const SORGU = /^(firstN|dropErrors|localPath|devSource|unusedQuery)$/;
 function healthOf(res) {
   if (!saglik) return [];
   try {
-    return saglik.modelHealth(res).filter(h => !/^(noDesc|visibleKey|doubleCol|autoDate|manyVisuals|offPage|unusedQuery|deadButton|deadBookmark|openPage|emptyVisual|cutVisual|noAlt|privacyOff|manyPages|crowdedVisual|manyTopN|manyAdvanced|tallPage|ownColor)$/.test(h.code)).map(h => ({ code: h.code, group: h.group, items: h.items.map((x, i) => {
+    return saglik.modelHealth(res).filter(h => !/^(noDesc|visibleKey|doubleCol|autoDate|manyVisuals|offPage|unusedQuery|deadButton|deadBookmark|openPage|emptyVisual|cutVisual|noAlt|privacyOff|manyPages|crowdedVisual|manyTopN|manyAdvanced|tallPage|ownColor|fixedServer|pageName|reportMeasure)$/.test(h.code)).map(h => ({ code: h.code, group: h.group, items: h.items.map((x, i) => {
       const n = h.nodes.length === h.items.length ? res.nodes[h.nodes[i]] : null, text = typeof x === 'string' ? x : [x.m, x.a && `${x.a} / ${x.b}`, x.c, x.y].filter(Boolean).join(' · ') || x.rel || '';
       if (h.code === 'pinnedYear') return { kind: 'page', page: x.page || '', text: `${x.col}: ${x.year}` };   // boş sayfa: rapor süzgeci
       return n ? { kind: n.kind, table: n.table, name: n.name, text } : { kind: SORGU.test(h.code) ? 'query' : 'model', text };
