@@ -5,5 +5,5 @@
   "type": "module",
   "description": "SSMS External Tools paketi: bulgular Output penceresinde, harita tarayıcıda",
   "scripts": { "derle": "node build.mjs" },
-  "devDependencies": { "esbuild": "0.25.10" }
+  "devDependencies": { "esbuild": "0.28.2" }
 }
