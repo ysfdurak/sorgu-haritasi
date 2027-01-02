@@ -1,5 +1,17 @@
 # Sürüm notları
 
+## 0.16.2 · 2 Ocak 2027
+
+**Rakip araçların kendi sınama dosyaları ve hiç bakmadığımız depolarla sınandı, çıkan eksikler giderildi.**
+
+- **Yordamda `= NULL` söylenir.** `IF @a = NULL`, `ELSIF v <> NULL THEN`, `WHILE x != NULL` hiç doğru olmaz ve o dal hiç çalışmaz. Artık SQL Server, PostgreSQL, MySQL, Oracle ve ötekilerde uyarı çıkar, `IS NULL` önerilir. Oracle'da `= ''` de böyledir.
+- **Power BI kullanım kararı raporun gerçekten bağlı olduğu modele göre.** Rapor klasörünün adı modelden farklıysa bağlantı `definition.pbir` dosyasından okunur. Önceden, birden çok modelli klasörde yalnız böyle bir raporda kullanılan ölçüye "kullanılmıyor" denebiliyordu. Aynı modele bağlı raporlar ayrı ayrı okunur; yer imi, rapor düzeyi ölçü ve Copilot yanıtı da kullanım sayılır. Aynı klasördeki `Satis.pbix` ile `Satis.pbit` ayrı modellerdir. Sonuç artık Measure Sieve ile aynıdır.
+- **Lehçe daha doğru tahmin edilir.** Cevabı bilinen 374 sorguda doğru tahmin 189'dan 330'a çıktı; BigQuery'nin ve Snowflake'in tam tablo adları tanınıyor.
+- **Daha az yersiz uyarı.** `NOT IN` alt sorgusunda sütun zaten karşılaştırılıyorsa (`WHERE id > 0`) NULL uyarısı çıkmaz; `<> ALL` ise artık denetlenir. Aynı betikte silinip başka sütunlarla yeniden kurulan tablo doğru okunur. Tek satırlık CTE'den okuyan alt sorguyla virgüllü join çarpım sayılmaz. dbt makrosunun ürettiği sütunlar sayılmaz.
+- **Yapıştırılan şema.** Çift tırnaklı sütun adları MySQL, BigQuery ve Databricks'te de okunur.
+
+- **English.** We ran Query Map on other tools' own test files and on repositories we had not seen before, and fixed what came up. `IF @a = NULL` and similar conditions in procedures are now reported in every dialect, because that branch never runs. In Power BI projects a report is matched to its model through `definition.pbir` instead of the folder name, each report is read on its own, and bookmarks, report-level measures and Copilot answers count as usage, so the unused list now matches Measure Sieve. Dialect detection is right for 330 of 374 queries with a known answer, up from 189. A `NOT IN` subquery that already compares its column no longer gets a NULL warning, `<> ALL` is now checked, and a table that a script drops and creates again with other columns is read correctly.
+
 ## 0.16.1 · 2 Ocak 2027
 
 **VS Code eklentisi büyük dosyada ve büyük klasörde sınandı, bulunan eksikler giderildi.**

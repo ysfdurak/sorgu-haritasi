@@ -283,6 +283,21 @@ export function powerbiImpact(g, sqlKeys, pbiStart = null) {
   };
 }
 
+// Rapor klasörü → bağlı olduğu model klasörü: X.Report/definition.pbir içindeki datasetReference.byPath (Measure Sieve ile aynı kural).
+// Dönüş: Map(rapor kökü → model grubu | null). null: uzaktaki bir modele bağlı ya da yol yazılmamış. Bozuk dosya: undefined değeriyle durur.
+export function reportBindings(files) {
+  const M = new Map();
+  for (const f of files) {
+    const n = String(f.name).replace(/\\/g, '/'), m = /^(.*\.Report)\/definition\.pbir$/i.exec(n); if (!m) continue;
+    const j = jparse(f.sql); if (!j || typeof j !== 'object') { M.set(m[1].toLowerCase(), undefined); continue; }
+    const p = j.datasetReference && j.datasetReference.byPath && j.datasetReference.byPath.path;
+    if (!p) { M.set(m[1].toLowerCase(), null); continue; }
+    const y = []; for (const k of (m[1] + '/' + String(p).replace(/\\/g, '/')).split('/')) { if (k === '..') y.pop(); else if (k && k !== '.') y.push(k); }
+    M.set(m[1].toLowerCase(), groupOf(y.join('/') + '/'));
+  }
+  return M;
+}
+
 // Dosya → grup adı: X.SemanticModel / X.Report → X; .pbit/.pbix/.bim → dosya adı; başka TMDL → klasör
 export function groupOf(name) {
   const n = String(name).replace(/\\/g, '/');

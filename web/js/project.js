@@ -17,7 +17,8 @@ import { descriptions, addDescription, findDescription } from './describe.js';
 import { parseConfig, applyConfig, isIgnored, CONFIG_NAME } from './config.js';
 import { msUsage } from './pbiusage.js';
 import { dbtDocs } from './dbtyml.js';
-import { parseTmdl, parseBimModel, parseLegacyLayout, parsePbir, analyzeGroup, powerbiImpact, groupOf, isReportJson, isLegacyReport } from './powerbi.js';
+import { parseTmdl, parseBimModel, parseLegacyLayout, parsePbir, analyzeGroup, powerbiImpact, groupOf, reportBindings, isReportJson, isLegacyReport } from './powerbi.js';
+import { COPILOT } from './readers.js';
 export { EMBED_EXT };
 
 export const PROJECT_MAX_FILES = 2000;
@@ -171,8 +172,23 @@ export function runProject(files, opts = {}) {
   // 0.7.0: ham kaynaklar Measure Sieve motoru için de toplanır (pbiusage.js)
   const RAW = g => { if (!pbiSrc.raw.has(g)) pbiSrc.raw.set(g, { ms: [], bim: [], tmdl: [], layouts: [], pbir: [], partial: false }); return pbiSrc.raw.get(g); };
   const slash = n => String(n).replace(/\\/g, '/');
+  // Rapor, adı aynı olan modele değil definition.pbir'in gösterdiği modele bağlanır; aynı klasörde duran Satis.pbix, Satis.pbit ve Satis.SemanticModel
+  // ayrı modellerdir. Yoksa yalnız ikinci raporda kullanılan ölçüye "kullanılmıyor" denirdi (2 Ocak 2027, Measure Sieve ile karşılaştırma).
+  const bag = reportBindings(files), TEK = /\.(pbit|pbix|bim)$/i, kaynaklar = new Map(), modelGrubu = new Map();
+  const copilot = files.map(f => [f, COPILOT.exec(f.name)]).filter(x => x[1]);
+  files = files.filter(f => !/\.pbir$/i.test(f.name) && !COPILOT.test(f.name));
+  for (const f of files) { const n = slash(f.name), b = groupOf(n), k = TEK.test(n) && !/\.(SemanticModel|Dataset)\//i.test(n) ? n : ''; if (!kaynaklar.has(b)) kaynaklar.set(b, new Set()); kaynaklar.get(b).add(k); if (/\.(tmdl|bim)$/i.test(n)) modelGrubu.set(low(b), b); }
+  const bozukBag = [...bag.values()].some(v => v === undefined);
+  const grup = ad => {
+    const n = slash(ad), b = groupOf(n), m = /^(.*\.Report)\//i.exec(n);
+    if (TEK.test(n) && kaynaklar.get(b) && kaynaklar.get(b).size > 1 && kaynaklar.get(b).has(n)) return n;
+    if (!m || !bag.has(m[1].toLowerCase())) return b;
+    const h = bag.get(m[1].toLowerCase()), e = h && modelGrubu.get(low(h)); // dosya sistemi büyük/küçük harf ayırmaz
+    return e || (modelGrubu.has(low(b)) ? m[1] : b); // bağı başka yere giden rapor, adı tutan modele yazılmaz
+  };
+  for (const [f, m] of copilot) (RAW(groupOf(slash(m[1]) + '/')).copilot ||= []).push({ rest: slash(m[2]), path: slash(f.name), text: f.sql });
   for (const f of files) {
-    const g = groupOf(f.name);
+    const g = grup(f.name);
     if (/\.tmdl$/i.test(f.name)) RAW(g).tmdl.push({ path: slash(f.name), text: f.sql });
     else if (/\.(bim|pbit|pbix)$/i.test(f.name) && f.sql) { if (f.msModel) RAW(g).ms.push(f.msModel); else RAW(g).bim.push(f.sql); if (f.partial) RAW(g).partial = true; }
     if (f.layout) RAW(g).layouts.push(f.layout);
@@ -187,10 +203,10 @@ export function runProject(files, opts = {}) {
   files = files.filter(f => !f.note && !/\.(ya?ml|md)$/i.test(f.name) && !isReportJson(f.name));
   // Aynı modelin sorguları birbirine başvurabilir (TMDL'de ayrı dosyalarda dururlar): önce hepsi toplanır
   const mShared = new Map(), mDax = new Map(); // mDax: hesaplanmış tabloların DAX ifadesi
-  for (const f of files) if (/\.(tmdl|bim|pbix|pbit)$/i.test(f.name) && f.sql) { const g = groupOf(f.name); if (!mShared.has(g)) mShared.set(g, new Map()); const M = mShared.get(g), q = modelQueries(f.name, f.sql); for (const [k, v] of q.shared) M.set(k, v); for (const t of q.tables) { if (t.exprs[0] && !M.has(t.name)) M.set(t.name, t.exprs[0]); if (t.dax) { if (!mDax.has(g)) mDax.set(g, new Map()); mDax.get(g).set(low(t.name), t.dax); } } }
+  for (const f of files) if (/\.(tmdl|bim|pbix|pbit)$/i.test(f.name) && f.sql) { const g = grup(f.name); if (!mShared.has(g)) mShared.set(g, new Map()); const M = mShared.get(g), q = modelQueries(f.name, f.sql); for (const [k, v] of q.shared) M.set(k, v); for (const t of q.tables) { if (t.exprs[0] && !M.has(t.name)) M.set(t.name, t.exprs[0]); if (t.dax) { if (!mDax.has(g)) mDax.set(g, new Map()); mDax.get(g).set(low(t.name), t.dax); } } }
   const mOnly = []; // SQL kaynağı olmayan Power BI tabloları (Excel, web…): zincirin ucunda söylenir
   const expanded = [];
-  for (const f of files) { if (EMBED_EXT.test(f.name)) { const parts = extractEmbedded(f.name, f.sql, mShared.get(groupOf(f.name)), { all: true }).filter(p => !p.noSql || (mOnly.push(p), false)); if (parts.length) expanded.push(...parts); else if (!/\.(tmdl|bim|pbit|pbix)$/i.test(f.name)) notes.push({ name: f.name, error: 'noSqlSource', lines: 0, origin: { kind: /\.(dtsx)$/i.test(f.name) ? 'ssis' : /\.rdlc?$/i.test(f.name) ? 'ssrs' : 'powerbi', file: f.name, part: '' } }); } else expanded.push(f); }
+  for (const f of files) { if (EMBED_EXT.test(f.name)) { const parts = extractEmbedded(f.name, f.sql, mShared.get(grup(f.name)), { all: true }).filter(p => !p.noSql || (mOnly.push(p), false)); if (parts.length) expanded.push(...parts); else if (!/\.(tmdl|bim|pbit|pbix)$/i.test(f.name)) notes.push({ name: f.name, error: 'noSqlSource', lines: 0, origin: { kind: /\.(dtsx)$/i.test(f.name) ? 'ssis' : /\.rdlc?$/i.test(f.name) ? 'ssrs' : 'powerbi', file: f.name, part: '' } }); } else expanded.push(f); }
   files = expanded;
   // 0.5.0: dbt modelleri — Jinja çözülür, dosya adı yazılan tablo olur (CREATE VIEW model AS …), modeller ref sırasına dizilir
   let dbtModels = 0;
@@ -485,17 +501,18 @@ export function runProject(files, opts = {}) {
   const withModel = [...groups.values()].filter(g => g.models.length);
   for (const g of [...groups.values()]) if (!g.models.length && withModel.length === 1 && g !== withModel[0]) { withModel[0].layouts.push(...g.layouts); withModel[0].pbirFiles.push(...g.pbirFiles); withModel[0].raw.layouts.push(...g.raw.layouts); withModel[0].raw.pbir.push(...g.raw.pbir); groups.delete(g.name); }
   for (const f of out) if (f.pbiCols && f.origin) {
-    const g = groups.get(groupOf(f.origin.file)) || (groups.size === 1 ? [...groups.values()][0] : null); if (!g) continue;
+    const g = groups.get(grup(f.origin.file)) || (groups.size === 1 ? [...groups.values()][0] : null); if (!g) continue;
     g.sqlCols.set(low(f.origin.part), linkColumns(f));
   }
-  for (const p of mOnly) { const g = groups.get(groupOf(p.origin.file)) || (groups.size === 1 ? [...groups.values()][0] : null); if (g && !g.sqlCols.has(low(p.origin.part))) g.sqlCols.set(low(p.origin.part), linkColumns(p)); }
+  for (const p of mOnly) { const g = groups.get(grup(p.origin.file)) || (groups.size === 1 ? [...groups.values()][0] : null); if (g && !g.sqlCols.has(low(p.origin.part))) g.sqlCols.set(low(p.origin.part), linkColumns(p)); }
   const powerbi = [];
   for (const g of groups.values()) {
     if (g.pbirFiles.length) g.layouts.push(parsePbir(g.pbirFiles));
     if (!g.models.length && !g.layouts.some(l => l.visuals.length)) continue;
     const r = analyzeGroup({ name: g.name, models: g.models, layouts: g.layouts, sqlCols: { get: t => g.sqlCols.get(t) }, calcTables: mDax.get(g.name) || null });
-    for (const f of out) if (f.m && f.origin && groupOf(f.origin.file) === g.name) f.pbiPart = f.origin.part;
+    for (const f of out) if (f.m && f.origin && grup(f.origin.file) === g.name) f.pbiPart = f.origin.part;
     // Kullanılmayan ölçü ve sütun kararı Measure Sieve'den (tek kaynak); dosya/satır bilgisi Sorgu Haritası'nın okumasından eklenir
+    if (bozukBag && withModel.length > 1) g.raw.partial = true; // bağlantı dosyası bozuk rapor hangi modelinse bilinmez
     let mu = null; try { mu = msUsage(g.raw, g.name); } catch { mu = null; }
     r.health = (mu && mu.health) || []; if (mu && !mu.measures) mu = null;
     // 19 Aralık 2026 kararı: ortak motor yüklenemez ya da karar veremezse basit hesabın listesi gösterilmez

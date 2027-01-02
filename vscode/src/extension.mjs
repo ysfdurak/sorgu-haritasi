@@ -119,7 +119,7 @@ function taraIsci(veri, token, onProgress) {
   });
 }
 async function scanWorkspace() {
-  const TARA = '**/*.{sql,tmdl,bim,pbit,pbix,dtsx,rdl,rdlc,yml,yaml,md,json}', HARIC = '**/{node_modules,.git,target,dbt_packages}/**';
+  const TARA = '**/*.{sql,tmdl,bim,pbit,pbix,pbir,dtsx,rdl,rdlc,yml,yaml,md,json}', HARIC = '**/{node_modules,.git,target,dbt_packages}/**';
   const uris = (await vscode.workspace.findFiles(TARA, HARIC)).filter(u => PROJECT_EXT.test(u.path) || u.path.endsWith(CONFIG_NAME));
   if (uris.length > DESKTOP_MAX_FILES) { vscode.window.showWarningMessage(T(`Query Map: klasörde ${binli(uris.length)} dosya var, tek taramada en çok ${binli(DESKTOP_MAX_FILES)} dosya okunur. Tarama yapılmadı; bir alt klasörü açıp tara.`, `Query Map: the folder has ${binli(uris.length)} files and one scan reads at most ${binli(DESKTOP_MAX_FILES)}. Nothing was scanned; open a subfolder and scan it.`)); return; }
   try {

@@ -5,7 +5,9 @@ import { unpackPowerBI } from './pbix.js';
 import { isReportJson } from './powerbi.js';
 import { CONFIG_NAME } from './config.js';
 
-export const PROJECT_EXT = /\.(sql|tmdl|bim|dtsx|rdlc?|pbix|pbit|ya?ml|md|json)$/i;
+export const PROJECT_EXT = /\.(sql|tmdl|bim|dtsx|rdlc?|pbix|pbit|pbir|ya?ml|md|json)$/i;
+// Copilot'un doğrulanmış yanıtları modelin yanında durur ve ölçü kullanır
+export const COPILOT = /^(.*\.(?:SemanticModel|Dataset))[\\/]Copilot[\\/]VerifiedAnswers[\\/](.+\.json)$/i;
 export const BINARY_EXT = /\.(pbix|pbit)$/i;
 
 // SSMS'in "Unicode" kaydettiği .sql dosyası UTF-16'dır; başındaki işaretten tanınır (işaretsizse aralara giren sıfır baytlarından)
@@ -26,7 +28,7 @@ export async function readProjectFile(name, buf) {
   }
   if (/(^|[\\/])(TMDLScripts|\.pbi|cultures|StaticResources)[\\/]/i.test(name)) return null; // betik, önbellek, çeviri, tema: model değil
   if (String(name).split(/[\\/]/).pop() === CONFIG_NAME) return { name, sql: cozMetin(buf), config: true };
-  if (/\.json$/i.test(name) && !isReportJson(name)) return null; // yalnız Power BI rapor tanımları (PBIP/PBIR)
+  if (/\.json$/i.test(name) && !isReportJson(name) && !COPILOT.test(name)) return null; // yalnız Power BI rapor tanımları (PBIP/PBIR)
   const s = cozMetin(buf);
   if (/\.ya?ml$/i.test(name)) return /^\s*(models|sources|seeds|snapshots)\s*:/m.test(s) && /description\s*:|data_tests\s*:|tests\s*:/.test(s) ? { name, sql: s } : null;
   if (/\.md$/i.test(name)) return /\{%-?\s*docs\s/.test(s) ? { name, sql: s } : null;
