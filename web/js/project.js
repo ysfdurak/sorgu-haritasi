@@ -22,6 +22,8 @@ export { EMBED_EXT };
 
 export const PROJECT_MAX_FILES = 2000;
 export const PROJECT_MAX_CHARS = 30_000_000;
+// VS Code ve komut satırı: tarayıcı sekmesi kadar dar değil (10.154 dosyalık gerçek depo 5 dakikada, 0,5 GB bellekle bitiyor)
+export const DESKTOP_MAX_FILES = 20_000, DESKTOP_MAX_CHARS = 200_000_000;
 
 const low = s => String(s || '').toLowerCase().replace(TR_FOLD, trFold);
 // [Sales].[Orders] / "sales"."orders" / `p.d.t` → sales.orders
@@ -206,9 +208,9 @@ export function runProject(files, opts = {}) {
     const visit = (f, depth = 0) => { if (seen.has(f) || depth > 200) return; seen.add(f); for (const r of (f.dbt && f.dbt.refs) || []) { const g = byModel.get(String(r).toLowerCase().replace(TR_FOLD, trFold)); if (g) visit(g, depth + 1); } ordered.push(f); };
     files.forEach(f => visit(f)); files = ordered;
   }
-  if (files.length > PROJECT_MAX_FILES) { const e = new Error('tooManyFiles'); e.code = 'tooManyFiles'; throw e; }
+  if (files.length > (opts.maxFiles || PROJECT_MAX_FILES)) { const e = new Error('tooManyFiles'); e.code = 'tooManyFiles'; throw e; }
   const total = files.reduce((a, f) => a + f.sql.length, 0);
-  if (total > PROJECT_MAX_CHARS) { const e = new Error('tooLarge'); e.code = 'tooLarge'; throw e; }
+  if (total > (opts.maxChars || PROJECT_MAX_CHARS)) { const e = new Error('tooLarge'); e.code = 'tooLarge'; throw e; }
   const dialectOf = f => opts.dialect && opts.dialect !== 'auto' ? opts.dialect : detectDialect(f.sql).dialect;
   // Proje genelinde tek diyalekt: dosyaların çoğunluğu (tek dosyada tahmin zayıf olabilir)
   const votes = {}; for (const f of files) { const d = dialectOf(f); votes[d] = (votes[d] || 0) + f.sql.length; }

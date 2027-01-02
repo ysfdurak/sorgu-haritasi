@@ -12,7 +12,7 @@ Bu belge, projeyi anlatabilmen ve sorulara cevap verebilmen için yazıldı. Kod
 | Kimin için | Devraldığı raporun SQL'ini anlamaya çalışan analist ve BI geliştiricisi, sorgu inceleyen ekip lideri, Kesit SQL'de öğrenen kişi |
 | Canlı | https://sorgu-haritasi.ysfdurak.com |
 | Depo | https://github.com/ysfdurak/sorgu-haritasi |
-| Durum | 0.16.0 (1 Ocak 2027); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
+| Durum | 0.16.1 (2 Ocak 2027); güncel durum `DURUM.md`'de. Sunucu, API ve hesap yok |
 | Kapsam | 116 SQL kuralı, 8 Power BI model kuralı, 8 diyalekt, 11 MCP aracı |
 
 ## 2. Sorun ve kararlar
@@ -449,6 +449,7 @@ Biçim: **Durum → Ne yaptım → Sonuç → Ne öğrendim.** Kodu Claude yazd�
 
 ## 11. Değişiklik günlüğü
 
+- **2 Ocak 2027 · 0.16.1:** Eklenti Windows'ta büyük gerçek dosyalarla denendi. Ders 1: VS Code bir dosya açılınca iki olay yollar (belge açıldı, düzenleyici değişti); ikisine de aynı iş bağlanırsa hesap iki kez yapılır. Sonuç metin ve ayarla birlikte saklanır, aynısı gelince yeniden hesaplanmaz. Ders 2: sınır aşılınca fırlatılan hata kodunu (`tooManyFiles`) web arayüzü çeviriyordu, eklenti ve komut satırı çevirmiyordu: aynı çekirdeği kullanan her yüz hatayı kendi kullanıcısına anlatmalı. Ders 3: uzun tarama ayrı iş parçacığında (`vscode/src/tara.mjs`) koşar; orada `vscode` modülü yoktur, bu yüzden ayrı paket dosyasıdır.
 - **1 Ocak 2027 · 0.16.0:** Uyarının önemi sonuca etkisine göre yeniden kuruldu. Ders 1: aynı önemde duran yavaşlık ve yanlış sonuç uyarıları birbirini gizliyordu; 153 depoda 593 uyarının yarısı sonucu hiç değiştirmiyordu. Ders 2: kuralı okuduğun dosyalara göre ayarlayıp aynı dosyalarda ölçmek iyimser sayı verir (593 → 282); hiç bakılmamış dosyalarda ilk koşu %23 azalmaydı ve bir kural kötüleşmişti. Ders 3: `(?:--[^\n]*\s*)*` gibi iç içe tekrar, tire dolu açıklama satırında kilitlenir; yeni desenler kötü girdiyle süre testinden geçer (`tests/onem-016.test.mjs`). Ders 4: kısa örnekte kusursuz görünen kural uzun sorguda bozulabilir; join kuralı 100+ satırlık gerçek sorgularda yerleştirilen hataların yalnız %66'sını buluyordu. Her kural uzun sorguya hata yerleştirilerek de sınanır. Ders 5: iş hataları uzun sorguya yerleştirilince 0.15.0 yalnız %41'ini buluyordu; parantezsiz OR kısa örnekte bulunup uzun sorguda 25'te 1'e iniyordu. Yeni kural önce yerleştirilen hatayı bulmalı, sonra binlerce gerçek dosyada boşuna uyarmamalı: eksik join anahtarı kuralı ikisini de geçemediği için silindi. Kural sayfaları `tools/kural-sayfasi.mjs` ile yarış sorularından üretilir, elle yazılmaz.
 
 - **28 Aralık 2026 · 0.9.0:** Yordam parametresi ve değişken sütun sanılmaz; aynı adda veritabanının kendi kuralı uygulanır (bölüm: "Yordam değişkeni mi, sütun mu"). Sürekli kontrol kuruldu: her PR ana dalla altın sorularda yarışır. Ders: veritabanının kuralı yalnız o adda sütun gerçekten varsa işler; şema yoksa karar söylenir.

@@ -1929,5 +1929,35 @@
   "sayi": 1,
   "ozet": "687945c9c785",
   "neden": "0.16.0 (tests/onem-016.test.mjs, tests/zor-sorgu.test.mjs): yukarıdaki bulguların önemi ve sayısı değiştiği için."
+ },
+ {
+  "tur": "bulgu düzeyi cartesianJoin",
+  "sayi": 11,
+  "ozet": "a25bd28c7acc",
+  "neden": "0.16.1 (tests/vscode-buyuk.test.mjs): sistem görünümünden adıyla seçilen sayaç satırı bilgi, aynı tablonun yalnız sabitle süzülüp ikinci kez eklenmesi orta; unutulmuş bağ yüksek kalır."
+ },
+ {
+  "tur": "bulgu düzeyi fanOut",
+  "sayi": 4,
+  "ozet": "51a079b4bae2",
+  "neden": "0.16.1 (tests/vscode-buyuk.test.mjs): bağlanan tablo aynı betikte o sütuna göre GROUP BY ile doldurulmuş; kesin çoğalır denmez, orta önemdedir."
+ },
+ {
+  "tur": "bulgu önem sırası",
+  "sayi": 15,
+  "ozet": "50d374a0c921",
+  "neden": "0.16.1 (tests/vscode-buyuk.test.mjs): yukarıdaki iki kuralın önemi değiştiği için."
+ },
+ {
+  "tur": "puan",
+  "sayi": 15,
+  "ozet": "2251729d11d2",
+  "neden": "0.16.1 (tests/vscode-buyuk.test.mjs): yukarıdaki iki kuralın önemi değiştiği için."
+ },
+ {
+  "tur": "klasör: powerbi",
+  "sayi": 3,
+  "ozet": "fbd758f0e8ec",
+  "neden": "0.16.1: ortak Power BI okuyucusu Measure Sieve 1.12.0 ile eşitlendi; yeni ölçü yazım uyarısı (refStyle) eklendi, kullanım kararları aynı."
  }
 ]

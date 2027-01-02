@@ -28,7 +28,7 @@ Run **Query Map: Open a sample query** from the command palette (F1), then press
 - **Turn a rule off** for the workspace, or **report a false warning**, from the same menu. The report form does not include your query.
 - **Column lineage:** *Query Map: Show column lineage* lists the source columns of every output column.
 - **Query document:** *Query Map: Create a document for this query* writes the tables, joins, lineage and risks as Markdown.
-- **Workspace scan:** *Query Map: Scan the workspace* reads SQL, dbt and Power BI files together.
+- **Workspace scan:** *Query Map: Scan the workspace* reads SQL, dbt and Power BI files together, up to 20,000 files. It runs in the background and can be cancelled.
 - **Score:** the status bar shows a 0–100 score for the open file.
 
 ![Column lineage](https://raw.githubusercontent.com/ysfdurak/sorgu-haritasi/main/docs/media/vscode-lineage.png)
@@ -50,6 +50,8 @@ SQL Server, PostgreSQL, MySQL, Oracle, BigQuery, Snowflake, Databricks / Spark S
 Teams can turn rules off or change their severity in a `.sorgu-haritasi.json` file at the workspace root: `{"rules": {"nolock": "off"}, "ignore": ["old/**"]}`.
 
 ## Limits
+
+Files up to 2 MB are checked while you type, files of 2–10 MB when you open or save them. Larger files are not checked, and the status bar says so.
 
 SQL Server dynamic SQL built in pieces is read; the part set at run time is reported and that query is not checked for risks. Parts the parser cannot read are skipped, so a file without findings is not proof that it is correct.
 

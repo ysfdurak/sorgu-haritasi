@@ -18,8 +18,8 @@ export const HEALTH_TEXT = {
    "Görsele sürüklenince toplanır: 2025 + 2026 = 4051. Sütunun özetlemesini \"Özetleme\" yap."
   ],
   "monthSort": [
-   "Alfabetik sıralanan ay adı",
-   "Sıralama sütunu yok; grafikte Ağustos, Nisan'dan önce gelir. Ay numarasını sıralama sütunu yap."
+   "Alfabetik sıralanan ay ya da gün adı",
+   "Sıralama sütunu yok; grafikte Ağustos, Nisan'dan, Cuma, Pazartesi'den önce gelir. Ay ya da gün numarasını sıralama sütunu yap."
   ],
   "switchOrder": [
    "SWITCH'te hiç çalışmayan koşul",
@@ -68,6 +68,78 @@ export const HEALTH_TEXT = {
   "rlsUser": [
    "Güvenlik kuralına yazılmış e-posta adresi",
    "Kişi ayrılınca ya da adresi değişince kural sessizce yanlış çalışır. Adresleri bir tabloda tut, USERPRINCIPALNAME ile eşleştir."
+  ],
+  "neverTrue": [
+   "Hiçbir zaman sağlanmayan koşul",
+   "Koşullar birbiriyle çelişiyor: aynı sütun aynı anda iki farklı değere eşit olamaz ya da aralık boş. Ölçü boş döner, sorgu hiç satır getirmez, satır güvenliğinde kullanıcı hiçbir şey görmez. İkisinden biri yeterliyse && yerine || ya da IN { … } yaz."
+  ],
+  "alwaysTrue": [
+   "Her satırı geçiren koşul",
+   "Koşul hiçbir satırı elemiyor: sütun kendisiyle karşılaştırılmış ya da <> ile || birlikte kullanılmış. \"A da B de olmasın\" demek için && gerekir. Kendisiyle karşılaştırmada sağ tarafa değişken (VAR) yaz."
+  ],
+  "deadBranch": [
+   "Aynı koşul iki kez yazılmış, ikincisi çalışmaz",
+   "SWITCH ve IF ilk doğru koşulda durur. Dal kopyalanıp koşulu değiştirilmemiş görünüyor: ikinci sonuç hiç gelmez, kastedilen değer de ELSE'e düşer. Koşulu düzelt ya da dalı sil."
+  ],
+  "sameResult": [
+   "Kopyalanan dalın sonucu değiştirilmemiş",
+   "Öteki dallarda seçeneğin adı sonuçtaki ölçüde de geçiyor, bu dalda ise başka bir seçeneğin ölçüsü duruyor. Kullanıcı bu seçeneği seçince ötekinin sayısını görür. Dalın sonucunu düzelt."
+  ],
+  "sameSides": [
+   "Değer kendisine bölünüyor ya da kendisinden çıkarılıyor",
+   "Sonuç her zaman 1 ya da 0 olur. Çoğunlukla kopyalanan ikinci ölçü değiştirilmemiştir. Payda ya da çıkarılan için kastedilen ölçüyü yaz."
+  ],
+  "growthBase": [
+   "Değişim oranı önceki döneme değil bu döneme bölünmüş",
+   "Artış oranı (bu dönem - önceki dönem) / önceki dönemdir. Bu döneme bölününce %100 artış %50 görünür. Paydaya önceki dönemi yaz."
+  ],
+  "varInCalc": [
+   "CALCULATE içindeki değişken süzülmez",
+   "VAR, tanımlandığı yerde bir kez hesaplanır; CALCULATE'in süzgeçleri onu değiştirmez ve sonuç süzgeçsiz değerdir. CALCULATE içine değişkeni değil ölçünün kendisini yaz."
+  ],
+  "sumInIter": [
+   "Satır satır gezen işlevin içinde genel toplam",
+   "SUMX gibi işlevler satır satır gezer ama içteki SUM o satıra inmez, her satırda bütün toplamı yeniden verir. Sonuç satır sayısı kadar şişer. Sütunu SUM olmadan yaz ya da CALCULATE ( SUM ( … ) ) kullan."
+  ],
+  "sumProduct": [
+   "Satır satır çarpmak yerine toplamlar çarpılmış",
+   "Fiyat × adet her satırda ayrı hesaplanıp toplanmalıdır; iki toplamın çarpımı çok daha büyük bir sayı verir. SUMX ( tablo, tablo[a] * tablo[b] ) yaz."
+  ],
+  "wrongReturn": [
+   "RETURN son değişkeni döndürmüyor",
+   "Son değişken öncekilerden hesaplanmış ama hiçbir yerde kullanılmamış; RETURN başka bir değişkeni veriyor. Denemek için değiştirilip geri alınmamış olabilir. Doğru sonuç buysa fazla değişkeni sil."
+  ],
+  "periodName": [
+   "Ölçünün adı ile hesapladığı dönem farklı",
+   "Ad bir dönemi söylüyor, formül başka bir dönemi hesaplıyor (YTD adıyla ay başından bugüne, önceki yıl adıyla bir yıl ileri gibi). Okuyan adı esas alır. Formülü ya da adı düzelt."
+  ],
+  "countFact": [
+   "Farklı kayıt yerine satır sayılıyor",
+   "Sütun işlem tablosunda tekrar eder; COUNT aynı müşteriyi her işlemi için yeniden sayar. Kaç farklı kayıt olduğunu istiyorsan DISTINCTCOUNT yaz."
+  ],
+  "pctTwice": [
+   "Yüzde iki kez uygulanmış",
+   "Biçim zaten 100 ile çarpıp % ekliyor; formül de 100 ile çarpınca %25 yerine %2.500 görünür. Formüldeki * 100'ü sil."
+  ],
+  "rangeGap": [
+   "Aralıkların sınırında değer açıkta kalıyor",
+   "Bir dal sınırdan küçüğü, öteki sınırdan büyüğü alıyor; sınıra eşit değer hiçbirine girmez ve ELSE olmadığı için boş döner. Koşullardan birine = ekle."
+  ],
+  "sortWrong": [
+   "Ay ya da gün adı yıla göre sıralanmış",
+   "Aynı yılın ayları aynı sıra değerini aldığı için kendi aralarında alfabetik ya da rastgele dizilir. Sıralama sütunu olarak ay numarasını (ay-yıl için yıl*100+ay) seç."
+  ],
+  "fixedDays": [
+   "Geçen yıl 365 gün geri gidilerek bulunuyor",
+   "Artık yıldan sonra karşılaştırma bir gün kayar. SAMEPERIODLASTYEAR ya da DATEADD ( … , -1, YEAR ) kullan."
+  ],
+  "leapDay": [
+   "Şubat sonunda kayan tarih hesabı",
+   "DATE ( YEAR ( x ) - 1, MONTH ( x ), DAY ( x ) ) 29 Şubat için 1 Mart verir; bir ay geri gidince 31 Mart da 3 Mart olur. Artık yılı elle sınayan formül de aynı yerde yanılır. Tek tarih için EDATE ( x, -12 ), dönem için SAMEPERIODLASTYEAR kullan."
+  ],
+  "lookupBidi": [
+   "LOOKUPVALUE süzülmüş tabloda arıyor",
+   "Aranan tabloya çift yönlü ya da çoktan çoğa bir ilişkiyle başka bir tablonun süzgeci ulaşıyor. LOOKUPVALUE bu süzgeci kaldırmaz; aranan satır süzülmüşse sonuç boş gelir. CALCULATE ( … , REMOVEFILTERS ( öteki tablo ) ) içine al ya da ilişkiyi tek yöne çevir."
   ],
   "oneMinus": [
    "1 - DIVIDE: veri yokken %100 çıkar",
@@ -149,17 +221,33 @@ export const HEALTH_TEXT = {
    "Aylar ayrı sütunlarda",
    "Yıla ya da çeyreğe göre toplamak için her ay ayrı yazılmak zorunda kalır, yeni ay gelince formüller eksik kalır. Power Query'de bu sütunları seçip \"Sütunların özetini çöz\" uygula."
   ],
+  "skippedStep": [
+   "Yaptığı iş kaybolan sorgu adımı",
+   "Adım bir öncekini işliyor ama sonraki adımlar onu değil, daha öncekini okuyor. Süzme, değiştirme ya da birleştirme sonuca girmez. Sonraki adımı bu adıma bağla; gerekmiyorsa sil."
+  ],
   "divide": [
    "\"/\" ile bölme",
    "Payda sıfır olunca görselde Sonsuz ya da NaN çıkar. DIVIDE(pay, payda) boş döndürür. Payda hiç sıfır olmuyorsa sorun yok."
   ],
   "iferror": [
-   "IFERROR kullanan ölçü",
+   "IFERROR ya da ISERROR kullanan ölçü",
    "Hatayı gizler ve sorguyu yavaşlatabilir. Bölme hatası içinse DIVIDE kullan."
   ],
   "searchNoAlt": [
    "SEARCH ya da FIND bulamayınca hata verir",
    "Aranan metin tek satırda bile yoksa görselin tamamı hata verir. Dördüncü değeri yaz: SEARCH(\"x\", [Ad], 1, 0)."
+  ],
+  "lookupRel": [
+   "İlişki varken LOOKUPVALUE",
+   "Aranan tablo bu sütunla zaten bağlı. RELATED ( … ) aynı değeri ilişkiden getirir, daha kısa ve daha hızlıdır."
+  ],
+  "lookupIferror": [
+   "IFERROR içinde LOOKUPVALUE",
+   "LOOKUPVALUE bulunamayan ya da birden çok çıkan değer için dördüncü bağımsız değişkeni zaten kullanır. IFERROR yerine onu yaz; yoksa başka hatalar da gizlenir."
+  ],
+  "lookupDq": [
+   "DirectQuery tablosunun hesaplanan sütununda LOOKUPVALUE",
+   "Microsoft bu kullanımı desteklenmiyor olarak belgeliyor; yenileme ya da sorgu hata verebilir. Değeri kaynakta ya da Power Query birleştirmesiyle getir."
   ],
   "filterTable": [
    "Tek sütun için bütün tabloyu süzen FILTER",
@@ -245,6 +333,10 @@ export const HEALTH_TEXT = {
    "DirectQuery işlem tablosu, özet tablosu yok",
    "Her görsel ayrıntı satırlarına sorgu atar. Tablo çok büyükse özet (aggregation) tablosu ekle; küçükse sorun yok."
   ],
+  "sameQuery": [
+   "Aynı sorguyu yükleyen tablolar",
+   "İki tablo birebir aynı veriyi çekiyor. Biri kopyalanıp kaynağı değiştirilmediyse rapor yanlış dosyayı gösteriyordur. Bilerek iki kez yüklendiyse (çıkış ve varış şehri gibi) ikinciyi ilkine başvuran sorgu yap, veri bir kez okunsun."
+  ],
   "deadButton": [
    "Basınca bir yere gitmeyen düğme",
    "Düğmenin eylemi açık ama hedefi boş ya da silinmiş. Biçim → Eylem bölümünden hedefi seç, gerekmiyorsa eylemi kapat."
@@ -264,6 +356,14 @@ export const HEALTH_TEXT = {
   "emptyVisual": [
    "Alanı olmayan görsel",
    "Okuyucu boş bir çerçeve görür. Alan ekle ya da görseli sil."
+  ],
+  "slicerSearch": [
+   "Dilimleyicide unutulan arama",
+   "Rapor, arama kutusunda bir sözcük yazılı olarak kaydedilmiş. Okuyucu listenin yalnız bir bölümünü görür ve eksik değerlerin olmadığını sanır. Aramayı temizleyip raporu yeniden kaydet."
+  ],
+  "lowContrast": [
+   "Zor okunan yazı",
+   "Yazı rengi zemine çok yakın. Küçük yazıda en az 4,5, büyük yazıda en az 3 karşıtlık gerekir (WCAG 2.2). Renk görselden, kuruluşun temasından ya da Power BI temasından okunur; zemin kesin bilinmiyorsa (resim, üst üste görsel, koşullu renk) görsel sayılmaz. Yazı rengini zeminden uzaklaştır."
   ],
   "cutVisual": [
    "Sayfanın kenarından taşan görsel",
@@ -296,6 +396,22 @@ export const HEALTH_TEXT = {
   "noCalendar": [
    "Tarih kullanılıyor ama takvim tablosu yok",
    "Geçen yıl, yıl başından bugüne gibi hesaplar yapılamaz ve işlem olmayan günler görünmez. Bir takvim tablosu ekleyip bu sütuna bağla."
+  ],
+  "unusedVar": [
+   "Kullanılmayan değişken",
+   "Değişken tanımlanmış ama hiçbir yerde geçmiyor. Okuyanı yanıltır; silinebilir."
+  ],
+  "countRows": [
+   "SUMX ile satır sayılıyor",
+   "SUMX ( VALUES ( … ), 1 ) satır saymanın uzun yoludur. COUNTROWS ( VALUES ( … ) ) aynı sonucu verir ve okuyan ne yapıldığını hemen anlar."
+  ],
+  "refStyle": [
+   "Tablosuz sütun ya da tablolu ölçü yazımı",
+   "Sütun Satış[Tutar], ölçü [Ciro] diye yazılırsa okuyan hangisinin ölçü olduğunu bir bakışta ayırır; aynı adlı bir ölçü eklenince formül de bozulmaz."
+  ],
+  "unusedFunc": [
+   "Çağrılmayan kullanıcı işlevi",
+   "Modelde tanımlı ama hiçbir ölçü, sütun, hesaplama öğesi, rol ya da işlev çağırmıyor. Bırakılacaksa neden durduğunu açıklamasına yaz, yoksa sil."
   ],
   "doubleCol": [
    "Yaklaşık ondalık (double) sütun",
@@ -364,6 +480,34 @@ export const HEALTH_TEXT = {
   "ownColor": [
    "Tema yerine elle yazılmış renk",
    "Tema değişince bu görseller eski renginde kalır. Biçim bölümünde tema renklerinden birini seç."
+  ],
+  "hiddenData": [
+   "Gizli kalan veri görseli",
+   "Görsel gizli ve onu açan bir yer imi yok; okuyucu hiç göremez. Alanları modelde kullanılıyor sayılır, raporu okuyan kişiyi de yanıltır. Gerekmiyorsa sil."
+  ],
+  "tabOrder": [
+   "Klavye sırası sayfa düzenine uymuyor",
+   "Tab tuşuyla gezen okuyucu sayfaya en üstteki görselden değil, aşağıdaki ya da sağdaki birinden başlıyor. Seçim bölmesindeki sekme sırasını düzelt."
+  ],
+  "savedPage": [
+   "Rapor ilk sayfada açılmıyor",
+   "Rapor, kaydedilirken açık olan sayfayla açılır. Bilerek seçilmediyse ilk sayfaya geçip yeniden kaydet."
+  ],
+  "savedPick": [
+   "Dilimleyici seçili kaydedilmiş",
+   "Rapor herkese bu seçimlerle açılır; okuyucu rakamların süzülü olduğunu fark etmeyebilir. Bilerek bırakılmadıysa seçimi temizleyip yeniden kaydet."
+  ],
+  "pageName": [
+   "Sayfaya ad verilmemiş",
+   "Power BI'ın kendi verdiği ad duruyor. Okuyucunun sekmede göreceği ada çevir."
+  ],
+  "reportMeasure": [
+   "Ölçü modelde değil raporda yazılı",
+   "Bu ölçüleri başka raporlar göremez; aynı hesap orada yeniden yazılır ve zamanla ayrışır. Ortak olanları modele taşı."
+  ],
+  "fixedServer": [
+   "Sunucu adı birçok sorguda elle yazılı",
+   "Sunucu değişince her sorgu ayrı ayrı düzeltilir, biri unutulursa tablo eski sunucudan okumayı sürdürür. Adı bir parametreye taşı."
   ]
  },
  "en": {
@@ -384,8 +528,8 @@ export const HEALTH_TEXT = {
    "Dragged into a visual it adds up: 2025 + 2026 = 4051. Set its summarization to \"Don't summarize\"."
   ],
   "monthSort": [
-   "Month names sorted alphabetically",
-   "There is no sort-by column, so April comes before January. Sort it by the month number."
+   "Month or day names sorted alphabetically",
+   "There is no sort-by column, so April comes before January and Friday before Monday. Sort it by the month or day number."
   ],
   "switchOrder": [
    "SWITCH condition that never runs",
@@ -434,6 +578,78 @@ export const HEALTH_TEXT = {
   "rlsUser": [
    "Email address typed into a security rule",
    "When the person leaves or the address changes, the rule silently stops working as intended. Keep addresses in a table and match them with USERPRINCIPALNAME."
+  ],
+  "neverTrue": [
+   "Condition that is never met",
+   "The conditions contradict each other: the same column cannot equal two values at once, or the range is empty. The measure returns blank, the query returns no rows, and with row-level security the user sees nothing. If either one is enough, write || or IN { … } instead of &&."
+  ],
+  "alwaysTrue": [
+   "Condition that lets every row through",
+   "The condition removes nothing: a column is compared with itself, or <> is combined with ||. To say \"neither A nor B\" you need &&. When comparing with the current row, put a variable (VAR) on the right side."
+  ],
+  "deadBranch": [
+   "Same condition written twice, the second never runs",
+   "SWITCH and IF stop at the first true condition. It looks like the branch was copied and its condition not changed: the second result never appears and the intended value falls to ELSE. Fix the condition or delete the branch."
+  ],
+  "sameResult": [
+   "Copied branch still returns another option's result",
+   "In the other branches the option name also appears in the measure it returns; this branch returns the measure of a different option. Picking this option shows the other one's number. Fix the result of the branch."
+  ],
+  "sameSides": [
+   "Value divided by or subtracted from itself",
+   "The result is always 1 or 0. Usually the second measure was pasted and not changed. Put the intended measure in the denominator or after the minus sign."
+  ],
+  "growthBase": [
+   "Change is divided by the current period, not the previous one",
+   "Growth is (current - previous) / previous. Dividing by the current period shows a 100% increase as 50%. Put the previous period in the denominator."
+  ],
+  "varInCalc": [
+   "A variable inside CALCULATE is not filtered",
+   "A VAR is calculated once, where it is defined; the filters of CALCULATE do not change it, so you get the unfiltered value. Put the measure itself inside CALCULATE, not the variable."
+  ],
+  "sumInIter": [
+   "Grand total inside a row-by-row function",
+   "Functions such as SUMX go row by row, but the SUM inside does not follow the row: it returns the whole total on every row, so the result is inflated by the number of rows. Use the column without SUM, or CALCULATE ( SUM ( … ) )."
+  ],
+  "sumProduct": [
+   "Totals multiplied instead of multiplying row by row",
+   "Price × quantity must be calculated on each row and then added up; multiplying two totals gives a much larger number. Write SUMX ( table, table[a] * table[b] )."
+  ],
+  "wrongReturn": [
+   "RETURN does not return the last variable",
+   "The last variable is calculated from the earlier ones but used nowhere; RETURN gives another variable. It may have been changed for a test and never changed back. If this result is right, delete the extra variable."
+  ],
+  "periodName": [
+   "Measure name and calculated period differ",
+   "The name says one period and the formula calculates another (a YTD name with month-to-date, or a previous-year name that moves one year forward). Readers trust the name. Fix the formula or the name."
+  ],
+  "countFact": [
+   "Rows are counted instead of distinct records",
+   "The column repeats in the transaction table; COUNT counts the same customer once per transaction. If you want the number of different records, write DISTINCTCOUNT."
+  ],
+  "pctTwice": [
+   "Percentage applied twice",
+   "The format already multiplies by 100 and adds %; with * 100 in the formula as well, 25% shows as 2,500%. Delete * 100 from the formula."
+  ],
+  "rangeGap": [
+   "Value on the boundary falls through",
+   "One branch takes values below the boundary and another takes values above it; a value equal to the boundary matches neither and returns blank because there is no ELSE. Add = to one of the conditions."
+  ],
+  "sortWrong": [
+   "Month or day name sorted by year",
+   "Months of the same year get the same sort value, so they appear in alphabetical or random order. Choose the month number (year*100+month for month-year labels) as the sort column."
+  ],
+  "fixedDays": [
+   "Last year is found by going back 365 days",
+   "After a leap year the comparison shifts by one day. Use SAMEPERIODLASTYEAR or DATEADD ( … , -1, YEAR )."
+  ],
+  "leapDay": [
+   "Date arithmetic that slips at the end of February",
+   "DATE ( YEAR ( x ) - 1, MONTH ( x ), DAY ( x ) ) returns 1 March for 29 February, and going back one month turns 31 March into 3 March. Formulas that test for leap years by hand go wrong in the same place. Use EDATE ( x, -12 ) for one date, SAMEPERIODLASTYEAR for a period."
+  ],
+  "lookupBidi": [
+   "LOOKUPVALUE searches a filtered table",
+   "A filter from another table reaches the lookup table through a bidirectional or many-to-many relationship. LOOKUPVALUE does not remove that filter; if the row is filtered out, the result is blank. Wrap it in CALCULATE ( … , REMOVEFILTERS ( other table ) ) or make the relationship single-direction."
   ],
   "oneMinus": [
    "1 - DIVIDE: shows 100% when there is no data",
@@ -515,17 +731,33 @@ export const HEALTH_TEXT = {
    "Months are in separate columns",
    "Every month has to be written out to add up a year or quarter, and formulas miss the next month. Select these columns in Power Query and use Unpivot columns."
   ],
+  "skippedStep": [
+   "Query step whose work is lost",
+   "The step processes the previous one, but later steps read an earlier step instead. Its filter, replacement or merge never reaches the result. Point the next step to this one, or delete it if it is not needed."
+  ],
   "divide": [
    "Division with \"/\"",
    "When the denominator is zero the visual shows Infinity or NaN. DIVIDE(a, b) returns blank. It is fine if the denominator is never zero."
   ],
   "iferror": [
-   "Measure using IFERROR",
+   "Measure using IFERROR or ISERROR",
    "It hides the error and can slow the query down. If it guards a division, use DIVIDE."
   ],
   "searchNoAlt": [
    "SEARCH or FIND that fails when nothing is found",
    "If a single row lacks the text, the whole visual shows an error. Add the fourth argument: SEARCH(\"x\", [Name], 1, 0)."
+  ],
+  "lookupRel": [
+   "LOOKUPVALUE where a relationship exists",
+   "The table you look up is already related through this column. RELATED ( … ) returns the same value from the relationship; it is shorter and faster."
+  ],
+  "lookupIferror": [
+   "LOOKUPVALUE inside IFERROR",
+   "LOOKUPVALUE already has a fourth argument for a value that is missing or found more than once. Use it instead of IFERROR, which also hides other errors."
+  ],
+  "lookupDq": [
+   "LOOKUPVALUE in a calculated column of a DirectQuery table",
+   "Microsoft documents this use as not supported; refresh or queries can fail. Bring the value in at the source or with a Power Query merge."
   ],
   "filterTable": [
    "FILTER over a whole table for a column condition",
@@ -611,6 +843,10 @@ export const HEALTH_TEXT = {
    "DirectQuery transaction table without a summary table",
    "Every visual queries the detail rows. Add an aggregation table if the table is very large; it is fine if it is small."
   ],
+  "sameQuery": [
+   "Tables that load the same query",
+   "Two tables load exactly the same data. If one was copied and its source not changed, the report shows the wrong file. If it is loaded twice on purpose (origin and destination city), make the second query reference the first so the data is read once."
+  ],
   "deadButton": [
    "Button that goes nowhere",
    "The button action is on but its destination is empty or deleted. Pick a destination under Format → Action, or turn the action off."
@@ -630,6 +866,14 @@ export const HEALTH_TEXT = {
   "emptyVisual": [
    "Visual with no fields",
    "Readers see an empty frame. Add a field or delete the visual."
+  ],
+  "slicerSearch": [
+   "Search left in a slicer",
+   "The report was saved with a word typed in the search box. Readers see only part of the list and think the missing values do not exist. Clear the search and save the report again."
+  ],
+  "lowContrast": [
+   "Text that is hard to read",
+   "The text colour is too close to the background. Small text needs a contrast of at least 4.5, large text at least 3 (WCAG 2.2). Colours are read from the visual, your organisation's theme or the Power BI theme; a visual is skipped when its background is not certain (picture, overlapping visuals, conditional colour). Move the text colour away from the background."
   ],
   "cutVisual": [
    "Visual running over the page edge",
@@ -662,6 +906,22 @@ export const HEALTH_TEXT = {
   "noCalendar": [
    "Dates are used but there is no calendar table",
    "Last-year and year-to-date results are not possible and days without transactions do not appear. Add a calendar table and relate it to this column."
+  ],
+  "unusedVar": [
+   "Unused variable",
+   "The variable is defined but appears nowhere. It misleads the reader and can be deleted."
+  ],
+  "countRows": [
+   "SUMX used to count rows",
+   "SUMX ( VALUES ( … ), 1 ) is the long way to count rows. COUNTROWS ( VALUES ( … ) ) gives the same result and readers see at once what it does."
+  ],
+  "refStyle": [
+   "Column without its table, or measure with one",
+   "If columns are written Sales[Amount] and measures [Revenue], readers can tell them apart at a glance, and adding a measure with the same name does not break the formula."
+  ],
+  "unusedFunc": [
+   "User-defined function that is never called",
+   "It is defined in the model, but no measure, column, calculation item, role or function calls it. If it must stay, say why in its description; otherwise delete it."
   ],
   "doubleCol": [
    "Approximate decimal (double) column",
@@ -730,6 +990,34 @@ export const HEALTH_TEXT = {
   "ownColor": [
    "Colour typed by hand instead of the theme",
    "When the theme changes, these visuals keep the old colour. Pick one of the theme colours in the Format pane."
+  ],
+  "hiddenData": [
+   "Data visual that stays hidden",
+   "The visual is hidden and no bookmark shows it, so readers never see it. Its fields still count as used in the model, which misleads whoever maintains the report. Delete it if it is not needed."
+  ],
+  "tabOrder": [
+   "Keyboard order does not follow the page",
+   "Someone moving with the Tab key does not start at the top visual but at one further down or to the right. Fix the tab order in the Selection pane."
+  ],
+  "savedPage": [
+   "The report does not open on its first page",
+   "A report opens on the page that was open when it was saved. If that was not on purpose, go to the first page and save again."
+  ],
+  "savedPick": [
+   "Slicer saved with a selection",
+   "The report opens with these selections for everyone, and readers may not notice that the numbers are filtered. If that was not on purpose, clear the selection and save again."
+  ],
+  "pageName": [
+   "Page without a name",
+   "It still has the name Power BI gave it. Change it to what readers should see on the tab."
+  ],
+  "reportMeasure": [
+   "Measure written in the report, not in the model",
+   "Other reports cannot see these measures; the same calculation is written again there and drifts apart. Move the shared ones to the model."
+  ],
+  "fixedServer": [
+   "Server name typed into many queries",
+   "When the server changes, every query has to be fixed, and a forgotten one keeps reading the old server. Move the name to a parameter."
   ]
  }
 };
